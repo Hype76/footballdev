@@ -115,7 +115,7 @@ export async function clearFanNotificationDevice() {
   const userId = data?.session?.user?.id
   if (userId) await disableFanDeviceNotifications({ userId, apiBaseUrl: getMobileRuntimeConfig('parent').apiBaseUrl, secureStore: SecureStore, request })
 }
-function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, backLabel = 'Back to Parent app', selectedParentLinkId, onSelectedParentLinkChange, scrollViewRef }) {
+function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, backLabel = 'Back to Parent app', selectedParentLinkId, onSelectedParentLinkChange, scrollViewRef, PlayerHomeComponent }) {
   const [savedMode, setSavedMode] = useState(parentThemePreference.peek)
   const systemTheme = useColorScheme()
   useEffect(() => { let active = true; parentThemePreference.read().then(() => { if (active) setSavedMode(parentThemePreference.peek()) }).catch(() => {}); return () => { active = false } }, [])
@@ -339,7 +339,22 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
       <View style={styles.ownerFanList}>{ownedFans.map(c => <OwnedFanRow key={c.id} connection={{ ...c, permissions: restrictFanPermissionsForPlan(c.permissions, parent, matchdayPolicy) }} busy={busy} onEdit={() => begin(c)} onRemove={() => remove(c, false)} onRenew={mode => reopenInvitation(c, mode)} onDelete={() => deleteInvitation(c)} />)}</View>
       {!state.loading && !ownedFans.length ? <Text style={styles.helper}>No Fan accounts for this player yet.</Text> : null}
     </> : null}
-    <View accessibilityLabel="Players you follow">{state.connections.filter((c) => !c.is_owner && c.status === 'active' && (!viewerShell || c.id === viewerConnection?.id)).map((c) => <FansTheme.Provider key={c.id} value={fanBrandTheme(c, displayMode, matchdayPolicy, polishedAppearance).tokens}><FanPlayerCard leagueUser={user} hideIdentity={viewerShell} connection={c} matchdayPolicy={matchdayPolicy} mode={displayMode} busy={busy} SwitchControl={FanSwitch} requestSchedule={user?.isOfflineProfile ? undefined : request} onOpen={(action, details) => openFanSection(c, action, details)} onNotifications={(value) => run(() => state.manage(c.id, value ? 'notifications_on' : 'notifications_off'))} /></FansTheme.Provider>)}</View>
+    <View accessibilityLabel="Players you follow">
+      {followed.filter(connection => !viewerShell || connection.id === viewerConnection?.id).map(connection => {
+        const theme = fanBrandTheme(connection, displayMode, matchdayPolicy, polishedAppearance).tokens
+        const actionProps = {
+          busy, connection, leagueUser: user, matchdayPolicy, SwitchControl: FanSwitch,
+          onOpen: (action, details) => openFanSection(connection, action, details),
+          onNotifications: value => run(() => state.manage(connection.id, value ? 'notifications_on' : 'notifications_off')),
+        }
+        return <FansTheme.Provider key={connection.id} value={theme}>
+          {viewerShell && connection.relationship_type === 'player' && PlayerHomeComponent
+            ? <PlayerHomeComponent {...actionProps} key={JSON.stringify([user.id, connection.id, connection.club_id, connection.team_id, connection.player_id, connection.permissions.schedule, isFanAccessAllowedForPlan(connection, 'schedule', matchdayPolicy), user.isOfflineProfile === true])}
+                requestSchedule={user.isOfflineProfile ? undefined : request} tokens={theme} />
+            : <FanPlayerCard {...actionProps} hideIdentity={viewerShell} mode={displayMode} />}
+        </FansTheme.Provider>
+      })}
+    </View>
     {!parents.length && !state.loading && !state.connections.some(c => !c.is_owner && c.status === 'active') ? <Text style={styles.helper}>You are not following any players yet. Open a Fan invitation to get started.</Text> : null}
 
 

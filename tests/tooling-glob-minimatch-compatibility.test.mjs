@@ -168,7 +168,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     const { overrides: oldOverrides, ...oldPackage } = before
     const { overrides, ...newPackage } = current
     assert.deepEqual(newPackage, oldPackage, `${scope} direct dependencies and scripts match the exact mobile feature additions`)
-    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.9', 'glob@>=9.0.0 <=14.0.1': '15.0.0', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.10', 'glob@>=9.0.0 <=14.0.1': '15.0.0', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
     const oldLock = previousLock.packages
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
     for (const file of new Set([...Object.keys(oldLock), ...Object.keys(newLock)])) {
@@ -211,7 +211,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       applyQualifiedForgeLock(oldLock)
       applyApprovedMobile150Version(oldPackage, oldLock)
     }
-    oldPackage.overrides.minimatch = '11.0.9'
+    oldPackage.overrides.minimatch = '11.0.10'
     oldPackage.overrides['glob@>=9.0.0 <=14.0.1'] = '15.0.0'
     assert.deepEqual(newPackage, oldPackage)
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
@@ -223,7 +223,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       if (name.endsWith('/glob')) assert.ok(['7.2.3', '15.0.0'].includes(entry.version), `${scope}: affected glob version at ${name}`)
     }
     assert.equal(newLock.packages['node_modules/glob'].version, '15.0.0')
-    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.9')
+    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.10')
     assert.equal(newLock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.0')
   }
 })
@@ -258,7 +258,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
         }
       }
       const minimatch = require('minimatch')
-      assert.equal(require('minimatch/package.json').version, '11.0.9')
+      assert.equal(require('minimatch/package.json').version, '11.0.10')
       assert.equal(minimatch.minimatch('src/index.js', 'src/**/*.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/nested/player.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/notes.txt'), false)
@@ -304,7 +304,7 @@ test('the installed ESLint flat-configuration dependency supports its public ESM
   assert.equal(config.isFileIgnored(path.join(root, 'src', 'index.js')), false)
 })
 
-test('glob 15.0.0 and minimatch 11.0.9 change only the reviewed entries in each lock graph', () => {
+test('glob 15.0.0 and minimatch 11.0.10 change only the reviewed entries in each lock graph', () => {
   const candidate = '10d0e739f0ae06fb4577cde6931e00f9b8a56ef8'
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
@@ -332,9 +332,9 @@ test('glob 15.0.0 and minimatch 11.0.9 change only the reviewed entries in each 
     assert.equal(previousMinimatch.version, '11.0.8')
     before.packages['node_modules/minimatch'] = {
       ...previousMinimatch,
-      version: '11.0.9',
-      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz',
-      integrity: 'sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==',
+      version: '11.0.10',
+      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz',
+      integrity: 'sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==',
     }
     if (scope !== '.') {
       applyQualifiedForgeLock(before)

@@ -14,7 +14,8 @@ const Notifications={useLastNotificationResponse:()=>null};const MOBILE_STARTUP_
 function useFanAppLink(){const link=realUseFanAppLink();window.link=link;return link}function useMobileAuth(){return window.auth}
 const View=({children})=><div>{children}</div>,Text=({children})=><span>{children}</span>,Pressable=({children,onPress})=><button onClick={onPress}>{children}</button>;
 const LoadingScreen=()=> <p>Loading</p>,StartupRecoveryScreen=()=> <p>Recovery</p>,LockedScreen=()=> <p>Locked</p>,ParentHome=()=> <p>Parent home</p>;
-const LoginScreen=()=> <p>Login screen</p>;const FansScreen=({onBack})=><section><p>Fans screen</p><button onClick={onBack}>Close Fans</button></section>;
+const PlayerHome=()=> <p>Player home</p>;
+const LoginScreen=()=> <p>Login screen</p>;const FansScreen=({onBack,PlayerHomeComponent})=><section><p>{PlayerHomeComponent === PlayerHome ? 'Fans screen' : 'Player Home is missing'}</p><button onClick={onBack}>Close Fans</button></section>;
 const FanInvitationScreen=({token,onSignIn,onClose,onAccepted})=><section>Invite {token}<button onClick={onSignIn}>Invitation sign in</button><button onClick={onClose}>Close invitation</button><button onClick={onAccepted}>Accept invitation</button></section>;
 ${extracted.replace("require('./assets/football-player-logo.png')","null")}
 window.root=createRoot(document.getElementById('root'));window.render=()=>window.root.render(<AppContent/>);window.render();`
