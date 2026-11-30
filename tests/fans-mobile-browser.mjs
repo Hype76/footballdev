@@ -3,6 +3,7 @@ import { assertRenderedTextContrast } from './helpers/rendered-text-contrast.mjs
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'esbuild'
+import { parse } from '@babel/parser'
 import { chromium, devices, webkit } from 'playwright'
 import { themeContrastRatio } from '../apps/mobile-core/src/themeContrast.js'
 
@@ -12,6 +13,14 @@ const modules = path.join(root, 'apps/parent-mobile/node_modules')
 const out = 'output/playwright/fans-mobile'
 await mkdir(out, { recursive: true })
 const app = await readFile('apps/parent-mobile/App.js', 'utf8')
+const declarations = parse(app, { sourceType: 'module', plugins: ['jsx'] }).program.body
+const playerHome = ['PlayerHome', 'HomeCollapsibleSection', 'SectionHeading', 'SummaryButton', 'CalendarCard', 'createParentAppPalette', 'createParentAppStyles']
+  .map(name => {
+    const declaration = declarations.find(node => (node.declaration || node).id?.name === name)?.declaration
+      || declarations.find(node => node.id?.name === name)
+    assert.ok(declaration, name)
+    return app.slice(declaration.start, declaration.end)
+  }).join('\n')
 const handler = app.slice(app.indexOf('  function handleChildChange('), app.indexOf('  async function handleOpenMessage('))
 const sectionReset = app.match(/setMoreSection\(\(section\) => section === 'fans' \? section : ''\)/)?.[0]
 assert.ok(sectionReset, 'Authority refresh preserves the Fans route')
@@ -32,11 +41,24 @@ const mocks = {
   'react-native-safe-area-context': `import React from 'react';import {View} from 'react-native';export const SafeAreaView=({children,style})=><View style={[style,{paddingTop:/Android/.test(navigator.userAgent)?24:59,height:'100dvh'}]}>{children}</View>;`,
 }
 const entry = `
-import React,{useState,useEffect,useRef} from 'react'; import {createRoot} from 'react-dom/client';
-import {Alert,AppState,Share,Platform,Linking} from 'react-native';
+import React,{createContext,useContext,useMemo,useState,useEffect,useRef} from 'react'; import {createRoot} from 'react-dom/client';
+import {Alert,AppState,Share,Platform,Linking,View,Text,Pressable,StyleSheet,useWindowDimensions} from 'react-native';
 window.openedResourceUrls=[];Linking.openURL=async url=>{window.openedResourceUrls.push(url)};
 window.phonePlatform=value=>{Platform.OS=value};
 import {FansScreen,clearFanNotificationDevice} from './apps/parent-mobile/src/FansScreen.js';
+import ParentIcon from './apps/parent-mobile/src/ParentIcon.js';
+import {useParentHomeSections} from './apps/parent-mobile/src/useParentHomeSections.js';
+import {TeamLeagueLinkRow} from './apps/mobile-core/src/TeamLeagueLink.js';
+import {supabase as leagueSupabase} from './apps/mobile-core/src/supabase.js';
+import {parentPlayerTeamLeagueScope} from './src/lib/team-league-link.js';
+import {canViewFanNotifications,getFanAccessForPlan,isFanAccessAllowedForPlan} from './src/lib/fans.js';
+import {getFanScheduleStart,upcomingFanSchedule} from './src/lib/fan-schedule.js';
+import {getParentEventPresentation,getParentEventDateTimeLabel} from './apps/parent-mobile/src/parentEventPresentation.js';
+import {getParentCalendarDirectionsUrl} from './apps/parent-mobile/src/parentExperience.js';
+import {getParentBadgeColours,getParentStatusColours,PARENT_FAN_SIGN_IN_COLOURS,PARENT_POLL_SEPARATOR_COLOUR} from './apps/mobile-core/src/parentStatusColours.js';
+import {openVenueDirections} from './apps/mobile-core/src/venueDirections.js';
+const ParentThemeContext=createContext(null),useParentTheme=()=>useContext(ParentThemeContext);
+${playerHome}
 window.clearPhoneNotifications=clearFanNotificationDevice;
 window.user={id:'parent-test',parentPortalLinks:[{id:'first',playerName:'First Child',clubName:'Demo FC',themeAccent:'#414b92',planKey:'large_club',planStatus:'active'},{id:'second',playerName:'Second Child',clubName:'Demo FC',themeAccent:'#414b92',planKey:'large_club',planStatus:'active'}]};
 window.calls=[];window.rows=[];window.saved='';window.alert=null;
@@ -72,7 +94,7 @@ window.rpc=async(name,args)=>{
 };
 window.readRequests=[];window.responses={};window.failRead=false;window.delayRead=false;
 if(phonePreview){
- window.responses.schedule={schedule:[{id:'phone-training',title:'Shared Tuesday training',event_type:'training',date:'2099-11-17',time:'16:00'}]};
+ window.responses.schedule={schedule:[{id:'phone-training',title:'Shared Tuesday training',event_type:'training',date:'2099-11-17',time:'16:00',location:'Demo Training Ground, Ring Road, Demo Town'}]};
  window.responses.matches={matches:[
   {id:'phone-live',status:'live',opponent:'Live visitors',home_away:'home',match_date:'2099-11-15',home_score:1,away_score:0},
   {id:'phone-future',status:'scheduled',opponent:'Next visitors',home_away:'home',match_date:'2099-11-20'},
@@ -104,7 +126,7 @@ function App(){
  useEffect(()=>{${sectionReset}},[selectedLinkId]);
  window.remount=()=>setKey(k=>k+1);window.mode=setMode;window.navigate=()=>{setMoreSection('fans');setActiveTab('more')};window.normalSwitch=id=>handleChildChange(id);
  window.parentSwitchSnapshot=()=>({syncScope:parentSyncScopeRef.current,actionGeneration:parentActionScopeRef.current,requestId:requestIdRef.current,activeActionId,notice});
- return <div data-mode={mode} data-tab={activeTab} data-section={moreSection} style={window.ownerCompact?{padding:16,maxWidth:518,margin:'auto',background:mode==='light'?'#f4f8f7':'#071916'}:undefined}>{!window.ownerCompact?<div data-testid="header">{parentLinks.find(p=>p.id===selectedLinkId)?.playerName}</div>:null}{activeTab==='more'&&moreSection==='fans'?<FansScreen key={key} embedded={!window.standalone} themeMode={appearancePreview?undefined:mode} selectedParentLinkId={selectedLinkId} onSelectedParentLinkChange={id=>handleChildChange(id,{stayOnFans:true})}/>:null}</div>;
+ return <div data-mode={mode} data-tab={activeTab} data-section={moreSection} style={window.ownerCompact?{padding:16,maxWidth:518,margin:'auto',background:mode==='light'?'#f4f8f7':'#071916'}:undefined}>{!window.ownerCompact?<div data-testid="header">{parentLinks.find(p=>p.id===selectedLinkId)?.playerName}</div>:null}{activeTab==='more'&&moreSection==='fans'?<FansScreen key={key} PlayerHomeComponent={PlayerHome} embedded={!window.standalone} themeMode={appearancePreview?undefined:mode} selectedParentLinkId={selectedLinkId} onSelectedParentLinkChange={id=>handleChildChange(id,{stayOnFans:true})}/>:null}</div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
 `
@@ -543,7 +565,7 @@ try {
   await page.getByText('Available',{exact:true}).waitFor();
   await button('Back to Fans').click();
   await page.evaluate(()=>{window.responses.schedule={schedule:[{id:'squad-match',title:'FP TEST Selected squad fixture',date:new Date(Date.now()+86400000).toISOString().slice(0,10),event_type:'match_day',selected_player_names:['Alex Selected','Sam Selected']}]}});
-  await button('Schedule').click();
+  await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
   await page.getByRole('button',{name:'FP TEST Selected squad fixture',exact:true}).click();
   await page.getByText('Selected squad (2)',{exact:true}).waitFor();
   await page.getByText('Alex Selected',{exact:true}).waitFor();
@@ -674,14 +696,24 @@ try {
     const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
     const laterDate=new Date(Date.now()+8*86400000).toISOString().slice(0,10);
     const resource={id:'10000000-0000-4000-8000-000000000021',title:'FP TEST Training card',category:'training'};
-    window.responses={schedule:{schedule:[{id:'later-fixture',title:'FP TEST Later fixture',event_type:'match_day',date:laterDate,time:'14:00'}, {id:'10000000-0000-4000-8000-000000000020:'+date,title:'FP TEST Thursday training',event_type:'training',date,time:'18:00',resources:[resource]}]},resources:{resources:[resource]},open_resource:{accessUrl:'https://synthetic.test/training-card.pdf'},notifications:{notifications:[{id:'training-resource-notice',type:'resource_shared',title:'FP TEST Training resource shared',body:'Open your shared training card.'}]}};
+    window.responses={schedule:{schedule:[{id:'later-fixture',title:'FP TEST Later fixture',event_type:'match_day',date:laterDate,time:'14:00'}, {id:'10000000-0000-4000-8000-000000000020:'+date,title:'FP TEST Thursday training',event_type:'training',date,time:'18:00',location:'Premier Plus Stadium, Kester Way, St Neots PE19',resources:[resource]}]},resources:{resources:[resource]},open_resource:{accessUrl:'https://synthetic.test/training-card.pdf'},notifications:{notifications:[{id:'training-resource-notice',type:'resource_shared',title:'FP TEST Training resource shared',body:'Open your shared training card.'}]}};
     window.remount();
   })
   await page.getByText('FP TEST Player',{exact:true}).waitFor()
   await page.getByRole('heading',{name:'Next up',exact:true}).waitFor()
-  assert.equal(await page.getByRole('button',{name:/FP TEST Later fixture/}).count(),0)
-  await page.getByRole('button',{name:/FP TEST Thursday training.*18:00/}).click()
+  await page.getByLabel('Player actions', { exact: true }).waitFor()
+  await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
+  assert.equal(await page.getByText('Premier Plus Stadium, Kester Way, St Neots PE19', { exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Polls', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Invites', exact: true }).count(), 0)
+  const fixturesToggle = page.getByRole('button', { name: 'Fixtures', exact: true })
+  await page.getByRole('button', { name: 'FP TEST Later fixture', exact: true }).waitFor()
+  await fixturesToggle.click()
+  await page.getByRole('button', { name: 'FP TEST Later fixture', exact: true }).waitFor({ state: 'hidden' })
+  await fixturesToggle.click()
+  await page.getByRole('button', { name: 'FP TEST Thursday training', exact: true }).click()
   await page.getByRole('heading',{name:'FP TEST Thursday training',exact:true}).waitFor()
+  await page.getByText('Premier Plus Stadium, Kester Way, St Neots PE19', { exact: true }).waitFor()
   await button('Open FP TEST Training card').click()
   await page.waitForFunction(()=>window.openedResourceUrls.includes('https://synthetic.test/training-card.pdf'))
   assert.equal(await page.evaluate(()=>window.readRequests.filter(r=>r.action==='open_resource').at(-1).resourceId),'10000000-0000-4000-8000-000000000021')
@@ -774,6 +806,14 @@ try {
       await player.waitFor()
       const corners = await player.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))
       assert.ok(corners >= 14, 'Shared active-player styling')
+      if (relationship === 'player') {
+        await phone.getByRole('heading', { name: 'Next up', exact: true }).waitFor()
+        await phone.getByLabel('Player actions', { exact: true }).waitFor()
+        await phone.getByText('Demo Training Ground', { exact: true }).waitFor()
+        assert.equal(await phone.getByText('Demo Training Ground, Ring Road, Demo Town', { exact: true }).count(), 0)
+        await phone.screenshot({ path: `${out}/${label}-player-home.png` })
+      }
+
       const holdRead = () => phone.evaluate(() => { window.finishRead = null; window.delayRead = true })
       const releaseRead = () => phone.evaluate(() => { window.delayRead = false; window.finishRead() })
       await holdRead()

@@ -1,3 +1,5 @@
+import { canViewFanNotifications, getFanAccessForPlan, isFanAccessAllowedForPlan } from '../../src/lib/fans'
+import { getFanScheduleStart, upcomingFanSchedule } from '../../src/lib/fan-schedule'
 import { adultPlayerNotificationScope, openAdultPlayerNotification, resolveAdultPlayerNotificationOpen } from './src/adultPlayerNotificationsCore'
 import { ClubFeatureWave } from '../mobile-core/src/ClubFeatureWave.js'
 import { MobileSwitch as Switch } from '../mobile-core/src/MobileSwitch.js'
@@ -3251,6 +3253,86 @@ function HomeScreen({ playerAccess, userId, leagueUser, activeActionId, calendar
   )
 }
 
+export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNotifications, onOpen, requestSchedule, SwitchControl, tokens }) {
+  const PlayerSwitch = SwitchControl
+  const theme = useMemo(() => ({ palette: createParentAppPalette(tokens), styles: createParentAppStyles(tokens) }), [tokens])
+  const { palette, styles } = theme
+  const homeSections = useParentHomeSections(leagueUser.id)
+  const [scheduleState, setScheduleState] = useState(null)
+  const [revision, setRevision] = useState(0)
+  const allowed = getFanAccessForPlan(connection, matchdayPolicy).filter(item => connection.permissions[item.key])
+  const canSchedule = allowed.some(item => item.key === 'schedule')
+  const additionalActions = allowed.filter(item => item.key !== 'schedule' && item.key !== 'game_day')
+  const canNotify = canViewFanNotifications(connection, matchdayPolicy)
+
+  useEffect(() => {
+    if (!canSchedule || !requestSchedule) return undefined
+    let current = true
+    void requestSchedule({ connectionId: connection.id, action: 'schedule' }, () => current).then(result => {
+      if (current) setScheduleState({ items: Array.isArray(result.schedule) ? result.schedule : [] })
+    }).catch(() => {
+      if (current) setScheduleState({ failedRevision: revision })
+    })
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') setRevision(value => value + 1)
+    })
+    return () => { current = false; subscription.remove() }
+  }, [canSchedule, connection.id, requestSchedule, revision])
+
+  const schedule = canSchedule && requestSchedule ? scheduleState?.items : null
+  const items = schedule ? upcomingFanSchedule(schedule) : []
+  const [next, ...following] = items
+  const fixtures = following.filter(item => item.event_type === 'match_day')
+  const agenda = following.filter(item => item.event_type !== 'match_day').slice(0, 4)
+  const directions = getParentCalendarDirectionsUrl(next, Platform.OS)
+  const hasAttendance = canSchedule && isFanAccessAllowedForPlan(connection, 'attendance', matchdayPolicy)
+  const hasStats = connection.permissions.game_day && isFanAccessAllowedForPlan(connection, 'stats', matchdayPolicy)
+  const scheduleError = scheduleState?.failedRevision === revision
+  const renderEvent = (item, prominent = false) => <CalendarCard
+    event={{ id: item.id, title: item.title, eventType: item.event_type, startsAt: getFanScheduleStart(item), location: item.location }}
+    key={item.id}
+    onPress={() => onOpen('schedule', { eventId: item.id })}
+    prominent={prominent}
+    showResponse={false}
+    shortVenue
+  />
+
+  return <ParentThemeContext.Provider value={theme}>
+    <View style={styles.screenStack}>
+      {canNotify || hasAttendance || hasStats || canSchedule ? <View accessibilityLabel="Player actions" style={styles.summaryGrid}>
+        {canNotify ? <SummaryButton accessibilityLabel="View notifications" iconKey="notifications" label="Notifications" onPress={() => onOpen('notifications')} /> : null}
+        {hasAttendance ? <SummaryButton iconKey="action.calendar" label="Attendance" onPress={() => onOpen('attendance')} /> : null}
+        {hasStats ? <SummaryButton accessibilityLabel={`View stats for ${connection.player_name}`} iconKey="coach.development" label="Stats" onPress={() => onOpen('stats')} /> : null}
+        {canSchedule ? <SummaryButton disabled={!directions} iconKey="parent.directions" label="Directions" onPress={() => { void openVenueDirections(directions).catch(() => onOpen('schedule', { eventId: next.id })) }} /> : null}
+      </View> : null}
+      <TeamLeagueLinkRow client={leagueSupabase} palette={palette} scope={parentPlayerTeamLeagueScope(leagueUser, leagueUser.parentPortalLinks?.find(link => link.id === connection.id))} styles={styles} />
+      {canSchedule ? <View style={styles.sectionStack}>
+        <SectionHeading copy="Your next fixture or event." title="Next up" />
+        {next ? renderEvent(next, true) : requestSchedule && scheduleError ? (
+          <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.backButton}>
+            <Text style={styles.backButtonText}>Could not load the schedule. Try again</Text>
+          </Pressable>
+        ) : <Text style={styles.helperText}>{!requestSchedule ? 'Connect to check your schedule.' : schedule ? 'No upcoming fixtures or shared events.' : 'Checking the schedule...'}</Text>}
+      </View> : null}
+      {fixtures.length ? <HomeCollapsibleSection title="Fixtures" copy="Your upcoming fixtures." expanded={homeSections.sections.fixtures} disabled={!homeSections.ready} onToggle={() => homeSections.toggle('fixtures')}>{fixtures.map(item => renderEvent(item))}</HomeCollapsibleSection> : null}
+      {agenda.length ? <HomeCollapsibleSection title="Agenda" copy="Training and other shared events." expanded={homeSections.sections.calendar} disabled={!homeSections.ready} onToggle={() => homeSections.toggle('calendar')}>{agenda.map(item => renderEvent(item))}</HomeCollapsibleSection> : null}
+      {homeSections.error ? <Text style={styles.helperText}>{homeSections.error}</Text> : null}
+      {additionalActions.length || canNotify ? <View style={styles.sectionStack}>
+        {additionalActions.map(item => <Pressable accessibilityRole="button" accessibilityLabel={item.key === 'resources' ? 'Resources' : item.label} key={item.key} onPress={() => onOpen(item.key)} style={[styles.compactRow, { borderBottomColor: palette.border, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+          <ParentIcon color={palette.accentText} iconKey={item.icon} size={23} />
+          <Text style={[styles.cardMeta, { flex: 1 }]}>{item.key === 'resources' ? 'Resources' : item.label}</Text>
+          <ParentIcon color={palette.accentText} iconKey="action.open" size={18} />
+        </Pressable>)}
+        {canNotify ? <View style={styles.compactRow}>
+          <ParentIcon color={palette.accentText} iconKey="notifications" size={23} />
+          <Text style={[styles.cardMeta, { flex: 1 }]}>Player notifications</Text>
+          <PlayerSwitch inline accessibilityLabel={`Player notifications for ${connection.player_name}`} disabled={busy} value={connection.notifications_enabled} onValueChange={onNotifications} />
+        </View> : null}
+      </View> : null}
+    </View>
+  </ParentThemeContext.Provider>
+}
+
 function HomeCollapsibleSection({ title, copy, expanded, disabled, onToggle, children }) {
   const { palette, styles } = useParentTheme()
   return (
@@ -3352,11 +3434,11 @@ function MatchDetail({ match, onBack }) {
   )
 }
 
-function CalendarCard({ event, onPress, prominent = false, invitations = [], matches = [], link = {} }) {
+function CalendarCard({ event, onPress, prominent = false, invitations = [], matches = [], link = {}, showResponse = true, shortVenue = false }) {
   const { palette, styles } = useParentTheme()
   const presentation = getParentEventPresentation(event)
   const fixture = event.sourceType === 'match_day' ? matches.find(match => match.id === event.sourceId) : null
-  const responseBadges = fixture ? (fixture.isFanView ? [] : getParentMatchStatusBadges(fixture, invitations, link)) : [getParentAgendaResponseBadge(event, invitations)].filter(Boolean)
+  const responseBadges = !showResponse ? [] : fixture ? (fixture.isFanView ? [] : getParentMatchStatusBadges(fixture, invitations, link)) : [getParentAgendaResponseBadge(event, invitations)].filter(Boolean)
   const eventColor = palette[presentation.tone]
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={event.title} accessibilityHint="Opens event details" onPress={() => onPress(event)} style={({ pressed }) => [styles.card, styles.homeCard, prominent && styles.cardProminent, pressed && styles.pressed]}>
@@ -3365,8 +3447,8 @@ function CalendarCard({ event, onPress, prominent = false, invitations = [], mat
         <View style={styles.compactCopy}>
           <View style={styles.cardTopRow}><Text style={[styles.eventLabel, { color: eventColor }]}>{presentation.label}</Text><Text style={styles.cardDate}>{getParentEventDateTimeLabel(event)}</Text></View>
           <Text style={styles.cardTitle}>{event.title}</Text>
-          <HomeStatusBadges badges={responseBadges} />
-          {event.location ? <View style={styles.locationLine}><ParentIcon color={palette.textMuted} iconKey="location" size={14} /><Text numberOfLines={1} style={[styles.cardMeta, { flex: 1 }]}>{event.location}</Text></View> : null}
+          {showResponse ? <HomeStatusBadges badges={responseBadges} /> : null}
+          {event.location ? <View style={styles.locationLine}><ParentIcon color={palette.textMuted} iconKey="location" size={14} /><Text numberOfLines={1} style={[styles.cardMeta, { flex: 1 }]}>{shortVenue ? event.location.split(',')[0].trim() || event.location : event.location}</Text></View> : null}
         </View>
         <ParentIcon color={palette.accentText} iconKey="action.open" size={22} />
       </View>
@@ -3959,12 +4041,12 @@ function SectionHeading({ copy, title }) {
   )
 }
 
-function SummaryButton({ count = null, disabled = false, iconKey, label, onPress }) {
+function SummaryButton({ accessibilityLabel, count = null, disabled = false, iconKey, label, onPress }) {
   const { palette, styles } = useParentTheme()
   const { width } = useWindowDimensions()
   return (
     <Pressable
-      accessibilityLabel={count === null ? label : `${count} ${label}`}
+      accessibilityLabel={accessibilityLabel || (count === null ? label : `${count} ${label}`)}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
@@ -4131,14 +4213,14 @@ function AppContent() {
   }
   if (!fanLink.ready) return <LoadingScreen message="Checking app invitation..." />
   if (fanLink.route?.kind === 'invite') return <FanInvitationScreen key={`${session.user.id}:${fanLink.route.token}`} token={fanLink.route.token} session={session} onSignIn={() => setFanSignInRoute(fanLink.route)} onClose={fanLink.close} onAccepted={fanLink.accepted} />
-  if (fanLink.route?.kind === 'fans') return <FansScreen onBack={fanLink.close} />
-  if (showFanNotification) return <FansScreen onBack={() => setDismissedFanNotification(fanNotificationId)} />
+  if (fanLink.route?.kind === 'fans') return <FansScreen PlayerHomeComponent={PlayerHome} onBack={fanLink.close} />
+  if (showFanNotification) return <FansScreen PlayerHomeComponent={PlayerHome} onBack={() => setDismissedFanNotification(fanNotificationId)} />
   return (
     <AdultPlayerEntry key={session.user.id} notificationResponse={fanNotification} wasPlayerNotificationHandled={wasPlayerNotificationHandled} onRejectPlayerNotification={rejectPlayerNotification} userId={session.user.id} links={user?.id === session.user.id ? user.parentPortalLinks || [] : []} parentProfilePending={user?.id !== session.user.id && isProfileLoading}
       onSignOut={signOut}
       renderPlayer={({ link, openOtherAccount }) => <ParentHome key={`player:${link.id}`} adultLink={link} openOtherAccount={openOtherAccount} />}
       renderParent={({ openPlayer, playerAccess }) => <ParentHome openPlayer={openPlayer} playerAccess={playerAccess} />}
-      renderFan={(openPlayer) => <FansScreen onBack={openPlayer} backLabel="Open Player account" />} />
+      renderFan={(openPlayer) => <FansScreen PlayerHomeComponent={PlayerHome} onBack={openPlayer} backLabel="Open Player account" />} />
   )
 }
 
