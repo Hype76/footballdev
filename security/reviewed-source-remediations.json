@@ -729,15 +729,15 @@
   "scopeLocks": [
     {
       "scope": "root",
-      "normalisedUtf8Sha256": "5825f9b88036e21cdb602d9396b394db1036be52fc49f9f2031e202d2432dc5e"
+      "normalisedUtf8Sha256": "d8c149987700683cddd03d66d0b81e73b45e4ac5b84b159e9bb90479ed9b1acc"
     },
     {
       "scope": "apps/parent-mobile",
-      "normalisedUtf8Sha256": "6199ec1dd8a36090bac982de8b6b0327e98e2566cc2aceabec56673e4f02ab75"
+      "normalisedUtf8Sha256": "21bbca549af4f53e46e70dfbf955cf81d858fbf4298b238c8507aa0e516bbe00"
     },
     {
       "scope": "apps/coach-mobile",
-      "normalisedUtf8Sha256": "aa7ba758a4d5c0749ca8576ac4f5c5ca8f0ac5fc234de7f4879c969d36271b91"
+      "normalisedUtf8Sha256": "18f4a478c8003b1a9cc374682d7ab67838ec19362e79740fc3f353b54031459c"
     }
   ],
   "patches": [
