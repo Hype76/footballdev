@@ -20,6 +20,8 @@ test('a slow password response can complete after the normal read deadline', asy
   assert.equal(await pending, response)
   assert.equal(getMobileRequestTimeout('https://example.test/auth/v1/token?grant_type=refresh_token', { method: 'POST' }), 8000)
   assert.equal(getMobileRequestTimeout('https://example.test/rest/v1/profile'), 8000)
+  assert.equal(getMobileRequestTimeout('https://example.test/auth/v1/resend', { method: 'POST' }), 20000)
+  assert.equal(getMobileRequestTimeout('https://example.test/auth/v1/resend'), 8000)
 })
 
 test('password requests still abort at a finite deadline without retrying a timeout', async (t) => {

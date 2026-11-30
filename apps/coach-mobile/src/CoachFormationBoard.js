@@ -1054,7 +1054,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       setSaveStage('')
       setBusy(false)
     }
-  }, [board?.id, busy, canEdit, context, hasEditAuthority, loading, match?.id, queuedRetryPending, queuedSaveAcknowledged, refreshPending, routeScope, serverBoardUnavailable, user])
+  }, [board?.id, busy, canEdit, context, hasEditAuthority, loading, matchId, queuedRetryPending, queuedSaveAcknowledged, refreshPending, routeScope, serverBoardUnavailable, user])
 
   useEffect(() => {
     const retry = (state) => { if (state === 'active') void retryQueuedSave() }

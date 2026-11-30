@@ -40,12 +40,13 @@ export function getMobileConnectionErrorMessage(error) {
 
 export function getMobileRequestTimeout(url, options = {}, timeoutMs = 8000) {
   const path = String(url).split('?')[0]
-  if (String(options.method || 'GET').toUpperCase() === 'POST' && path.endsWith('/auth/v1/signup')) return Math.max(timeoutMs, 30000)
+  const isPost = String(options.method || 'GET').toUpperCase() === 'POST'
+  if (isPost && path.endsWith('/auth/v1/signup')) return Math.max(timeoutMs, 30000)
+  if (isPost && path.endsWith('/auth/v1/resend')) return Math.max(timeoutMs, 20000)
   if (isPasswordSignIn(url, options)) {
     return Math.max(timeoutMs, MOBILE_PASSWORD_REQUEST_TIMEOUT_MS)
   }
-  return String(options.method || 'GET').toUpperCase() === 'POST'
-    && path.includes('/rest/v1/rpc/') && MATCH_DAY_WRITE_RPCS.has(path.split('/').at(-1))
+  return isPost && path.includes('/rest/v1/rpc/') && MATCH_DAY_WRITE_RPCS.has(path.split('/').at(-1))
     ? Math.max(timeoutMs, 30000) : timeoutMs
 }
 

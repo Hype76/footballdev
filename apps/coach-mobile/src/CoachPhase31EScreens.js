@@ -1495,8 +1495,14 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
   useEffect(() => () => clearTimeout(attendanceRefresh.current), [attendanceScope])
   const focusedEvent = useRef('')
   focusedEvent.current = matchId || trainingKey
-  useEffect(() => { setAvailabilityConfirm(null); setSelectedPlayerIds([]); setBulkAction(''); availabilitySaving.current = false }, [attendanceScope])
   const availabilitySaving = useRef(false)
+  useEffect(() => {
+    setAvailabilityConfirm(null)
+    setSelectedPlayerIds([])
+    setBulkAction('')
+    if (availabilitySaving.current) setNotice(current => current === 'Saving availability...' ? '' : current)
+    availabilitySaving.current = false
+  }, [attendanceScope, setNotice])
   const [selectedPlayerIds, setSelectedPlayerIds] = useState([])
   const [requestPanelOpen, setRequestPanelOpen] = useState(false)
   const [showEventActions, setShowEventActions] = useState(false)

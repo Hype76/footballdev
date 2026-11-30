@@ -108,21 +108,22 @@ test('actual Parent inline durable failure reports storage failure without claim
   const receipt=await result;assert.equal(Boolean(receipt.saved||receipt.durable),false);assert.equal(typeof receipt.error,'string');assert.equal(f.notices.length,0)
 })
 test('actual Coach late durable write cannot close a newer confirmation',async()=>{
-  const gate=deferred(), confirm={invite:{id:'invite',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}},status:'available'},ref={current:confirm},saving={current:false},closed=[],bulk=[]
+  const gate=deferred(), confirm={invites:[{id:'invite',playerId:'player',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}}],status:'available'},focusedEvent={current:'match-1'},saving={current:false},closed=[],bulk=[],selections=[]
   const run=bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js','recordAvailabilityOnBehalf'),'recordAvailabilityOnBehalf',{
-    availabilityConfirm:confirm,bulkAction:'',availabilitySaving:saving,stale:false,captureAttendanceScope:()=>()=>true,confirmRef:ref,
-    user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:value=>closed.push(value),setSelectedPlayerIds:()=>{},getCoachFriendlyError:(_e,m)=>m,setNotice:()=>{},setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
+    availabilityConfirm:confirm,bulkAction:'',availabilitySaving:saving,stale:false,captureAttendanceScope:()=>()=>true,focusedEvent,
+    user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:value=>closed.push(value),setSelectedPlayerIds:value=>selections.push(value),getCoachFriendlyError:(_e,m)=>m,setNotice:()=>{},setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
   })
-  const response=run('available');ref.current={invite:{id:'new-confirmation'}};gate.resolve({});await response
-  assert.equal(closed.length,0);assert.equal(saving.current,false)
+  const response=run();assert.deepEqual(closed,[null]);assert.equal(saving.current,true)
+  focusedEvent.current='match-2';gate.resolve({});await response
+  assert.deepEqual(closed,[null]);assert.deepEqual(selections,[]);assert.equal(saving.current,false)
 })
 test('actual Coach scope change suppresses stale failure and final UI changes',async()=>{
-  const gate=deferred();let current=true;const confirm={invite:{id:'invite',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}},status:'available'},notices=[],bulk=[]
+  const gate=deferred();let current=true;const confirm={invites:[{id:'invite',playerId:'player',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}}],status:'available'},notices=[],bulk=[]
   const run=bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js','recordAvailabilityOnBehalf'),'recordAvailabilityOnBehalf',{
-    availabilityConfirm:confirm,bulkAction:'',availabilitySaving:{current:false},stale:false,captureAttendanceScope:()=>()=>current,confirmRef:{current:confirm},user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:()=>{},setSelectedPlayerIds:()=>{},getCoachFriendlyError:(_e,m)=>m,setNotice:value=>notices.push(value),setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
+    availabilityConfirm:confirm,bulkAction:'',availabilitySaving:{current:false},stale:false,captureAttendanceScope:()=>()=>current,focusedEvent:{current:'match-1'},user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:()=>{},setSelectedPlayerIds:()=>{},getCoachFriendlyError:(_e,m)=>m,setNotice:value=>notices.push(value),setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
   })
-  const response=run('available');current=false;gate.reject(new Error('Synthetic storage error'));await response
-  assert.equal(notices.length,0);assert.deepEqual(bulk,['available'])
+  const response=run();assert.deepEqual(notices,['Saving availability...']);current=false;gate.reject(new Error('Synthetic storage error'));await response
+  assert.deepEqual(notices,['Saving availability...']);assert.deepEqual(bulk,['available'])
 })
 test('actual own-Coach handler rejects known closed occurrence before local enqueue',async()=>{
   let calls=0
