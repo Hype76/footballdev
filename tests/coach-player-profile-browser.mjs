@@ -26,6 +26,7 @@ import {CAPABILITIES,getFeatureAccess} from './src/lib/paywall-access.js';
 import {sendNewMatchdayParentInvites} from './apps/mobile-core/src/coachParentAutoInvite.js';
 import {getCoachParentInviteStatus} from './apps/mobile-core/src/coachParentInviteStatus.js';
 import {formatUkDate} from './src/lib/date-format.js';
+import {formatFootballSeasonLabel} from './src/lib/football-season.js';
 import {PLAYER_SECTIONS} from './src/lib/player-participation.js';
 import {withMobileAsyncTimeout} from './apps/mobile-core/src/http.js';
 const BrandLoader=()=>null,useConfirmedConnectionIssue=v=>v,useConfirmedConnectionMessage=v=>v,getMobileIconName=()=> 'person',message=e=>e.message;
@@ -42,7 +43,7 @@ const getCoachPlayerDetail=async(user,id)=>{
  window.requests.push(id);
  if(window.hold===id)await new Promise(resolve=>window.pending[id]=resolve);
  if(window.fail){window.fail=false;throw new Error('Player details could not be loaded.');}
- return {player:{...players.find(p=>p.id===id),notes:'Private profile for '+id},parentLinks,matchStats:{year:2026,matchdaySquad:6,goals:3,assists:2},fields:[],sessions:[],evaluations:[normalizeCoachPlayerEvaluation({id:'evaluation-a-'+id,player_id:id,date:'2026-09-15',session:'FP TEST Session',feedback_form_name:'FP TEST Saved Review A',status:'Submitted',average_score:7,comments:{overall:'Development notes'},scores:{Finishing:7,'Restricted manager score':9,'Unknown hidden score':10},form_responses:{rating:7,choices:['near','far'],ready:false,repetitions:0,note:'Exact A response for '+id,restricted:'Restricted private response',invalid:'Malformed rank response',unknown:'Unmatched snapshot response'},feedback_form_snapshot:{fields:[{id:'rating',label:'Finishing',minimumRoleRank:20},{id:'choices',label:'Chosen targets',options:[{value:'near',label:'Near post'},{value:'far',label:'Far post'}]},{id:'ready',label:'Ready'},{id:'repetitions',label:'Repetitions'},{id:'note',label:'Saved review note',options:{invalid:true}},{id:'restricted',label:'Restricted manager score',minimumRoleRank:80},{id:'invalid',label:'Malformed field',minimumRoleRank:'invalid'}]}}),normalizeCoachPlayerEvaluation({id:'evaluation-b-'+id,player_id:id,date:'2026-09-14',session:'FP TEST Session B',status:'Submitted',average_score:5,comments:{overall:'Exact B summary for '+id},scores:{'Legacy finishing':5},form_responses:{legacy:'Exact B response for '+id}}),normalizeCoachPlayerEvaluation({id:'wrong-player-evaluation',player_id:'wrong-player',date:'2026-09-13',session:'Wrong player',scores:{},comments:{}})]};
+ return {player:{...players.find(p=>p.id===id),notes:'Private profile for '+id},parentLinks,matchStats:{season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,goals:3,assists:2},fields:[],sessions:[],evaluations:[normalizeCoachPlayerEvaluation({id:'evaluation-a-'+id,player_id:id,date:'2026-09-15',session:'FP TEST Session',feedback_form_name:'FP TEST Saved Review A',status:'Submitted',average_score:7,comments:{overall:'Development notes'},scores:{Finishing:7,'Restricted manager score':9,'Unknown hidden score':10},form_responses:{rating:7,choices:['near','far'],ready:false,repetitions:0,note:'Exact A response for '+id,restricted:'Restricted private response',invalid:'Malformed rank response',unknown:'Unmatched snapshot response'},feedback_form_snapshot:{fields:[{id:'rating',label:'Finishing',minimumRoleRank:20},{id:'choices',label:'Chosen targets',options:[{value:'near',label:'Near post'},{value:'far',label:'Far post'}]},{id:'ready',label:'Ready'},{id:'repetitions',label:'Repetitions'},{id:'note',label:'Saved review note',options:{invalid:true}},{id:'restricted',label:'Restricted manager score',minimumRoleRank:80},{id:'invalid',label:'Malformed field',minimumRoleRank:'invalid'}]}}),normalizeCoachPlayerEvaluation({id:'evaluation-b-'+id,player_id:id,date:'2026-09-14',session:'FP TEST Session B',status:'Submitted',average_score:5,comments:{overall:'Exact B summary for '+id},scores:{'Legacy finishing':5},form_responses:{legacy:'Exact B response for '+id}}),normalizeCoachPlayerEvaluation({id:'wrong-player-evaluation',player_id:'wrong-player',date:'2026-09-13',session:'Wrong player',scores:{},comments:{}})]};
 };
 ${helpers}
 ${screen}
@@ -77,6 +78,7 @@ try {
   assert.equal(await page.getByLabel('Search Players',{exact:true}).count(),0)
   assert.equal(await page.getByText('FP TEST Player 11',{exact:true}).count(),0)
   await page.getByRole('button',{name:'Show match stats',exact:true}).click()
+  await page.getByText('Season 26/27',{exact:true}).waitFor()
   await page.getByText('Matchday squad',{exact:true}).waitFor()
   await page.getByRole('button',{name:'Show player details',exact:true}).click()
   await page.getByText('No Session history.',{exact:true}).waitFor()

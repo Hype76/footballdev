@@ -7,6 +7,7 @@ import { buildCoachCalendarEvents, buildCoachHomeCalendarEvents } from './coachC
 import { normalizeCoachDevelopmentField, normalizeCoachDevelopmentForm, normalizeCoachDevelopmentRecord, normalizeCoachResource,
   normalizeCoachChatRoom, normalizeCoachChatMessage, normalizeCoachMessage, normalizeCoachPoll, normalizeCoachInvite, summarizeCoachInvites, collapseCoachInvitesByPlayer } from './coachPhase31ECore.js'
 import { buildCoachHomeOperationalSnapshot } from './coachPhase31GCore.js'
+import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { calculatePlayerPlayingTime } from '../../../src/lib/domain/player-playing-time.js'
 import { normalizeClubPlayerType, attachPlayerTypeRules } from '../../../src/lib/player-participation.js'
 
@@ -114,9 +115,14 @@ function developmentWorkspace(records) {
 
 export async function loadCoachOfflineContext(user,context,{isCurrent=()=>true,onResource=async()=>{},onMedia=async()=>{},onMatch=async()=>{},onStage=()=>{},beforePage,deferMediaAuthorization=false,rpc=defaultRpc,authorizeMedia=authorizeCoachOfflineMedia}={}) {
   assertContext(user,context)
-  const records={},onlineOnly=[]
-  let resourceCount=0
   const assertCurrent=()=>{if(!isCurrent()) throw new Error('coach_offline_cancelled')}
+  assertCurrent()
+  const records={},onlineOnly=[]
+  const season = getCurrentFootballSeasonDateRange()
+  const seasonScoring = withMobileAsyncTimeout(() => rpc('get_end_season_stats_range', {
+    team_id_value: context.teamId, start_date_value: season.startDate, end_date_value: season.endDate,
+  }), { timeoutMs: 10000 }).then(result => !result?.error && Array.isArray(result?.data) ? result.data : []).catch(() => [])
+  let resourceCount=0
   const emit=async(cacheKey,value,count=Array.isArray(value) ? value.length : 1)=>{
     assertCurrent();await onResource({cacheKey,value,complete:true,count});assertCurrent();resourceCount++
   }
@@ -232,16 +238,16 @@ export async function loadCoachOfflineContext(user,context,{isCurrent=()=>true,o
     }
   }
   await emit('phase31e:chat',chat,chat.staff.length+chat.parent.length)
-  const year=Number(new Intl.DateTimeFormat('en-GB',{year:'numeric',timeZone:'Europe/London'}).format(new Date()))
-  const yearMatches=(records.matches || []).filter(item=>item.team_id===context.teamId && text(item.match_date)>=`${year}-01-01` && text(item.match_date)<`${year+1}-01-01`)
+  const scoringByPlayer = new Map((await seasonScoring).filter(row => row.team_id === context.teamId).map(row => [row.player_id, row]))
+  const seasonMatches = (records.matches || []).filter(item => item.team_id === context.teamId && text(item.match_date) >= season.startDate && text(item.match_date) <= season.endDate)
   for(const player of records.normalizedPlayers || []) {
-    const scoring=(records.scoring || []).find(item=>item.player_id===player.id)
-    const completed=yearMatches.filter(item=>item.status==='full_time')
+    const scoring=scoringByPlayer.get(player.id)
+    const completed=seasonMatches.filter(item=>item.status==='full_time')
     const time=calculatePlayerPlayingTime(completed,records.startingSquads || [],records.events || [],player.id)
-    const squad=(records.squadDecisions || []).filter(item=>item.player_id===player.id && item.status==='selected' && yearMatches.some(match=>match.id===item.match_day_id && !['cancelled','postponed'].includes(match.status) && (match.status==='full_time' || match.concluded_at))).length
+    const squad=(records.squadDecisions || []).filter(item=>item.player_id===player.id && item.status==='selected' && seasonMatches.some(match=>match.id===item.match_day_id && !['cancelled','postponed'].includes(match.status) && (match.status==='full_time' || match.concluded_at))).length
     await emit(`playerDetail:${player.id}`,{player,evaluations:(records.evaluations || []).filter(row=>row.player_id===player.id).sort(byDate('date')).map(normalizeCoachPlayerEvaluation),
       fields:(records.fields || []).map(normalizeCoachPlayerField),parentLinks:(records.parentLinks || []).filter(row=>row.player_id===player.id),parentLinksError:'',
-      matchStats:{year,matchdaySquad:squad,goals:scoring ? Number(scoring.goals) : null,assists:scoring ? Number(scoring.assists) : null,playerOfTheMatch:scoring ? Number(scoring.motm_votes) : null,playingMinutes:time.minutes,playingTimeMatches:time.recordedMatches},matchStatsError:'',
+      matchStats:{season,matchdaySquad:squad,goals:scoring ? Number(scoring.goals) : null,assists:scoring ? Number(scoring.assists) : null,playerOfTheMatch:scoring ? Number(scoring.motm_votes) : null,playingMinutes:time.minutes,playingTimeMatches:time.recordedMatches},matchStatsError:'',
       sessions:(records.sessionPlayers || []).filter(row=>row.player_id===player.id).map(row=>{const session=(records.sessions || []).find(item=>item.id===row.session_id);return {id:row.session_id,notes:row.notes || '',sessionDate:session?.session_date || '',sessionType:session?.session_type || '',status:session?.status || '',title:session?.title || ''}})})
   }
   await emit('home',{...buildCoachHomeOperationalSnapshot({matches:records.normalizedMatches,sessions:records.normalizedSessions,calendar:buildCoachHomeCalendarEvents({calendarEvents}),

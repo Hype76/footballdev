@@ -1,6 +1,7 @@
 import { assertPasswordPolicy } from '../../../src/lib/password-policy.js'
 import { getMobileRuntimeConfig } from './config'
 import { fetchJsonWithTimeout } from './http'
+import { getMobileConnectionErrorMessage } from './mobileFetchCore'
 import { getAccessToken, supabase } from './supabase'
 import { requestFreshCoachSignup } from '../../../src/lib/fresh-coach-signup.js'
 
@@ -39,6 +40,9 @@ export async function createMobileAccount({ appRole, name, email, password, team
         ...(appRole === 'coach' ? { club_name: clubName, signup_plan_key: 'matchday' } : {}) },
     },
   })
+  if (error?.code === 'weak_password' || (error?.status === 422 && /password is known to be weak/i.test(error.message || ''))) {
+    throw new Error('Choose a stronger, unique password before we can request a verification code.')
+  }
   if (error) throw error
   if (appRole === 'coach' && data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
     try {
@@ -56,10 +60,17 @@ export async function verifyMobileAccount(email, token) {
   const code = String(token || '').trim()
   if (!/^\d{6,10}$/.test(code)) throw new Error('Enter the verification code from your newest email.')
   const { error } = await supabase.auth.verifyOtp({ email: String(email || '').trim().toLowerCase(), token: code, type: 'signup' })
-  if (error) throw new Error('That code could not be verified. Use the newest email or request another code.')
+  if (error) throw new Error(getMobileConnectionErrorMessage(error) || 'That code could not be verified. Use the newest email or request another code.')
 }
 
 export async function resendMobileAccountCode(email) {
   const { error } = await supabase.auth.resend({ type: 'signup', email: String(email || '').trim().toLowerCase() })
-  if (error) throw new Error('Another code could not be sent yet. Wait a minute and try again.')
+  if (!error) return
+  if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
+    throw new Error('A new code was requested too recently. Wait a minute before trying again.')
+  }
+  if (getMobileConnectionErrorMessage(error)) {
+    throw new Error('We could not confirm the request. Check your inbox and junk folder before trying again.')
+  }
+  throw new Error('We could not request a new code. Please try again in a moment.')
 }

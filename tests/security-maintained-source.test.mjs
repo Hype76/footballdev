@@ -120,7 +120,7 @@ test('changed advisory, upstream patch, published version or registry integrity 
     ['https://registry.npmjs.org/glob/7.2.3', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/glob', value => { value.versions['7.2.4'] = {} }],
     ['https://registry.npmjs.org/glob', value => { value.versions['8.1.1'] = {} }],
-    ['https://registry.npmjs.org/glob/latest', value => { value.version = '14.0.7' }],
+    ['https://registry.npmjs.org/glob/latest', value => { value.version = '15.0.1' }],
     ['https://registry.npmjs.org/glob/latest', value => { value.dist.integrity = 'substituted' }],
     ['https://registry.npmjs.org/glob/latest', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/minimatch/latest', value => { value.version = '99.0.0' }],

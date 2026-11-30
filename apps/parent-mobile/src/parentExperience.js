@@ -389,8 +389,11 @@ export function getParentCalendarGroups(events, now = new Date()) {
   for (const event of Array.isArray(events) ? events : []) {
     const eventBoundaryTimestamp = toTimestamp(event?.endsAt || event?.startsAt)
     const parts = getParentProductDateTimeParts(event?.startsAt || event?.calendarDate)
-    const isTerminal = Boolean(event?.cancelledAt)
-      || ['cancelled', 'closed', 'expired'].includes(normalizeText(event?.status).toLowerCase())
+    const status = normalizeText(event?.status).toLowerCase()
+    const trainingResponseClosed = normalizeText(event?.eventType).toLowerCase() === 'training'
+      && normalizeText(event?.responseState).toLowerCase() === status
+    const isTerminal = Boolean(event?.cancelledAt) || ['cancelled', 'postponed', 'completed', 'full_time'].includes(status)
+      || (!trainingResponseClosed && ['closed', 'expired'].includes(status))
     const isPast = parts.isAllDay
       ? parts.date < today
       : eventBoundaryTimestamp > 0 && eventBoundaryTimestamp <= nowTimestamp
@@ -402,7 +405,8 @@ export function getParentCalendarGroups(events, now = new Date()) {
     }
   }
 
-  upcoming.sort((left, right) => toTimestamp(left?.startsAt) - toTimestamp(right?.startsAt))
+  const wallTime = event => getParentProductWallTimeSortTimestamp(event?.startsAt || event?.calendarDate)
+  upcoming.sort((left, right) => wallTime(left) - wallTime(right))
   recent.sort((left, right) => toTimestamp(right?.startsAt) - toTimestamp(left?.startsAt))
 
   return { recent, upcoming }
@@ -410,9 +414,12 @@ export function getParentCalendarGroups(events, now = new Date()) {
 
 export function getParentHomeModel({ calendarEvents, matches, messages, now = new Date(), polls }) {
   const matchGroups = getParentMatchGroups(matches, now)
-  const calendarGroups = getParentCalendarGroups(calendarEvents, now)
-  const nextMatch = matchGroups.upcoming[0] || null
-  const nextCalendarEvent = calendarGroups.upcoming[0] || null
+  const matchIds = new Set([...matchGroups.upcoming, ...matchGroups.recent].map(match => normalizeText(match?.id)).filter(Boolean))
+  const uniqueCalendarEvents = (Array.isArray(calendarEvents) ? calendarEvents : []).filter(event =>
+    event.eventType !== 'match_day' || !matchIds.has(normalizeText(event.sourceId || event.id)))
+  const calendarGroups = getParentCalendarGroups(uniqueCalendarEvents, now)
+  const nextMatch = matchGroups.upcoming.find(match => match && !['cancelled', 'postponed'].includes(normalizeText(match.status).toLowerCase())) || null
+  const nextCalendarEvent = calendarGroups.upcoming.find(event => getParentProductDateTimeParts(event.startsAt || event.calendarDate).isValid) || null
   const nextMatchTime = getParentProductWallTimeSortTimestamp(
     nextMatch?.matchDate ? `${nextMatch.matchDate}T${nextMatch.kickoffTime || '23:59:59'}` : '',
   )

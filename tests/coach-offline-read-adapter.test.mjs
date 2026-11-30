@@ -58,7 +58,16 @@ test('full adapter emits real existing DTOs, every fixture and detail with await
   }
   const saved=new Map(),fixtures=[],media=[],keys=[]
   let saving=false
-  const result=await loadCoachOfflineContext(user,context,{rpc:async(_name,params)=>{keys.push(params.resource_key);return {data:envelope(params.resource_key,families[params.resource_key])}},
+  const result=await loadCoachOfflineContext(user,context,{rpc:async(name,params)=>{
+    if (name === 'get_end_season_stats_range') {
+      assert.equal(params.team_id_value, context.teamId)
+      assert.match(params.start_date_value, /^\d{4}-07-01$/)
+      assert.match(params.end_date_value, /^\d{4}-06-30$/)
+      return { data: [{ team_id: context.teamId, player_id: player.id, goals: 4, assists: 2, motm_votes: 1 }] }
+    }
+    keys.push(params.resource_key)
+    return {data:envelope(params.resource_key,families[params.resource_key])}
+  },
     onResource:async entry=>{assert.equal(saving,false);saving=true;await Promise.resolve();assert.equal(entry.complete,true);saved.set(entry.cacheKey,entry.value);saving=false},
     onMatch:async value=>fixtures.push(value),onMedia:async value=>media.push(value)})
   assert.deepEqual(keys,COACH_OFFLINE_RESOURCE_KEYS)
@@ -66,7 +75,10 @@ test('full adapter emits real existing DTOs, every fixture and detail with await
   assert.equal(saved.get('players')[0].playerName,'Adult Player')
   assert.equal(saved.get('players')[0].playerTypeRules.canLeague,true)
   assert.equal(saved.get(`sessionDetail:${session.id}`).players[0].playerName,'Adult Player')
-  assert.equal(saved.get(`playerDetail:${player.id}`).evaluations[0].formName,'Form')
+  const playerDetail = saved.get(`playerDetail:${player.id}`)
+  assert.equal(playerDetail.evaluations[0].formName, 'Form')
+  assert.equal(playerDetail.matchStats.goals, 4)
+  assert.equal(playerDetail.matchStats.playerOfTheMatch, 1)
   assert.equal(saved.get(`chatMessages:staff:${id(50)}`)[0].body,'Message')
   assert.equal(fixtures.length,1)
   assert.equal(fixtures[0].events[0].scorerName,'Adult Player')

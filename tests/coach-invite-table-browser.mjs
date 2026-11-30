@@ -15,11 +15,11 @@ const inviteTile=source.slice(source.indexOf('function CoachInviteTile('),source
 const domain=source.slice(source.indexOf('function InvitesDomain('))
 const core=source.match(/import \{\s+COACH_PHASE_31E_BACKEND_DELTAS,[\s\S]*?from '..\/..\/mobile-core\/src\/coachPhase31ECore'/)[0].replace('../../mobile-core/src/coachPhase31ECore','./apps/mobile-core/src/coachPhase31ECore.js')
 const names=['Brendan Templeton','Ethan Clarke','Finn Saunders','Freddie Norman','Freddy Davison','Jenson Bailey','Josh Allen','Joshua Mcgrory','Kaylan Thorley','Kyle De Dominicis','Lewis Gibbs','Louis Burton','Marcell Danner','Mason Wright','Salvador','Stanley Mcgaw','Thadeous Knight']
-const entry=`import {boundCoachOfflineResource} from './apps/mobile-core/src/coachPhase31FCore.js';import {hasCompleteCoachAvailabilitySnapshot} from './apps/mobile-core/src/coachAvailabilityCache.js';import {canRespondToCoachInviteOnBehalf} from './apps/mobile-core/src/coachPhase31ECore.js';import {useMobileActivity} from './apps/mobile-core/src/MobileActivityContext.js';import {useCoachMatchInvites} from './apps/coach-mobile/src/useCoachMatchInvites.js';
+const entry=`import {boundCoachOfflineResource} from './apps/mobile-core/src/coachPhase31FCore.js';import {hasCompleteCoachAvailabilitySnapshot} from './apps/mobile-core/src/coachAvailabilityCache.js';import {canRespondToCoachInviteOnBehalf,getCoachInviteAvailabilityTargets} from './apps/mobile-core/src/coachPhase31ECore.js';import {useMobileActivity} from './apps/mobile-core/src/MobileActivityContext.js';import {useCoachMatchInvites} from './apps/coach-mobile/src/useCoachMatchInvites.js';
 import {useAttendanceUiGuard,useAttendanceOutbox} from './apps/mobile-core/src/useAttendanceOutbox.js';
 import {AttendancePendingRows} from './apps/mobile-core/src/AttendancePendingRows.js';
 import React,{useState,useEffect,useMemo,useRef,useCallback}from'react';import{createRoot}from'react-dom/client';import{View,Text,StyleSheet,Pressable,Modal,Alert,KeyboardAvoidingView,TextInput,Platform,ScrollView}from'react-native';import MaterialIcons from'@expo/vector-icons/MaterialIcons';import{CoachMatchInviteTable}from'./apps/coach-mobile/src/CoachMatchInviteTable.js';import{InviteStatusBadge}from'./apps/mobile-core/src/InviteStatusBadge.js';import{createMatchInvitesTheme}from'./apps/coach-mobile/src/coachThemeCore.js';import{createCoachScrollBounds}from'./apps/coach-mobile/src/coachScrollBounds.js';${core}
-import {getMatchDayDisplayParts} from './src/lib/matchday-display.js';const getCoachInviteHistory=async()=>({firstEmailSentAt:'2026-09-10T17:46:00Z',emailSends:3,resendRequests:2,recentEmailSends:['2026-09-15T10:00:00Z'],recentResendRequests:[{at:'2026-09-17T07:09:00Z',queued:2,failed:0},{at:'2026-09-15T12:38:00Z',queued:2,failed:0}]});const commandStores=new Map();const commandScope=(user,context)=>JSON.stringify([user.id,context.id]);const readCoachAttendanceCommands=async(user,context)=>commandStores.get(commandScope(user,context))||[];const updateCoachAttendanceCommands=async(user,context,change)=>{const key=commandScope(user,context),next=change(commandStores.get(key)||[]);commandStores.set(key,next);return next};window.availabilityWrites=[];window.coachAttendanceWrites=[];const setCoachInviteAvailabilityOnBehalf=async(u,invite,status)=>{if(window.failAvailability)throw new Error('Synthetic save failed');window.availabilityWrites.push({id:invite.playerId,status});return{changed:true}};const submitOwnTrainingCoachAttendance=async(u,attendance,status)=>{window.coachAttendanceWrites.push({id:attendance.id,status});return{changed:true,status}};
+import {getMatchDayDisplayParts} from './src/lib/matchday-display.js';const getCoachInviteHistory=async()=>({firstEmailSentAt:'2026-09-10T17:46:00Z',emailSends:3,resendRequests:2,recentEmailSends:['2026-09-15T10:00:00Z'],recentResendRequests:[{at:'2026-09-17T07:09:00Z',queued:2,failed:0},{at:'2026-09-15T12:38:00Z',queued:2,failed:0}]});const commandStores=new Map();const commandScope=(user,context)=>JSON.stringify([user.id,context.id]);const readCoachAttendanceCommands=async(user,context)=>commandStores.get(commandScope(user,context))||[];const updateCoachAttendanceCommands=async(user,context,change)=>{const key=commandScope(user,context),next=change(commandStores.get(key)||[]);commandStores.set(key,next);return next};window.availabilityWrites=[];window.coachAttendanceWrites=[];const setCoachInviteAvailabilityOnBehalf=async(u,invite,status)=>{if(window.failAvailability)throw new Error('Synthetic save failed');if(window.holdAvailability)await new Promise(resolve=>{window.finishAvailability=resolve});window.availabilityWrites.push({id:invite.playerId,status});return{changed:true}};const submitOwnTrainingCoachAttendance=async(u,attendance,status)=>{window.coachAttendanceWrites.push({id:attendance.id,status});return{changed:true,status}};
 import {formatFixtureDateTime} from './src/lib/calendar-datetime-integrity.js';
 import {formatParentProductDateTime} from './apps/mobile-core/src/parentDateTimeCore.js';const config={isProduction:true};const getCoachFriendlyError=e=>e.message;window.sends=[];window.followups=[];window.previews=[];const previewCoachInviteResend=async(user,invite,options)=>{window.previews.push({playerId:invite.playerId,key:options.idempotencyKey});return {recipientCount:1,recipients:[{address:invite.playerId+'@example.invalid'}],renewalRequired:false,expectedRenewalRequests:[],alreadyCompleted:false}};let followUpKey=0;const createCoachFollowUpKey=()=>String(++followUpKey);const recordCoachInviteIntent=async(user,invite,action,options)=>{if(action==='follow_up')window.followups.push({playerId:invite.playerId,...options});else window.sends.push(invite.playerId);return{recipientCount:1}};Alert.alert=(title,message,buttons)=>window.alert={title,message,buttons};
 const fixtureSnapshots=new Map();const readSavedMatchInvites=async(user,context)=>fixtureSnapshots.get(user.id+':'+context.id);const createMatchInviteSaver=(user,context,fixtureId)=>async snapshot=>{window.cacheWrites=(window.cacheWrites||0)+1;if(window.fixtureSaveFailure)throw Error('Synthetic save failed');fixtureSnapshots.set(user.id+':'+context.id,{fixtureId,rows:snapshot.rows,checkedAt:snapshot.checkedAt,availabilityCacheVersion:1})};
@@ -54,23 +54,28 @@ try{
  const boxes=()=>page.getByRole('checkbox')
  await boxes().first().click()
  await page.getByRole('button',{name:'Mark unavailable',exact:true}).click()
- await page.getByRole('heading',{name:'Mark player unavailable?',exact:true}).waitFor()
+ await page.getByRole('heading',{name:'Confirm unavailability',exact:true}).waitFor()
  await page.getByText(/It does not sign in as or impersonate the Parent or Player/).waitFor()
  assert.deepEqual(await page.evaluate(()=>window.availabilityWrites),[])
  await page.evaluate(()=>window.failAvailability=true)
  await page.getByRole('button',{name:'Confirm response',exact:true}).click()
- await page.getByText('Synthetic save failed',{exact:true}).last().waitFor()
- await page.evaluate(()=>window.failAvailability=false)
+ await page.getByText(/1 could not be saved and remain selected.*Synthetic save failed/).last().waitFor()
+ await page.evaluate(()=>{window.failAvailability=false;window.holdAvailability=true})
+ await page.getByRole('button',{name:'Mark unavailable',exact:true}).click()
  await page.getByRole('button',{name:'Confirm response',exact:true}).click()
  await page.getByRole('button',{name:'Confirm response',exact:true}).waitFor({state:'hidden'})
+ await page.waitForFunction(()=>typeof window.finishAvailability==='function')
+ assert.deepEqual(await page.evaluate(()=>window.availabilityWrites),[],'Confirmation closes before the response has saved')
+ await page.evaluate(()=>{window.holdAvailability=false;window.finishAvailability()})
+ await page.getByText('Recorded Unavailable for 1 player.',{exact:true}).waitFor()
  assert.deepEqual(await page.evaluate(()=>window.availabilityWrites),[{id:'player-0',status:'unavailable'}])
  await page.evaluate(()=>{window.fixtureRows=window.rows.map((row,i)=>i===9?{...row,participationRemoved:true}:row)})
  await page.getByRole('button',{name:'Refresh this fixture'}).click()
  const removedPlayer=page.getByRole('checkbox',{name:/Kyle De Dominicis, Removed/})
  await removedPlayer.waitFor();await removedPlayer.click()
  await page.getByText(/This player was removed from this match/).waitFor()
- assert.equal(await page.getByRole('button',{name:'Mark unavailable',exact:true}).count(),0)
- assert.equal(await page.getByRole('button',{name:'Accept on behalf of player',exact:true}).count(),0)
+ assert.equal(await page.getByRole('button',{name:'Mark unavailable',exact:true}).isEnabled(),false)
+ assert.equal(await page.getByRole('button',{name:'Accept on behalf of player',exact:true}).isEnabled(),false)
  assert.equal(await page.getByRole('button',{name:'Resend 1 invite',exact:true}).isEnabled(),true)
  assert.equal(await page.getByRole('button',{name:'Send follow-up message',exact:true}).isEnabled(),false)
  assert.deepEqual(await page.evaluate(()=>window.sends),[])

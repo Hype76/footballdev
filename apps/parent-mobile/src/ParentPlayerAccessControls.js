@@ -17,7 +17,7 @@ export function ParentPlayerAccessControls({ links, disabled = false, onRemove, 
   )
   const close = () => { if (!submitting.current) { setTarget(null); setError('') } }
   const confirm = async () => {
-    if (submitting.current || disabled || !target) return
+    if (submitting.current || disabled || !target || !onRemove) return
     submitting.current = true
     setBusy(true)
     setError('')
@@ -31,11 +31,11 @@ export function ParentPlayerAccessControls({ links, disabled = false, onRemove, 
       <Text style={[textStyle, { fontSize: 17, fontWeight: '800' }]}>{link.playerName}</Text>
       <Text style={textStyle}>{[link.clubName, link.teamName].filter(Boolean).join(' | ') || 'No Team assigned'}</Text>
       </View>
-      {canRemoveOwnParentAccess(link) ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove my access to ${link.playerName}`} accessibilityHint="Opens a confirmation. Your access is not removed yet." accessibilityState={{ disabled }} disabled={disabled} onPress={() => { setTarget(link); setError('') }} style={{ width: 44, height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 22, opacity: disabled ? 0.5 : 1 }}>
+      {onRemove && canRemoveOwnParentAccess(link) ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove my access to ${link.playerName}`} accessibilityHint="Opens a confirmation. Your access is not removed yet." accessibilityState={{ disabled }} disabled={disabled} onPress={() => { setTarget(link); setError('') }} style={{ width: 44, height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 22, opacity: disabled ? 0.5 : 1 }}>
         <ParentIcon iconKey="fan.remove" color={palette.danger} size={21} />
       </Pressable> : null}
     </View>) : <Text style={textStyle}>No active player links are available.</Text>}
-    {disabled ? <Text style={textStyle}>Connect and wait for any current action to finish before removing access.</Text> : null}
+    {disabled && onRemove ? <Text style={textStyle}>Connect and wait for any current action to finish before removing access.</Text> : null}
     {target ? <Modal animationType="fade" transparent visible onRequestClose={close}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.7)' }}>
         <ScrollView style={{ flexGrow: 0, maxHeight: '85%' }} contentContainerStyle={{ padding: 20, gap: 16, borderRadius: 18, backgroundColor: palette.card }} keyboardShouldPersistTaps="handled">

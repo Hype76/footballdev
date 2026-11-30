@@ -43,6 +43,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
   const [loading, setLoading] = useState(true)
   const [matches, setMatches] = useState([])
   const [selectedMatchId, setSelectedMatchId] = useState('')
+  const [standaloneScope, setStandaloneScope] = useState('')
   const [players, setPlayers] = useState([])
   const [readyScope, setReadyScope] = useState('')
   const [snapshotScope, setSnapshotScope] = useState('')
@@ -68,6 +69,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     if (!hasCurrentData) {
       setReadyScope('')
       setSelectedMatchId('')
+      setStandaloneScope('')
     }
     setStale(true)
     const remoteResult = Promise.all([
@@ -133,15 +135,16 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
 
   const boardRendered = readyScope === authorityScope && (!error || snapshotScope === authorityScope)
   const selectedMatch = matches.find((item) => item.id === selectedMatchId) || null
-  const clearSelectedMatch = useCallback(() => setSelectedMatchId(''), [])
+  const boardOpen = Boolean(selectedMatch || standaloneScope === authorityScope)
+  const clearSelectedMatch = useCallback(() => { setSelectedMatchId(''); setStandaloneScope('') }, [])
   useEffect(() => {
-    onPitchVisibilityChange?.(Boolean(boardRendered && selectedMatch))
+    onPitchVisibilityChange?.(Boolean(boardRendered && boardOpen))
     return () => onPitchVisibilityChange?.(false)
-  }, [boardRendered, onPitchVisibilityChange, selectedMatch])
+  }, [boardRendered, boardOpen, onPitchVisibilityChange])
   useEffect(() => {
-    if (!selectedMatch) return registerBackHandler?.(onBack)
+    if (!boardOpen) return registerBackHandler?.(onBack)
     return undefined
-  }, [onBack, registerBackHandler, selectedMatch])
+  }, [boardOpen, onBack, registerBackHandler])
 
   return (
     <View style={[styles.stack, inWorkspace && { flex: 1 }]}>
@@ -149,7 +152,10 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       {readyScope === authorityScope && error ? <View style={styles.warning}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load({ refresh: true })} style={styles.secondary}><Text style={styles.secondaryText}>Try again</Text></Pressable></View> : null}
       {readyScope === authorityScope && stale && !inWorkspace ? <View style={styles.warning}><Text style={styles.body}>The last encrypted Team data is available to view. Saving, linking and publishing stay blocked until the connection refreshes.</Text></View> : null}
       {readyScope !== authorityScope && loading ? <View style={styles.loading}><BrandLoader /><Text style={styles.body}>Loading Formation Board...</Text></View> : null}
-      {boardRendered && !selectedMatch ? <ScrollView contentContainerStyle={{ paddingTop: inWorkspace ? 52 : 0, paddingHorizontal: 16, gap: 8 }}>
+      {boardRendered && !boardOpen ? <ScrollView contentContainerStyle={{ paddingTop: inWorkspace ? 52 : 0, paddingHorizontal: 16, gap: 8 }}>
+        <Pressable accessibilityRole="button" onPress={() => setStandaloneScope(authorityScope)} style={{ minHeight: 48, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.border }}>
+          <Text style={styles.backText}>Create or open a standalone board</Text>
+        </Pressable>
         <Text style={styles.backText}>Choose a match</Text>
         {matches.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => setSelectedMatchId(item.id)} style={{ minHeight: 56, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.border }}>
           <Text style={styles.backText}>{item.teamName} v {item.opponent}</Text>
@@ -157,7 +163,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
         </Pressable>)}
         {!matches.length ? <Text style={styles.body}>No upcoming matches. Open an existing fixture from Match Day to view its saved lineups.</Text> : null}
       </ScrollView> : null}
-      {boardRendered && selectedMatch ? <CoachFormationBoard key={selectedMatch.id} context={context} match={selectedMatch} matches={matches} onBack={clearSelectedMatch} onMarkerGestureEnd={onMarkerGestureEnd} onMarkerGestureStart={onMarkerGestureStart} palette={palette} players={players} refreshingTeam={loading} registerBackHandler={registerBackHandler} stale={stale} user={user} /> : null}
+      {boardRendered && boardOpen ? <CoachFormationBoard key={selectedMatch?.id || 'standalone'} context={context} match={selectedMatch} matches={matches} onBack={clearSelectedMatch} onMarkerGestureEnd={onMarkerGestureEnd} onMarkerGestureStart={onMarkerGestureStart} palette={palette} players={players} refreshingTeam={loading} registerBackHandler={registerBackHandler} stale={stale} user={user} /> : null}
     </View>
   )
 }

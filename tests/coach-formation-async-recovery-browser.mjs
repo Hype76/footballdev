@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_ASYNC_SCENARIO) {
-  for (const scenario of ['race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
+  for (const scenario of ['race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, FORMATION_ASYNC_SCENARIO: scenario },
       encoding: 'utf8',
@@ -75,7 +75,7 @@ const entry = `
       {scenario === 'queue-resume' || scenario === 'ack-refresh' ? <button type="button" onClick={() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }); document.dispatchEvent(new Event('visibilitychange')) }}>Resume connection</button> : null}
       {visible ? <CoachFormationBoard
         context={{ id: scopeId === 'a' ? 'club-context-a' : 'club-context-b', authorityId: scopeId === 'a' ? 'authority-a' : 'authority-b', authoritySource: 'team_staff', clubId: scenario === 'shirt-kit' ? 'club-2' : 'club-1', teamId: scopeId === 'a' ? 'team-1' : 'team-2', role: 'coach', roleRank: 30, hasActivePlanAccess: true }}
-        match={scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
+        match={scenario === 'standalone' ? null : scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
         matches={[]}
         onBack={() => { window.__formationTest.backCount = (window.__formationTest.backCount || 0) + 1; setVisible(false) }}
         palette={palette}
@@ -183,6 +183,10 @@ const dataMock = `
     if (state.mode === 'recover-audience' && state.saveCalls === 1) throw new Error('Network request failed')
     return state.serverBoard
   }
+  export const createCoachFormationBoard = (user, match, draft, title) =>
+    saveCoachMatchFormationBoard(user, match, null, draft, title, false)
+  export const saveCoachFormationBoard = (user, currentBoard, draft, title) =>
+    saveCoachMatchFormationBoard(user, null, currentBoard, draft, title, false)
 `
 
 const offlineMock = `
@@ -621,6 +625,19 @@ try {
       assert.equal(formation?.pendingSave?.matchDayId, 'match-a')
       assert.equal(Object.keys(formation?.pendingSaves || {}).some(key => key.startsWith('match-a:')), true)
       console.log('PASS: new-board failure keeps offline identity scoped to the active match')
+    }
+    if (process.env.FORMATION_ASYNC_SCENARIO === 'standalone') {
+      await page.getByLabel('Formation plan title', { exact: true }).fill('Standalone practice plan')
+      assert.equal(await page.getByRole('switch', { name: 'Submit as starting squad' }).count(), 0)
+      await page.getByRole('button', { name: 'Save board', exact: true }).click()
+      await page.getByText('Standalone practice plan saved to standalone boards.', { exact: true }).waitFor()
+      const state = await page.evaluate(() => window.__formationTest)
+      assert.equal(state.saveCalls, 1)
+      assert.equal(state.lastMatchId, '')
+      assert.equal(state.startingSquadCalls, 0)
+      await page.getByRole('button', { name: 'Saved lineups (1)', exact: true }).click()
+      await page.getByText('Standalone practice plan', { exact: true }).waitFor()
+      console.log('PASS: standalone board saves and reopens without a fixture or starting squad')
     }
     if (process.env.FORMATION_ASYNC_SCENARIO.startsWith('fast-save')) {
       const shared = process.env.FORMATION_ASYNC_SCENARIO === 'fast-save'

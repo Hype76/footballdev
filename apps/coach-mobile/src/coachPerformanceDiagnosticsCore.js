@@ -110,7 +110,7 @@ export function createCoachTabTiming({ record, now = coachTimingClock, afterFram
 
 const TAB_NAMES = Object.keys(COACH_TIMED_TABS).flatMap(route => (route === 'more' ? ['screen'] : ['screen', 'data', 'first', 'fresh']).map(stage => `tab.${route}.${stage}`))
 const STARTUP_NAMES = Object.keys(COACH_STARTUP_DESTINATIONS).map(destination => `startup.${destination}`)
-const ALLOWED_NAMES = new Set([...TAB_NAMES, ...STARTUP_NAMES, 'tab.matchday.create', 'home', 'home.matches', 'home.sessions', 'home.calendar', 'home.development', 'home.chatRooms', 'home.polls', 'home.invites'])
+const ALLOWED_NAMES = new Set([...TAB_NAMES, ...STARTUP_NAMES, 'tab.matchday.create', 'formation.cache', 'formation.board', 'formation.squad', 'home', 'home.matches', 'home.sessions', 'home.calendar', 'home.development', 'home.chatRooms', 'home.polls', 'home.invites'])
 
 export function createCoachPerformanceDiagnostics({ storage, schedule = setTimeout, cancel = clearTimeout, now = () => new Date() }) {
   let samples = []

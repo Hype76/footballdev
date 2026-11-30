@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
+import { getCurrentFootballSeasonDateRange } from '../src/lib/football-season.js'
 import { buildCoachPlayerPayload, coachPlayerFormFromPlayer, getCoachPlayerSensitiveFieldPolicy, normalizeCoachPlayer } from '../apps/mobile-core/src/coachPlayersCore.js'
 import { canAutoSendParentInvite, isParentPortalInviteEligiblePlayer, normalizeParentPortalInviteEmail } from '../src/lib/parent-portal-invite-actions.js'
 
@@ -70,13 +71,18 @@ test('access revocation is scoped to player, club, team and parent link',async()
  for(const [key,value]of [['player_id','player'],['club_id','club'],['team_id','team'],['id','link'],['link_type','parent']])assert.ok(db.calls[1].steps.some(s=>s[0]==='eq'&&s[1]===key&&s[2]===value))
 })
 test('match stats use exact counts, scoped completed squad selections, and preserve unknown scoring',async()=>{
- const db=client([{data:[]},{count:8,data:null}]);const api=await load('apps/mobile-core/src/coachPlayerStatsData.js',['getCoachPlayerStats'],{supabase:db,assertCoachOperationalRead:assertRead})
+ const db=client([{data:[]},{count:8,data:null}]);const api=await load('apps/mobile-core/src/coachPlayerStatsData.js',['getCoachPlayerStats'],{supabase:db,assertCoachOperationalRead:assertRead,getCurrentFootballSeasonDateRange:()=>getCurrentFootballSeasonDateRange(new Date('2027-01-02T12:00:00Z'))})
  const stats=await api.getCoachPlayerStats(user,'player');assert.equal(stats.matchdaySquad,8);assert.equal(stats.goals,null)
+ assert.deepEqual(stats.season,{startDate:'2026-07-01',endDate:'2027-06-30'})
+ const scoring=db.calls.find(call=>call.rpc==='get_end_season_stats_range')
+ assert.deepEqual(scoring?.args,{team_id_value:'team',start_date_value:'2026-07-01',end_date_value:'2027-06-30'})
  const steps=db.calls.find(c=>c.table==='match_day_player_squad_decisions').steps
  assert.ok(steps.some(s=>s[0]==='select'&&s[2]?.count==='exact'&&s[2]?.head===true))
  assert.ok(steps.some(s=>s[0]==='eq'&&s[1]==='status'&&s[2]==='selected'))
  assert.ok(steps.some(s=>s[0]==='eq'&&s[1]==='match_days.team_id'&&s[2]==='team'))
  assert.ok(steps.some(s=>s[0]==='or'&&s[1].includes('full_time')))
+ assert.ok(steps.some(s=>s[0]==='gte'&&s[1]==='match_days.match_date'&&s[2]==='2026-07-01'))
+ assert.ok(steps.some(s=>s[0]==='lte'&&s[1]==='match_days.match_date'&&s[2]==='2027-06-30'))
 })
 
 

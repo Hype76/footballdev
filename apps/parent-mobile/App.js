@@ -2668,7 +2668,7 @@ function ParentHomeSession({ initialNotice = null, onAccessRemoved, openPlayer, 
     { key: 'calendar', label: 'Calendar' },
     { key: 'matchday', label: 'Matchday', scorerGuide: visibleMatches.some(match => isParentScorerGuideMatch(match, scorerGuideDate)) },
     { count: unreadChat, key: 'chat', label: 'Chat' },
-    { count: (adultLink ? 0 : unreadNotifications) + (parentRouteAllowed('polls') ? homeModel.unansweredPolls : 0) + unansweredInvites, key: 'more', label: 'More' },
+    { count: unreadNotifications + (parentRouteAllowed('polls') ? homeModel.unansweredPolls : 0) + unansweredInvites, key: 'more', label: 'More' },
   ].filter(({ key }) => parentRouteAllowed(key))
   const renderedActiveTab = parentRouteAllowed(activeTab) ? activeTab : 'home'
   const renderedMoreSection = moreSection && parentRouteAllowed(moreSection) ? moreSection : ''
@@ -3726,7 +3726,8 @@ function SettingsScreen({
 
       <SettingsSection id="children" label="Players" iconKey="more.team">
       <InfoPanel iconKey="more.team" title="Linked players">
-        {isAdultPlayer ? <><InfoRow label="Player" value={selectedLink.playerName} /><InfoRow label="Team" value={selectedLink.teamName} /><Text style={styles.helperText}>This is your own Player account. Ask your club to update your team access.</Text></> : <ParentPlayerAccessControls links={links} disabled={isOffline || isSyncing || Boolean(activeActionId)} onRemove={onRemoveOwnPlayerAccess} palette={palette} />}
+        <ParentPlayerAccessControls links={links} disabled={isOffline || isSyncing || Boolean(activeActionId)} onRemove={isAdultPlayer ? undefined : onRemoveOwnPlayerAccess} palette={palette} />
+        {isAdultPlayer ? <Text style={styles.helperText}>This is your own Player account. Ask your club to update your team access.</Text> : null}
       </InfoPanel>
       </SettingsSection>
 

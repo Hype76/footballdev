@@ -35,7 +35,9 @@ import {
   toggleMobileFormationSquadPlayer,
 } from '../../mobile-core/src/coachFormationBoardCore'
 import {
+  createCoachFormationBoard,
   getCoachFormationBoards,
+  saveCoachFormationBoard,
   saveCoachMatchFormationBoard,
   submitCoachMatchStartingSquad,
   getCoachFormationPresets,
@@ -43,6 +45,8 @@ import {
 } from '../../mobile-core/src/coachFormationBoardData'
 import { readCoachOfflineResources, saveCoachFormationLocalDraft, saveCoachOfflineResources } from './offline'
 import { findFormationLocalDraft, formationContentKey, formationDraftKey, formationMatchesBoard, getActiveFormationPublication, getFormationSaveLabel } from '../../mobile-core/src/coachFormationDraftCore'
+import { recordCoachPerformanceSample } from './coachPerformanceDiagnostics'
+import { coachTimingClock } from './coachPerformanceDiagnosticsCore'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
 import { isRetryableFormationSaveError } from './coachFormationSaveQueueCore'
 import { canEditCoachFormationBoard, getCoachFormationMarkerVisualPosition, getCoachFormationRouteScope, reconcileCoachFormationDraftAuthority } from './coachFormationEntryCore'
@@ -312,6 +316,9 @@ function ScrollSafePressable({ onPress, ...props }) {
 
 
 export function CoachFormationBoard({ context, initialBoardId = '', match = null, matches = [], onBack, onMarkerGestureEnd, onMarkerGestureStart, palette, players, refreshingTeam = false, registerBackHandler, stale = false, user }) {
+  const matchId = normalize(match?.id)
+  const saveInFlight = useRef(false)
+  const [saveStage, setSaveStage] = useState('')
   const inWorkspace = useContext(CoachFormationWorkspaceContext)
   const fullScreen = Boolean(inWorkspace)
   const styles = useMemo(() => createStyles(palette, fullScreen), [palette, fullScreen])
@@ -477,7 +484,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     const currentPendingKey = `${currentMatch?.id || ''}:${restoredBoardId || 'new'}`
     const legacyPending = savedFormation?.pendingSave
     const pendingSave = savedFormation?.pendingSaves?.[currentPendingKey]
-      || (legacyPending?.matchDayId === currentMatch?.id && String(legacyPending.boardId || '') === restoredBoardId ? legacyPending : null)
+      || (legacyPending?.matchDayId === normalize(currentMatch?.id) && String(legacyPending.boardId || '') === restoredBoardId ? legacyPending : null)
     setQueuedRetryPending(Boolean(pendingSave))
     setQueuedSaveAcknowledged(Boolean(pendingSave?.acknowledged))
     const restored = localDraft || (pendingSave ? { board: pendingSave.board || null, draft: pendingSave.draft, title: pendingSave.title, shared: pendingSave.shared, submitStartingSquad: pendingSave.submitStartingSquad } : null)
@@ -524,7 +531,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       const attemptedDraft = pendingSave || (restored?.board ? { boardId: restored.board.id, draft: restored.draft, title: restored.title } : null)
       const attemptedCreatorId = normalize(attemptedDraft?.createdByProfileId) || currentUser.id
       const recoveredBoard = attemptedDraft ? nextBoards.find((candidate) => (
-        candidate.linkedMatchDayId === currentMatch?.id
+        candidate.linkedMatchDayId === normalize(currentMatch?.id)
         && (attemptedDraft.boardId ? candidate.id === attemptedDraft.boardId : candidate.createdByProfileId === attemptedCreatorId && new Date(candidate.createdAt || 0).getTime() >= pendingThreshold)
         && formationMatchesBoard(attemptedDraft.draft, attemptedDraft.title, candidate)
       )) || null : null
@@ -661,12 +668,12 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   const availablePlayers = getMobileAvailableFormationPlayers(players, availabilityRows)
   const contentKey = formationContentKey(draft, title)
   const hasUnsavedChanges = Boolean(savedContentKey && (contentKey !== savedContentKey || shared !== Boolean(activePublication)))
-  const matchBoards = boards.filter((item) => item.linkedMatchDayId === match?.id)
+  const matchBoards = boards.filter((item) => item.linkedMatchDayId === matchId)
   const currentDraftKey = restoredDraftKey || formationDraftKey(board?.id, match?.id)
   const saveLabel = getFormationSaveLabel({ board, dirty: hasUnsavedChanges, localState, publication: activePublication })
 
   const handleBack = useCallback(async () => {
-    if (!onBack) return
+    if (!onBack || saveInFlight.current || queuedRetryInFlight.current) return
     if (!hasUnsavedChanges || !hasEditAuthority || draftScope !== routeScope) {
       onBack()
       return
@@ -752,7 +759,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     const nextDraft = createMobileFormationDraft({ gameFormat: preset?.gameFormat || '11v11', presetKey: preset?.key || '11v11-4-4-2' })
     setBoard(null)
     setDraft(nextDraft)
-    const nextTitle = `Lineup ${matchBoards.length + 1}`
+    const nextTitle = matchId ? `Lineup ${matchBoards.length + 1}` : `Formation Board ${matchBoards.length + 1}`
     setTitle(nextTitle)
     setSavedContentKey(formationContentKey(nextDraft, nextTitle))
     setRestoredDraftKey('')
@@ -795,14 +802,15 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     const createdByProfileId = normalize(pendingSave.createdByProfileId) || user.id
     const items = await getCoachFormationBoards(user)
     const candidate = items.find((candidate) => (
-      candidate.linkedMatchDayId === match?.id
+      candidate.linkedMatchDayId === matchId
       && candidate.createdByProfileId === createdByProfileId
       && new Date(candidate.createdAt || 0).getTime() >= threshold
       && formationMatchesBoard(pendingSave.draft, pendingSave.title, candidate)
     )) || null
     if (!candidate) return null
+    if (!matchId) return { board: candidate, boards: items, publications: [] }
     const publications = await resolvePublications(candidate, user)
-    const publication = getActiveFormationPublication(publications.matchItems, match.id)
+    const publication = getActiveFormationPublication(publications.matchItems, matchId)
     const audienceMatches = pendingSave.shared
       ? Boolean(publication && (publication.board_version_id ?? publication.boardVersionId) === candidate.currentVersionId)
       : !publication
@@ -811,13 +819,12 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
 
   const persistBoard = async ({ queuedSave = null, queuedEditorRevision = null } = {}) => {
     if (!canEdit && !(queuedSave?.acknowledged && hasEditAuthority && !refreshPending && !serverBoardUnavailable)) throw new Error(board?.isLocked ? 'Saved boards cannot be edited. Create a new board for a different lineup.' : 'Coach or manager plan access is required to save formations.')
-    if (!match?.id) throw new Error('Open a match before saving a Formation Board.')
     const saveBoard = queuedSave ? queuedSave.board || null : board
     const saveDraft = queuedSave?.draft || (displayedShirtKit === draft.shirtKit ? draft : { ...draft, shirtKit: displayedShirtKit })
     const saveTitle = queuedSave?.title || title
-    const saveShared = queuedSave ? queuedSave.shared === true : shared
-    const saveStartingSquad = queuedSave ? queuedSave.submitStartingSquad === true : submitStartingSquad
-    if (saveBoard?.linkedMatchDayId && saveBoard.linkedMatchDayId !== match.id) throw new Error('This board belongs to another match.')
+    const saveShared = Boolean(matchId && (queuedSave ? queuedSave.shared === true : shared))
+    const saveStartingSquad = Boolean(matchId && (queuedSave ? queuedSave.submitStartingSquad === true : submitStartingSquad))
+    if (saveBoard?.linkedMatchDayId && saveBoard.linkedMatchDayId !== matchId) throw new Error('This board belongs to another match.')
     const operation = loadSequence.current
     const requireActiveBoard = () => {
       if (operation === loadSequence.current) return
@@ -825,10 +832,10 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       changed.code = 'formation_navigation_changed'
       throw changed
     }
-    const cachedBeforeSave = await readCoachOfflineResources(user.id, context).catch(() => null)
+    const cachedBeforeSave = !saveBoard && !queuedSave ? await readCoachOfflineResources(user.id, context).catch(() => null) : null
     requireActiveBoard()
     const cachedFormation = cachedBeforeSave?.resources?.formation
-    const cachedPending = cachedFormation?.pendingSaves?.[`${match.id}:${saveBoard?.id || 'new'}`] || cachedFormation?.pendingSave
+    const cachedPending = cachedFormation?.pendingSaves?.[`${matchId}:${saveBoard?.id || 'new'}`] || cachedFormation?.pendingSave
     const previousPendingSave = queuedSave || (String(cachedFormation?.matchDayId || '') === String(match?.id || '')
       && String(cachedPending?.boardId || '') === String(saveBoard?.id || '')
       && cachedPending?.draft
@@ -841,8 +848,8 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       createdByProfileId: normalize(previousPendingSave?.createdByProfileId) || normalize(saveBoard?.createdByProfileId) || user.id,
       draft: saveDraft,
       expectedVersionNumber: saveBoard?.currentVersionNumber ?? null,
-      matchDayId: match.id,
-      queueKey: `${match.id}:${saveBoard?.id || 'new'}`,
+      matchDayId: matchId,
+      queueKey: `${matchId}:${saveBoard?.id || 'new'}`,
       shared: saveShared,
       submitStartingSquad: saveStartingSquad,
       startedAt: !saveBoard && previousPendingSave?.startedAt ? previousPendingSave.startedAt : new Date().toISOString(),
@@ -853,7 +860,12 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     let serverAcknowledged = Boolean(queuedSave?.acknowledged)
     let acknowledgedPendingSave = queuedSave?.acknowledged ? queuedSave : null
     let savedLocally = false
-    if (!queuedSave) await saveOfflineFormation({ pendingSave }).then(() => { savedLocally = true }).catch(() => {})
+    if (!queuedSave) {
+      const startedAt = coachTimingClock()
+      await saveOfflineFormation({ pendingSave }).then(() => { savedLocally = true }).catch(() => {})
+      recordCoachPerformanceSample({ name: 'formation.cache', durationMs: coachTimingClock() - startedAt, status: savedLocally ? 'success' : 'error' })
+    }
+    setSaveStage('Saving board')
     try {
       requireActiveBoard()
       if (!queuedSave?.acknowledged && !nextBoard) {
@@ -865,7 +877,18 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       }
       requireActiveBoard()
       if (!queuedSave?.acknowledged) {
-        if (!serverAcknowledged) nextBoard = await saveCoachMatchFormationBoard(user, match, nextBoard, saveDraft, saveTitle, saveShared)
+        if (!serverAcknowledged) {
+          const startedAt = coachTimingClock()
+          let saved = false
+          try {
+            if (matchId) nextBoard = await saveCoachMatchFormationBoard(user, match, nextBoard, saveDraft, saveTitle, saveShared)
+            else if (nextBoard) nextBoard = await saveCoachFormationBoard(user, nextBoard, saveDraft, saveTitle)
+            else nextBoard = await createCoachFormationBoard(user, null, saveDraft, saveTitle)
+            saved = true
+          } finally {
+            recordCoachPerformanceSample({ name: 'formation.board', durationMs: coachTimingClock() - startedAt, status: saved ? 'success' : 'error' })
+          }
+        }
         serverAcknowledged = true
         requireActiveBoard()
         acknowledgedPendingSave = {
@@ -879,13 +902,19 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
         if (saveStartingSquad) await saveOfflineFormation({ nextBoard, pendingSave: acknowledgedPendingSave }).catch(() => {})
       }
       if (saveStartingSquad && !queuedSave?.startingSquadSubmitted) {
+        setSaveStage('Submitting starting squad')
+        const startedAt = coachTimingClock()
+        let submitted = false
         try {
           await submitCoachMatchStartingSquad(user, match, nextBoard)
+          submitted = true
         } catch (submitError) {
           if (isRetryableFormationSaveError(submitError)) throw submitError
           const failure = new Error(`Formation Board saved to this match, but the starting squad was not submitted. ${submitError.message}`)
           failure.code = 'starting_squad_submit_failed'
           throw failure
+        } finally {
+          recordCoachPerformanceSample({ name: 'formation.squad', durationMs: coachTimingClock() - startedAt, status: submitted ? 'success' : 'error' })
         }
         acknowledgedPendingSave = { ...acknowledgedPendingSave, startingSquadSubmitted: true }
         await saveOfflineFormation({ nextBoard, pendingSave: acknowledgedPendingSave }).catch(() => {})
@@ -896,14 +925,14 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       // The match save commits the board and its audience together. Only a resumed
       // acknowledgement needs to check whether that earlier save is still current.
       let nextBoards = recovered?.boards || [nextBoard, ...boards.filter((candidate) => candidate.id !== nextBoard.id)]
-      let nextPublications = recovered?.publications || (saveShared ? [{ match_day_id: match.id, board_version_id: nextBoard.currentVersionId }] : [])
+      let nextPublications = recovered?.publications || (saveShared ? [{ match_day_id: matchId, board_version_id: nextBoard.currentVersionId }] : [])
       if (queuedSave?.acknowledged) {
         const [latestBoards, publications] = await Promise.all([
           getCoachFormationBoards(user),
           resolvePublications(nextBoard, user),
         ])
         if (!latestBoards.some((candidate) => candidate.id === nextBoard.id)) throw new Error('The saved Formation Board is no longer available to this account.')
-        if (queuedSave.shared && !getActiveFormationPublication(publications.matchItems, match.id)) throw new Error('The saved Formation Board visibility could not be confirmed. It remains queued for review.')
+        if (queuedSave.shared && !getActiveFormationPublication(publications.matchItems, matchId)) throw new Error('The saved Formation Board visibility could not be confirmed. It remains queued for review.')
         nextBoards = latestBoards
         nextPublications = publications.matchItems
       }
@@ -919,7 +948,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       )
       const savedDraft = createMobileFormationDraft({ board: nextBoard })
       const editorBoard = preserveCurrentDraft && nextBoard.isLocked ? null : nextBoard
-      const savedShared = Boolean(getActiveFormationPublication(nextPublications, match.id))
+      const savedShared = Boolean(getActiveFormationPublication(nextPublications, matchId))
       setBoard(editorBoard)
       setBoards(nextBoards)
       if (!preserveCurrentDraft) {
@@ -979,49 +1008,53 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   persistBoardRef.current = persistBoard
 
   const save = async () => {
+    if (busy || saveInFlight.current || queuedRetryInFlight.current) return
+    saveInFlight.current = true
+    setSaveStage('Saving draft on this device')
     setBusy(true); setError(''); setNotice('')
     try {
       const { nextBoard, savedShared } = await persistBoard()
       if (nextBoard.isLocked) setActiveSheet('')
-      setNotice(`${nextBoard.title} saved to this match. ${submitStartingSquad ? 'Starting squad submitted. ' : ''}${savedShared ? 'Visible to players.' : 'Coaches only.'}${savedShared !== shared ? ' Save again to apply your new sharing choice.' : ''}`)
+      setNotice(matchId ? `${nextBoard.title} saved to this match. ${submitStartingSquad ? 'Starting squad submitted. ' : ''}${savedShared ? 'Visible to players.' : 'Coaches only.'}${savedShared !== shared ? ' Save again to apply your new sharing choice.' : ''}` : `${nextBoard.title} saved to standalone boards.`)
     } catch (saveError) {
       if (saveError.code === 'formation_navigation_changed' || saveError.code === 'formation_save_queued') return
       setErrorRetry(saveError.code === 'formation_conflict' ? 'conflict' : saveError.code === 'starting_squad_submit_failed' ? 'load' : 'save')
       setError(saveError.message)
     }
-    finally { setBusy(false) }
+    finally { saveInFlight.current = false; setSaveStage(''); setBusy(false) }
   }
 
   const retryQueuedSave = useCallback(async () => {
-    if (queuedRetryInFlight.current || !queuedRetryPending || busy || loading || refreshPending || serverBoardUnavailable || (!canEdit && !(queuedSaveAcknowledged && hasEditAuthority)) || !match?.id) return
+    if (saveInFlight.current || queuedRetryInFlight.current || !queuedRetryPending || busy || loading || refreshPending || serverBoardUnavailable || (!canEdit && !(queuedSaveAcknowledged && hasEditAuthority))) return
     queuedRetryInFlight.current = true
     try {
-      const currentRoute = getCoachFormationRouteScope(user, context, match.id)
+      const currentRoute = getCoachFormationRouteScope(user, context, matchId)
       if (currentRoute !== routeScope) return
       const saved = await readCoachOfflineResources(user.id, context).catch(() => null)
       const currentProps = propsRef.current
-      if (currentProps.match?.id !== match.id || currentProps.user?.id !== user.id || currentProps.context?.id !== context.id) return
+      if (normalize(currentProps.match?.id) !== matchId || currentProps.user?.id !== user.id || currentProps.context?.id !== context.id) return
       const formation = saved?.resources?.formation
-      const pendingKey = `${match.id}:${board?.id || 'new'}`
+      const pendingKey = `${matchId}:${board?.id || 'new'}`
       const pendingSave = formation?.pendingSaves?.[pendingKey]
-        || (String(formation?.pendingSave?.matchDayId || '') === String(match.id) && (!formation.pendingSave.boardId || formation.pendingSave.boardId === board?.id) ? formation.pendingSave : null)
-      if (!pendingSave || String(pendingSave.matchDayId || '') !== String(match.id)) return
+        || (String(formation?.pendingSave?.matchDayId || '') === String(matchId) && (!formation.pendingSave.boardId || formation.pendingSave.boardId === board?.id) ? formation.pendingSave : null)
+      if (!pendingSave || String(pendingSave.matchDayId || '') !== String(matchId)) return
       if (pendingSave.boardId && !pendingSave.board) return
       const queuedEditorRevision = editorRevision.current
       setBusy(true)
       setError('')
       const { nextBoard, savedShared } = await persistBoardRef.current({ queuedEditorRevision, queuedSave: pendingSave })
       if (nextBoard.isLocked) setActiveSheet('')
-      setNotice(`${nextBoard.title} saved to this match. ${pendingSave.submitStartingSquad ? 'Starting squad submitted. ' : ''}${savedShared ? 'Visible to players.' : 'Coaches only.'}`)
+      setNotice(matchId ? `${nextBoard.title} saved to this match. ${pendingSave.submitStartingSquad ? 'Starting squad submitted. ' : ''}${savedShared ? 'Visible to players.' : 'Coaches only.'}` : `${nextBoard.title} saved to standalone boards.`)
     } catch (retryError) {
       if (retryError.code === 'formation_navigation_changed' || retryError.code === 'formation_save_queued' || isRetryableFormationSaveError(retryError)) return
       setErrorRetry(retryError.code === 'formation_conflict' ? 'conflict' : 'save')
       setError(retryError.message)
     } finally {
       queuedRetryInFlight.current = false
+      setSaveStage('')
       setBusy(false)
     }
-  }, [board?.id, busy, canEdit, context, hasEditAuthority, loading, match?.id, queuedRetryPending, queuedSaveAcknowledged, refreshPending, routeScope, serverBoardUnavailable, user])
+  }, [board?.id, busy, canEdit, context, hasEditAuthority, loading, matchId, queuedRetryPending, queuedSaveAcknowledged, refreshPending, routeScope, serverBoardUnavailable, user])
 
   useEffect(() => {
     const retry = (state) => { if (state === 'active') void retryQueuedSave() }
@@ -1189,6 +1222,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       {hasEditAuthority && !refreshPending && board?.isLocked ? <View style={styles.warning}><Text style={styles.label}>Saved lineup</Text><Text style={styles.body}>This saved board is a snapshot. Open Options and choose New board to create another lineup.</Text></View> : null}
       {localState === 'failed' ? <Text accessibilityRole="alert" style={styles.body}>Changes could not be protected on this device. Keep this screen open and save to the match when connected.</Text> : null}
       {serverBoardUnavailable ? <View style={styles.warning}><Text style={styles.heading}>Board unavailable</Text><Text style={styles.body}>The saved board is no longer available to this account. Cached content cannot be edited or sent.</Text></View> : null}
+      {notice.startsWith(`${title} saved`) ? <Text accessibilityLiveRegion="polite" style={[styles.body, fullScreen && styles.canvasText]}>{notice}</Text> : null}
       {error ? <View style={styles.warning}><Text style={styles.body}>{error}</Text><Action disabled={busy || (!canEdit && errorRetry === 'save')} label={errorRetry === 'conflict' ? 'Reload latest version' : errorRetry === 'save' ? 'Retry save' : errorRetry === 'back' ? 'Retry Back' : 'Try again'} onPress={errorRetry === 'conflict' ? reloadLatestBoard : errorRetry === 'save' ? save : errorRetry === 'back' ? handleBack : load} secondary styles={styles} /></View> : null}
       {removalMode && canEdit ? <View style={styles.selectedPanel}><Text style={styles.body}>Tap starters to select them, then move the selection to the Bench.</Text><View style={styles.row}><Action disabled={!removalIds.length} label={`Move ${removalIds.length || ''} selected to Bench`.replace('  ', ' ')} onPress={() => { commitPlayerMove(moveMobileFormationPlayersToBench(draft, removalIds)); setRemovalIds([]); setRemovalMode(false) }} styles={styles} /><Action label="Cancel" onPress={() => { setRemovalIds([]); setRemovalMode(false) }} secondary styles={styles} /></View></View> : null}
 
@@ -1210,7 +1244,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
           <View accessibilityLabel={`${activeSheet || 'Formation Board'} options`} role="dialog" style={styles.modalPanel}>
             <View style={styles.sheetHandle} />
             <View style={styles.rowBetween}>
-              <Text style={styles.heading}>{activeSheet === 'formation' ? 'Formation' : activeSheet === 'players' ? 'Players' : activeSheet === 'share' ? 'Save to match' : 'Board options'}</Text>
+              <Text style={styles.heading}>{activeSheet === 'formation' ? 'Formation' : activeSheet === 'players' ? 'Players' : activeSheet === 'share' ? matchId ? 'Save to match' : 'Save formation board' : 'Board options'}</Text>
               <Pressable accessibilityLabel="Close options" accessibilityRole="button" onPress={closeSheet} style={styles.topIcon}><MaterialIcons color={palette.textPrimary} name="close" size={25} /></Pressable>
             </View>
 
@@ -1237,18 +1271,20 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
             </ScrollView> : null}
 
             {activeSheet === 'share' ? <ScrollView contentContainerStyle={styles.stack} keyboardShouldPersistTaps="handled" onLayout={revealTitleInput} ref={shareScrollRef}>
-              <Text style={styles.body}>{match ? `${match.teamName} v ${match.opponent}` : 'Open a match to save this board.'}</Text>
+              <Text style={styles.body}>{match ? `${match.teamName} v ${match.opponent}` : 'This board will be saved without a match.'}</Text>
               {match ? <Text style={styles.body}>Find saved lineups in Match Day, open this match, then choose Formation, open the top-right menu and tap Saved.</Text> : null}
-              <Text style={styles.label}>Lineup name</Text>
+              <Text style={styles.label}>{matchId ? 'Lineup name' : 'Board name'}</Text>
               <TextInput editable={canEdit && !busy} accessibilityLabel="Formation plan title" maxLength={120} onBlur={() => { titleInputFocused.current = false }} onFocus={() => { titleInputFocused.current = true; revealTitleInput() }} onLayout={(event) => { titleInputTop.current = event.nativeEvent.layout.y }} onChangeText={setTitle} style={styles.input} value={title} />
+              {matchId ? <>
               <Text style={styles.label}>Who can see this lineup?</Text>
               {[{ label: 'Coaches only', value: false }, { label: 'Players', value: true }].map(({ label, value }) => <Pressable aria-checked={shared === value} accessibilityLabel={label} accessibilityRole="radio" accessibilityState={{ checked: shared === value, disabled: !canEdit || busy }} disabled={!canEdit || busy} key={label} onPress={() => setShared(value)} style={[styles.modalPlayer, (!canEdit || busy) && styles.actionDisabled]}><Text style={styles.label}>{label}</Text><MaterialIcons color={shared === value ? palette.accentText : palette.textSecondary} name={shared === value ? 'radio-button-checked' : 'radio-button-unchecked'} size={24} /></Pressable>)}
               <Text style={styles.body}>To share with parents, export a PDF from the web app.</Text>
               <Pressable accessibilityLabel="Submit as starting squad" accessibilityRole="switch" accessibilityState={{ checked: submitStartingSquad, disabled: !canEdit || busy }} disabled={!canEdit || busy} onPress={() => setSubmitStartingSquad((value) => !value)} style={[{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }, (!canEdit || busy) && styles.actionDisabled]}><View style={{ flex: 1 }}><Text style={styles.label}>Submit as starting squad</Text><Text style={styles.body}>Optional. Players on the pitch will start the playing-time record when this match begins.</Text></View><MaterialIcons color={submitStartingSquad ? palette.accentText : palette.textSecondary} name={submitStartingSquad ? 'check-circle' : 'radio-button-unchecked'} size={24} /></Pressable>
+              </> : <Text style={styles.body}>Visible to authorised coaches.</Text>}
               {error ? <Text accessibilityRole="alert" style={styles.body}>{error}</Text> : null}
-              {queuedRetryPending ? <Text accessibilityLiveRegion="polite" style={styles.body}>{queuedSaveAcknowledged ? 'Saved to this match. Refreshing the saved lineup is pending. Keep this board open to retry the refresh automatically.' : 'Saved on this phone. Saving to the match has not been confirmed. Keep this board open to retry automatically, or tap Save to match to retry now.'}</Text> : null}
-              {notice.startsWith(`${title} saved to this match.`) ? <Text accessibilityLiveRegion="polite" style={styles.body}>{notice}</Text> : null}
-            <Action disabled={!canEdit || busy || !match?.id || !title.trim() || !selectedIds.size} label={busy ? 'Saving...' : 'Save to match'} onPress={() => void save()} styles={styles} />
+              {queuedRetryPending ? <Text accessibilityLiveRegion="polite" style={styles.body}>{queuedSaveAcknowledged ? matchId ? 'Saved to this match. Refreshing the saved lineup is pending. Keep this board open to retry the refresh automatically.' : 'Saved online. Refreshing the board is pending. Keep this board open to retry the refresh automatically.' : matchId ? 'Saved on this phone. Saving to the match has not been confirmed. Keep this board open to retry automatically, or tap Save to match to retry now.' : 'Saved on this phone. The server has not confirmed the save. Keep this board open to retry automatically, or tap Save board to retry now.'}</Text> : null}
+              {busy && saveStage ? <Text accessibilityLiveRegion="polite" style={styles.body}>{saveStage}...</Text> : null}
+              <Action disabled={!canEdit || busy || !title.trim() || (Boolean(matchId) && !selectedIds.size)} label={busy ? 'Saving...' : matchId ? 'Save to match' : 'Save board'} onPress={() => void save()} styles={styles} />
             </ScrollView> : null}
 
             {activeSheet === 'details' ? <ScrollView contentContainerStyle={styles.stack} keyboardShouldPersistTaps="handled">
@@ -1258,7 +1294,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
               {draft.placements.length ? <Action disabled={!canEdit} label={removalMode ? 'Cancel taking Players off' : 'Take Players off'} onPress={() => { setRemovalMode((current) => !current); setRemovalIds([]); setSelectedPlayerId(''); closeSheet() }} secondary styles={styles} /> : null}
               <Action disabled={!hasEditAuthority || refreshPending || busy} iconKey="action.new-board" label={serverBoardUnavailable ? 'Start replacement board' : 'New board'} onPress={() => { closeSheet(); confirmDraftReplacement(startNewBoard) }} secondary styles={styles} />
               {matchBoards.length ? <Pressable accessibilityRole="button" onPress={() => setShowBoards((current) => !current)}><Text style={styles.count}>{showBoards ? 'Hide saved boards' : `Open saved boards (${matchBoards.length})`}</Text></Pressable> : null}
-              {showBoards ? matchBoards.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => { closeSheet(); confirmDraftReplacement(() => applyBoard(item)) }} style={styles.savedBoard}><Text style={styles.label}>{item.title}</Text><Text style={styles.body}>Saved to this match | Version {item.currentVersionNumber}</Text></Pressable>) : null}
+              {showBoards ? matchBoards.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => { closeSheet(); confirmDraftReplacement(() => applyBoard(item)) }} style={styles.savedBoard}><Text style={styles.label}>{item.title}</Text><Text style={styles.body}>{matchId ? 'Saved to this match' : 'Standalone'} | Version {item.currentVersionNumber}</Text></Pressable>) : null}
             </ScrollView> : null}
           </View>
           </KeyboardAvoidingView>

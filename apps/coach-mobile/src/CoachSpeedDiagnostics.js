@@ -93,6 +93,11 @@ export function CoachSpeedDiagnostics({ connectionOffline, reloadHome, styles })
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: running }} disabled={running} onPress={run} style={{ minHeight: 48, justifyContent: 'center', paddingVertical: 10 }}>
       <Text style={styles.bodyText}>{running ? 'Checking speed...' : 'Run speed check'}</Text>
     </Pressable>
+    <TimingRows title="Formation Board save" rows={[
+      ['Save locally', latest.get('formation.cache')],
+      ['Save board online', latest.get('formation.board')],
+      ['Submit starting squad', latest.get('formation.squad')],
+    ]} styles={styles} />
     <TimingRows title="Home refresh requests" rows={Object.entries(LABELS).map(([name, label]) => [label, homeResults.get(name)])} styles={styles} />
     {samples.length ? <Pressable accessibilityRole="button" onPress={clear} style={{ minHeight: 44, justifyContent: 'center', paddingVertical: 8 }}><Text style={styles.helperText}>Clear saved results</Text></Pressable> : null}
     {notice ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{notice}</Text> : null}
