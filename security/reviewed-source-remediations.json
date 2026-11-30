@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "ecd054578172a4fc6d09720258d2aed1c4a48edd97d6e3b0daa4f635f27f5fcd",
-    "scripts/security-verify-reviewed-backports.mjs": "e91862ff23dde0d26fccea9134c1e57a2df8b51c74667563dd312ba121940f92",
+    "scripts/security-verify-reviewed-backports.mjs": "9160d9bc39025ec1999e2b2b8a24750451805853cc45010e72f57eade89c8dd9",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
@@ -2611,7 +2611,7 @@
       "tests/adult-player-setup.test.mjs": "df3bc59cbdf9d878f04ccecd2396b302be7e5a11a3c959e6e924b165d604494d",
       "tests/coach-parent-auto-invite.test.mjs": "8dfc3e94d976bee2df523e97fa8ce427a83ba5ab7c1c2f98202d4c7c7911fe44",
       "tests/player-contact-layout-browser.mjs": "8e4c7fc8780da396b44319f2c561a33fbacc2f2b5f737978d82d641df5aa6918",
-      "tests/coach-parent-contacts.test.mjs": "d47d2f8b91395391ebc600c1a17e44a0ff6fac2285c8f7d20a2c33a05db4406e",
+      "tests/coach-parent-contacts.test.mjs": "4eecbb4e76220e977ebbb09fbc8eda9ec4b8a901fdae100b23eb34b1bdec79ef",
       "netlify/functions/data-transfer.js": "d470e729ff701dd67d528eaeeec5293dca843d4f4dc3953dc36b572ba25ff793",
       "netlify/functions/lib/_data-transfer-tabular.js": "8c41eae12db31df6283eb094d2bdb746d77c2677bcf62f47699ca9c4121f722c",
       "netlify/functions/lib/_pitchero-import.js": "d7ef411c999e00dd5eb188d5c7e572b06e1700d1504a0d2b95c702ff9ed6080f",
@@ -2775,7 +2775,7 @@
       "tests/matchday-club-name.test.mjs": "883c3b16823da8a41427be80a3a5353bc8ffa037e993bdb61708bd3135cb39c5",
       "tests/mobile-simon-feedback-55.test.mjs": "5da5f8c3ab601e73037632e20ed6bd0a14acbba43e5972c879948326f05e3ee2",
       "tests/parent-notification-inbox-controls.test.mjs": "23c4024d8ad2c902de247147569eef0682384b639d0c213376e88567b8cbf03a",
-      "tests/mobile-expired-attention-counters-90.test.mjs": "5d5a74af8742503102a36b107fcdc4263d436b58a2c0e941d6a9c8bfe794e8d6",
+      "tests/mobile-expired-attention-counters-90.test.mjs": "c30877e4bca533b95c26cbdcf82637db1d7156af75a567e3596ee01180a7b617",
       "tests/parent-fan-selected-plan-gates.test.mjs": "30d9d9e959ed98da94d83c8f9c6d3644e005dd5888a5dba851d2b705d13be520",
       "src/lib/use-club-tv-ordering-qr.js": "98eec26de4b24bf186b2a78c90e7f7e6fc0e164d0263e25ffade146f05058b65",
       "tests/adult-player-linked-badges-browser.mjs": "94ccb7051607b411d985ca5b4fb779ecab2f18e773999379914a9079b5e7a56f",
@@ -4301,7 +4301,7 @@
     "weekendFeedback20261130": "Weekend feedback source and focused tests for Coach and Football Player on Android and iPhone. Uses the public 1.5.0 runtime and retains independent exact-source review and release checks. Improve signup and resend feedback in both apps, and validate the updated attendance and Player badge behaviour.",
     "toolingRequalification20261130": "Qualify the signed glob 15.0.0 release and its exact path-scurry 4.1.0 dependency. Retain the callback-compatible glob 7 patch, direct app dependencies, native inputs, and existing release checks."
   },
-  "releasePreparationSha256": "71e2111bb8b238572a3e9b877bade5994c0f46c87fe4bdbc0725adaeaeca976e",
+  "releasePreparationSha256": "e389cc990814ee81105d0a295d853246797be39af49563ab899b753272d1bd91",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
