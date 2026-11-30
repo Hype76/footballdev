@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "ecd054578172a4fc6d09720258d2aed1c4a48edd97d6e3b0daa4f635f27f5fcd",
-    "scripts/security-verify-reviewed-backports.mjs": "9aaddd8fc785119027e36747864981d538243b703f0214108f87bf73aaf20ed6",
+    "scripts/security-verify-reviewed-backports.mjs": "2c273ddd09c4f4c8b462328b33f4855bfd9454acc41b4cce76e0e770cbd753b8",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
@@ -2050,7 +2050,7 @@
       "tests/durable-mobile-action.test.mjs": "da3ddeea9dadf50402d071638faa474e8c855437fa47bda06fb449bba56f04a7",
       "tests/email-send-route-coverage.test.mjs": "f781e6fda99827c107116d9274a13ec680491558eff717b9a584417dd5b57004",
       "tests/event-response-read-model-06a.test.mjs": "72a657e0074e4653dd0cd0c0b0548ccea8cf50ba106758235233ca04638c4db8",
-      "tests/fan-app-content-browser.mjs": "373414a45f0721020af2d6b6857a52cb7e0efb814f82993d3e542941c6609e6a",
+      "tests/fan-app-content-browser.mjs": "c8d6aeea7a8bc21f8a76efda5037c84fc9dd0b7e6b0d3bc82d59cc55fc8bccce",
       "tests/fans-endpoint.test.mjs": "a0407bda54b981aafd5332e6935e32b28f533065397c47d354a5b5b0edf3632c",
       "tests/fans-mobile-browser.mjs": "66515c6be2608f762a7366b1725b600e0c3f10a5aba128ad04dbda9ef1081281",
       "tests/feedback-forms-polish-browser.mjs": "34e1935b78f60a84defcb3f23cd34a3907c79779852328f3b893bfe500e45b19",
@@ -4319,7 +4319,7 @@
     "playerHomeParity20261130": "Standalone linked Player Home reuses Parent Home presentation, existing schedule permissions and existing event details. Compact venue previews preserve the full venue in Calendar details. Football Player Android and iPhone OTA only. Independent exact-head review and existing release checks remain required.",
     "toolingRequalification20261130Minimatch": "Apply the user-authorised official minimatch 11.0.10 security patch in the three build tooling scopes. Preserve independent exact-source review and existing release checks."
   },
-  "releasePreparationSha256": "fac23b1b8f44f5ea3ab54244a0e3766f26f89d059fe7264269b4c4364b561ac2",
+  "releasePreparationSha256": "d6d1930907da7e2ca7b6abbe556293a6f810c1a7a7dbe08d997530fcf9f35f61",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
