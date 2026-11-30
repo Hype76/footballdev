@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_ASYNC_SCENARIO) {
-  for (const scenario of ['race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
+  for (const scenario of ['race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, FORMATION_ASYNC_SCENARIO: scenario },
       encoding: 'utf8',
@@ -72,7 +72,7 @@ const entry = `
       {scenario === 'stable' ? <button type="button" onClick={() => setRevision(current => current + 1)}>Equivalent parent refresh {revision}</button> : null}
       {scenario === 'back' || scenario === 'back-offline' || scenario === 'loading-back' ? <button type="button" onClick={() => backHandler.current?.()}>Native workspace back</button> : null}
       {scenario === 'back-offline' ? <button type="button" onClick={() => setStale(true)}>Lose connection</button> : null}
-      {scenario === 'queue-resume' || scenario === 'ack-refresh' ? <button type="button" onClick={() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }); document.dispatchEvent(new Event('visibilitychange')) }}>Resume connection</button> : null}
+      {['queue-resume', 'ack-refresh', 'ack-restart'].includes(scenario) ? <button type="button" onClick={() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }); document.dispatchEvent(new Event('visibilitychange')) }}>Resume connection</button> : null}
       {visible ? <CoachFormationBoard
         context={{ id: scopeId === 'a' ? 'club-context-a' : 'club-context-b', authorityId: scopeId === 'a' ? 'authority-a' : 'authority-b', authoritySource: 'team_staff', clubId: scenario === 'shirt-kit' ? 'club-2' : 'club-1', teamId: scopeId === 'a' ? 'team-1' : 'team-2', role: 'coach', roleRank: 30, hasActivePlanAccess: true }}
         match={scenario === 'standalone' ? null : scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
@@ -145,6 +145,14 @@ const dataMock = `
     }
     if (state.mode === 'ack-refresh' && state.refreshFailed) return state.serverBoard ? [state.serverBoard] : []
     if (state.mode.startsWith('fast-save') && call > 1) return new Promise(resolve => { state.boardResolvers[call] = resolve })
+    if (state.mode === 'ack-restart') {
+      await Promise.resolve()
+      const draft = state.restartPending.draft
+      return [board('old-board', 'Earlier lineup', 'match-a'), {
+        ...state.restartPending.board,
+        currentVersion: version('confirmed-v1', 1, draft),
+      }]
+    }
     if (state.mode === 'multiple') {
       if (!state.serverBoards) state.serverBoards = [board('board-a', 'Board A', 'match-a'), board('board-b', 'Board B', 'match-a'), board('board-c', 'Board C', 'match-b')]
       return state.serverBoards
@@ -201,6 +209,13 @@ const offlineMock = `
       const board = { id: 'account-board', clubId: 'club-1', teamId: 'team-1', title: 'Account saved board', linkedMatchDayId: 'match-a', gameFormat: '11v11', formationPresetKey: '11v11-4-4-2', currentVersion: { id: 'account-version', gameFormat: '11v11', formationPresetKey: '11v11-4-4-2', shirtKit: { type: 'away', colour: '#123456', imagePath: 'club-1/away/saved-kit.png' }, placements: [{ playerId: 'player-1', displayName: 'Player One', slotId: 'defender-1', positionGroup: 'defender', x: 0.25, y: 0.68 }], bench: [] } }
       stored = { resources: { formations: [board], formationPresets: [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots: cachedSlots }], formationPublications: [] } }
       window.__accountSnapshot = stored
+    } else if (window.__formationTest.mode === 'ack-restart') {
+      const draft = { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [{ playerId: 'player-1', displayName: 'Player One', shirtNumber: 1, slotId: 'goalkeeper', positionGroup: 'goalkeeper', x: 0.5, y: 0.88 }], bench: [] }
+      const confirmed = { id: 'confirmed', title: 'New confirmed lineup', linkedMatchDayId: 'match-a', createdByProfileId: 'coach-1', isLocked: true, currentVersionId: 'confirmed-v1', currentVersionNumber: 1 }
+      const pending = { acknowledged: true, board: confirmed, boardId: confirmed.id, queueKey: 'match-a:new', draft, title: confirmed.title, matchDayId: 'match-a', submitStartingSquad: true }
+      window.__formationTest.restartPending = pending
+      const oldBoard = { id: 'old-board', title: 'Earlier lineup', linkedMatchDayId: 'match-a' }
+      stored = { resources: { formation: { board: oldBoard, boards: [oldBoard], draft: { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [], bench: [] }, matchDayId: 'match-a', pendingSaves: { 'match-a:confirmed': pending }, localDrafts: {} } } }
     } else if (window.__formationTest.mode === 'new-board-isolation') {
       const otherMatchBoard = { id: 'other-match-board', title: 'Other match board', linkedMatchDayId: 'match-b', createdByProfileId: 'coach-1', currentVersionId: 'other-match-v1', currentVersionNumber: 1, currentVersion: { id: 'other-match-v1', versionNumber: 1, gameFormat: '11v11', formationPresetKey: '11v11-4-4-2', placements: [], bench: [] } }
       stored = { resources: { formation: { board: otherMatchBoard, boards: [otherMatchBoard], draft: { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [], bench: [] }, localDrafts: {}, matchDayId: 'match-b', pendingSave: null, pendingSaves: {}, presets: [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots: cachedSlots }] } } }
@@ -467,6 +482,15 @@ try {
       assert.equal(await page.getByLabel('Formation plan title', { exact: true }).inputValue(), 'Draft lineup')
     }
     console.log('PASS: restored draft respects current board authority and remains protected')
+  } else if (process.env.FORMATION_ASYNC_SCENARIO === 'ack-restart') {
+    await page.getByLabel('Player One, shirt 1', { exact: true }).waitFor()
+    await page.waitForFunction(() => window.__formationTest.lastOfflineFormation?.pendingSaves?.['match-a:confirmed']?.acknowledged)
+    await page.getByRole('button', { name: 'Resume connection', exact: true }).click()
+    await page.getByText('New confirmed lineup saved to this match. Starting squad submitted. Coaches only.', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
+    assert.equal(await page.evaluate(() => window.__formationTest.startingSquadCalls), 1)
+    assert.deepEqual(await page.evaluate(() => window.__formationTest.lastOfflineFormation.pendingSaves), {})
+    console.log('PASS: restart locates the acknowledged new lineup behind an older cached board and submits its starting squad once')
   } else if (process.env.FORMATION_ASYNC_SCENARIO === 'readonly') {
     await page.getByText('Viewing only', { exact: true }).waitFor()
     assert.equal(await page.getByRole('img', { name: 'Add Player at Goalkeeper', exact: true }).count(), 1)
@@ -630,7 +654,7 @@ try {
       await page.getByLabel('Formation plan title', { exact: true }).fill('Standalone practice plan')
       assert.equal(await page.getByRole('switch', { name: 'Submit as starting squad' }).count(), 0)
       await page.getByRole('button', { name: 'Save board', exact: true }).click()
-      await page.getByText('Standalone practice plan saved to standalone boards.', { exact: true }).waitFor()
+      await page.getByText('Standalone practice plan saved to Saved formation boards.', { exact: true }).waitFor()
       const state = await page.evaluate(() => window.__formationTest)
       assert.equal(state.saveCalls, 1)
       assert.equal(state.lastMatchId, '')

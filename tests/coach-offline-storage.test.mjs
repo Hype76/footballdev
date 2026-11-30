@@ -155,6 +155,46 @@ test('actual encrypted adapter retains every fixture and Development work with a
   assert.equal(await storage.countPendingCoachDevelopmentDrafts('coach'),0)
 })
 
+test('Formation edits and pending saves use a small encrypted journal and preserve older local drafts', async () => {
+  const userId = 'formation-coach'
+  const context = { id: 'formation-a', authorityId: 'staff-a', authoritySource: 'team_staff', clubId: 'club-a', teamId: 'team-a', role: 'coach' }
+  const other = { ...context, id: 'formation-b', authorityId: 'staff-b', teamId: 'team-b' }
+  await storage.coachOfflineProfileStore.read(userId)
+  await storage.coachOfflineProfileStore.write({ id: userId, coachContexts: [context, other] })
+  await storage.saveCoachOfflineResources(userId, context, { players: [] })
+  const legacyKey = 'board:legacy'
+  const legacy = { title: 'Earlier private draft' }
+  await storage.testEncryptedStore.update(userId, document => ({
+    ...document,
+    contexts: { ...document.contexts, [context.id]: {
+      ...document.contexts[context.id], resources: { formation: { localDrafts: { [legacyKey]: legacy }, board: { id: 'legacy' } } },
+    } },
+  }))
+  const accountCiphertext = () => [...globalThis.offlineCiphertext].filter(([key]) => !key.includes('startup-formation'))
+  const accountBefore = accountCiphertext()
+  const draft = { title: 'Unsynced private board', draft: { gameFormat: '11v11' }, matchDayId: '' }
+  const pending = { ...draft, queueKey: ':new', boardId: '', startedAt: '2026-11-30T14:00:00Z' }
+  await storage.saveCoachFormationLocalDraft(userId, context, 'standalone:new', draft)
+  await storage.saveCoachOfflineResources(userId, context, { formation: { pendingSave: pending, pendingSaveChanges: { ':new': pending } } })
+  assert.deepEqual(accountCiphertext(), accountBefore)
+  const readFormation = async active => (await storage.readCoachOfflineResources(userId, active, ['formation']))?.resources.formation
+  const restored = await readFormation(context)
+  assert.deepEqual(restored.localDrafts, { [legacyKey]: legacy, 'standalone:new': draft })
+  assert.deepEqual(restored.pendingSaves, { ':new': pending })
+  assert.equal(await readFormation(other), undefined)
+  assert.ok(![...globalThis.offlineCiphertext.values()].join('').includes(draft.title))
+  await storage.saveCoachFormationLocalDraft(userId, context, legacyKey, null)
+  const done = { ...pending, boardId: 'confirmed', acknowledged: true }
+  await storage.saveCoachOfflineResources(userId, context, { formation: { pendingSave: done, pendingSaveChanges: { ':new': null, ':confirmed': done } } })
+  assert.deepEqual((await readFormation(context)).pendingSaves, { ':confirmed': done })
+  await storage.saveCoachOfflineResources(userId, context, { formation: { board: { id: 'confirmed' }, clearDraftKey: 'standalone:new', pendingSave: null, pendingSaveChanges: { ':confirmed': null } } })
+  const cleared = await readFormation(context)
+  assert.deepEqual(cleared.localDrafts, {})
+  assert.deepEqual(cleared.pendingSaves, {})
+  await storage.clearCoachOfflineState()
+  assert.equal([...globalThis.offlineCiphertext.keys()].some(key => key.includes('startup-formation')), false)
+})
+
 const recoveryContext = { id: 'recovery-context', authorityId: 'recovery-authority', authoritySource: 'team_staff', clubId: 'recovery-club', teamId: 'recovery-team', role: 'head_manager' }
 
 test('unchanged assessment save preserves synced status and avoids any encrypted storage rewrite', async () => {

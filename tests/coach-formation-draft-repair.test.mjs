@@ -94,7 +94,7 @@ test('screen recovery keeps explicit team save, guarded replacement, and automat
   assert.match(screen, /activeSheet === 'share'/)
   assert.match(screen, /confirmDraftReplacement\(startNewBoard\)/)
   assert.match(screen, /confirmDraftReplacement\(\(\) => applyBoard\(item\)\)/)
-  assert.match(screen, /saveCoachFormationLocalDraft\(user.id, context, currentDraftKey, entry\)/)
+  assert.match(screen, /saveCoachFormationLocalDraft\(currentUser.id, currentContext, currentDraftKey, entry\)/)
   assert.match(screen, /createdByProfileId: normalize\(previousPendingSave\?\.createdByProfileId\) \|\| normalize\(saveBoard\?\.createdByProfileId\) \|\| user.id/)
   assert.match(screen, /candidate\.createdByProfileId === createdByProfileId/)
   assert.doesNotMatch(screen, /activePublication \? 'Shared' : board \? 'Saved'/)

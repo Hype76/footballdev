@@ -672,12 +672,16 @@ try {
     window.standalone=true;window.user={id:'player-test',parentPortalLinks:[]};
     window.rows=[{id:'training-player',is_owner:false,status:'active',relationship_type:'player',player_name:'FP TEST Player',club_name:'Demo FC',team_name:'Under 14',plan_key:'club',plan_status:'active',permissions:{schedule:true,game_day:false,development:true,resources:true}}];
     const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+    const laterDate=new Date(Date.now()+8*86400000).toISOString().slice(0,10);
     const resource={id:'10000000-0000-4000-8000-000000000021',title:'FP TEST Training card',category:'training'};
-    window.responses={schedule:{schedule:[{id:'10000000-0000-4000-8000-000000000020:'+date,title:'FP TEST Thursday training',event_type:'training',date,time:'18:00',resources:[resource]}]},resources:{resources:[resource]},open_resource:{accessUrl:'https://synthetic.test/training-card.pdf'},notifications:{notifications:[{id:'training-resource-notice',type:'resource_shared',title:'FP TEST Training resource shared',body:'Open your shared training card.'}]}};
+    window.responses={schedule:{schedule:[{id:'later-fixture',title:'FP TEST Later fixture',event_type:'match_day',date:laterDate,time:'14:00'}, {id:'10000000-0000-4000-8000-000000000020:'+date,title:'FP TEST Thursday training',event_type:'training',date,time:'18:00',resources:[resource]}]},resources:{resources:[resource]},open_resource:{accessUrl:'https://synthetic.test/training-card.pdf'},notifications:{notifications:[{id:'training-resource-notice',type:'resource_shared',title:'FP TEST Training resource shared',body:'Open your shared training card.'}]}};
     window.remount();
   })
   await page.getByText('FP TEST Player',{exact:true}).waitFor()
-  await page.getByRole('tab',{name:'Calendar',exact:true}).click()
+  await page.getByRole('heading',{name:'Next up',exact:true}).waitFor()
+  assert.equal(await page.getByRole('button',{name:/FP TEST Later fixture/}).count(),0)
+  await page.getByRole('button',{name:/FP TEST Thursday training.*18:00/}).click()
+  await page.getByRole('heading',{name:'FP TEST Thursday training',exact:true}).waitFor()
   await button('Open FP TEST Training card').click()
   await page.waitForFunction(()=>window.openedResourceUrls.includes('https://synthetic.test/training-card.pdf'))
   assert.equal(await page.evaluate(()=>window.readRequests.filter(r=>r.action==='open_resource').at(-1).resourceId),'10000000-0000-4000-8000-000000000021')
@@ -737,6 +741,8 @@ try {
     window.rows=[{id:'ordinary-fan',is_owner:false,status:'active',relationship_type:'fan',player_name:'FP TEST Fan player',club_name:'Demo FC',team_name:'Under 14',plan_key:'club',plan_status:'active',permissions:{schedule:true,game_day:true,development:true,resources:true}}]
     window.remount()
   })
+  await button('View notifications').waitFor()
+  assert.equal(await page.getByRole('heading',{name:'Next up',exact:true}).count(),0,'Only the Player Home shows Next up')
   await button('View notifications').click()
   await page.getByText('FP TEST Training resource shared',{exact:true}).waitFor()
   await page.evaluate(()=>{window.rows=[{...window.rows[0],permissions:{...window.rows[0].permissions,game_day:false}}]})

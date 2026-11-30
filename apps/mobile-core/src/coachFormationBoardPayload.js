@@ -45,6 +45,7 @@ export function normalizeCoachFormationBoard(row) {
     canEdit: payload.canEdit ?? board.canEdit,
     canDelete: payload.canDelete === true || board.canDelete === true,
     createdAt: board.created_at ?? board.createdAt ?? '',
+    createdByName: normalize(payload.createdByName ?? board.created_by_name ?? board.createdByName),
     createdByProfileId: board.created_by_profile_id ?? board.createdByProfileId ?? '',
     currentVersion: normalizeVersion(payload.currentVersion ?? payload.current_version),
     currentVersionId: board.current_version_id ?? board.currentVersionId ?? '',

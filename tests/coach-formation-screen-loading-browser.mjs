@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_SCREEN_SCENARIO) {
-  for (const scenario of ['stable', 'cache', 'scope', 'pending', 'failure', 'theme', 'retry', 'denied', 'slow-storage']) {
+  for (const scenario of ['stable', 'cache', 'scope', 'pending', 'failure', 'theme', 'retry', 'denied', 'slow-storage', 'saved-category']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       encoding: 'utf8',
       env: { ...process.env, FORMATION_SCREEN_SCENARIO: scenario },
@@ -62,7 +62,7 @@ const entry = `
 
 const boardMock = `
   import React from 'react'
-  export function CoachFormationBoard({ players, stale, onBack, registerBackHandler }) {
+  export function CoachFormationBoard({ initialBoardId, players, stale, onBack, registerBackHandler }) {
     const [edits, setEdits] = React.useState(0)
     React.useEffect(() => registerBackHandler?.(onBack), [registerBackHandler, onBack])
     React.useEffect(() => {
@@ -71,6 +71,7 @@ const boardMock = `
     }, [])
     return <div aria-label="Screen formation board">
       <span>{stale ? 'Cached screen data' : 'Live screen data'}</span>
+      <span>{initialBoardId || 'New board'}</span>
       <span>{players[0]?.playerName || 'No player'}</span>
       <button disabled={stale} onClick={() => setEdits(value => value + 1)}>Local board edit {edits}</button>
     </div>
@@ -79,12 +80,15 @@ const boardMock = `
 
 const resourceMock = `
   const scenario = ${JSON.stringify(scenario)}
-  const response = (user, key) => key === 'coach:match-list'
+  const response = (user, key) => key === 'coach:formation-boards'
+    ? [{ id: 'standalone-' + user.id, title: 'Training board', createdByName: 'Simon', createdByProfileId: user.id, createdAt: '2026-11-30T14:30:00Z' },
+      { id: 'match-board', title: 'Private match lineup', linkedMatchDayId: 'match-' + user.id }]
+    : key === 'coach:match-list'
     ? [{ id: 'match-' + user.id, teamId: user.activeTeamId, teamName: 'Team', opponent: 'Opponent', matchDate: '2099-09-20', status: 'scheduled' }]
     : [{ id: 'player-' + user.id, playerName: 'Player ' + user.id }]
   export const readMobileResource = async (user, key) => {
     window.__screenTest.resourceCalls += 1
-    if (scenario === 'stable' || scenario === 'theme' || scenario === 'slow-storage') return response(user, key)
+    if (scenario === 'stable' || scenario === 'theme' || scenario === 'slow-storage' || scenario === 'saved-category') return response(user, key)
     if (scenario === 'denied') throw Object.assign(new Error('permission denied'), { code: '42501' })
     if (scenario === 'failure' || (scenario === 'retry' && window.__screenTest.resourceCalls <= 2)) throw new Error('Formation resources unavailable')
     return new Promise(resolve => { window.__screenTest.resolvers[user.id + ':' + key] = () => resolve(response(user, key)) })
@@ -93,6 +97,7 @@ const resourceMock = `
 
 const offlineMock = `
   const scenario = ${JSON.stringify(scenario)}
+  export const peekCoachOfflineResource = () => undefined
   export const readCoachOfflineResources = async () => scenario === 'slow-storage' ? new Promise(() => {}) : ['cache', 'retry', 'denied'].includes(scenario) ? { resources: {
     matchDayList: [{ id: 'cached-match', teamId: 'team-a', teamName: 'Cached Team', opponent: 'Cached Opponent', matchDate: '2099-09-20', status: 'scheduled' }],
     matchDayPlayers: [{ id: 'cached-player', playerName: 'Cached Player' }],
@@ -106,6 +111,7 @@ const mocks = [
   [/mobileResourceCache$/, resourceMock],
   [/^\.\/offline$/, offlineMock],
   [/coachMatchDayData$/, `export const getCoachMatchDayList = async () => []; export const normalizeCoachMatchDay = value => value`],
+  [/coachFormationBoardData$/, `export const getCoachFormationBoards = async () => []`],
   [/coachPlayersData$/, `export const getCoachPlayerList = async () => []`],
   [/BrandLoader$/, `export const BrandLoader = () => null`],
   [/coachFriendlyErrors$/, `export const getCoachFriendlyError = error => error.message`],
@@ -165,6 +171,16 @@ try {
     assert.equal(await title.evaluate(el => getComputedStyle(el).color), 'rgb(246, 251, 248)')
     await page.screenshot({ path: 'outputs/formation-picker-theme/dark.png' })
     console.log('PASS: match picker follows light/dark palette, board stays green, and Back restores picker colours')
+  } else if (scenario === 'saved-category') {
+    const category = page.getByRole('button', { name: 'Saved formation boards' })
+    await category.waitFor()
+    assert.equal(await page.evaluate(() => window.__screenTest.resourceCalls), 2)
+    await category.click()
+    await page.getByRole('heading', { name: 'Simon - 30-11-26' }).waitFor()
+    assert.equal(await page.getByText('Private match lineup', { exact: true }).count(), 0)
+    await page.getByRole('button', { name: 'Training board' }).click()
+    await page.getByText('standalone-coach-a', { exact: true }).waitFor()
+    console.log('PASS: saved category loads on demand, groups by creator and date, and opens the chosen standalone board')
   } else if (scenario === 'stable') {
     await chooseMatch('Team v Opponent')
     await page.getByText('Live screen data', { exact: true }).waitFor()

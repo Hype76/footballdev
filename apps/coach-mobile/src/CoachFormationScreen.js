@@ -1,13 +1,14 @@
 import { BrandLoader } from '../../mobile-core/src/BrandLoader'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { formatUkDate } from '../../../src/lib/date-format.js'
+import { formatUkDate, normalizeDateOnly } from '../../../src/lib/date-format.js'
 import { getCoachMatchDayList, normalizeCoachMatchDay } from '../../mobile-core/src/coachMatchDayData'
+import { getCoachFormationBoards } from '../../mobile-core/src/coachFormationBoardData'
 import { getCoachPlayerList } from '../../mobile-core/src/coachPlayersData'
 import { CoachFormationBoard } from './CoachFormationBoard'
 import { getCoachFormationAuthorityScope, getLinkableCoachFormationMatches } from './coachFormationEntryCore'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
-import { readCoachOfflineResources, saveCoachOfflineResources } from './offline'
+import { peekCoachOfflineResource, readCoachOfflineResources, saveCoachOfflineResources } from './offline'
 import { readMobileResource } from '../../mobile-core/src/mobileResourceCache'
 
 import { CoachFormationWorkspaceContext } from './coachFormationWorkspaceContext'
@@ -17,6 +18,9 @@ function createStyles(palette) {
     body: { color: palette.textSecondary, fontSize: 14, lineHeight: 21 },
     back: { alignItems: 'center', alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44, paddingHorizontal: 4 },
     backText: { color: palette.textPrimary, fontSize: 14, fontWeight: '700' },
+    category: { gap: 4, paddingBottom: 8 },
+    row: { borderBottomColor: palette.border, borderBottomWidth: StyleSheet.hairlineWidth, justifyContent: 'center', minHeight: 48 },
+    savedBoard: { paddingLeft: 16 },
     error: { color: palette.danger, fontSize: 14, fontWeight: '800', lineHeight: 21 },
     loading: { alignItems: 'center', gap: 8, paddingVertical: 20 },
     secondary: { alignItems: 'center', backgroundColor: palette.surfaceRaised, borderRadius: 13, justifyContent: 'center', minHeight: 46, paddingHorizontal: 14, paddingVertical: 10 },
@@ -36,6 +40,24 @@ function isFormationAccessDenied(error) {
   return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
+function groupSavedBoards(boards, user) {
+  const groups = new Map()
+  const ordered = boards.filter(board => !board.linkedMatchDayId)
+    .sort((left, right) => (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0))
+  for (const board of ordered) {
+    const date = normalizeDateOnly(board.createdAt)
+    const key = JSON.stringify([board.createdByProfileId, date])
+    if (!groups.has(key)) {
+      const ownName = board.createdByProfileId === user.id && !user.displayName?.includes('@') ? user.displayName : ''
+      const coach = board.createdByName || ownName || 'Coach'
+      const [year, month, day] = date.split('-')
+      groups.set(key, { key, label: date ? `${coach} - ${day}-${month}-${year.slice(-2)}` : coach, boards: [] })
+    }
+    groups.get(key).boards.push(board)
+  }
+  return Array.from(groups.values())
+}
+
 export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMarkerGestureStart, onPitchVisibilityChange, onQuickActionHandled, palette, quickAction, registerBackHandler, user }) {
   const inWorkspace = useContext(CoachFormationWorkspaceContext)
   const styles = useMemo(() => createStyles(palette), [palette])
@@ -44,6 +66,9 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
   const [matches, setMatches] = useState([])
   const [selectedMatchId, setSelectedMatchId] = useState('')
   const [standaloneScope, setStandaloneScope] = useState('')
+  const [selectedBoardId, setSelectedBoardId] = useState('')
+  const [savedCategory, setSavedCategory] = useState(null)
+  const savedRevision = useRef(0)
   const [players, setPlayers] = useState([])
   const [readyScope, setReadyScope] = useState('')
   const [snapshotScope, setSnapshotScope] = useState('')
@@ -70,13 +95,19 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       setReadyScope('')
       setSelectedMatchId('')
       setStandaloneScope('')
+      setSelectedBoardId('')
     }
     setStale(true)
     const remoteResult = Promise.all([
       readMobileResource(currentUser, 'coach:match-list', () => getCoachMatchDayList(currentUser), { force: refresh }),
       readMobileResource(currentUser, 'coach:players', () => getCoachPlayerList(currentUser), { force: refresh }),
     ]).then(value => ({ value }), error => ({ error }))
-    const offline = hasCurrentData || deniedScopeRef.current === authorityScope ? Promise.resolve(null) : readCoachOfflineResources(currentUser.id, currentContext).catch(() => null)
+    const useOffline = !hasCurrentData && deniedScopeRef.current !== authorityScope
+    const cachedMatchList = useOffline ? peekCoachOfflineResource(currentUser.id, currentContext, 'matchDayList') : undefined
+    const cachedRoster = useOffline ? peekCoachOfflineResource(currentUser.id, currentContext, 'matchDayPlayers') : undefined
+    const offline = !useOffline ? Promise.resolve(null) : Array.isArray(cachedRoster) && Array.isArray(cachedMatchList)
+      ? Promise.resolve({ resources: { matchDayList: cachedMatchList, matchDayPlayers: cachedRoster } })
+      : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayPlayers']).catch(() => null)
     const saved = await Promise.race([offline, remoteResult.then(result => result.value || isFormationAccessDenied(result.error) ? null : offline)])
     if (!isCurrent()) return
     const cachedMatches = normalizeCachedMatches(saved?.resources?.matchDayList)
@@ -133,10 +164,50 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     if (quickAction?.route === 'formation') onQuickActionHandled?.()
   }, [onQuickActionHandled, quickAction])
 
+  const category = savedCategory?.scope === authorityScope ? savedCategory : null
+  const savedGroups = useMemo(() => groupSavedBoards(category?.boards || [], user), [category?.boards, user])
+  const loadSavedCategory = async () => {
+    const request = ++savedRevision.current
+    setSavedCategory(previous => ({
+      scope: authorityScope, expanded: true, loading: true, error: '', boards: previous?.scope === authorityScope ? previous.boards : [],
+    }))
+    const saved = readCoachOfflineResources(user.id, context, ['formations', 'formation']).catch(() => null)
+    const remote = user.isOfflineProfile ? null : readMobileResource(user, 'coach:formation-boards', () => getCoachFormationBoards(user), { force: true })
+    const cacheResult = saved.then(cache => {
+      if (request !== savedRevision.current) return null
+      const boards = cache?.resources?.formation?.boards || cache?.resources?.formations
+      if (Array.isArray(boards)) setSavedCategory(previous => ({ ...previous, boards }))
+      return boards
+    })
+    try {
+      const boards = remote ? await remote : (await cacheResult || [])
+      if (request !== savedRevision.current) return
+      ++savedRevision.current
+      setSavedCategory(previous => ({ ...previous, boards, loading: false }))
+    } catch (loadError) {
+      const denied = isFormationAccessDenied(loadError)
+      if (!denied) await cacheResult
+      if (request !== savedRevision.current) return
+      ++savedRevision.current
+      setSavedCategory(previous => ({
+        ...previous, boards: denied ? [] : previous.boards, loading: false,
+        error: getCoachFriendlyError(loadError, 'Saved formation boards could not be loaded.'),
+      }))
+    }
+  }
+  const onBoardSaved = (boards) => {
+    ++savedRevision.current
+    setSavedCategory({ scope: authorityScope, expanded: true, loading: false, error: '', boards })
+  }
+  useEffect(() => {
+    const requests = savedRevision
+    return () => { ++requests.current }
+  }, [authorityScope])
+
   const boardRendered = readyScope === authorityScope && (!error || snapshotScope === authorityScope)
   const selectedMatch = matches.find((item) => item.id === selectedMatchId) || null
   const boardOpen = Boolean(selectedMatch || standaloneScope === authorityScope)
-  const clearSelectedMatch = useCallback(() => { setSelectedMatchId(''); setStandaloneScope('') }, [])
+  const clearSelectedMatch = useCallback(() => { setSelectedMatchId(''); setSelectedBoardId(''); setStandaloneScope('') }, [])
   useEffect(() => {
     onPitchVisibilityChange?.(Boolean(boardRendered && boardOpen))
     return () => onPitchVisibilityChange?.(false)
@@ -156,6 +227,27 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
         <Pressable accessibilityRole="button" onPress={() => setStandaloneScope(authorityScope)} style={{ minHeight: 48, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.border }}>
           <Text style={styles.backText}>Create or open a standalone board</Text>
         </Pressable>
+        <View style={styles.category}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: Boolean(category?.expanded) }} onPress={() => {
+            if (category?.expanded) { ++savedRevision.current; setSavedCategory({ ...category, expanded: false, loading: false }) }
+            else void loadSavedCategory()
+          }} style={styles.row}>
+            <Text style={styles.backText}>Saved formation boards</Text>
+          </Pressable>
+          {category?.expanded ? <>
+            {savedGroups.map(group => <View key={group.key}>
+              <Text accessibilityRole="header" style={styles.backText}>{group.label}</Text>
+              {group.boards.map(board => <Pressable accessibilityRole="button" key={board.id} onPress={() => {
+                setSelectedBoardId(board.id)
+                setStandaloneScope(authorityScope)
+              }} style={[styles.row, styles.savedBoard]}><Text style={styles.body}>{board.title}</Text></Pressable>)}
+            </View>)}
+            {category.loading ? <Text accessibilityLiveRegion="polite" style={styles.body}>Loading saved boards...</Text> : null}
+            {category.error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{category.error}</Text> : null}
+            {category.error ? <Pressable accessibilityRole="button" onPress={() => void loadSavedCategory()} style={styles.row}><Text style={styles.backText}>Retry saved boards</Text></Pressable> : null}
+            {!category.loading && !category.error && !savedGroups.length ? <Text style={styles.body}>No standalone boards saved yet.</Text> : null}
+          </> : null}
+        </View>
         <Text style={styles.backText}>Choose a match</Text>
         {matches.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => setSelectedMatchId(item.id)} style={{ minHeight: 56, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.border }}>
           <Text style={styles.backText}>{item.teamName} v {item.opponent}</Text>
@@ -163,7 +255,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
         </Pressable>)}
         {!matches.length ? <Text style={styles.body}>No upcoming matches. Open an existing fixture from Match Day to view its saved lineups.</Text> : null}
       </ScrollView> : null}
-      {boardRendered && boardOpen ? <CoachFormationBoard key={selectedMatch?.id || 'standalone'} context={context} match={selectedMatch} matches={matches} onBack={clearSelectedMatch} onMarkerGestureEnd={onMarkerGestureEnd} onMarkerGestureStart={onMarkerGestureStart} palette={palette} players={players} refreshingTeam={loading} registerBackHandler={registerBackHandler} stale={stale} user={user} /> : null}
+      {boardRendered && boardOpen ? <CoachFormationBoard key={selectedMatch?.id || selectedBoardId || 'standalone'} context={context} initialBoardId={selectedBoardId} match={selectedMatch} matches={matches} onBack={clearSelectedMatch} onBoardSaved={onBoardSaved} onMarkerGestureEnd={onMarkerGestureEnd} onMarkerGestureStart={onMarkerGestureStart} palette={palette} players={players} refreshingTeam={loading} registerBackHandler={registerBackHandler} stale={stale} user={user} /> : null}
     </View>
   )
 }

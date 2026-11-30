@@ -20,7 +20,7 @@ import { createEncryptedOfflineStore } from '../../mobile-core/src/offlineStorag
 import { mergeFormationPendingSaves } from './coachFormationSaveQueueCore'
 import { getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES } from '../../mobile-core/src/coachPhase31FCore'
 import { developmentDraftKey, editLocalDevelopmentDraft } from '../../mobile-core/src/developmentOfflineCore'
-import { formationDraftKey, updateFormationLocalDraft } from '../../mobile-core/src/coachFormationDraftCore'
+import { updateFormationLocalDraft } from '../../mobile-core/src/coachFormationDraftCore'
 import { getScopedTeamBranding } from '../../../src/lib/team-branding-display.js'
 import { createCoachRecoveryNotice } from './coachRecoveryNotice'
 import { withCoachOfflineStorageLock } from './coachOfflineStorageBudget'
@@ -94,12 +94,12 @@ const underlyingStore = config.isUsable && projectRef === expectedRef
   ? createStore(config.isProduction ? 'live' : 'test', projectRef)
   : unavailableStore()
 const store = { ...underlyingStore }
-function createCoachStartupProfileStore(environment, ref, record = 'profile') {
+function createCoachStartupProfileStore(environment, ref, record = 'profile', options = {}) {
   return createEncryptedOfflineStore({
     appRole: 'coach', cryptoProvider, environment, projectRef: ref,
     keyStore: SecureStore,
     keyStoreOptions: { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, requireAuthentication: false },
-    namespaceSuffix: `coach2.startup-${record}`, storage: AsyncStorage,
+    namespaceSuffix: `coach2.startup-${record}`, storage: AsyncStorage, ...options,
   })
 }
 const startupProfileStore = config.isUsable && projectRef === expectedRef
@@ -107,6 +107,10 @@ const startupProfileStore = config.isUsable && projectRef === expectedRef
   : unavailableStore()
 const startupHomeStore = config.isUsable && projectRef === expectedRef
   ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'home')
+  : unavailableStore()
+const formationJournalOptions = { storage: coachStorage, preserveOnFailure: true }
+const formationJournalStore = config.isUsable && projectRef === expectedRef
+  ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'formation', formationJournalOptions)
   : unavailableStore()
 const startupHomeAuthority = context => JSON.stringify([
   outboxAuthority(context), context.roleRank, context.planKey, context.planStatus,
@@ -370,13 +374,14 @@ export const coachOfflineProfileStore = {
 export async function quarantineIncompatibleCoachOfflineState() {
   if (!incompatibleTestStore) return { quarantined: false }
   await Promise.all([incompatibleTestStore.clear(), createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
-    createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'home').clear()])
+    createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'home').clear(),
+    createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'formation', formationJournalOptions).clear()])
   return { previousEnvironment: 'test', quarantined: true }
 }
 
 export async function clearCoachOfflineState() {
   const previousUserId = invalidateCoachOfflineAccount()
-  const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(), mediaHooks.clearAccount(previousUserId)])
+  const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(), formationJournalStore.clear(), mediaHooks.clearAccount(previousUserId)])
   const failed = results.find(result => result.status === 'rejected')
   if (failed) throw failed.reason
 }
@@ -466,17 +471,38 @@ export async function saveCoachStartupHome(userId, context, home) {
 }
 
 export async function readCoachOfflineResources(userId, contextId, resourceKeys) {
+  const readFormation = resourceKeys?.includes('formation') && typeof contextId === 'object'
   const select = document => {
+    if (readFormation && !matchesOfflineContext(document, userId, contextId)) return null
     const cache = getCoachOfflineResources(document, contextId)
-    if (!cache || !resourceKeys) return cache
+    if (!cache) return readFormation ? { resources: {}, resourceMetadata: {} } : null
+    if (!resourceKeys) return cache
     return {
       ...cache,
       resources: Object.fromEntries(resourceKeys.filter(key => Object.hasOwn(cache.resources, key)).map(key => [key, cache.resources[key]])),
       resourceMetadata: Object.fromEntries(resourceKeys.filter(key => Object.hasOwn(cache.resourceMetadata, key)).map(key => [key, cache.resourceMetadata[key]])),
     }
   }
-  if (store.readSnapshot) return (await store.readSnapshot(userId, select)).document
-  return select((await store.read(userId)).document)
+  const cache = store.readSnapshot ? (await store.readSnapshot(userId, select)).document : select((await store.read(userId)).document)
+  if (!readFormation || !cache) return cache
+  const guard = captureCoachOfflineAccount(userId)
+  guard()
+  formationJournalStore.activate(userId)
+  const scope = outboxAuthority(contextId)
+  const { document: journal, status } = await formationJournalStore.readSnapshot(userId, document => document?.workspaces?.[scope] || null)
+  guard()
+  if (!['ready', 'missing'].includes(status)) throw new Error('Formation Board drafts could not be read on this device.')
+  if (!journal) return cache
+  const legacy = cache.resources.formation
+  const legacyPending = legacy?.pendingSave
+  const legacyKey = legacyPending ? `${legacyPending.matchDayId || ''}:${legacyPending.boardId || 'new'}` : ''
+  const formation = {
+    ...legacy,
+    localDrafts: mergeFormationPendingSaves(legacy?.localDrafts, journal.drafts),
+    pendingSaves: mergeFormationPendingSaves(legacy?.pendingSaves, journal.saves),
+    pendingSave: Object.hasOwn(journal.saves || {}, legacyKey) ? null : legacyPending,
+  }
+  return { ...cache, resources: { ...cache.resources, formation } }
 }
 
 export async function readCoachOverviewResources(userId, context) {
@@ -545,20 +571,45 @@ export function createCoachOfflineResourceSaver(profile, context, options = {}) 
 }
 
 export async function saveCoachOfflineResources(userId, contextId, resources) {
-  return saveCoachOfflineResourcesWithProfile(userId, contextId, resources)
+  const formation = resources.formation
+  if (!formation?.pendingSaveChanges) return saveCoachOfflineResourcesWithProfile(userId, contextId, resources)
+
+  const { clearDraftKey, pendingSave, pendingSaveChanges, ...cachedBoard } = formation
+  await updateFormationJournal(userId, contextId, journal => ({
+    drafts: clearDraftKey ? { ...journal.drafts, [clearDraftKey]: null } : journal.drafts,
+    saves: { ...journal.saves, ...pendingSaveChanges },
+  }))
+  if (pendingSave === null) {
+    // The save and draft cleanup are already durable. Refresh the offline read cache separately.
+    void saveCoachOfflineResourcesWithProfile(userId, contextId, { ...resources, formation: cachedBoard }).catch(() => {})
+  }
+}
+
+async function updateFormationJournal(userId, context, change) {
+  const guard = captureCoachOfflineAccount(userId)
+  guard()
+  const canWrite = document => matchesOfflineContext(document, userId, context)
+  const authority = store.peekSnapshot?.(userId, canWrite)
+    ?? (store.readSnapshot ? (await store.readSnapshot(userId, canWrite)).document : canWrite((await store.read(userId)).document))
+  guard()
+  if (!authority) throw new Error('Your saved Formation Boards belong to a different workspace.')
+  formationJournalStore.activate(userId)
+  const scope = outboxAuthority(context)
+  await formationJournalStore.update(userId, document => {
+    guard()
+    if (store.peekSnapshot?.(userId, canWrite) === false) throw new Error('Your Formation Board access changed.')
+    const previous = document?.workspaces?.[scope] || {}
+    const next = change(previous)
+    if (next === previous) return document
+    return { ...document, workspaces: { ...document?.workspaces, [scope]: next } }
+  })
+  guard()
 }
 
 export async function saveCoachFormationLocalDraft(userId, context, key, entry) {
-  return store.update(userId, (document) => {
-    assertOutboxContext(document, userId, context)
-    const previous = getCoachOfflineResources(document, context)?.resources?.formation
-    const clearPending = !entry && key === formationDraftKey(previous?.board?.id, previous?.matchDayId)
-    if (!entry && !Object.hasOwn(previous?.localDrafts || {}, key) && !(clearPending && previous?.pendingSave)) return document
-    const formation = updateFormationLocalDraft(previous, key, entry)
-    if (clearPending) formation.pendingSave = null
-    return setCoachOfflineResources(document, context, {
-      formation,
-    })
+  await updateFormationJournal(userId, context, journal => {
+    if (entry === null && journal.drafts?.[key] === null) return journal
+    return { ...journal, drafts: { ...journal.drafts, [key]: entry } }
   })
 }
 
