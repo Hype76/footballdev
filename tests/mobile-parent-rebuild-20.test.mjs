@@ -17,6 +17,7 @@ import {
   getParentMatchGroups,
   getPollDraftOption,
 } from '../apps/parent-mobile/src/parentExperience.js'
+import { buildParentCalendarEvents } from '../apps/mobile-core/src/parentCalendarCore.js'
 import { getParentBackPressAction } from '../apps/parent-mobile/src/parentBackCore.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -321,4 +322,26 @@ test('pre-store guard verifies the rebuilt Parent architecture and server poll a
   assert.match(prestoreSource, /Parents child context shell/)
   assert.match(prestoreSource, /Mobile parent poll authority/)
   assert.match(prestoreSource, /Mobile no-child state/)
+})
+
+test('Next up preserves a later invited training occurrence and ignores a postponed match', () => {
+  const shared = { id: 'shared-training', eventType: 'training', title: 'Training', startsAt: '2026-11-24T18:30:00Z' }
+  const invitation = { eventId: 'shared-training', eventStart: '2026-12-01T18:30:00Z', eventTitle: 'Training', invitationId: 'next-training', invitationType: 'training_attendance', invitationState: 'closed' }
+  const matches = [
+    { id: 'postponed', matchDate: '2026-11-30', kickoffTime: '18:00', status: 'postponed' },
+    { id: 'next-match', matchDate: '2026-12-05', kickoffTime: '10:00', status: 'scheduled' },
+  ]
+  const calendarEvents = buildParentCalendarEvents({ calendarEvents: [shared], invitations: [invitation], matches })
+  const home = getParentHomeModel({ calendarEvents, matches, now: new Date('2026-11-30T09:00:00Z') })
+  assert.equal(home.nextActivity.type, 'calendar')
+  assert.equal(home.nextActivity.item.invitationId, 'next-training')
+  assert.equal(home.nextActivity.item.eventType, 'training')
+})
+
+test('the same shared and invited training occurrence appears just once', () => {
+  const shared = { id: 'shared-training', eventType: 'training', title: 'Training', startsAt: '2026-12-01T18:30:00Z' }
+  const invitation = { eventId: shared.id, eventStart: shared.startsAt, invitationId: 'training-invite', invitationType: 'training_attendance' }
+  const items = buildParentCalendarEvents({ calendarEvents: [shared], invitations: [invitation] })
+  assert.equal(items.length, 1)
+  assert.equal(items[0].invitationId, invitation.invitationId)
 })

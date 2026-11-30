@@ -1,3 +1,4 @@
+import { formatFootballSeasonLabel } from '../../../src/lib/football-season.js'
 import { MobileSwitch as Switch } from '../../mobile-core/src/MobileSwitch.js'
 import { openCoachResource } from '../../mobile-core/src/coachResourceOpenCore.js'
 import { openCoachSavedResource } from './coachAccountOfflineService'
@@ -1323,13 +1324,13 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
           <View style={styles.profileSection}>
             <Pressable accessibilityLabel={profileSections.stats ? 'Hide match stats' : 'Show match stats'} accessibilityRole="button" accessibilityState={{ expanded: profileSections.stats }} aria-expanded={profileSections.stats} onPress={() => toggleProfileSection('stats')} style={styles.profileSectionButton}><Text style={styles.profileSectionTitle}>Match stats</Text><MaterialIcons color={palette.textMuted} name={profileSections.stats ? 'expand-less' : 'expand-more'} size={24} /></Pressable>
             {profileSections.stats ? <>
-            {detail.matchStats ? <>
-              <Text style={styles.meta}>Calendar year {detail.matchStats.year}</Text>
+            {detail.matchStats?.season ? <>
+              <Text style={styles.meta}>{formatFootballSeasonLabel(detail.matchStats.season)}</Text>
               <View style={styles.filterRow}>
                 {[['Matchday squad', detail.matchStats.matchdaySquad], ['Goals', detail.matchStats.goals], ['Assists', detail.matchStats.assists], ['POM', detail.matchStats.playerOfTheMatch], ...(detail.matchStats.playingTimeMatches ? [['Recorded playing time', `${detail.matchStats.playingMinutes} min`]] : [])].map(([label, value]) => <View key={label} style={styles.profileStat}><Text style={styles.cardTitle}>{value ?? 'Not available'}</Text><Text style={styles.meta}>{label}</Text></View>)}
               </View>
               <Text style={styles.body}>Matchday squad counts completed matches where this player was selected. Goals and assists come from saved scoring records. Playing time appears for completed matches with a submitted starting squad and identified substitutions.</Text>
-            </> : <Text style={styles.body}>{detail.matchStatsError || 'No match stats available yet.'}</Text>}
+            </> : <Text style={styles.body}>{detail.matchStatsError || (detail.matchStats ? 'Refresh player details online to load season totals.' : 'No match stats available yet.')}</Text>}
             </> : null}
           </View>
           <View style={styles.profileSection}>

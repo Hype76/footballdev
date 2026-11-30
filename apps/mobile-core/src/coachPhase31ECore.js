@@ -492,6 +492,12 @@ export function canRespondToCoachInviteOnBehalf(user, invite) {
     && !isCoachInviteParticipationRemoved(invite))
 }
 
+export function getCoachInviteAvailabilityTargets(user, invites, status, stale = false) {
+  if (!['available', 'unavailable'].includes(status)) return []
+  return invites.filter(invite => canRespondToCoachInviteOnBehalf(user, invite)
+    && !invite.attendancePending && (!stale || invite.attendancePreparation) && invite.status !== status)
+}
+
 export function isCoachInviteParticipationRemoved(invite) {
   return invite?.kind === 'match' && (invite.allParticipationRemoved ?? invite.participationRemoved) === true
 }

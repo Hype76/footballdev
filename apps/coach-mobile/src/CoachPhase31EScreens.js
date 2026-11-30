@@ -17,7 +17,7 @@ import { CoachMatchInviteTable } from './CoachMatchInviteTable'
 import { useCoachMatchInvites } from './useCoachMatchInvites'
 import { CoachNativeResourceUpload as CoachResourceUploadAction } from './CoachNativeResourceUpload'
 import { InviteStatusBadge } from '../../mobile-core/src/InviteStatusBadge'
-import { canRespondToCoachInviteOnBehalf } from '../../mobile-core/src/coachPhase31ECore'
+import { canRespondToCoachInviteOnBehalf, getCoachInviteAvailabilityTargets } from '../../mobile-core/src/coachPhase31ECore'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { invalidateMobileResource, peekMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
 import { hasCompleteCoachAvailabilitySnapshot, restoreCoachAvailabilitySnapshot } from '../../mobile-core/src/coachAvailabilityCache.js'
@@ -1397,7 +1397,7 @@ function PollsDomain({ data, load, placeholderColor, setNotice, stale, styles, u
                 const atLimit = poll.allowMultiple && Number(poll.maxChoices || 0) > 0 && currentOptionIds.length >= Number(poll.maxChoices) && !chosen
                 const lockedChoice = chosen && poll.allowVoteChanges !== true
                 const lockedSingleChoice = !poll.allowMultiple && currentOptionIds.length > 0 && poll.allowVoteChanges !== true
-                return <View key={option.id} style={styles.row}><Text style={styles.body}>{option.rank}. {option.label}: {option.count}</Text>{poll.audience === 'staff' && poll.status === 'open' ? <Button disabled={stale || Boolean(votingOptionId) || atLimit || lockedChoice || lockedSingleChoice} label={votingOptionId === `${poll.id}:${option.id}` ? 'Saving...' : chosen ? lockedChoice ? 'Saved' : 'Remove my answer' : 'Choose'} onPress={() => void vote(poll, option.id)} secondary={!chosen} styles={styles} /> : null}</View>
+                return <View key={option.id} style={styles.row}><View style={{ flex: 1, minWidth: 0 }}><Text style={styles.body}>{option.rank}. {option.label}: {option.count}</Text>{!poll.anonymous ? poll.votes.filter(vote => vote.optionId === option.id && vote.voterName).map((vote, index) => <Text key={index} style={styles.body}>{vote.voterName}</Text>) : null}</View>{poll.audience === 'staff' && poll.status === 'open' ? <Button disabled={stale || Boolean(votingOptionId) || atLimit || lockedChoice || lockedSingleChoice} label={votingOptionId === `${poll.id}:${option.id}` ? 'Saving...' : chosen ? lockedChoice ? 'Saved' : 'Remove my answer' : 'Choose'} onPress={() => void vote(poll, option.id)} secondary={!chosen} styles={styles} /> : null}</View>
               })}
               {poll.closesAt ? <Text style={styles.body}>Deadline: {formatUkDateTime(new Date(poll.closesAt))}</Text> : null}
               <View style={styles.row}><Button disabled={stale || poll.status === 'closed' || Number(user.roleRank || 0) < 50} label="Archive Poll" onPress={close} secondary styles={styles} /><Button disabled={stale || poll.status !== 'closed' || Number(user.roleRank || 0) < 50} label="Restore Poll" onPress={() => void reopen()} secondary styles={styles} />{poll.status === 'closed' && totalVotes === 0 ? <Button disabled={stale || Number(user.roleRank || 0) < 50} label="Delete Poll" onPress={remove} secondary styles={styles} /> : null}</View>
@@ -1475,23 +1475,27 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
   const stale = focusedFixture ? focusedInvites.stale : domainStale
   const refreshFocusedInvites = focusedInvites.refresh
   const load = useCallback(options => focusedFixture ? refreshFocusedInvites() : loadDomain(options), [focusedFixture, refreshFocusedInvites, loadDomain])
+  const attendanceRefresh = useRef(null)
   const attendanceOutbox = useAttendanceOutbox({
     scope: JSON.stringify(['coach', user.id, context.id, context.authorityId, context.authoritySource, context.clubId, context.role, context.teamId]),
     read: () => readCoachAttendanceCommands(user, context),
     update: change => updateCoachAttendanceCommands(user, context, change),
-    onConfirmed: () => load({ silent: true }),
+    onConfirmed: () => {
+      clearTimeout(attendanceRefresh.current)
+      attendanceRefresh.current = setTimeout(() => void load({ silent: true }), 300)
+    },
   })
   // Choose the request using its original response time before attendance
   // enrichment replaces duplicate timestamps with a shared baseline.
   const data = { ...serverData, match: collapseCoachInvitesByPlayer(matchRows).map(attendanceOutbox.project), training: (serverData.training || []).map(attendanceOutbox.project), trainingCoaches: (serverData.trainingCoaches || []).map(attendanceOutbox.project) }
   const loadInviteHistory = useCallback((invite) => getCoachInviteHistory(user, invite), [user])
   const [availabilityConfirm, setAvailabilityConfirm] = useState(null)
-  const confirmRef = useRef(null)
-  confirmRef.current = availabilityConfirm
   const attendanceScope = JSON.stringify([user.id, context.id, context.authorityId, context.authoritySource, context.clubId, context.teamId, context.role])
   const captureAttendanceScope = useAttendanceUiGuard(attendanceScope)
+  useEffect(() => () => clearTimeout(attendanceRefresh.current), [attendanceScope])
+  const focusedEvent = useRef('')
+  focusedEvent.current = matchId || trainingKey
   useEffect(() => { setAvailabilityConfirm(null); setSelectedPlayerIds([]); setBulkAction(''); availabilitySaving.current = false }, [attendanceScope])
-  const [availabilityError, setAvailabilityError] = useState('')
   const availabilitySaving = useRef(false)
   const [selectedPlayerIds, setSelectedPlayerIds] = useState([])
   const [requestPanelOpen, setRequestPanelOpen] = useState(false)
@@ -1554,13 +1558,13 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
     .sort((left, right) => left.coachName.localeCompare(right.coachName))
   const activeInvites = matchId ? selectedMatchInvites : selectedTrainingInvites
   const selectedInvites = getSelectedCoachInvites(activeInvites, selectedPlayerIds)
-  const selectedAvailabilityInvite = selectedInvites.length === 1 && ['match', 'training'].includes(selectedInvites[0]?.kind)
-    ? selectedInvites[0]
-    : null
-  const selectedRemovedInvite = selectedAvailabilityInvite && isCoachInviteParticipationRemoved(selectedAvailabilityInvite)
+  const selectedRemovedInvite = selectedInvites.length === 1 && isCoachInviteParticipationRemoved(selectedInvites[0])
+  const availableTargets = getCoachInviteAvailabilityTargets(user, selectedInvites, 'available', stale)
+  const unavailableTargets = getCoachInviteAvailabilityTargets(user, selectedInvites, 'unavailable', stale)
   const availablePlayers = getCoachPlayersWithoutAvailabilityRequest(data.players, data.match, matchId, selectedMatch?.fixtureType)
   const matchRequestPlayerCount = selectedMatchInvites.length
-  const selectedCanBeResent = canResendSelectedCoachInvites(selectedInvites)
+  const resendTargets = selectedInvites.filter(invite => canResendSelectedCoachInvites([invite]))
+  const followUpTargets = selectedInvites.filter(invite => canFollowUpSelectedCoachInvites([invite]))
   const [followUp, setFollowUp] = useState(null)
   const [followUpMessage, setFollowUpMessage] = useState('Please could you confirm whether you can attend? Thank you.')
   const [followUpNotice, setFollowUpNotice] = useState('')
@@ -1665,7 +1669,7 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
       setNotice(getCoachFriendlyError(error))
     } finally { setBulkAction('') }
   }
-  const resend = () => void resendInvites([...selectedInvites])
+  const resend = () => void resendInvites(resendTargets)
   const commitSelectedRemovals = async (invites, confirmInProgress) => {
     setBulkAction('remove')
     const results = await Promise.allSettled(invites.map((invite) => removeCoachInviteFromEvent(user, invite, { confirmInProgress })))
@@ -1758,72 +1762,71 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
     { text: 'Cancel', style: 'cancel' },
     { text: 'Create requests', onPress: () => void createRequests() },
   ])
-  const recordAvailabilityOnBehalf = async (availabilityStatus) => {
-    const invite = availabilityConfirm?.invite
-    if (!invite || bulkAction || availabilitySaving.current || (stale && !invite.attendancePreparation) || invite.attendancePending) return
+  const recordAvailabilityOnBehalf = async () => {
+    if (!availabilityConfirm || bulkAction || availabilitySaving.current) return
+    const { invites, status } = availabilityConfirm
+    const eventKey = focusedEvent.current
     const liveScope = captureAttendanceScope()
-    const confirmation = availabilityConfirm
-    const current = () => liveScope() && confirmRef.current === confirmation
     availabilitySaving.current = true
-    setAvailabilityError('')
-    setBulkAction(availabilityStatus)
+    setAvailabilityConfirm(null)
+    setBulkAction(status)
+    setNotice('Saving availability...')
     try {
-      if (invite.attendancePreparation) {
-        if (!canRespondToCoachInviteOnBehalf(user, invite)) throw new Error('Refresh invitations for your current team before changing this response.')
-        await attendanceOutbox.enqueue(invite.attendancePreparation, availabilityStatus, invite.title || 'Player attendance')
-        if (!current()) return
-        setAvailabilityConfirm(null)
-        setSelectedPlayerIds([])
-        return
-      }
-      const result = await setCoachInviteAvailabilityOnBehalf(user, invite, availabilityStatus)
-      if (!current()) return
-      setAvailabilityConfirm(null)
-      setSelectedPlayerIds([])
-      await refreshAfterBulkAction()
+      const results = await Promise.allSettled(invites.map(async invite => {
+        if (!liveScope() || !canRespondToCoachInviteOnBehalf(user, invite) || invite.attendancePending || (stale && !invite.attendancePreparation)) {
+          throw new Error('Refresh invitations for your current team before changing this response.')
+        }
+        if (invite.attendancePreparation) {
+          await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance')
+          return 'queued'
+        }
+        await setCoachInviteAvailabilityOnBehalf(user, invite, status)
+        return 'saved'
+      }))
       if (!liveScope()) return
-      const label = availabilityStatus === 'available' ? 'Available' : 'Unavailable'
-      setNotice(result.changed
-        ? `${invite.playerName} is now ${label}. This was recorded as you acting on behalf. Squad selection is unchanged.`
-        : `${invite.playerName} is already ${label}. Squad selection is unchanged.`)
-    } catch (error) {
-      if (!current()) return
-      setAvailabilityError(getCoachFriendlyError(error, 'The Player availability response could not be recorded.'))
-      setNotice(getCoachFriendlyError(error, 'The Player availability response could not be recorded.'))
+      const failed = results.flatMap((result, index) => result.status === 'rejected' ? [invites[index].playerId] : [])
+      const saved = results.filter(result => result.status === 'fulfilled' && result.value === 'saved').length
+      const queued = invites.length - saved - failed.length
+      const label = status === 'available' ? 'Available' : 'Unavailable'
+      const messages = [
+        saved ? `Recorded ${label} for ${saved} player${saved === 1 ? '' : 's'}.` : '',
+        queued ? `Queued ${label} for ${queued} player${queued === 1 ? '' : 's'} on this device.` : '',
+        failed.length ? `${failed.length} could not be saved and remain selected. ${getCoachFriendlyError(results.find(result => result.status === 'rejected').reason)}` : '',
+      ].filter(Boolean)
+      if (focusedEvent.current === eventKey) setSelectedPlayerIds(failed)
+      setNotice(messages.join(' '))
+      if (saved) {
+        try { await refreshAfterBulkAction() }
+        catch (error) { if (liveScope()) setNotice([...messages, getCoachFriendlyError(error)].join(' ')) }
+      }
     } finally {
       if (liveScope()) { availabilitySaving.current = false; setBulkAction('') }
     }
   }
-  const confirmAvailabilityOnBehalf = (availabilityStatus) => {
-    const invite = selectedAvailabilityInvite
-    if (!invite) return
-    if (!canRespondToCoachInviteOnBehalf(user, invite)) {
-      setNotice('Refresh invitations for your current team before changing this response.')
-      return
-    }
-    setAvailabilityError('')
-    setAvailabilityConfirm({ invite, status: availabilityStatus })
+  const confirmAvailabilityOnBehalf = (status) => {
+    const invites = status === 'available' ? availableTargets : unavailableTargets
+    if (invites.length && !availabilitySaving.current && !bulkAction) setAvailabilityConfirm({ invites, status })
   }
   const renderSelectedInviteActions = () => selectedInvites.length ? (
     <View style={styles.stack}>
       <Text style={styles.body}>{selectedInvites.length} Player{selectedInvites.length === 1 ? '' : 's'} selected.</Text>
-      <Modal visible={Boolean(availabilityConfirm)} transparent animationType="fade" onRequestClose={() => { if (!bulkAction) setAvailabilityConfirm(null) }}>
-        <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0, 0, 0, 0.6)' }}>
-          <View accessibilityViewIsModal style={[styles.card, { backgroundColor: palette.surface, gap: 16 }]}>
-            <Text accessibilityRole="header" style={styles.cardTitle}>{availabilityConfirm?.status === 'available' ? 'Accept on behalf of player?' : 'Mark player unavailable?'}</Text>
-            <Text style={styles.body}>{availabilityConfirm?.invite.playerName} will be marked {availabilityConfirm?.status === 'available' ? 'Available' : 'Unavailable'} for {availabilityConfirm?.invite.title}. This records a staff response. It does not sign in as or impersonate the Parent or Player. Squad selection stays the same.</Text>
-            {availabilityError ? <Text accessibilityLiveRegion="polite" style={styles.danger}>{availabilityError}</Text> : null}
-            <Button disabled={Boolean(bulkAction) || (stale && !availabilityConfirm?.invite.attendancePreparation)} destructive={availabilityConfirm?.status === 'unavailable'} label="Confirm response" onPress={() => recordAvailabilityOnBehalf(availabilityConfirm.status)} styles={styles} />
-            <Button disabled={Boolean(bulkAction)} label="Cancel response change" onPress={() => setAvailabilityConfirm(null)} secondary styles={styles} />
-          </View>
+      <Modal visible={Boolean(availabilityConfirm)} transparent animationType="fade" onRequestClose={() => setAvailabilityConfirm(null)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.5)' }}>
+          {availabilityConfirm ? <View accessibilityViewIsModal style={{ backgroundColor: palette.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 20, paddingBottom: 28, gap: 14 }}>
+            <Text accessibilityRole="header" style={styles.cardTitle}>{availabilityConfirm.status === 'available' ? 'Confirm availability' : 'Confirm unavailability'}</Text>
+            <Text style={styles.body}>{availabilityConfirm.invites.length === 1 ? availabilityConfirm.invites[0].playerName : `${availabilityConfirm.invites.length} players`} will be marked {availabilityConfirm.status === 'available' ? 'Available' : 'Unavailable'} for {availabilityConfirm.invites[0].title}. This records a staff response. It does not sign in as or impersonate the Parent or Player. Squad selection is unchanged.</Text>
+            <Button disabled={Boolean(bulkAction)} destructive={availabilityConfirm.status === 'unavailable'} label="Confirm response" onPress={() => void recordAvailabilityOnBehalf()} styles={styles} />
+            <Button label="Cancel" onPress={() => setAvailabilityConfirm(null)} secondary styles={styles} />
+          </View> : null}
         </View>
       </Modal>
-      {selectedRemovedInvite ? <Text style={styles.body}>This player was removed from this match. A manager or admin can use Resend invite to review and send a fresh invitation before recording availability.</Text> : selectedAvailabilityInvite ? <View style={styles.row}>
-        <Button disabled={Boolean(bulkAction) || (selectionDisabled && !selectedAvailabilityInvite.attendancePreparation) || selectedAvailabilityInvite.attendancePending || selectedAvailabilityInvite.status === 'available' || Number(user.roleRank || 0) < 20} label={bulkAction === 'available' ? 'Recording Available...' : 'Accept on behalf of player'} onPress={() => confirmAvailabilityOnBehalf('available')} styles={styles} />
-        <Button destructive disabled={Boolean(bulkAction) || (selectionDisabled && !selectedAvailabilityInvite.attendancePreparation) || selectedAvailabilityInvite.attendancePending || selectedAvailabilityInvite.status === 'unavailable' || Number(user.roleRank || 0) < 20} label={bulkAction === 'unavailable' ? 'Recording Unavailable...' : 'Mark unavailable'} onPress={() => confirmAvailabilityOnBehalf('unavailable')} styles={styles} />
-      </View> : <Text style={styles.body}>Select one Player to record availability on their behalf.</Text>}
-      <Button disabled={!selectedCanBeResent || selectionDisabled || pendingResend?.context === resendContext || Number(user.roleRank || 0) < 50} label={bulkAction === 'resend' ? 'Resending Invitations...' : `Resend ${selectedInvites.length} invite${selectedInvites.length === 1 ? '' : 's'}`} onPress={resend} secondary styles={styles} />
-      <Button disabled={!canFollowUpSelectedCoachInvites(selectedInvites) || selectionDisabled || Number(user.roleRank || 0) < 20} label="Send follow-up message" onPress={() => { setFollowUp([...selectedInvites]); setFollowUpNotice(''); followUpAttempt.current = null }} secondary styles={styles} />
+      {selectedRemovedInvite ? <Text style={styles.body}>This player was removed from this match. A manager or admin can use Resend invite to review and send a fresh invitation before recording availability.</Text> : null}
+      <View style={styles.row}>
+        <Button disabled={Boolean(bulkAction) || !availableTargets.length} label={bulkAction === 'available' ? 'Recording Available...' : selectedInvites.length === 1 ? 'Accept on behalf of player' : 'Accept on behalf of players'} onPress={() => confirmAvailabilityOnBehalf('available')} styles={styles} />
+        <Button destructive disabled={Boolean(bulkAction) || !unavailableTargets.length} label={bulkAction === 'unavailable' ? 'Recording Unavailable...' : 'Mark unavailable'} onPress={() => confirmAvailabilityOnBehalf('unavailable')} styles={styles} />
+      </View>
+      <Button disabled={!resendTargets.length || selectionDisabled || pendingResend?.context === resendContext || Number(user.roleRank || 0) < 50} label={bulkAction === 'resend' ? 'Resending Invitations...' : `Resend ${resendTargets.length || selectedInvites.length} invite${(resendTargets.length || selectedInvites.length) === 1 ? '' : 's'}`} onPress={resend} secondary styles={styles} />
+      <Button disabled={!followUpTargets.length || selectionDisabled || Number(user.roleRank || 0) < 20} label={followUpTargets.length && followUpTargets.length < selectedInvites.length ? `Send follow-up to ${followUpTargets.length}` : 'Send follow-up message'} onPress={() => { setFollowUp(followUpTargets); setFollowUpNotice(''); followUpAttempt.current = null }} secondary styles={styles} />
       <Modal visible={Boolean(followUp)} transparent animationType="fade" onRequestClose={() => { if (!bulkAction) setFollowUp(null) }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: palette.background }}>
           <Text accessibilityRole="header" style={styles.title}>Follow-up message</Text>
@@ -1839,7 +1842,7 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
       </Modal>
       {pendingResend?.context === resendContext ? <Button disabled={Boolean(bulkAction) || stale || Number(user.roleRank || 0) < 50} label="Review previous resend result" onPress={() => void resendInvites(pendingResend.units.map(unit => unit.invite), pendingResend.units)} secondary styles={styles} /> : null}
       <Button destructive disabled={selectionDisabled || Number(user.roleRank || 0) < 20} label={bulkAction === 'remove' ? 'Removing Players...' : `Remove ${selectedInvites.length} from event`} onPress={openRemovalConfirmation} styles={styles} />
-      {!selectedCanBeResent ? <Text style={styles.body}>Resend can be reviewed for unanswered invitations or restored match participation. The server checks current recipient access.</Text> : null}
+      {!resendTargets.length ? <Text style={styles.body}>Resend can be reviewed for unanswered invitations or restored match participation. The server checks current recipient access.</Text> : null}
     </View>
   ) : null
   const renderTrainingAvailability = (group) => {

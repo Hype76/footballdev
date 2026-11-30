@@ -15,6 +15,7 @@ test('saved state distinguishes device draft, server save and older Parent publi
   assert.equal(getFormationSaveLabel({ board, dirty: true, localState: 'saved', publication: { board_version_id: 'v1' } }), 'Saved on this device')
   assert.equal(getFormationSaveLabel({ board, dirty: true, localState: 'failed' }), 'Not saved on this device')
   assert.equal(getFormationSaveLabel({ board, dirty: false }), 'Saved to match | Coaches only')
+  assert.equal(getFormationSaveLabel({ board: { ...board, linkedMatchDayId: '' }, dirty: false }), 'Saved standalone | Coaches only')
   assert.equal(getFormationSaveLabel({ board, dirty: false, publication: { board_version_id: 'v0' } }), 'Shared lineup update needed')
   assert.equal(getFormationSaveLabel({ board, dirty: false, publication: { board_version_id: 'v1' } }), 'Visible to players')
 })
@@ -88,7 +89,7 @@ test('encrypted cache document retains journal in its authorised context only', 
 test('screen recovery keeps explicit team save, guarded replacement, and automatic device drafts', async () => {
   const screen = await readFile(new URL('../apps/coach-mobile/src/CoachFormationBoard.js', import.meta.url), 'utf8')
   assert.doesNotMatch(screen, /workflowStep ===/)
-  assert.match(screen, /label=\{busy \? 'Saving\.\.\.' : 'Save to match'\}/)
+  assert.match(screen, /label=\{busy \? 'Saving\.\.\.' : matchId \? 'Save to match' : 'Save board'\}/)
   assert.match(screen, /saveCoachMatchFormationBoard\(user, match, nextBoard, saveDraft, saveTitle, saveShared\)/)
   assert.match(screen, /activeSheet === 'share'/)
   assert.match(screen, /confirmDraftReplacement\(startNewBoard\)/)

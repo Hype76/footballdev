@@ -55,3 +55,12 @@ test('season stats client uses the range RPC only when both selected dates are p
     }],
   ])
 })
+
+test('January keeps the same season, and the next season starts at UK midnight on 1 July', () => {
+  const endOfYear = getCurrentFootballSeasonDateRange(new Date('2026-12-31T23:59:00Z'))
+  assert.deepEqual(getCurrentFootballSeasonDateRange(new Date('2027-01-01T00:00:00Z')), endOfYear)
+  assert.deepEqual(endOfYear, { startDate: '2026-07-01', endDate: '2027-06-30' })
+  assert.deepEqual(getCurrentFootballSeasonDateRange(new Date('2027-06-30T23:00:00Z')), {
+    startDate: '2027-07-01', endDate: '2028-06-30',
+  })
+})

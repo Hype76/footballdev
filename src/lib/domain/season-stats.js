@@ -29,15 +29,7 @@ export function formatSeasonDate(value) {
   })
 }
 
-export function getCurrentFootballSeasonDateRange(today = new Date()) {
-  const year = today.getFullYear()
-  const startYear = today.getMonth() < 6 ? year - 1 : year
-
-  return {
-    startDate: `${startYear}-07-01`,
-    endDate: `${startYear + 1}-06-30`,
-  }
-}
+export { getCurrentFootballSeasonDateRange } from '../football-season.js'
 
 export function getSeasonDateRangeError(startDate, endDate) {
   if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate)) {
