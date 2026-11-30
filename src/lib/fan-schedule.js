@@ -1,9 +1,13 @@
 import { getParentProductDateTimeParts } from '../../apps/mobile-core/src/parentDateTimeCore.js'
 
+export function getFanScheduleStart(item) {
+  return item.starts_at || (item.time ? `${item.date}T${item.time}` : item.date)
+}
+
 export function upcomingFanSchedule(items, now = new Date()) {
   const current = getParentProductDateTimeParts(now)
   const currentKey = `${current.date}T${current.time}`
-  const startParts = (item) => getParentProductDateTimeParts(item.starts_at || (item.time ? `${item.date}T${item.time}` : item.date))
+  const startParts = (item) => getParentProductDateTimeParts(getFanScheduleStart(item))
   return items.filter((item) => {
     if (['cancelled', 'closed', 'completed', 'expired', 'full_time', 'postponed'].includes(item.status)) return false
     const start = startParts(item)

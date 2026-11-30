@@ -1,13 +1,56 @@
-import { useState } from 'react'
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { AppState, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { fanBrandingLink, fanBrandTheme } from '../../../src/lib/fan-branding'
 import { canViewFanNotifications, getFanAccessForPlan, isFanAccessAllowedForPlan } from '../../../src/lib/fans'
 import ParentIcon from './ParentIcon'
 import { TeamLeagueLinkRow } from '../../mobile-core/src/TeamLeagueLink'
 import { parentPlayerTeamLeagueScope } from '../../../src/lib/team-league-link'
 import { supabase } from '../../mobile-core/src/supabase'
+import { getFanScheduleStart, upcomingFanSchedule } from '../../../src/lib/fan-schedule'
+import { formatParentProductDateTime } from '../../mobile-core/src/parentDateTimeCore'
 
-export function FanPlayerCard({ connection, matchdayPolicy, mode, busy, onOpen, onNotifications, SwitchControl, leagueUser, hideIdentity = false }) {
+function PlayerNextUp({ connectionId, request, onOpen, tokens }) {
+  const [preview, setPreview] = useState(null)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') setRevision(value => value + 1)
+    })
+    return () => subscription.remove()
+  }, [])
+  useEffect(() => {
+    let active = true
+    void request({ connectionId, action: 'schedule' }, () => active).then(result => {
+      if (active) setPreview({ schedule: Array.isArray(result.schedule) ? result.schedule : [] })
+    }).catch(() => {
+      if (active) setPreview({ failedRevision: revision })
+    })
+    return () => { active = false }
+  }, [connectionId, request, revision])
+
+  const schedule = preview?.schedule
+  const requestFailed = preview?.failedRevision === revision
+  const next = schedule ? upcomingFanSchedule(schedule)[0] : null
+  const detail = next ? formatParentProductDateTime(getFanScheduleStart(next), { weekday: 'short' }) : ''
+  const icon = next?.event_type === 'match_day' ? 'parent.match' : 'action.calendar'
+  return <View style={[styles.nextSection, { borderBottomColor: tokens.border }]}>
+    <Text accessibilityRole="header" style={[styles.clubName, { color: tokens.textPrimary }]}>Next up</Text>
+    {next ? <Pressable accessibilityRole="button" onPress={() => onOpen('schedule', { eventId: next.id })} style={styles.nextRow}>
+      <ParentIcon iconKey={icon} color={tokens.accentText} size={24} />
+      <View style={styles.copy}>
+        <Text style={[styles.playerName, { color: tokens.textPrimary }]}>{next.title}</Text>
+        <Text style={[styles.subtitle, { color: tokens.textSecondary }]}>{detail}{next.location ? ' | ' + next.location : ''}</Text>
+      </View>
+      <ParentIcon iconKey="action.open" color={tokens.accentText} size={18} />
+    </Pressable> : requestFailed ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.nextRow}>
+      <Text style={[styles.subtitle, { color: tokens.accentText }]}>Could not load the schedule. Try again</Text>
+    </Pressable> : <Text accessibilityLiveRegion="polite" style={[styles.subtitle, { color: tokens.textSecondary }]}>
+      {schedule ? 'No upcoming fixtures or shared events.' : 'Checking the schedule...'}
+    </Text>}
+  </View>
+}
+
+export function FanPlayerCard({ connection, matchdayPolicy, mode, busy, onOpen, onNotifications, SwitchControl, leagueUser, hideIdentity = false, requestSchedule }) {
   const FanSwitch = SwitchControl
   const { width, fontScale } = useWindowDimensions()
   const tileWrapper = { width: width < 330 || fontScale > 1.3 ? '48%' : '31%' }
@@ -30,6 +73,8 @@ export function FanPlayerCard({ connection, matchdayPolicy, mode, busy, onOpen, 
       <ParentIcon iconKey="child" color={tokens.accentText} size={42} />
       <View style={styles.copy}><Text style={[styles.playerName, { color: tokens.textPrimary }]}>{connection.player_name}</Text><Text style={[styles.subtitle, { color: tokens.textSecondary }]}>{connection.team_name}</Text></View>
     </View></View> : null}
+    {requestSchedule && hideIdentity && connection.relationship_type === 'player' && access.some(item => item.key === 'schedule')
+      ? <PlayerNextUp key={JSON.stringify([leagueUser?.id, connection.id, connection.club_id, connection.team_id, connection.player_id])} connectionId={connection.id} onOpen={onOpen} request={requestSchedule} tokens={tokens} /> : null}
     <View style={styles.shortcuts}>
     {leagueUser ? <TeamLeagueLinkRow client={supabase} palette={tokens} tile
       scope={parentPlayerTeamLeagueScope(leagueUser, leagueUser.parentPortalLinks?.find(link => link.id === connection.id))}
@@ -58,6 +103,8 @@ const styles = StyleSheet.create({
   crest: { width: 58, height: 58 }, copy: { flex: 1, minWidth: 0, gap: 4 },
   clubName: { fontSize: 18, lineHeight: 24, fontWeight: '800' }, subtitle: { fontSize: 14, lineHeight: 19 },
   player: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1 }, playerName: { fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  nextSection: { borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 8, gap: 4 },
+  nextRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { minHeight: 94, padding: 8, gap: 6 },
   tileHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

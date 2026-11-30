@@ -278,6 +278,7 @@ before(async () => {
 
   await db.exec('alter table public.formation_boards add column linked_match_day_id uuid references public.match_days(id) on delete set null')
   await db.exec('alter table public.users add column display_name text; alter table public.users add column username text')
+  await db.exec(await readFile(new URL('../supabase/migrations/20261130135352_formation_board_creator_names.sql', import.meta.url), 'utf8'))
   const workflowSource = await readFile(new URL('../supabase/migrations/20260811164422_formation_polls_web_workflow_42.sql', import.meta.url), 'utf8')
   const workflowStart = workflowSource.indexOf('create table public.formation_board_match_publications')
   const workflowEnd = workflowSource.indexOf('create function public.get_parent_portal_match_formation_plans')
@@ -399,6 +400,8 @@ test('Assistant Coach can view a shared board but cannot edit it', async () => {
     await setActor(actorId)
     const readResult = await rpc('public.get_formation_board($1)', [sharedBoard.board.id])
     assert.equal(readResult.rows[0].result.board.id, sharedBoard.board.id)
+    const listed = (await rpc('public.list_formation_boards($1)', [IDS.teamA])).rows[0].result
+    assert.equal(listed.find(item => item.board.id === sharedBoard.board.id).createdByName, 'Manager')
     await assert.rejects(
       rpc(
         'public.save_formation_board_version($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11)',
@@ -440,6 +443,7 @@ test('Parent, Player, cross-team, and cross-club reads fail closed', async () =>
   for (const actorId of [IDS.parent, IDS.playerUser, IDS.coachB]) {
     await setActor(actorId)
     await assert.rejects(rpc('public.get_formation_board($1)', [sharedBoard.board.id]), /formation_board_forbidden/)
+    await assert.rejects(rpc('public.list_formation_boards($1)', [IDS.teamA]), /formation_board_forbidden/)
   }
 
   await setActor(IDS.coach)
