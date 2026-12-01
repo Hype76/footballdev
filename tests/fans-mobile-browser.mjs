@@ -294,7 +294,7 @@ try {
     window.remount();
   });
   await page.getByText('Followed Child',{exact:true}).waitFor();
-  await page.getByText('ACTIVE PLAYER',{exact:true}).waitFor();
+  await page.getByText('Fan account',{exact:true}).waitFor();
   await page.getByRole('tab',{name:'Calendar',exact:true}).waitFor();
   await page.getByRole('tab',{name:'Matchday',exact:true}).waitFor();
   assert.equal(await page.getByRole('tab',{name:'Chat',exact:true}).count(),0,'Fans do not gain Parent chat through the shared navigation');
@@ -529,12 +529,12 @@ try {
   await page.getByRole('link',{name:'Current league for U14 JPL 26/27',exact:true}).waitFor();
   assert.equal(await page.getByLabel('Game Day notifications for John Barnes',{exact:true}).count(),0,'Only the active player is shown in the compact Home screen');
   assert.equal(await button('Resources').count(),0,'The active player permission set controls Home shortcuts');
-  await button('Active player Jenson Bailey').click();
+  await button('Fan account for Jenson Bailey').click();
   assert.equal(await page.getByRole('button',{name:/^Select player /}).count(),4,'The scrollable native selector reaches more players than Android Alert supports');
   await button('Cancel player selection').click();
   await page.getByRole('heading',{name:'Choose player',exact:true}).waitFor({state:'hidden'});
   await page.getByLabel('Game Day notifications for Jenson Bailey',{exact:true}).waitFor();
-  await button('Active player Jenson Bailey').click();
+  await button('Fan account for Jenson Bailey').click();
   await button('Select player John Barnes').click();
   await page.getByRole('heading',{name:'Choose player',exact:true}).waitFor({state:'hidden'});
   await page.getByLabel('Game Day notifications for John Barnes',{exact:true}).waitFor();
@@ -715,15 +715,15 @@ try {
     window.background()
   })
   await page.getByText('Change', { exact: true }).waitFor()
-  await button('Active player FP TEST Player').click()
+  await button('Player account for FP TEST Player').click()
   const pickerHeading = page.getByRole('heading', { name: 'Choose player', exact: true })
   assert.ok((await pickerHeading.boundingBox()).y >= 59, 'Picker heading begins below simulated iPhone system chrome')
   await button('Set Second team as default team').click()
   await page.getByText('Default', { exact: true }).waitFor()
   await button('Select player FP TEST Player').click()
   await page.evaluate(() => { window.delayRead = true; window.remount() })
-  await button('Active player Second team player').waitFor()
-  await button('Active player Second team player').click()
+  await button('Player account for Second team player').waitFor()
+  await button('Player account for Second team player').click()
   await button('Select player FP TEST Player').click()
   await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
   await page.waitForFunction(() => typeof window.finishRead === 'function')
@@ -734,7 +734,7 @@ try {
   })
   await page.getByText('Change', { exact: true }).waitFor({ state: 'hidden' })
   await page.evaluate(() => window.remount())
-  await button('Active player FP TEST Player').waitFor()
+  await button('Player account for FP TEST Player').waitFor()
   await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Polls', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Invites', exact: true }).count(), 0)
@@ -836,8 +836,10 @@ try {
       await phone.route('http://localhost:9877/**', serveViewer)
       await phone.goto(`http://localhost:9877/?appearance=${relationship}&phone`)
       const tab = name => phone.getByRole('tab', { name, exact: true })
-      const player = phone.getByRole('button', { name: 'Active player Appearance Player' })
+      const roleLabel = relationship === 'player' ? 'Player account' : 'Fan account'
+      const player = phone.getByRole('button', { name: roleLabel + ' for Appearance Player', exact: true })
       await player.waitFor()
+      await player.getByText(roleLabel, { exact: true }).waitFor()
       const corners = await player.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))
       assert.ok(corners >= 14, 'Shared active-player styling')
       await phone.getByRole('heading', { name: 'Next up', exact: true }).waitFor()
@@ -892,7 +894,7 @@ try {
           window.responses.schedule.schedule[0].title = 'Second account training'
           window.finishRead()
         })
-        await phone.getByRole('button', { name: 'Active player Second account player' }).waitFor()
+        await phone.getByRole('button', { name: 'Player account for Second account player', exact: true }).waitFor()
         await tab('Calendar').click()
         await phone.getByText('Second account training', { exact: true }).waitFor()
         assert.equal(await phone.getByText('Shared Tuesday training', { exact: true }).count(), 0, 'Old account data is fenced even when the synthetic connection ID is reused')

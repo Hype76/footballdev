@@ -149,6 +149,7 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
   const viewerConnection = followed.find(c => c.id === viewerConnectionId)
     || followed.find(c => c.id === defaultTeam && c.relationship_type === 'player')
     || (defaultTeamKey && defaultTeam === null ? undefined : followed[0])
+  const accountLabel = viewerConnection?.relationship_type === 'player' ? 'Player account' : 'Fan account'
   const brandSource = state.connections.find((c) => c.id === state.view?.connectionId) || parent || viewerConnection
   useLiveActivityStartSubscriptions('parent', state.connections
     .filter(connection => !connection.is_owner && connection.status === 'active'
@@ -425,11 +426,11 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
   return embedded ? content : <FansTheme.Provider value={tokens}><SafeAreaView style={styles.safe}>
     {viewerShell ? <View style={styles.viewerHeader}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}>{brandSource ? <ClubBrand source={brandSource} matchdayPolicy={matchdayPolicy} /> : null}</View><MobileHeaderActivity /></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={'Active player ' + (viewerConnection?.player_name || 'not selected')} disabled={followed.length < 2} onPress={changePlayer}
+      <Pressable accessibilityRole="button" accessibilityLabel={viewerConnection?.player_name ? `${accountLabel} for ${viewerConnection.player_name}` : 'Choose a player'} disabled={followed.length < 2} onPress={changePlayer}
         style={({ pressed }) => [styles.viewerPlayer, pressed && { opacity: 0.72 }]}>
         <View style={styles.viewerPlayerIcon}><ParentIcon iconKey="child" color={tokens.accentForeground} size={25} /></View>
         <View style={styles.viewerPlayerCopy}>
-          <Text style={styles.viewerPlayerLabel}>ACTIVE PLAYER</Text>
+          {viewerConnection ? <Text style={styles.viewerPlayerLabel}>{accountLabel}</Text> : null}
           <Text numberOfLines={1} style={styles.viewerPlayerName}>{viewerConnection?.player_name || 'Choose a player'}</Text>
           <Text numberOfLines={1} style={styles.viewerPlayerTeam}>{viewerConnection?.team_name}</Text>
         </View>{followed.length > 1 ? <Text style={styles.viewerPlayerChange}>Change</Text> : null}

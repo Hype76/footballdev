@@ -2969,6 +2969,7 @@ function ClubBrandLogo({ link }) {
 function AppHeader({ childCount, childSwitcherOpen, childNotificationBadges, childNotificationBadgeError, links, notificationState, notificationStateStatus, onChildChange, onOpenNotificationSettings, onToggleChildSwitcher, selectedLink, theme }) {
   const { palette, styles } = useParentTheme()
   const isLight = theme === 'light'
+  const accountLabel = selectedLink?.linkType === 'adult_player' ? 'Player account' : 'Parent account'
   return (
     <View style={[styles.header, isLight && styles.headerLight]}>
       <View style={styles.brandRow}>
@@ -2987,8 +2988,8 @@ function AppHeader({ childCount, childSwitcherOpen, childNotificationBadges, chi
       {childCount > 0 ? (
         <>
           <Pressable
-            accessibilityHint={childCount > 1 ? 'Shows your linked players' : 'Shows the active player'}
-            accessibilityLabel={`Active player ${selectedLink?.playerName || 'not selected'}`}
+            accessibilityHint={childCount > 1 ? 'Shows your linked players' : undefined}
+            accessibilityLabel={selectedLink?.playerName ? `${accountLabel} for ${selectedLink.playerName}` : accountLabel}
             accessibilityState={{ expanded: childSwitcherOpen }}
             accessibilityRole="button"
             disabled={childCount <= 1}
@@ -2997,7 +2998,7 @@ function AppHeader({ childCount, childSwitcherOpen, childNotificationBadges, chi
           >
             <View style={styles.playerIcon}><ParentIcon color={palette.ink} iconKey="child" size={25} /></View>
             <View style={styles.childButtonCopy}>
-              <Text style={[styles.childButtonEyebrow, isLight && styles.textMutedLight]}>Active player</Text>
+              <Text style={[styles.childButtonEyebrow, isLight && styles.textMutedLight]}>{accountLabel}</Text>
               <Text numberOfLines={1} style={[styles.childButtonName, isLight && styles.textLight]}>{selectedLink?.playerName || 'Choose a player'}</Text>
               <Text numberOfLines={1} style={[styles.childButtonTeam, isLight && styles.textMutedLight]}>{selectedLink?.teamName || 'No Team assigned'}</Text>
             </View>
