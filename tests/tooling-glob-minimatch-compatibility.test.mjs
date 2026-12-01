@@ -57,6 +57,26 @@ function applyApprovedXmlParserDelta(pkg, lock) {
   })
 }
 
+function applyApprovedRouterAndToolingPatches(pkg, lock, scope) {
+  const artifacts = [
+    ['cross-spawn', '7.0.6', '7.1.0', '/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw=='],
+  ]
+  if (scope === '.') {
+    artifacts.push(
+      ['react-router', '7.18.2', '7.18.5', 'dTgvcXDOrLPrlLHrcZAqWveiK1hMSqN+rGAJzegP8HtmNkfRxOoshGWBNX3ZJ0cZjOHkRdlUJtaIhZMLLyGyPw=='],
+      ['react-router-dom', '7.18.2', '7.18.5', '9HcfDMU6JJ/fp6gJZYGwNE6RknVGS4kBjH1HkNw959mCJi70TVwdipQWv2FEol9uGpi+SZTFtVpJPtEQfayeOw=='],
+    )
+    if (pkg) pkg.dependencies['react-router-dom'] = '7.18.5'
+    lock.packages[''].dependencies['react-router-dom'] = '7.18.5'
+    lock.packages['node_modules/react-router-dom'].dependencies['react-router'] = '7.18.5'
+  }
+  for (const [name, previousVersion, version, integrity] of artifacts) {
+    const entry = lock.packages['node_modules/' + name]
+    assert.equal(entry.version, previousVersion)
+    Object.assign(entry, { version, resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`, integrity: 'sha512-' + integrity })
+  }
+}
+
 function applyApprovedCoachFileTools(pkg, lock) {
   const packages = [
     ['expo-document-picker', '14.0.8', '3tyQKpPqWWFlI8p9RiMX1+T1Zge5mEKeBuXWp1h8PEItFMUDSiOJbQ112sfdC6Hxt8wSxreV9bCRl/NgBdt+fA=='],
@@ -153,6 +173,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     const previous = file => JSON.parse(execFileSync('git', ['show', `${baseline}:${prefix}${file}`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
     const before = previous('package.json')
     const previousLock = previous('package-lock.json')
+    applyApprovedRouterAndToolingPatches(before, previousLock, scope)
     if (scope === '.') applyApprovedXmlParserDelta(before, previousLock)
     if (scope === 'apps/coach-mobile') {
       applyApprovedCoachNativeDelta(before, previousLock)
@@ -200,6 +221,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     const newPackage = JSON.parse(fs.readFileSync(`${prefix}package.json`))
     if (scope === '.') applyApprovedSupplyChainAuditDelta(oldPackage, newPackage)
     const oldLock = JSON.parse(execFileSync('git', ['show', `${candidate}:${prefix}package-lock.json`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
+    applyApprovedRouterAndToolingPatches(oldPackage, oldLock, scope)
     if (scope === '.') applyApprovedXmlParserDelta(oldPackage, oldLock)
     if (scope === 'apps/coach-mobile') {
       applyApprovedCoachFileTools(oldPackage, oldLock)
@@ -310,6 +332,7 @@ test('glob 15.0.0 and minimatch 11.0.10 change only the reviewed entries in each
     const prefix = scope === '.' ? '' : `${scope}/`
     const before = JSON.parse(execFileSync('git', ['show', `${candidate}:${prefix}package-lock.json`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
     const after = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
+    applyApprovedRouterAndToolingPatches(null, before, scope)
     const reviewed = after.packages['node_modules/glob']
     assert.equal(reviewed.version, '15.0.0')
     assert.equal(reviewed.integrity, 'sha512-tiRK5MxAsWTadBLU7T3r2hanLM785BdqH9cfQ9wSTQNU+yULR5gTNiHjB1jpp88qIbX1U+rdrCUXhNv9A2G91g==')

@@ -1,7 +1,8 @@
 import { MobileSwitch as Switch } from '../../mobile-core/src/MobileSwitch.js'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, AppState, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, useColorScheme, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Crypto from 'expo-crypto'
 import * as Notifications from 'expo-notifications'
 import * as SecureStore from 'expo-secure-store'
@@ -126,11 +127,28 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
   const [parentId, setParentId] = useState(user?.selectedParentLinkId || parents[0]?.id || '')
   const [matchdayPolicy, setMatchdayPolicy] = useState(null)
   const parent = parents.find((p) => p.id === (selectedParentLinkId ?? parentId)) || parents[0]
-  const [viewerConnectionId, setViewerConnectionId] = useState('')
-  const [playerSelectorOpen, setPlayerSelectorOpen] = useState(false)
-  const viewerConnection = state.connections.find(c => c.id === viewerConnectionId && !c.is_owner && c.status === 'active')
-    || state.connections.find(c => !c.is_owner && c.status === 'active')
   const viewerShell = !embedded && parents.length === 0
+  const followed = state.connections.filter(c => !c.is_owner && c.status === 'active')
+  const defaultTeamKey = viewerShell && user?.id && followed.some(c => c.relationship_type === 'player')
+    ? 'fp.player.default-team.v1.' + user.id : ''
+  const [viewerConnectionId, setViewerConnectionId] = useState('')
+  const playerScheduleCache = useRef(new Map()).current
+  const [defaultTeam, setDefaultTeam] = useState(null)
+  const [savingDefault, setSavingDefault] = useState(false)
+  const [defaultError, setDefaultError] = useState('')
+  const [playerSelectorOpen, setPlayerSelectorOpen] = useState(false)
+  const pickerInsets = useSafeAreaInsets()
+  useEffect(() => {
+    if (!defaultTeamKey) return undefined
+    let current = true
+    void AsyncStorage.getItem(defaultTeamKey).catch(() => null).then(id => {
+      if (current) setDefaultTeam(id || '')
+    })
+    return () => { current = false }
+  }, [defaultTeamKey])
+  const viewerConnection = followed.find(c => c.id === viewerConnectionId)
+    || followed.find(c => c.id === defaultTeam && c.relationship_type === 'player')
+    || (defaultTeamKey && defaultTeam === null ? undefined : followed[0])
   const brandSource = state.connections.find((c) => c.id === state.view?.connectionId) || parent || viewerConnection
   useLiveActivityStartSubscriptions('parent', state.connections
     .filter(connection => !connection.is_owner && connection.status === 'active'
@@ -281,7 +299,6 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
     else throw new Error('This resource could not be opened.')
   })
   const closeContent = () => { state.clearView(); setFormation(null) }
-  const followed = state.connections.filter(c => !c.is_owner && c.status === 'active')
   const ownedFans = state.connections.filter(c => c.is_owner && c.parent_link_id === parent?.id)
   const showSection = next => { setSection(next); closeContent(); localScrollRef.current?.scrollTo({ y: 0, animated: false }) }
   const content = <FansTheme.Provider value={tokens}><View style={[styles.container, embedded && styles.embedded]}>{!embedded && viewerShell && (section === 'settings' || (section === 'home' && !state.view)) ? <Image accessible={false} pointerEvents="none" source={require('../../mobile-core/assets/club-feature-wave.png')} resizeMode="stretch" style={styles.viewerWave} /> : null}{!embedded && !viewerShell && brandSource ? <ClubBrand source={brandSource} matchdayPolicy={matchdayPolicy} /> : null}<MobileFailureNotice message={isTransientConnectionMessage(state.error) ? state.error : ''} scopeKey={user.id} onRetry={state.reload} />
@@ -350,7 +367,7 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
         return <FansTheme.Provider key={connection.id} value={theme}>
           {viewerShell && connection.relationship_type === 'player' && PlayerHomeComponent
             ? <PlayerHomeComponent {...actionProps} key={JSON.stringify([user.id, connection.id, connection.club_id, connection.team_id, connection.player_id, connection.permissions.schedule, isFanAccessAllowedForPlan(connection, 'schedule', matchdayPolicy), user.isOfflineProfile === true])}
-                requestSchedule={user.isOfflineProfile ? undefined : request} tokens={theme} />
+                requestSchedule={user.isOfflineProfile ? undefined : request} scheduleCache={playerScheduleCache} tokens={theme} />
             : <FanPlayerCard {...actionProps} hideIdentity={viewerShell} mode={displayMode} />}
         </FansTheme.Provider>
       })}
@@ -383,7 +400,22 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
     ...(viewerShell && allowed.some(item => item.key === 'schedule') ? [{ key: 'calendar', label: 'Calendar', icon: 'action.calendar' }] : []),
     ...(viewerShell && allowed.some(item => item.key === 'game_day') ? [{ key: 'matchday', label: 'Matchday', icon: 'parent.match' }] : []),
     { key: 'more', label: 'More', icon: 'more-horiz' }]
-  const changePlayer = () => setPlayerSelectorOpen(true)
+  const changePlayer = () => {
+    setDefaultError('')
+    setPlayerSelectorOpen(true)
+  }
+  const saveDefaultTeam = async connectionId => {
+    setSavingDefault(true)
+    setDefaultError('')
+    try {
+      await AsyncStorage.setItem(defaultTeamKey, connectionId)
+      setDefaultTeam(connectionId)
+    } catch {
+      setDefaultError('Could not save your default team. Please try again.')
+    } finally {
+      setSavingDefault(false)
+    }
+  }
   const navigateTab = key => {
     if (viewerShell && viewerConnection && key === 'calendar') { setSection('home'); openFanSection(viewerConnection, 'schedule') }
     else if (viewerShell && viewerConnection && key === 'matchday') { setSection('home'); openFanSection(viewerConnection, 'matches') }
@@ -403,13 +435,34 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
         </View>{followed.length > 1 ? <Text style={styles.viewerPlayerChange}>Change</Text> : null}
       </Pressable>
     </View> : null}
-    <Modal visible={playerSelectorOpen} animationType="fade" onRequestClose={() => setPlayerSelectorOpen(false)}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: tokens.portalSurface, paddingHorizontal: 16 }}>
+    <Modal visible={playerSelectorOpen} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setPlayerSelectorOpen(false)}>
+      <View style={{ flex: 1, backgroundColor: tokens.portalSurface, paddingHorizontal: Math.max(16, pickerInsets.left, pickerInsets.right), paddingTop: pickerInsets.top, paddingBottom: pickerInsets.bottom }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }}><Text accessibilityRole="header" style={{ color: tokens.textPrimary, fontSize: 20, fontWeight: '700' }}>Choose player</Text><Pressable accessibilityRole="button" accessibilityLabel="Cancel player selection" onPress={() => setPlayerSelectorOpen(false)} style={{ minHeight: 44, minWidth: 64, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: tokens.textPrimary, fontWeight: '700' }}>Cancel</Text></Pressable></View>
-        <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>{followed.map(connection => <Pressable key={connection.id} accessibilityRole="button" accessibilityLabel={`Select player ${connection.player_name}`} accessibilityState={{ selected: connection.id === viewerConnection?.id }} onPress={() => { setViewerConnectionId(connection.id); setPlayerSelectorOpen(false); showSection('home') }} style={({ pressed }) => [styles.viewerOption, connection.id === viewerConnection?.id && styles.viewerOptionActive, pressed && { opacity: 0.72 }]}>
-          <Text style={{ color: tokens.textPrimary, fontSize: 16, fontWeight: '700' }}>{connection.player_name}</Text><Text style={{ color: tokens.textPrimary, fontSize: 13 }}>{connection.team_name} | {connection.club_name}</Text>
-        </Pressable>)}</ScrollView>
-      </SafeAreaView>
+        {defaultError ? <Text accessibilityRole="alert" style={styles.error}>{defaultError}</Text> : null}
+        <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
+          {followed.map(connection => {
+            const selected = connection.id === viewerConnection?.id
+            return <View key={connection.id} style={styles.viewerOption}>
+              <Pressable accessibilityRole="button" accessibilityLabel={'Select player ' + connection.player_name} accessibilityHint={connection.team_name} accessibilityState={{ selected }} onPress={() => {
+                setViewerConnectionId(connection.id)
+                setPlayerSelectorOpen(false)
+                showSection('home')
+              }} style={({ pressed }) => [styles.viewerOptionCopy, pressed && { opacity: 0.72 }]}>
+                <Text style={{ color: tokens.textPrimary, fontSize: 16, fontWeight: '700' }}>{connection.player_name}</Text>
+                <Text style={styles.helper}>{connection.team_name} | {connection.club_name}</Text>
+                {selected ? <Text style={styles.selectedBadge}>Active</Text> : null}
+              </Pressable>
+              {defaultTeamKey && connection.relationship_type === 'player' ? connection.id === defaultTeam ? (
+                <Text style={styles.selectedBadge}>Default</Text>
+              ) : (
+                <Pressable accessibilityRole="button" accessibilityLabel={'Set ' + connection.team_name + ' as default team'} disabled={savingDefault || defaultTeam === null} onPress={() => void saveDefaultTeam(connection.id)} style={styles.defaultTeamAction}>
+                  <Text style={{ color: tokens.accentText, fontWeight: '700', textAlign: 'right' }}>Set default</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          })}
+        </ScrollView>
+      </View>
     </Modal>
     <ScrollView ref={localScrollRef} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{content}</ScrollView>
     <View accessibilityRole="tablist" style={styles.navigation}>{tabs.map(item => <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.label}
@@ -433,8 +486,9 @@ function createStyles(tokens) {
   viewerPlayerName: { color: tokens.textPrimary, fontSize: 16, fontWeight: '900' },
   viewerPlayerTeam: { color: tokens.textSecondary, fontSize: 12, fontWeight: '700' },
   viewerPlayerChange: { backgroundColor: tokens.accentSoft, borderRadius: 15, color: tokens.accentText, fontSize: 12, fontWeight: '900', paddingHorizontal: 12, paddingVertical: 6 },
-  viewerOption: { ...surface, gap: 4, justifyContent: 'center', minHeight: 60, paddingHorizontal: 12, paddingVertical: 8 },
-  viewerOptionActive: { borderColor: tokens.accentText, backgroundColor: tokens.accentSoft },
+  viewerOption: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tokens.border },
+  viewerOptionCopy: { flex: 1, minWidth: 0, minHeight: 56, justifyContent: 'center', paddingVertical: 8, gap: 3 },
+  defaultTeamAction: { minHeight: 44, minWidth: 74, paddingLeft: 6, justifyContent: 'center' },
   navigation: { ...surface, alignSelf: 'center', borderRadius: 16, flexDirection: 'row', gap: 2, maxWidth: 680, marginBottom: 8, padding: 5, width: '96%' },
   navItem: { alignItems: 'center', borderRadius: 12, flex: 1, gap: 3, justifyContent: 'center', minHeight: 52, minWidth: 0, paddingHorizontal: 2, paddingVertical: 7 },
   navItemActive: { backgroundColor: tokens.selectedSurface },
