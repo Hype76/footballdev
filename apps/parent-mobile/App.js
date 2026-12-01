@@ -22,6 +22,7 @@ import { getParentMatchResult } from './src/matchResult'
 import { PartnersScreen } from './src/PartnersScreen'
 import 'react-native-url-polyfill/auto'
 import { useParentHomeSections } from './src/useParentHomeSections'
+import { usePlayerHomeSchedule } from './src/usePlayerHomeSchedule'
 import { TeamLeagueLinkRow } from '../mobile-core/src/TeamLeagueLink'
 import { supabase as leagueSupabase } from '../mobile-core/src/supabase'
 import { parentPlayerTeamLeagueScope } from '../../src/lib/team-league-link.js'
@@ -3253,33 +3254,17 @@ function HomeScreen({ playerAccess, userId, leagueUser, activeActionId, calendar
   )
 }
 
-export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNotifications, onOpen, requestSchedule, SwitchControl, tokens }) {
+export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNotifications, onOpen, requestSchedule, scheduleCache, SwitchControl, tokens }) {
   const PlayerSwitch = SwitchControl
   const theme = useMemo(() => ({ palette: createParentAppPalette(tokens), styles: createParentAppStyles(tokens) }), [tokens])
   const { palette, styles } = theme
   const homeSections = useParentHomeSections(leagueUser.id)
-  const [scheduleState, setScheduleState] = useState(null)
-  const [revision, setRevision] = useState(0)
   const allowed = getFanAccessForPlan(connection, matchdayPolicy).filter(item => connection.permissions[item.key])
   const canSchedule = allowed.some(item => item.key === 'schedule')
   const additionalActions = allowed.filter(item => item.key !== 'schedule' && item.key !== 'game_day')
   const canNotify = canViewFanNotifications(connection, matchdayPolicy)
 
-  useEffect(() => {
-    if (!canSchedule || !requestSchedule) return undefined
-    let current = true
-    void requestSchedule({ connectionId: connection.id, action: 'schedule' }, () => current).then(result => {
-      if (current) setScheduleState({ items: Array.isArray(result.schedule) ? result.schedule : [] })
-    }).catch(() => {
-      if (current) setScheduleState({ failedRevision: revision })
-    })
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') setRevision(value => value + 1)
-    })
-    return () => { current = false; subscription.remove() }
-  }, [canSchedule, connection.id, requestSchedule, revision])
-
-  const schedule = canSchedule && requestSchedule ? scheduleState?.items : null
+  const { schedule, failed: scheduleError, retry } = usePlayerHomeSchedule({ canSchedule, connection, requestSchedule, scheduleCache, userId: leagueUser.id })
   const items = schedule ? upcomingFanSchedule(schedule) : []
   const [next, ...following] = items
   const fixtures = following.filter(item => item.event_type === 'match_day')
@@ -3287,7 +3272,6 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
   const directions = getParentCalendarDirectionsUrl(next, Platform.OS)
   const hasAttendance = canSchedule && isFanAccessAllowedForPlan(connection, 'attendance', matchdayPolicy)
   const hasStats = connection.permissions.game_day && isFanAccessAllowedForPlan(connection, 'stats', matchdayPolicy)
-  const scheduleError = scheduleState?.failedRevision === revision
   const renderEvent = (item, prominent = false) => <CalendarCard
     event={{ id: item.id, title: item.title, eventType: item.event_type, startsAt: getFanScheduleStart(item), location: item.location }}
     key={item.id}
@@ -3308,8 +3292,13 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
       <TeamLeagueLinkRow client={leagueSupabase} palette={palette} scope={parentPlayerTeamLeagueScope(leagueUser, leagueUser.parentPortalLinks?.find(link => link.id === connection.id))} styles={styles} />
       {canSchedule ? <View style={styles.sectionStack}>
         <SectionHeading copy="Your next fixture or event." title="Next up" />
+        {next && scheduleError ? (
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.backButton}>
+            <Text style={styles.backButtonText}>Showing saved schedule. Check for updates</Text>
+          </Pressable>
+        ) : null}
         {next ? renderEvent(next, true) : requestSchedule && scheduleError ? (
-          <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.backButton}>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.backButton}>
             <Text style={styles.backButtonText}>Could not load the schedule. Try again</Text>
           </Pressable>
         ) : <Text style={styles.helperText}>{!requestSchedule ? 'Connect to check your schedule.' : schedule ? 'No upcoming fixtures or shared events.' : 'Checking the schedule...'}</Text>}

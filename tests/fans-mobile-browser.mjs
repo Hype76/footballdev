@@ -38,7 +38,8 @@ const mocks = {
   'expo-keep-awake': `export const activateKeepAwakeAsync=async()=>{},deactivateKeepAwake=()=>{},isAvailableAsync=async()=>false;`,
   'expo-file-system/legacy': `export const cacheDirectory='',downloadAsync=async()=>({}),deleteAsync=async()=>{};`,
   'expo-sharing': `export const isAvailableAsync=async()=>false,shareAsync=async()=>{};`,
-  'react-native-safe-area-context': `import React from 'react';import {View} from 'react-native';export const SafeAreaView=({children,style})=><View style={[style,{paddingTop:/Android/.test(navigator.userAgent)?24:59,height:'100dvh'}]}>{children}</View>;`,
+  offline: `const key=(scope,id)=>'synthetic-preview.'+scope+'.'+id;export const readSavedPlayerSchedule=async(scope,id)=>JSON.parse(localStorage.getItem(key(scope,id)));export const savePlayerSchedule=async(scope,id,snapshot,isCurrent)=>{if(isCurrent())localStorage.setItem(key(scope,id),JSON.stringify(snapshot))};`,
+  'react-native-safe-area-context': `import React from 'react';import {View} from 'react-native';export const useSafeAreaInsets=()=>({top:/Android/.test(navigator.userAgent)?24:59,bottom:12,left:0,right:0});export const SafeAreaView=({children,style})=><View style={[style,{paddingTop:useSafeAreaInsets().top,height:'100dvh'}]}>{children}</View>;`,
 }
 const entry = `
 import React,{createContext,useContext,useMemo,useState,useEffect,useRef} from 'react'; import {createRoot} from 'react-dom/client';
@@ -48,6 +49,7 @@ window.phonePlatform=value=>{Platform.OS=value};
 import {FansScreen,clearFanNotificationDevice} from './apps/parent-mobile/src/FansScreen.js';
 import ParentIcon from './apps/parent-mobile/src/ParentIcon.js';
 import {useParentHomeSections} from './apps/parent-mobile/src/useParentHomeSections.js';
+import {usePlayerHomeSchedule} from './apps/parent-mobile/src/usePlayerHomeSchedule.js';
 import {TeamLeagueLinkRow} from './apps/mobile-core/src/TeamLeagueLink.js';
 import {supabase as leagueSupabase} from './apps/mobile-core/src/supabase.js';
 import {parentPlayerTeamLeagueScope} from './src/lib/team-league-link.js';
@@ -704,6 +706,33 @@ try {
   await page.getByLabel('Player actions', { exact: true }).waitFor()
   await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
   assert.equal(await page.getByText('Premier Plus Stadium, Kester Way, St Neots PE19', { exact: true }).count(), 0)
+  await page.waitForFunction(() => localStorage.getItem('synthetic-preview.player-test.training-player'))
+  await page.evaluate(() => {
+    window.rows.push({ ...window.rows[0], id: 'second-team', team_name: 'Second team', player_name: 'Second team player' })
+    window.background()
+  })
+  await page.getByText('Change', { exact: true }).waitFor()
+  await button('Active player FP TEST Player').click()
+  const pickerHeading = page.getByRole('heading', { name: 'Choose player', exact: true })
+  assert.ok((await pickerHeading.boundingBox()).y >= 59, 'Picker heading begins below simulated iPhone system chrome')
+  await button('Set Second team as default team').click()
+  await page.getByText('Default', { exact: true }).waitFor()
+  await button('Select player FP TEST Player').click()
+  await page.evaluate(() => { window.delayRead = true; window.remount() })
+  await button('Active player Second team player').waitFor()
+  await button('Active player Second team player').click()
+  await button('Select player FP TEST Player').click()
+  await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
+  await page.waitForFunction(() => typeof window.finishRead === 'function')
+  await page.evaluate(() => { window.delayRead = false; window.finishRead() })
+  await page.evaluate(() => {
+    window.rows = window.rows.filter(row => row.id !== 'second-team')
+    window.background()
+  })
+  await page.getByText('Change', { exact: true }).waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.remount())
+  await button('Active player FP TEST Player').waitFor()
+  await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Polls', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Invites', exact: true }).count(), 0)
   const fixturesToggle = page.getByRole('button', { name: 'Fixtures', exact: true })

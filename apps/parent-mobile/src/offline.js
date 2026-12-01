@@ -161,6 +161,30 @@ export async function inspectParentOfflineStorage(userScope) {
   return store.inspect(userScope)
 }
 
+export async function readSavedPlayerSchedule(userScope, connectionId) {
+  const select = document => document?.playerHomeSchedules?.[connectionId] || null
+  if (store.readSnapshot) return (await store.readSnapshot(userScope, select)).document
+  return select(await readDocument(userScope))
+}
+
+export async function savePlayerSchedule(userScope, connectionId, snapshot, isCurrent) {
+  await store.update(userScope, document => {
+    if (!document || !isCurrent()) return document
+    const schedules = { ...document.playerHomeSchedules }
+    if (snapshot) {
+      const previous = schedules[connectionId]
+      if (previous?.authority === snapshot.authority && snapshot.savedAt - previous.savedAt >= 0
+        && snapshot.savedAt - previous.savedAt < 60 * 60 * 1000
+        && JSON.stringify(previous.items) === JSON.stringify(snapshot.items)) return document
+      schedules[connectionId] = snapshot
+    }
+    else if (Object.hasOwn(schedules, connectionId)) delete schedules[connectionId]
+    else return document
+    const recent = Object.entries(schedules).sort((left, right) => right[1].savedAt - left[1].savedAt)
+    return { ...document, playerHomeSchedules: Object.fromEntries(recent.slice(0, 12)) }
+  })
+}
+
 export async function readParentOfflineView(userScope, linkId, expectedUser) {
   let expectedAuthority
   if (expectedUser) {
