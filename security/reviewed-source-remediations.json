@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "ecd054578172a4fc6d09720258d2aed1c4a48edd97d6e3b0daa4f635f27f5fcd",
-    "scripts/security-verify-reviewed-backports.mjs": "57813d38d38b1ea606601ae054b831c56c7adef63545fe2be72e86d55b98828b",
+    "scripts/security-verify-reviewed-backports.mjs": "46d2e3dde1ad89139db73691d850a448879c13a1d3bdfe2949c7d7587c27e402",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
@@ -2686,7 +2686,7 @@
       "tests/parent-match-availability.test.mjs": "1e4d8b579b147d9ef81b8d1b02a8536129e48f12d4a6691086ecf67b4c0ff365",
       "supabase/migrations/20261117123700_v1_discover_linked_staff_workspaces.sql": "d513b91995530ef9c8acb760358c139234ceeb635d5c35e67457376e3ea409a1",
       "tests/linked-staff-workspaces-pglite.test.mjs": "406e3edaf5a89fdd5d902874c73cebee2a7d0a71724d9f23a0d3556c314f0af8",
-      "src/lib/auth-access-browser-fixtures.js": "91ce6121acc6d40bfe4bf35ed7c63f35acca5a02a8214e23decd393e88a07c94",
+      "src/lib/auth-access-browser-fixtures.js": "8c0ea39da1a6ccff5853d763013632b5c821875e27e89935ff1a1c6e108bebda",
       "tests/parent-scorer-resume-feedback.test.mjs": "5c9bc71aa213d45973f3cf2b3e729cbc2b99c9d10c5ac29ce74bcfe327227442",
       "src/lib/domain/demo-guards.js": "f78d2bfc57c4c5377810091be9b5576be4b37fa9c547a5b9bddddde4b2031448",
       "tests/signup-workspace-provisioning.test.mjs": "c79778b09e72f94e8363fccb179e1b95391c0b37e5645d2b4a62ed6e7cc027ca",
@@ -2850,7 +2850,12 @@
       "tests/mobile-offline-recovery.test.mjs": "9e2bdb679255f083ca247809d7029a1c5d22a036b543fb2c2bede715e96b0694",
       "src/lib/fan-schedule.js": "9751ccd3c6baa76a9090042477904bbca6d44ae9c827c6bcdc6fc826bdb1eacc",
       "supabase/migrations/20261130135352_formation_board_creator_names.sql": "8ed63c888aaca65cae38598a33b854f4406c2f515ecd4e8e9c155201a5a0b0a7",
-      "apps/parent-mobile/src/usePlayerHomeSchedule.js": "1c94722f9a7edafc60ad41fff9882d2f8b5557027c57657b95b522b014e27efd"
+      "apps/parent-mobile/src/usePlayerHomeSchedule.js": "1c94722f9a7edafc60ad41fff9882d2f8b5557027c57657b95b522b014e27efd",
+      "src/components/user-access/ActiveUsersSection.jsx": "fedd048eae3cbe35a53fd3de5ea596eed6bd18825eaea02684872c0293d8f3d3",
+      "src/components/user-access/AllocateRoleSection.jsx": "0bdc6dbbb9db6b60983c35f44520b9ce530044be713c1f40a79c320a08fffee1",
+      "src/pages/UserAccessPage.jsx": "070a8209a2b6f3ac3b0e201b4041c4eaa688fdbd39fa3bacd17fbfdb7ec5d565",
+      "tests/active-staff-role-controls-13b-browser.mjs": "ebe6e7866b280db69d2a8c57ee2c7af6a9ce0894436b8dc7c65fa43de6cb5d2f",
+      "tests/active-staff-role-controls-13b.test.mjs": "8c8193cc3436ea3d4caca61f54d3c154940815e47c83e38ea3882dc17db0bec9"
     },
     "externalTrustInputs": [
       "FOOTBALL_REVIEW_RECEIPT_BASE64",
@@ -4343,9 +4348,10 @@
     "toolingRequalification20261130Minimatch": "Apply the user-authorised official minimatch 11.0.10 security patch in the three build tooling scopes. Preserve independent exact-source review and existing release checks.",
     "playerTeamStartup20261201": "Add a device-local default team for linked Player accounts, keep the chooser below system chrome and show scoped encrypted recent Player Home schedule previews while checking current records. Retain role and team gates, existing live reads and release checks. Football Player JavaScript update only.",
     "toolingAndRouter20261201": "Qualify upstream cross-spawn 7.1.0 in the three existing lock graphs and React Router 7.18.5 in the website dependency graph after the new release-gate advisories. Existing package dependencies, mobile native modules and runtimes, package review policy and release gates remain in effect.",
-    "fanHomeParity20261201": "Standalone Fan Home reuses Player Home presentation. Existing role, team, schedule and plan permissions remain authoritative. Ordinary Fans show eligible shared fixtures and keep only a brief in-memory Home schedule preview. Player encrypted persistence stays scoped to Player access. Shared account headers show Parent account, Player account or Fan account according to the selected role, including adult Player access."
+    "fanHomeParity20261201": "Standalone Fan Home reuses Player Home presentation. Existing role, team, schedule and plan permissions remain authoritative. Ordinary Fans show eligible shared fixtures and keep only a brief in-memory Home schedule preview. Player encrypted persistence stays scoped to Player access. Shared account headers show Parent account, Player account or Fan account according to the selected role, including adult Player access.",
+    "coachAccessTeamView20261201": "Constrain web Coach Access to the selected team for club administrators. Preserve club-wide view and server authority, and keep list counts, pending invites and role controls aligned with the selected scope."
   },
-  "releasePreparationSha256": "aee4b359acf8f72d93ffceee9adef89f82789d99f9420ddcb9d9583d4239318d",
+  "releasePreparationSha256": "fbf4705735f28522898c58afea7c46e053fd747161679533be7b6416c9ad9812",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

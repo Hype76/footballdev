@@ -56,7 +56,7 @@ test('normal User Access loads accepted assignment context and preserves pending
   assert.match(userAccessPage, /getVisibleClubUsers\(user\)/)
   assert.match(userAccessPage, /getTeamStaffAssignments\(user\)/)
   assert.match(userAccessPage, /getTeams\(user\)/)
-  assert.match(userAccessPage, /!String\(assignment\.userId\)\.startsWith\('invite:'\)/)
+  assert.match(userAccessPage, /userId\.startsWith\('invite:'\)/)
   assert.match(userAccessPage, /<PendingAllocationsSection/)
   assert.match(userAccessPage, /teamAssignments:/)
   assert.match(activeUsersSection, /Club role:/)

@@ -1,6 +1,7 @@
 import { SectionCard } from '../ui/SectionCard.jsx'
 
 export function AllocateRoleSection({
+  allowCustomRole,
   assignableRoles,
   canAddMoreUsers,
   formState,
@@ -70,11 +71,11 @@ export function AllocateRoleSection({
                     {role.roleLabel}
                   </option>
                 ))}
-                <option value="__custom__">Other</option>
+                {allowCustomRole ? <option value="__custom__">Other</option> : null}
               </select>
             </label>
 
-            {formState.roleKey === '__custom__' ? (
+            {allowCustomRole && formState.roleKey === '__custom__' ? (
               <label className="block md:col-span-2">
                 <span className={labelClass}>Custom role</span>
                 <input
