@@ -729,15 +729,15 @@
   "scopeLocks": [
     {
       "scope": "root",
-      "normalisedUtf8Sha256": "d8c149987700683cddd03d66d0b81e73b45e4ac5b84b159e9bb90479ed9b1acc"
+      "normalisedUtf8Sha256": "bb44242eac1ef6c59fbe7e0593685d55548c40feb8baee07628bf246c3f4b4f4"
     },
     {
       "scope": "apps/parent-mobile",
-      "normalisedUtf8Sha256": "21bbca549af4f53e46e70dfbf955cf81d858fbf4298b238c8507aa0e516bbe00"
+      "normalisedUtf8Sha256": "e43ed2f3514a3356352bb90dff966efb3fc1e01620cb4834ec07fccb107de19e"
     },
     {
       "scope": "apps/coach-mobile",
-      "normalisedUtf8Sha256": "18f4a478c8003b1a9cc374682d7ab67838ec19362e79740fc3f353b54031459c"
+      "normalisedUtf8Sha256": "23e941855a227682c9f2fea6bfbf22208da168112a50f0639cfabca493207a34"
     }
   ],
   "patches": [
@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "ecd054578172a4fc6d09720258d2aed1c4a48edd97d6e3b0daa4f635f27f5fcd",
-    "scripts/security-verify-reviewed-backports.mjs": "678566ef1f2205cbe8c2519852e9b70355791eb3266eb721b2ec42abbd2ce519",
+    "scripts/security-verify-reviewed-backports.mjs": "c0b113a08970544cb40407e9ed103e0832140493b0a9b4712d59402f41360e29",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
@@ -780,7 +780,7 @@
     "tests/security-reviewed-provisioning.test.mjs": "edf0a13180d6b8b0fae0709adedafca9f255bec9ba2dd4d43a8752e10db53b3e",
     ".github/workflows/security-gate.yml": "4f16d7ec8bb375d7b0bf627d4c7ea673a3ac0a5f0a7b8e95e421237fa83f5101",
     "apps/scripts/mobile-release-check.mjs": "29d9742beb88e1482bcecf9edbc6882a2e03ae319feaa2ee08752472cd68f625",
-    "package.json": "bbbe32372d574321c137baf5f621c4276d7e5811f1cb6fba3a72fab22caf4c17",
+    "package.json": "2ce8bfa20073b11f8a314ed02419b53f609521c8e5130a75b28acba959a09f67",
     "scripts/security-provision-root-backport.mjs": "ad2b058de5e567b0491b7b7e9c263c8055fd985955db11f4e7fd0c6874924df7",
     "security/root-backport-proposal.json": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
     "security/supply-chain-policy.json": "d5e3090a995738cc22311275763965c2d278900b5e609a41dba0526ca0843265",
@@ -803,13 +803,13 @@
   "nativeInputs": [
     {
       "path": "package.json",
-      "normalisedUtf8Sha256": "bbbe32372d574321c137baf5f621c4276d7e5811f1cb6fba3a72fab22caf4c17",
+      "normalisedUtf8Sha256": "2ce8bfa20073b11f8a314ed02419b53f609521c8e5130a75b28acba959a09f67",
       "unchanged": false,
       "reason": "Current exact36f7039f prerequisite: sharp0.35.5 server image artifacts or shell-quote1.11.0 tooling only; mobile native package identities/direct dependency sections/runtime remain unchanged with explicit proof; Official Vite 7.3.7 build tooling security patch only; native inputs unchanged. Fixture keyboard release prerequisite: compatible official JavaScript security updates only; all non-Undici mobile lock entries, direct dependencies and runtime configuration remain unchanged against d75ba6438ae28f864f23a11d405eeb76d61bb081. Official glob/minimatch tooling prerequisite on 31 October: only overrides and JavaScript lock graph changed; direct app dependencies, native packages and runtime configuration remain unchanged, with exact graph and compatibility tests required. Official minimatch 11.0.4 tooling metadata update only; exact graph and native identities independently checked. 6 November tooling requalification: reviewed official glob 14.0.4 and minimatch 11.0.5 in all three JavaScript dependency graphs. The callback-compatible glob 7 patch remains pinned. New minimatch bounds oversized pattern expansion and may throw RangeError for extreme patterns. Direct mobile dependencies and runtimes remain unchanged. Exact installed identities, consumer tests, release gates and independent review remain required. 11 November: update official minimatch tooling to 11.0.8. Direct native dependencies and runtimes remain unchanged. 12 November: update official glob tooling to 14.0.5. Direct native dependencies and runtimes remain unchanged. 12 November: qualify official glob 14.0.6 JavaScript tooling in all three graphs. 17 November: requalify official minimatch 11.0.9 tooling with unchanged direct and native dependencies. Production audit integration changes only the security:supply-chain script: the fixed full audit gate now also evaluates the raw production-only audit with identical verified-source requirements. Direct dependency sections, locks and native inputs remain unchanged."
     },
     {
       "path": "package-lock.json",
-      "normalisedUtf8Sha256": "d8c149987700683cddd03d66d0b81e73b45e4ac5b84b159e9bb90479ed9b1acc",
+      "normalisedUtf8Sha256": "bb44242eac1ef6c59fbe7e0593685d55548c40feb8baee07628bf246c3f4b4f4",
       "unchanged": false,
       "reason": "Previously reviewed source-map-js 1.2.2 prerequisite from current main, native app inputs unchanged; Current exact36f7039f prerequisite: sharp0.35.5 server image artifacts or shell-quote1.11.0 tooling only; mobile native package identities/direct dependency sections/runtime remain unchanged with explicit proof; Official Vite 7.3.7 build tooling security patch only; native inputs unchanged. Fixture keyboard release prerequisite: compatible official JavaScript security updates only; all non-Undici mobile lock entries, direct dependencies and runtime configuration remain unchanged against d75ba6438ae28f864f23a11d405eeb76d61bb081. Official glob/minimatch tooling prerequisite on 31 October: only overrides and JavaScript lock graph changed; direct app dependencies, native packages and runtime configuration remain unchanged, with exact graph and compatibility tests required. Official minimatch 11.0.4 tooling metadata update only; exact graph and native identities independently checked. 6 November tooling requalification: reviewed official glob 14.0.4 and minimatch 11.0.5 in all three JavaScript dependency graphs. The callback-compatible glob 7 patch remains pinned. New minimatch bounds oversized pattern expansion and may throw RangeError for extreme patterns. Direct mobile dependencies and runtimes remain unchanged. Exact installed identities, consumer tests, release gates and independent review remain required. 11 November: update official minimatch tooling to 11.0.8. Direct native dependencies and runtimes remain unchanged. 12 November: update official glob tooling to 14.0.5. Direct native dependencies and runtimes remain unchanged. 12 November: qualify official glob 14.0.6 JavaScript tooling in all three graphs. 17 November: requalify official minimatch 11.0.9 tooling with unchanged direct and native dependencies."
     },
@@ -833,7 +833,7 @@
     },
     {
       "path": "apps/parent-mobile/package-lock.json",
-      "normalisedUtf8Sha256": "21bbca549af4f53e46e70dfbf955cf81d858fbf4298b238c8507aa0e516bbe00",
+      "normalisedUtf8Sha256": "e43ed2f3514a3356352bb90dff966efb3fc1e01620cb4834ec07fccb107de19e",
       "unchanged": false,
       "reason": "User-authorised 27 October native release 1.1.0: calendar subscriptions, Parent background actions, Expo SDK 54 task manager and matching native runtime versions. All five package copies remain verified using the approved source-backport or official-maintained mode; all release checks remain required. Official glob/minimatch tooling prerequisite on 31 October: only overrides and JavaScript lock graph changed; direct app dependencies, native packages and runtime configuration remain unchanged, with exact graph and compatibility tests required. Official minimatch 11.0.4 tooling metadata update only; exact graph and native identities independently checked. 6 November tooling requalification: reviewed official glob 14.0.4 and minimatch 11.0.5 in all three JavaScript dependency graphs. The callback-compatible glob 7 patch remains pinned. New minimatch bounds oversized pattern expansion and may throw RangeError for extreme patterns. Direct mobile dependencies and runtimes remain unchanged. Exact installed identities, consumer tests, release gates and independent review remain required. 11 November: update official minimatch tooling to 11.0.8. Direct native dependencies and runtimes remain unchanged. 12 November: update official glob tooling to 14.0.5. Direct native dependencies and runtimes remain unchanged. 12 November: qualify official glob 14.0.6 JavaScript tooling in all three graphs. 17 November: requalify official minimatch 11.0.9 tooling with unchanged direct and native dependencies. 23 November: qualify the official node-forge 1.4.4 JavaScript security patch through the existing override. Native dependencies and runtime stay unchanged. User-authorised 25 November public native version 1.5.0 for Coach and Football Player on iPhone and Android. This supersedes earlier release-specific version and publication limits for 1.5.0. Local package versions and app-version runtimes advance together. Existing app identifiers, Expo projects, URL schemes and dependency versions are preserved. Parent display name becomes Football Player. Independent exact-source review, security checks, physical-device QA and exact-build submission controls remain required."
     },
@@ -857,7 +857,7 @@
     },
     {
       "path": "apps/coach-mobile/package-lock.json",
-      "normalisedUtf8Sha256": "18f4a478c8003b1a9cc374682d7ab67838ec19362e79740fc3f353b54031459c",
+      "normalisedUtf8Sha256": "23e941855a227682c9f2fea6bfbf22208da168112a50f0639cfabca493207a34",
       "unchanged": false,
       "reason": "User-authorised Coach-only 15 MB offline storage native testing: Expo file system 19.0.24 and isolated runtime 1.1.2; original data preserved, separate production store publication not authorised, all independent review and release controls retained. 6 November tooling requalification: reviewed official glob 14.0.4 and minimatch 11.0.5 in all three JavaScript dependency graphs. The callback-compatible glob 7 patch remains pinned. New minimatch bounds oversized pattern expansion and may throw RangeError for extreme patterns. Direct mobile dependencies and runtimes remain unchanged. Exact installed identities, consumer tests, release gates and independent review remain required. 10 November private 1.1.2 adds Coach system photo and document picking and staff PDF sharing, including the official SDK 54 module dependencies and least-privilege permissions. 11 November: update official minimatch tooling to 11.0.8. Direct native dependencies and runtimes remain unchanged. 12 November: update official glob tooling to 14.0.5. Direct native dependencies and runtimes remain unchanged. 12 November: qualify official glob 14.0.6 JavaScript tooling in all three graphs. 17 November: requalify official minimatch 11.0.9 tooling with unchanged direct and native dependencies. 23 November: qualify the official node-forge 1.4.4 JavaScript security patch through the existing override. Native dependencies and runtime stay unchanged. 24 November: Coach PDF badge support uses the existing Parents JavaScript codecs, pinned at the same versions. No native packages or runtime changes. User-authorised 25 November public native version 1.5.0 for Coach and Football Player on iPhone and Android. This supersedes earlier release-specific version and publication limits for 1.5.0. Local package versions and app-version runtimes advance together. Existing app identifiers, Expo projects, URL schemes and dependency versions are preserved. Parent display name becomes Football Player. Independent exact-source review, security checks, physical-device QA and exact-build submission controls remain required."
     },
@@ -1085,14 +1085,14 @@
     "lockImpactSha256": "d6f3d9e1a0f877643ed90ac381c7838a170159c327ff5903c7dafb895b8516a6",
     "changedSourceHashes": {
       "apps/coach-mobile/package.json": "a25b44de4e6874459b6ec0c8dcf3db08f075db16b4eb3a9390a348781108a960",
-      "apps/coach-mobile/package-lock.json": "18f4a478c8003b1a9cc374682d7ab67838ec19362e79740fc3f353b54031459c",
+      "apps/coach-mobile/package-lock.json": "23e941855a227682c9f2fea6bfbf22208da168112a50f0639cfabca493207a34",
       "tests/parent-chat-layout-browser.mjs": "fd5fd3968933d3046433d839fcd13e5897a64e1ed12ddec1fffad954156a24a1",
       "apps/parent-mobile/package.json": "68cc1640abaeda6224051e2d99164facb1628238bff8313dfb5902e76691447a",
-      "apps/parent-mobile/package-lock.json": "21bbca549af4f53e46e70dfbf955cf81d858fbf4298b238c8507aa0e516bbe00",
-      "package.json": "bbbe32372d574321c137baf5f621c4276d7e5811f1cb6fba3a72fab22caf4c17",
-      "package-lock.json": "d8c149987700683cddd03d66d0b81e73b45e4ac5b84b159e9bb90479ed9b1acc",
+      "apps/parent-mobile/package-lock.json": "e43ed2f3514a3356352bb90dff966efb3fc1e01620cb4834ec07fccb107de19e",
+      "package.json": "2ce8bfa20073b11f8a314ed02419b53f609521c8e5130a75b28acba959a09f67",
+      "package-lock.json": "bb44242eac1ef6c59fbe7e0593685d55548c40feb8baee07628bf246c3f4b4f4",
       "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f9f9fb09e424b52ae0c75c1a20f1977b0543109666d6e3bae518a55ad14cdbfd"
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "eb10a54472197ebed29247376e9459ca15454aa52e2529749c00f5a68b822d00"
     },
     "compatibleOfficialJavaScriptPrerequisite": {
       "baseline": "ec2288c01cd22801d96aa26329fab2b6ed0d0b05",
@@ -1662,9 +1662,31 @@
       "unchangedGlobVersion": "15.0.0",
       "nativeDirectDependenciesChanged": false,
       "independentExactSourceAcceptanceRequired": true
+    },
+    "toolingAndRouter20261201": {
+      "scope": "Qualify upstream cross-spawn 7.1.0 in the three existing lock graphs and React Router 7.18.5 in the website dependency graph after the new release-gate advisories. Existing package dependencies, mobile native modules and runtimes, package review policy and release gates remain in effect.",
+      "previousCandidate": "7122f230f8fd2ce5cff9a75592331d05e9024f8d",
+      "releases": [
+        {
+          "name": "cross-spawn",
+          "version": "7.1.0",
+          "integrity": "sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw=="
+        },
+        {
+          "name": "react-router",
+          "version": "7.18.5",
+          "integrity": "sha512-dTgvcXDOrLPrlLHrcZAqWveiK1hMSqN+rGAJzegP8HtmNkfRxOoshGWBNX3ZJ0cZjOHkRdlUJtaIhZMLLyGyPw=="
+        },
+        {
+          "name": "react-router-dom",
+          "version": "7.18.5",
+          "integrity": "sha512-9HcfDMU6JJ/fp6gJZYGwNE6RknVGS4kBjH1HkNw959mCJi70TVwdipQWv2FEol9uGpi+SZTFtVpJPtEQfayeOw=="
+        }
+      ],
+      "nativeDirectDependenciesChanged": false
     }
   },
-  "dependencyRemediationSha256": "4e6603971d621d743dc572bc87551e5cd01017591e78dd88e60cd9600d1afaf1",
+  "dependencyRemediationSha256": "c85cc74c73dabb5d8711ffc9cd8d194265fac0d516fa6b3c7b9ab29a7b9583d0",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -1695,7 +1717,7 @@
       "supabase/migrations/20261124094132_match_day_shootout_notification_intents.sql": "fe6da24120a5ee6bf9aace296d1b0e3abb0e6a7dddc18584d4dfda9dafa3ba16",
       ".github/workflows/security-gate.yml": "4f16d7ec8bb375d7b0bf627d4c7ea673a3ac0a5f0a7b8e95e421237fa83f5101",
       "apps/coach-mobile/App.js": "f127404fb227c04dbc050f1f804725ed48edc468ff6393781edfd6229ff610ae",
-      "apps/coach-mobile/package-lock.json": "18f4a478c8003b1a9cc374682d7ab67838ec19362e79740fc3f353b54031459c",
+      "apps/coach-mobile/package-lock.json": "23e941855a227682c9f2fea6bfbf22208da168112a50f0639cfabca493207a34",
       "apps/coach-mobile/package.json": "a25b44de4e6874459b6ec0c8dcf3db08f075db16b4eb3a9390a348781108a960",
       "apps/coach-mobile/src/CoachClubPromotionScreen.js": "50ee2f15d0020d34ce1bc6d91cb737d164efc95c8c93c1b5a5d89b46a1bfcd6d",
       "apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js": "976c1e91e9b86eff4621bac8e58e06022e83c8c50f08b21dc389dec9b79dbdb9",
@@ -1786,7 +1808,7 @@
       "apps/mobile-core/src/useAttendanceOutbox.js": "f578d4cf5c508fa4bdd3607a060ebb5e55f5d72e868004ef772300a2fe9fb6c8",
       "apps/mobile-core/src/useTeamLeagueLink.js": "78945d958af2ba81bab0247dffb844e67003f3e5697c04d5903617d23c9a1951",
       "apps/parent-mobile/App.js": "ccbfd4d2c44d65e1528ffc185acca607d30e9f9829eb2ae46290da10e1433b0d",
-      "apps/parent-mobile/package-lock.json": "21bbca549af4f53e46e70dfbf955cf81d858fbf4298b238c8507aa0e516bbe00",
+      "apps/parent-mobile/package-lock.json": "e43ed2f3514a3356352bb90dff966efb3fc1e01620cb4834ec07fccb107de19e",
       "apps/parent-mobile/package.json": "68cc1640abaeda6224051e2d99164facb1628238bff8313dfb5902e76691447a",
       "apps/parent-mobile/parentDevelopment.js": "da85be42f4b1eff315bd4cd5bc626b79899617609b0f94d24bad3a032c42f352",
       "apps/parent-mobile/src/FanPlayerCard.js": "77ebb7954904d524125e831cb49f2cae6110e430bd2891e17841a5a83562e43a",
@@ -1863,8 +1885,8 @@
       "netlify/functions/send-staff-invite.js": "c4f7c8841e73e599b3fdcaae4cb0f99a3ec86592652ee93d598d2684a47e12b2",
       "netlify/functions/stripe-webhook.js": "5c471ecdb06f596a3a82b72dfa82de96f0d47cbd93daa083d94df62845ef35c7",
       "netlify/functions/website-help.mts": "57e5a3941d8d674b54fe3fd449a6a46fd63488682323cfc9cb673546be83dfef",
-      "package-lock.json": "d8c149987700683cddd03d66d0b81e73b45e4ac5b84b159e9bb90479ed9b1acc",
-      "package.json": "bbbe32372d574321c137baf5f621c4276d7e5811f1cb6fba3a72fab22caf4c17",
+      "package-lock.json": "bb44242eac1ef6c59fbe7e0593685d55548c40feb8baee07628bf246c3f4b4f4",
+      "package.json": "2ce8bfa20073b11f8a314ed02419b53f609521c8e5130a75b28acba959a09f67",
       "scripts/mobile-confirmation-email-template.mjs": "567a0fe54cbbfaf622c02d3c348254009c7c21cb65a886c759d768ca736a877a",
       "scripts/optimise-website-images.mjs": "46923904baaa9696105da7d60d853e46b8cedac9dc2aa40e0c760ed1d3a3cbb9",
       "scripts/security-migration-gate.mjs": "ca0aeaf853363197b8e92ca5aee27d792838ea7455f6c9c7c1627eba924ba3a3",
@@ -2377,7 +2399,7 @@
       "apps/parent-mobile/src/parentConnectivityCore.js": "bcb11a0761c67e6e08a04012a4188fa49172a33d6316d16f21905dd932461646",
       "tests/parent-chat-connectivity-20261030.test.mjs": "fcbcf04a1b3856616fde838992fa2da8c62768844ed664ab2cc3f345100bd9b8",
       "tests/v1-parent-reconnect-browser.mjs": "943ed51b9d40127ad27a2757b3d1d7f485edf2fb9d5c1869d62cca7fd7fc5a6e",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f9f9fb09e424b52ae0c75c1a20f1977b0543109666d6e3bae518a55ad14cdbfd",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "eb10a54472197ebed29247376e9459ca15454aa52e2529749c00f5a68b822d00",
       "tests/coach-invites-cache-recovery.test.mjs": "a27ec4ba2e9ab2fa7d9b26bd440810db0f14584be33f3b754a0037e777634be2",
       "tests/coach-invites-offline-warning-browser.test.mjs": "c0689d50d8b2fd94fd5630874ea0892c61e506da8c0561fba4bf506c04b5b084",
       "apps/mobile-core/src/parentCalendarCore.js": "cc06bcce0e3b9215d8141e1ae4368f3d4eb98c074b1817fa712f2010e53dd19a",
@@ -4319,9 +4341,10 @@
     "formationAndPlayerHome20261130": "Coach standalone board folders by creator and date, compact encrypted draft and pending-save storage, cached roster and Back improvements, and authorised Football Player Next up. Requires a list-function migration and existing 1.5.0 mobile runtimes, plus independent exact-source approval and release checks.",
     "playerHomeParity20261130": "Standalone linked Player Home reuses Parent Home presentation, existing schedule permissions and existing event details. Compact venue previews preserve the full venue in Calendar details. Football Player Android and iPhone OTA only. Independent exact-head review and existing release checks remain required.",
     "toolingRequalification20261130Minimatch": "Apply the user-authorised official minimatch 11.0.10 security patch in the three build tooling scopes. Preserve independent exact-source review and existing release checks.",
-    "playerTeamStartup20261201": "Add a device-local default team for linked Player accounts, keep the chooser below system chrome and show scoped encrypted recent Player Home schedule previews while checking current records. Retain role and team gates, existing live reads and release checks. Football Player JavaScript update only."
+    "playerTeamStartup20261201": "Add a device-local default team for linked Player accounts, keep the chooser below system chrome and show scoped encrypted recent Player Home schedule previews while checking current records. Retain role and team gates, existing live reads and release checks. Football Player JavaScript update only.",
+    "toolingAndRouter20261201": "Qualify upstream cross-spawn 7.1.0 in the three existing lock graphs and React Router 7.18.5 in the website dependency graph after the new release-gate advisories. Existing package dependencies, mobile native modules and runtimes, package review policy and release gates remain in effect."
   },
-  "releasePreparationSha256": "3befca88914dfa0fe463695d41a80df53d2556958d56442e917e92d397850e30",
+  "releasePreparationSha256": "db66e950754bd3738affa4dd39b686b2c7640c5a0c10fd6d7bc86ae0062fd8b2",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
