@@ -51,7 +51,7 @@ import ParentIcon from './apps/parent-mobile/src/ParentIcon.js';
 import {useParentHomeSections} from './apps/parent-mobile/src/useParentHomeSections.js';
 import {usePlayerHomeSchedule} from './apps/parent-mobile/src/usePlayerHomeSchedule.js';
 import {TeamLeagueLinkRow} from './apps/mobile-core/src/TeamLeagueLink.js';
-import {supabase as leagueSupabase} from './apps/mobile-core/src/supabase.js';
+import {supabase as leagueSupabase} from './apps/mobile-core/src/supabase';
 import {parentPlayerTeamLeagueScope} from './src/lib/team-league-link.js';
 import {canViewFanNotifications,getFanAccessForPlan,isFanAccessAllowedForPlan} from './src/lib/fans.js';
 import {getFanScheduleStart,upcomingFanSchedule} from './src/lib/fan-schedule.js';
@@ -97,6 +97,7 @@ window.rpc=async(name,args)=>{
 window.readRequests=[];window.responses={};window.failRead=false;window.delayRead=false;
 if(phonePreview){
  window.responses.schedule={schedule:[{id:'phone-training',title:'Shared Tuesday training',event_type:'training',date:'2099-11-17',time:'16:00',location:'Demo Training Ground, Ring Road, Demo Town'}]};
+ if(appearancePreview==='fan')window.responses.schedule.schedule.push({id:'phone-fixture',title:'Shared Saturday fixture',event_type:'match_day',date:'2099-11-20',time:'14:00',location:'Demo Stadium, Stadium Road, Demo Town'});
  window.responses.matches={matches:[
   {id:'phone-live',status:'live',opponent:'Live visitors',home_away:'home',match_date:'2099-11-15',home_score:1,away_score:0},
   {id:'phone-future',status:'scheduled',opponent:'Next visitors',home_away:'home',match_date:'2099-11-20'},
@@ -162,6 +163,7 @@ try {
   await page.goto('http://localhost:9877')
   await page.clock.install({time:new Date('2026-09-09T10:00:00Z')});
   const button = name => page.getByRole('button', { name, exact: true })
+  const homeTab = name => page.getByRole('tab', { name, exact: true })
   await button('Second Child').click()
   await button('Second Child (selected)').waitFor()
   assert.equal(await page.getByTestId('header').innerText(), 'Second Child')
@@ -292,7 +294,7 @@ try {
     window.remount();
   });
   await page.getByText('Followed Child',{exact:true}).waitFor();
-  await page.getByText('ACTIVE PLAYER',{exact:true}).waitFor();
+  await page.getByText('Fan account',{exact:true}).waitFor();
   await page.getByRole('tab',{name:'Calendar',exact:true}).waitFor();
   await page.getByRole('tab',{name:'Matchday',exact:true}).waitFor();
   assert.equal(await page.getByRole('tab',{name:'Chat',exact:true}).count(),0,'Fans do not gain Parent chat through the shared navigation');
@@ -414,7 +416,7 @@ try {
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await assertRenderedTextContrast(page,`Player cards ${mode} ${width}`);
       const developmentBox=await button('Development records').boundingBox();
-      assert.ok(developmentBox.width >= 84 && developmentBox.height >= 94,'Feature tiles retain readable width and touch targets');
+      assert.ok(developmentBox.width >= 84 && developmentBox.height >= 44,'Shared feature rows retain readable width and touch targets');
       const nav=await page.getByRole('tablist').boundingBox();
       assert.ok(nav.y > 700 && nav.height >= 52,'Navigation stays at bottom of the viewport');
       const roundedNav=await page.getByRole('tablist').evaluate(el=>getComputedStyle(el).borderTopLeftRadius);
@@ -428,7 +430,8 @@ try {
   for(const mode of ['light','dark']) {
     await page.evaluate(mode=>window.mode(mode),mode);
     for(const [label,title,expected] of [['Schedule','Calendar','Shared training'],['Game Day','Matchday','Demo FC v Away Club'],['Development records','Development','Shared report'],['Resources','Resources','Shared practice'],['View notifications','Notifications','Shared goal']]) {
-      await button(label).click();
+      if (label === 'Schedule' || label === 'Game Day') await homeTab(title).click();
+      else await button(label).click();
       await page.getByRole('heading',{name:title,exact:true}).waitFor();
       if (title === 'Matchday') await button('Open ' + expected).waitFor();
       else await page.getByText(expected,{exact:expected!=='Shared report'}).waitFor();
@@ -480,41 +483,41 @@ try {
     }
   }
   await page.evaluate(()=>{window.responses.schedule={schedule:[]}});
-  await button('Schedule').click();
+  await homeTab('Calendar').click();
   await page.getByText('There are no shared calendar events for this player.').waitFor();
   await button('Back to Fans').click();
   await page.evaluate(()=>{window.failRead=true});
-  await button('Schedule').click();
+  await homeTab('Calendar').click();
   await page.getByRole('alert').getByText('Could not load shared items. Try again.').waitFor();
   await page.evaluate(()=>{window.failRead=false});
   await button('Try again').click();
   await page.getByText('There are no shared calendar events for this player.').waitFor();
   await button('Back to Fans').click();
   await page.evaluate(()=>{window.delayRead=true});
-  await button('Schedule').click();
+  await homeTab('Calendar').click();
   await page.getByRole('heading',{name:'Calendar',exact:true}).waitFor();
   await page.getByText('There are no shared calendar events for this player.').waitFor();
   await page.waitForFunction(()=>typeof window.finishRead==='function');
   assert.equal(await page.getByText('Loading schedule...').count(),0,'Cached schedule remains visible while it refreshes');
   await button('Back to Fans').click();
   await page.evaluate(()=>{window.delayRead=false;window.finishRead()});
-  await button('Game Day').click();
+  await homeTab('Matchday').click();
   await button('Open Demo FC v Away Club').waitFor();
   assert.equal(await page.getByText('There are no shared calendar events for this player.').count(),0);
   await button('Back to Fans').click();
   await page.evaluate(()=>{window.rows[0].permissions.schedule=false;window.responses.matches.matches.push({id:'future-private',status:'scheduled',opponent:'Hidden upcoming fixture',match_date:'2099-01-01'});window.remount()});
-  await button('Game Day').waitFor();
-  await button('Schedule').waitFor({state:'hidden'});
-  assert.equal(await button('Schedule').count(),0,'Schedule shortcut is absent without permission');
+  await homeTab('Matchday').waitFor();
+  await homeTab('Calendar').waitFor({state:'hidden'});
+  assert.equal(await page.getByRole('heading', { name: 'Next up', exact: true }).count(),0,'Schedule preview is absent without permission');
   assert.equal(await button('Open Followed Child').count(),0,'Identity row never opens a fallback destination');
-  await button('Game Day').click();
+  await homeTab('Matchday').click();
   await page.getByRole('button',{name:/^Live matches \(/}).waitFor();
   await button('Open Demo FC v Away Club').waitFor();
   assert.equal(await page.getByText(/Hidden upcoming fixture/).count(),0,'Defensive client filter hides an unstarted match');
   assert.equal(await page.getByRole('button',{name:/Coming up/}).count(),0,'Game Day has no schedule tab');
   await page.evaluate(()=>{window.rows[0].permissions.game_day=false;window.background()});
   await button('Back to Fans').waitFor({state:'hidden'});
-  await button('Game Day').waitFor({state:'hidden'});
+  await homeTab('Matchday').waitFor({state:'hidden'});
   await page.evaluate(()=>{
     window.rows=[
       {id:'sample-a',is_owner:false,status:'active',player_name:'Jenson Bailey',club_name:'Cambourne Town FC',team_name:'U14 JPL 26/27',theme_accent:'#0645a6',plan_key:'large_club',plan_status:'active',notifications_enabled:true,permissions:{schedule:true,game_day:true,development:true,resources:false}},
@@ -526,12 +529,12 @@ try {
   await page.getByRole('link',{name:'Current league for U14 JPL 26/27',exact:true}).waitFor();
   assert.equal(await page.getByLabel('Game Day notifications for John Barnes',{exact:true}).count(),0,'Only the active player is shown in the compact Home screen');
   assert.equal(await button('Resources').count(),0,'The active player permission set controls Home shortcuts');
-  await button('Active player Jenson Bailey').click();
+  await button('Fan account for Jenson Bailey').click();
   assert.equal(await page.getByRole('button',{name:/^Select player /}).count(),4,'The scrollable native selector reaches more players than Android Alert supports');
   await button('Cancel player selection').click();
   await page.getByRole('heading',{name:'Choose player',exact:true}).waitFor({state:'hidden'});
   await page.getByLabel('Game Day notifications for Jenson Bailey',{exact:true}).waitFor();
-  await button('Active player Jenson Bailey').click();
+  await button('Fan account for Jenson Bailey').click();
   await button('Select player John Barnes').click();
   await page.getByRole('heading',{name:'Choose player',exact:true}).waitFor({state:'hidden'});
   await page.getByLabel('Game Day notifications for John Barnes',{exact:true}).waitFor();
@@ -589,7 +592,7 @@ try {
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.name==='set_fan_player_account').at(-1).args.player_account_value),false);
   assert.equal(await page.evaluate(()=>window.rows[0].permissions.schedule),true);
   await page.evaluate(()=>{window.standalone=true;window.user={id:'fan-test',parentPortalLinks:[]};window.rows[0].is_owner=false;window.remount()});
-  await button('Schedule').waitFor();assert.equal(await button('Attendance').count(),0);
+  await homeTab('Calendar').waitFor();assert.equal(await button('Attendance').count(),0);
   await page.evaluate(()=>{window.ownerFixture();window.mode('light');window.remount();window.normalSwitch('first');window.navigate()});
   await button('Jenson Bailey (selected)').waitFor();
   assert.equal(await page.getByTestId('owner-fan-compact-0').count(),1,'The real Player account is retained alongside Fans');
@@ -712,15 +715,15 @@ try {
     window.background()
   })
   await page.getByText('Change', { exact: true }).waitFor()
-  await button('Active player FP TEST Player').click()
+  await button('Player account for FP TEST Player').click()
   const pickerHeading = page.getByRole('heading', { name: 'Choose player', exact: true })
   assert.ok((await pickerHeading.boundingBox()).y >= 59, 'Picker heading begins below simulated iPhone system chrome')
   await button('Set Second team as default team').click()
   await page.getByText('Default', { exact: true }).waitFor()
   await button('Select player FP TEST Player').click()
   await page.evaluate(() => { window.delayRead = true; window.remount() })
-  await button('Active player Second team player').waitFor()
-  await button('Active player Second team player').click()
+  await button('Player account for Second team player').waitFor()
+  await button('Player account for Second team player').click()
   await button('Select player FP TEST Player').click()
   await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
   await page.waitForFunction(() => typeof window.finishRead === 'function')
@@ -731,7 +734,7 @@ try {
   })
   await page.getByText('Change', { exact: true }).waitFor({ state: 'hidden' })
   await page.evaluate(() => window.remount())
-  await button('Active player FP TEST Player').waitFor()
+  await button('Player account for FP TEST Player').waitFor()
   await page.getByText('Premier Plus Stadium', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Polls', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Invites', exact: true }).count(), 0)
@@ -803,7 +806,9 @@ try {
     window.remount()
   })
   await button('View notifications').waitFor()
-  assert.equal(await page.getByRole('heading',{name:'Next up',exact:true}).count(),0,'Only the Player Home shows Next up')
+  await page.getByRole('heading',{name:'Next up',exact:true}).waitFor()
+  await button('FP TEST Later fixture').waitFor()
+  assert.equal(await button('FP TEST Thursday training').count(),0,'Fan Home shows only shared fixtures')
   await button('View notifications').click()
   await page.getByText('FP TEST Training resource shared',{exact:true}).waitFor()
   await page.evaluate(()=>{window.rows=[{...window.rows[0],permissions:{...window.rows[0].permissions,game_day:false}}]})
@@ -831,17 +836,26 @@ try {
       await phone.route('http://localhost:9877/**', serveViewer)
       await phone.goto(`http://localhost:9877/?appearance=${relationship}&phone`)
       const tab = name => phone.getByRole('tab', { name, exact: true })
-      const player = phone.getByRole('button', { name: 'Active player Appearance Player' })
+      const roleLabel = relationship === 'player' ? 'Player account' : 'Fan account'
+      const player = phone.getByRole('button', { name: roleLabel + ' for Appearance Player', exact: true })
       await player.waitFor()
+      await player.getByText(roleLabel, { exact: true }).waitFor()
       const corners = await player.evaluate(element => parseFloat(getComputedStyle(element).borderTopLeftRadius))
       assert.ok(corners >= 14, 'Shared active-player styling')
+      await phone.getByRole('heading', { name: 'Next up', exact: true }).waitFor()
       if (relationship === 'player') {
-        await phone.getByRole('heading', { name: 'Next up', exact: true }).waitFor()
         await phone.getByLabel('Player actions', { exact: true }).waitFor()
         await phone.getByText('Demo Training Ground', { exact: true }).waitFor()
         assert.equal(await phone.getByText('Demo Training Ground, Ring Road, Demo Town', { exact: true }).count(), 0)
-        await phone.screenshot({ path: `${out}/${label}-player-home.png` })
+      } else {
+        await phone.getByLabel('Fan actions', { exact: true }).waitFor()
+        await phone.getByText('Demo Stadium', { exact: true }).waitFor()
+        assert.equal(await phone.getByText('Demo Stadium, Stadium Road, Demo Town', { exact: true }).count(), 0)
+        assert.equal(await phone.getByText('Shared Tuesday training', { exact: true }).count(), 0)
+        assert.equal(await phone.getByRole('button', { name: /Attendance|View stats|Polls|Invites/ }).count(), 0)
+        assert.equal(await phone.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('synthetic-preview.'))), false)
       }
+      await phone.screenshot({ path: `${out}/${label}-${relationship}-home.png` })
 
       const holdRead = () => phone.evaluate(() => { window.finishRead = null; window.delayRead = true })
       const releaseRead = () => phone.evaluate(() => { window.delayRead = false; window.finishRead() })
@@ -880,7 +894,7 @@ try {
           window.responses.schedule.schedule[0].title = 'Second account training'
           window.finishRead()
         })
-        await phone.getByRole('button', { name: 'Active player Second account player' }).waitFor()
+        await phone.getByRole('button', { name: 'Player account for Second account player', exact: true }).waitFor()
         await tab('Calendar').click()
         await phone.getByText('Second account training', { exact: true }).waitFor()
         assert.equal(await phone.getByText('Shared Tuesday training', { exact: true }).count(), 0, 'Old account data is fenced even when the synthetic connection ID is reused')

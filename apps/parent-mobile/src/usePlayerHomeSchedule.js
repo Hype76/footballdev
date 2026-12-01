@@ -4,9 +4,10 @@ import { upcomingFanSchedule } from '../../../src/lib/fan-schedule'
 import { isTransientConnectionMessage } from '../../mobile-core/src/useConfirmedConnectionIssue'
 import { readSavedPlayerSchedule, savePlayerSchedule } from './offline'
 
-const maxAge = 24 * 60 * 60 * 1000
+const savedPlayerMaxAge = 24 * 60 * 60 * 1000
+const fanMemoryMaxAge = 60 * 1000
 
-function validSnapshot(snapshot, authority) {
+function validSnapshot(snapshot, authority, maxAge) {
   return snapshot?.authority === authority
     && Date.now() - snapshot.savedAt >= 0
     && Date.now() - snapshot.savedAt < maxAge
@@ -15,6 +16,8 @@ function validSnapshot(snapshot, authority) {
 
 export function usePlayerHomeSchedule({ canSchedule, connection, requestSchedule, scheduleCache, userId }) {
   const connectionId = connection.id
+  const isPlayer = connection.relationship_type === 'player'
+  const maxAge = isPlayer ? savedPlayerMaxAge : fanMemoryMaxAge
   const authority = JSON.stringify([connectionId, connection.club_id, connection.team_id, connection.player_id,
     connection.parent_link_id, connection.relationship_type, connection.plan_key, connection.planKey,
     connection.plan_status, connection.planStatus, connection.permissions?.schedule])
@@ -36,21 +39,22 @@ export function usePlayerHomeSchedule({ canSchedule, connection, requestSchedule
     if (!enabled) return undefined
     let current = true
     let decided = false
-    if (!validSnapshot(scheduleCache.get(connectionId), authority)) {
+    if (isPlayer && !validSnapshot(scheduleCache.get(connectionId), authority, maxAge)) {
       void readSavedPlayerSchedule(userId, connectionId).then(saved => {
-        if (!current || decided || !validSnapshot(saved, authority)) return
+        if (!current || decided || !validSnapshot(saved, authority, maxAge)) return
         scheduleCache.set(connectionId, saved)
         setSnapshot(saved)
       }).catch(() => {})
     }
 
     const persist = value => {
-      void savePlayerSchedule(userId, connectionId, value, () => current).catch(() => {})
+      if (isPlayer) void savePlayerSchedule(userId, connectionId, value, () => current).catch(() => {})
     }
     void requestSchedule({ connectionId, action: 'schedule' }, () => current).then(result => {
       if (!current) return
       decided = true
       const items = upcomingFanSchedule(Array.isArray(result.schedule) ? result.schedule : [])
+        .filter(item => isPlayer || item.event_type === 'match_day')
         .map(({ id, title, event_type, date, time, starts_at, end_time, ends_at, status, location }) => (
           { id, title, event_type, date, time, starts_at, end_time, ends_at, status, location }
         ))
@@ -69,8 +73,8 @@ export function usePlayerHomeSchedule({ canSchedule, connection, requestSchedule
       setFailedRevision(revision)
     })
     return () => { current = false }
-  }, [authority, connectionId, enabled, requestSchedule, revision, scheduleCache, userId])
+  }, [authority, connectionId, enabled, isPlayer, maxAge, requestSchedule, revision, scheduleCache, userId])
 
-  const schedule = enabled && validSnapshot(snapshot, authority) ? snapshot.items : null
+  const schedule = enabled && validSnapshot(snapshot, authority, maxAge) ? snapshot.items : null
   return { schedule, failed: failedRevision === revision, retry }
 }
