@@ -28,6 +28,7 @@ const users = [
   ['user-team-admin.fixture@footballplayer.test', 'team-admin.fixture@footballplayer.test', 'Team Admin Fixture', 'head_manager', 'Team Admin', 70],
   ['user-manager.fixture@footballplayer.test', 'manager.fixture@footballplayer.test', 'Manager Fixture', 'manager', 'Manager', 50],
   ['user-coach-target', 'coach-target.fixture@footballplayer.test', 'Coach Target', 'coach', 'Coach', 30],
+  ['user-other-team-coach', 'other-team-coach.fixture@footballplayer.test', 'Other Team Coach', 'coach', 'Coach', 30],
 ].map(([id, email, name, role, role_label, role_rank]) => ({
   id,
   email,
@@ -47,13 +48,23 @@ const users = [
 const teams = [
   { id: 'team-u12', club_id: 'club-fixture', name: 'U12 Fixture Team', status: 'active' },
   { id: 'team-u14', club_id: 'club-fixture', name: 'U14 Fixture Team', status: 'active' },
+  { id: 'team-empty', club_id: 'club-fixture', name: 'Empty Fixture Team', status: 'active' },
 ]
+
+const invites = [
+  ['team-u12', 'u12-invite.fixture@footballplayer.test'],
+  ['team-u14', 'u14-invite.fixture@footballplayer.test'],
+  [null, 'club-invite.fixture@footballplayer.test'],
+].map(([team_id, email], index) => ({
+  id: `invite-${index}`, team_id, email, club_id: 'club-fixture', role_key: 'coach', role_label: 'Coach', role_rank: 30,
+}))
 
 const assignments = [
   ['assignment-manager-u12', 'team-u12', 'user-manager.fixture@footballplayer.test', 'manager', 'Manager', 50],
   ['assignment-admin-u12', 'team-u12', 'user-team-admin.fixture@footballplayer.test', 'head_manager', 'Team Admin', 70],
   ['assignment-coach-u12', 'team-u12', 'user-coach-target', 'coach', 'Coach', 30],
   ['assignment-coach-u14', 'team-u14', 'user-coach-target', 'assistant_coach', 'Assistant Coach', 20],
+  ['assignment-other-coach-u14', 'team-u14', 'user-other-team-coach', 'coach', 'Coach', 30],
 ].map(([id, team_id, user_id, role_key, role_label, role_rank]) => ({
   id,
   team_id,
@@ -133,7 +144,7 @@ async function preparePage(browser, contextOptions = {}) {
     if (url.pathname.endsWith('/users')) {
       body = url.searchParams.get('email')?.startsWith('in.') ? [] : users
     }
-    if (url.pathname.endsWith('/club_user_invites')) body = []
+    if (url.pathname.endsWith('/club_user_invites')) body = invites
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   })
   await context.route('**/auth/v1/**', async (route) => {
@@ -143,16 +154,17 @@ async function preparePage(browser, contextOptions = {}) {
   return { context, page }
 }
 
-async function signIn(page, email) {
-  await page.goto(`${baseUrl}/sign-in`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+async function signIn(page, email, profilePatch = {}) {
+  await page.goto(`${baseUrl}/sign-in/coach`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await page.evaluate(({ email, profilePatch }) => {
+    localStorage.setItem(`auth-access-browser-fixture-profile-patch:${email}`, JSON.stringify(profilePatch))
+  }, { email, profilePatch })
   await page.getByPlaceholder('you@club.com').waitFor({ state: 'visible', timeout: 60000 })
-  await page.getByRole('button', { name: 'Club' }).click()
   await page.getByPlaceholder('you@club.com').fill(email)
   await page.getByPlaceholder('Enter password').fill(password)
-  await page.locator('form').getByRole('button', { name: /^Log in$/i }).click()
+  await page.locator('form').filter({ has: page.getByPlaceholder('Enter password') }).evaluate((form) => form.requestSubmit())
   await page.waitForURL('**/coach', { timeout: 30000 })
   await page.goto(`${baseUrl}/user-access`, { waitUntil: 'domcontentloaded', timeout: 60000 })
-  await page.getByRole('heading', { name: 'Active users' }).waitFor({ state: 'visible', timeout: 30000 })
 }
 
 async function optionLabels(locator) {
@@ -169,20 +181,10 @@ try {
   {
     const { context, page } = await preparePage(browser)
     await signIn(page, 'manager.fixture@footballplayer.test')
-    const selector = page.getByLabel('Team role for Coach Target in U12 Fixture Team')
-    await selector.waitFor({ state: 'visible' })
-    assert.deepEqual(await optionLabels(selector), ['Manager', 'Coach', 'Assistant Coach'])
-    assert.equal(await page.getByText('U14 Fixture Team', { exact: true }).count(), 0)
-    assert.equal(await page.getByLabel('Club role for Coach Target').count(), 0)
-    await selector.focus()
-    await page.keyboard.press('Home')
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Enter')
-    await page.getByRole('heading', { name: 'Confirm team role change' }).waitFor({ state: 'visible' })
-    assert.match(await page.getByRole('dialog').innerText(), /New role\s+Manager/i)
-    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('heading', { name: 'This feature is not available', exact: true }).waitFor()
+    assert.equal(await page.getByRole('heading', { name: 'Active users', exact: true }).count(), 0)
     await context.close()
-    console.log('ok Manager normal Team User Access ceiling and keyboard confirmation')
+    console.log('ok Manager remains outside the Coach Access route')
   }
 
   {
@@ -192,13 +194,20 @@ try {
     await selector.waitFor({ state: 'visible' })
     assert.deepEqual(await optionLabels(selector), ['Team Admin', 'Manager', 'Coach', 'Assistant Coach'])
     assert.equal((await optionLabels(selector)).includes('Club Admin'), false)
+    await selector.focus()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await page.getByRole('heading', { name: 'Confirm team role change' }).waitFor({ state: 'visible' })
+    assert.match(await page.getByRole('dialog').innerText(), /New role\s+Team Admin/i)
+    await page.getByRole('button', { name: 'Cancel' }).click()
     await context.close()
     console.log('ok Team Admin normal Team User Access ceiling')
   }
 
   {
     const { context, page } = await preparePage(browser)
-    await signIn(page, 'club.fixture@footballplayer.test')
+    await signIn(page, 'club.fixture@footballplayer.test', { roleRank: 90 })
     const clubSelector = page.getByLabel('Club role for Coach Target')
     await clubSelector.waitFor({ state: 'visible' })
     assert.equal((await optionLabels(clubSelector)).includes('Platform Admin'), false)
@@ -206,6 +215,7 @@ try {
     const secondTeamSelector = page.getByLabel('Team role for Coach Target in U14 Fixture Team')
     await firstTeamSelector.waitFor({ state: 'visible' })
     await secondTeamSelector.waitFor({ state: 'visible' })
+    await page.getByText('other-team-coach.fixture@footballplayer.test', { exact: true }).waitFor()
     assert.equal(await firstTeamSelector.inputValue(), 'coach')
     assert.equal(await secondTeamSelector.inputValue(), 'assistant_coach')
     await clubSelector.selectOption('manager')
@@ -213,8 +223,42 @@ try {
     await page.getByRole('heading', { name: 'Confirm club role change' }).waitFor({ state: 'visible' })
     assert.match(await page.getByRole('dialog').innerText(), /Team assignments\s+Existing team roles remain unchanged\./i)
     await page.getByRole('button', { name: 'Cancel' }).click()
+
+    const accessView = page.getByLabel('Access view')
+    await accessView.selectOption('team-u12')
+    await page.getByText('Scope: U12 Fixture Team.', { exact: false }).waitFor()
+    await firstTeamSelector.waitFor()
+    const activeUsers = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Active users', exact: true }) })
+    assert.equal(await secondTeamSelector.count(), 0)
+    assert.equal(await clubSelector.count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Save name', exact: true }).count(), 0)
+    assert.equal(await activeUsers.getByRole('button', { name: 'Remove', exact: true }).count(), 0)
+    assert.equal(await activeUsers.getByText('club.fixture@footballplayer.test', { exact: true }).count(), 0)
+    assert.equal(await activeUsers.getByText('other-team-coach.fixture@footballplayer.test', { exact: true }).count(), 0)
+    await page.getByText('u12-invite.fixture@footballplayer.test', { exact: true }).waitFor()
+    assert.equal(await page.getByText('u14-invite.fixture@footballplayer.test', { exact: true }).count(), 0)
+    assert.equal(await page.getByText('club-invite.fixture@footballplayer.test', { exact: true }).count(), 0)
+    assert.deepEqual(await optionLabels(page.locator('select[name="roleKey"]')), ['Team Admin', 'Manager', 'Coach', 'Assistant Coach'])
+
+    await accessView.selectOption('team-u14')
+    await page.getByText('Scope: U14 Fixture Team.', { exact: false }).waitFor()
+    await secondTeamSelector.waitFor()
+    assert.equal(await firstTeamSelector.count(), 0)
+    await activeUsers.getByText('other-team-coach.fixture@footballplayer.test', { exact: true }).waitFor()
+    assert.equal(await activeUsers.getByText('team-admin.fixture@footballplayer.test', { exact: true }).count(), 0)
+    await page.getByText('u14-invite.fixture@footballplayer.test', { exact: true }).waitFor()
+
+    await accessView.selectOption('team-empty')
+    await page.getByText('No active staff assigned to this team.', { exact: true }).waitFor()
+    assert.equal(await secondTeamSelector.count(), 0)
+
+    await accessView.selectOption('')
+    await clubSelector.waitFor()
+    await firstTeamSelector.waitFor()
+    await secondTeamSelector.waitFor()
+    await page.getByText('club-invite.fixture@footballplayer.test', { exact: true }).waitFor()
     await context.close()
-    console.log('ok Club Admin club and independent team assignment controls')
+    console.log('ok Club Admin switches between scoped team staff, pending invites and all club staff')
   }
 
   {
@@ -222,7 +266,7 @@ try {
       isMobile: true,
       viewport: { width: 390, height: 844 },
     })
-    await signIn(page, 'manager.fixture@footballplayer.test')
+    await signIn(page, 'team-admin.fixture@footballplayer.test')
     await page.getByLabel('Team role for Coach Target in U12 Fixture Team').waitFor({ state: 'visible' })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
     await context.close()

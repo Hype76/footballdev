@@ -23,6 +23,8 @@ export function ActiveUsersSection({
   onUpdateMemberName,
   pageSize,
   paginatedMembers,
+  showClubControls,
+  teamSelected,
   user,
 }) {
   return (
@@ -37,7 +39,7 @@ export function ActiveUsersSection({
         </div>
       ) : members.length === 0 ? (
         <div className={`${panelClass} px-4 py-6 text-sm font-semibold text-[#4b5f55]`}>
-          No active users found for this club.
+          {teamSelected ? 'No active staff assigned to this team.' : 'No active users found for this club.'}
         </div>
       ) : (
         <div className="space-y-3">
@@ -52,10 +54,12 @@ export function ActiveUsersSection({
                   <p className={`mt-1 ${bodyTextClass}`}>{member.name || 'No display name yet'}</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] px-3 py-1 text-xs font-black uppercase tracking-[0.14em] text-[#047857]">
-                    Club role: {getRoleLabel(member)}
-                  </div>
-                  {canRemoveClubUser(user, member) ? (
+                  {showClubControls ? (
+                    <div className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] px-3 py-1 text-xs font-black uppercase tracking-[0.14em] text-[#047857]">
+                      Club role: {getRoleLabel(member)}
+                    </div>
+                  ) : null}
+                  {showClubControls && canRemoveClubUser(user, member) ? (
                     <button
                       type="button"
                       disabled={isSaving}
@@ -94,7 +98,7 @@ export function ActiveUsersSection({
                   <p className={`mt-2 ${bodyTextClass}`}>No accepted team assignment is visible in this access scope.</p>
                 )}
               </div>
-              {canUpdateClubUserName(user, member) ? (
+              {showClubControls && canUpdateClubUserName(user, member) ? (
                 <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   <label className="block">
                     <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-[#4b5f55]">

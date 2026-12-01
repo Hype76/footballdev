@@ -69,12 +69,27 @@ function getSafeTeamRoleErrorMessage(error) {
 
 export function UserAccessPage() {
   const { refreshTeamSelection, user } = useAuth()
+  if (!canManageUsers(user)) {
+    return <Navigate to="/" replace />
+  }
+
+  return (
+    <UserAccessView
+      key={JSON.stringify([user.id, user.clubId, user.role, user.roleRank, user.activeTeamId])}
+      refreshTeamSelection={refreshTeamSelection}
+      user={user}
+    />
+  )
+}
+
+function UserAccessView({ refreshTeamSelection, user }) {
   const { showToast } = useToast()
-  const accessScope =
-    user?.role === 'admin' || user?.role === 'super_admin'
-      ? 'club'
-      : `${user?.id || 'user'}:${user?.activeTeamId || 'assigned'}`
-  const cacheKey = user?.clubId ? `user-access:${user.clubId}:${accessScope}` : ''
+  const isClubAdministrator = user.role === 'admin' || user.role === 'super_admin'
+  const activeTeamId = String(user.activeTeamId ?? '').trim()
+  const isClubView = isClubAdministrator && !activeTeamId
+  const isClubAdminTeamView = isClubAdministrator && Boolean(activeTeamId)
+  const cacheScope = isClubAdministrator ? 'club' : activeTeamId
+  const cacheKey = user.clubId ? `user-access:${user.clubId}:${user.id}:${user.role}:${user.roleRank}:${cacheScope}` : ''
   const [roles, setRoles] = useState(() => {
     const cachedRoles = readViewCacheValue(cacheKey, 'roles', [])
     return Array.isArray(cachedRoles) ? cachedRoles : []
@@ -107,7 +122,6 @@ export function UserAccessPage() {
   const [roleChangeTarget, setRoleChangeTarget] = useState(null)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
-  const userScopeKey = user ? `${user.id}:${user.clubId || ''}:${user.role}:${user.roleRank}` : ''
 
   useEffect(() => {
     let isMounted = true
@@ -119,7 +133,7 @@ export function UserAccessPage() {
         const [rolesResult, membersResult, invitesResult, teamsResult, assignmentsResult] = await Promise.allSettled([
           withRequestTimeout(() => getClubRoles(user), 'Could not load club roles.'),
           withRequestTimeout(() => getVisibleClubUsers(user), 'Could not load active users.'),
-          user?.role === 'admin' || user?.role === 'super_admin'
+          isClubAdministrator
             ? withRequestTimeout(() => getClubUserInvites(user), 'Could not load pending allocations.')
             : Promise.resolve([]),
           withRequestTimeout(() => getTeams(user), 'Could not load team names.'),
@@ -177,7 +191,9 @@ export function UserAccessPage() {
         })
         setFormState((current) => ({
           ...current,
-          roleKey: current.roleKey || nextRoles.find((role) => canAssignRole(user, role))?.roleKey || '',
+          roleKey: current.roleKey || (isClubAdminTeamView
+            ? getPermittedTeamRoleOptions({ roles: nextRoles, user })[0]?.roleKey
+            : nextRoles.find((role) => canAssignRole(user, role))?.roleKey) || '',
         }))
 
         if (hasFailure) {
@@ -197,11 +213,13 @@ export function UserAccessPage() {
     return () => {
       isMounted = false
     }
-  }, [cacheKey, user, userScopeKey])
+  }, [cacheKey, isClubAdministrator, isClubAdminTeamView, user])
 
   const assignableRoles = useMemo(
-    () => roles.filter((role) => canAssignRole(user, role)),
-    [roles, user],
+    () => isClubAdminTeamView
+      ? getPermittedTeamRoleOptions({ roles, user })
+      : roles.filter((role) => canAssignRole(user, role)),
+    [isClubAdminTeamView, roles, user],
   )
   const membersWithTeamAssignments = useMemo(() => {
     const teamNames = new Map(teams.map((team) => [String(team.id), team.name]))
@@ -210,22 +228,27 @@ export function UserAccessPage() {
         .filter((assignment) => String(assignment.userId) === String(user?.id))
         .map((assignment) => [String(assignment.teamId), assignment]),
     )
-    const isClubScope = user?.role === 'admin' || user?.role === 'super_admin'
+    const assignmentsByUser = new Map()
+    for (const assignment of assignments) {
+      const userId = String(assignment.userId)
+      if (userId.startsWith('invite:') || (!isClubView && String(assignment.teamId) !== activeTeamId)) {
+        continue
+      }
+      if (!assignmentsByUser.has(userId)) {
+        assignmentsByUser.set(userId, [])
+      }
+      assignmentsByUser.get(userId).push(assignment)
+    }
 
-    return members.map((member) => ({
+    return members.filter((member) => isClubView || assignmentsByUser.has(String(member.id))).map((member) => ({
       ...member,
       clubRoleOptions:
-        isClubScope &&
+        isClubView &&
         String(member.id) !== String(user?.id) &&
         member.role !== 'super_admin'
           ? roles.filter((role) => canAssignRole(user, role))
           : [],
-      teamAssignments: assignments
-        .filter((assignment) =>
-          !String(assignment.userId).startsWith('invite:') &&
-          String(assignment.userId) === String(member.id) &&
-          (isClubScope || String(assignment.teamId) === String(user?.activeTeamId)),
-        )
+      teamAssignments: (assignmentsByUser.get(String(member.id)) || [])
         .map((assignment) => ({
           assignmentId: assignment.id,
           teamId: assignment.teamId,
@@ -241,15 +264,15 @@ export function UserAccessPage() {
         }))
         .sort((left, right) => left.teamName.localeCompare(right.teamName)),
     }))
-  }, [assignments, members, roles, teams, user])
+  }, [activeTeamId, assignments, isClubView, members, roles, teams, user])
   const paginatedMembers = useMemo(
     () => getPaginatedItems(membersWithTeamAssignments, memberPage, MEMBER_PAGE_SIZE),
     [memberPage, membersWithTeamAssignments],
   )
-  const paginatedInvites = useMemo(
-    () => getPaginatedItems(pendingInvites, invitePage, INVITE_PAGE_SIZE),
-    [invitePage, pendingInvites],
-  )
+  const visibleInvites = isClubView
+    ? pendingInvites
+    : pendingInvites.filter((invite) => activeTeamId && String(invite.teamId) === activeTeamId)
+  const paginatedInvites = getPaginatedItems(visibleInvites, invitePage, INVITE_PAGE_SIZE)
   const activeAndPendingEmailCount = useMemo(() => {
     const emails = new Set()
 
@@ -271,14 +294,10 @@ export function UserAccessPage() {
   }, [members, pendingInvites])
   const canAddMoreUsers = isWithinPlanLimit(user, 'staffLogins', activeAndPendingEmailCount)
   const staffLimitMessage = createLimitUpgradeMessage(user, 'staffLogins', 'Coach logins')
-  const pendingAccessCount = pendingInvites.length
+  const pendingAccessCount = visibleInvites.length
   const visibleRoleCount = assignableRoles.length
-  const scopeLabel = user?.activeTeamName || (accessScope === 'club' ? 'Whole club' : 'Assigned teams')
-  const canManagePendingAllocations = user?.role === 'admin' || user?.role === 'super_admin'
-
-  if (!canManageUsers(user)) {
-    return <Navigate to="/" replace />
-  }
+  const scopeLabel = user.activeTeamName || (isClubView ? 'Whole club' : 'Assigned teams')
+  const activeAccessCount = membersWithTeamAssignments.length
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -294,7 +313,7 @@ export function UserAccessPage() {
     const [rolesResult, membersResult, invitesResult, teamsResult, assignmentsResult] = await Promise.allSettled([
       withRequestTimeout(() => getClubRoles(user), 'Could not load club roles.'),
       withRequestTimeout(() => getVisibleClubUsers(user), 'Could not load active users.'),
-      canManagePendingAllocations
+      isClubAdministrator
         ? withRequestTimeout(() => getClubUserInvites(user), 'Could not load pending allocations.')
         : Promise.resolve([]),
       withRequestTimeout(() => getTeams(user), 'Could not load team names.'),
@@ -355,7 +374,7 @@ export function UserAccessPage() {
 
       let selectedRole = assignableRoles.find((role) => role.roleKey === formState.roleKey)
 
-      if (formState.roleKey === '__custom__') {
+      if (!isClubAdminTeamView && formState.roleKey === '__custom__') {
         if (!formState.customRoleLabel.trim()) {
           throw new Error('Add a custom role name first.')
         }
@@ -632,17 +651,17 @@ export function UserAccessPage() {
           <div className="grid content-between rounded-lg border border-[#d7e5dc] bg-[#ecfdf5] p-5 shadow-sm shadow-[#047857]/10">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.18em] text-[#047857]">Access state</p>
-              <p className="mt-2 text-2xl font-black tracking-tight text-[#101828]">{activeAndPendingEmailCount} Coach emails tracked</p>
+              <p className="mt-2 text-2xl font-black tracking-tight text-[#101828]">{activeAccessCount} active staff</p>
               <p className={`mt-2 ${bodyTextClass}`}>
-                Scope: {scopeLabel}. {members.length} active users are visible to this account.
-                {canManagePendingAllocations ? ` ${pendingAccessCount} pending invites are visible.` : ''}
+                Scope: {scopeLabel}.
+                {isClubAdministrator ? ` ${pendingAccessCount} pending invites are visible.` : ''}
               </p>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <AccessMetric label="Active" value={members.length} />
-              {canManagePendingAllocations ? <AccessMetric label="Pending" value={pendingAccessCount} /> : null}
+              <AccessMetric label="Active" value={activeAccessCount} />
+              {isClubAdministrator ? <AccessMetric label="Pending" value={pendingAccessCount} /> : null}
               <AccessMetric label="Roles" value={visibleRoleCount} />
-              <AccessMetric label="Plan count" value={activeAndPendingEmailCount} />
+              <AccessMetric label={isClubAdministrator ? 'Club plan count' : 'Plan count'} value={activeAndPendingEmailCount} />
             </div>
             <p className={`mt-4 ${bodyTextClass}`}>
               {canAddMoreUsers ? 'Coach invite capacity is available.' : staffLimitMessage}
@@ -665,6 +684,7 @@ export function UserAccessPage() {
       ) : null}
 
       <AllocateRoleSection
+        allowCustomRole={!isClubAdminTeamView}
         assignableRoles={assignableRoles}
         canAddMoreUsers={canAddMoreUsers}
         formState={formState}
@@ -679,7 +699,7 @@ export function UserAccessPage() {
         isLoading={isLoading}
         isSaving={isSaving}
         memberPage={memberPage}
-        members={members}
+        members={membersWithTeamAssignments}
         nameDrafts={nameDrafts}
         onMemberPageChange={setMemberPage}
         onNameDraftChange={handleNameDraftChange}
@@ -689,10 +709,12 @@ export function UserAccessPage() {
         onUpdateMemberName={handleUpdateMemberName}
         pageSize={MEMBER_PAGE_SIZE}
         paginatedMembers={paginatedMembers}
+        showClubControls={!isClubAdminTeamView}
+        teamSelected={Boolean(activeTeamId)}
         user={user}
       />
 
-      {canManagePendingAllocations ? (
+      {isClubAdministrator ? (
         <PendingAllocationsSection
           invitePage={invitePage}
           isLoading={isLoading}
@@ -701,7 +723,7 @@ export function UserAccessPage() {
           onInvitePageChange={setInvitePage}
           pageSize={INVITE_PAGE_SIZE}
           paginatedInvites={paginatedInvites}
-          pendingInvites={pendingInvites}
+          pendingInvites={visibleInvites}
         />
       ) : null}
 

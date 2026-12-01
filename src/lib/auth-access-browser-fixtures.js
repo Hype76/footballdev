@@ -175,6 +175,7 @@ const fixtureAccounts = {
     password: 'FixturePass123!',
     hasPlatformAdminAccess: false,
     defaultMode: 'team',
+    teamOptions: [...teamOptions, { id: 'team-u14', name: 'U14 Fixture Team' }, { id: 'team-empty', name: 'Empty Fixture Team' }],
     teamProfile: makeBaseProfile('club.fixture@footballplayer.test', {
       name: 'Club Fixture',
       role: 'admin',
@@ -483,7 +484,7 @@ function clearPendingFixtureAccessState() {
 }
 
 function getProfileForMode(account, mode, selectedTeamId = '') {
-  const selectedTeam = teamOptions.find((team) => String(team.id) === String(selectedTeamId))
+  const selectedTeam = (account.teamOptions ?? teamOptions).find((team) => String(team.id) === String(selectedTeamId))
 
   if (account.playerProfile) {
     return account.playerProfile
@@ -617,7 +618,9 @@ export function FixtureAuthProvider({ AuthContext, children }) {
   const isParentProfile = user?.role === 'parent_portal'
   const isAdultPlayerProfile = user?.role === 'adult_player'
   const isPlatformProfile = user?.role === 'super_admin'
-  const nextTeamOptions = user && !isParentProfile && !isAdultPlayerProfile && !isPlatformProfile && !account?.hideTeamOptions ? teamOptions : []
+  const nextTeamOptions = user && !isParentProfile && !isAdultPlayerProfile && !isPlatformProfile && !account?.hideTeamOptions
+    ? (account?.teamOptions ?? teamOptions)
+    : []
   const nextClubOptions = staffClubs || (isPlatformProfile ? clubOptions : [])
   const nextAccessModeOptions = Array.isArray(user?.accessModeOptions)
     ? user.accessModeOptions
@@ -703,7 +706,13 @@ export function FixtureAuthProvider({ AuthContext, children }) {
   }
 
   const selectTeam = async (teamId) => {
-    const selectedTeam = teamOptions.find((team) => String(team.id) === String(teamId))
+    if (!teamId && user?.role === 'admin') {
+      window.sessionStorage.removeItem(FIXTURE_SELECTED_TEAM_KEY)
+      setSelectedTeamId('')
+      return
+    }
+
+    const selectedTeam = (account?.teamOptions ?? teamOptions).find((team) => String(team.id) === String(teamId))
 
     if (!selectedTeam) {
       throw new Error('This team is not linked to your account.')
