@@ -3259,6 +3259,7 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
   const theme = useMemo(() => ({ palette: createParentAppPalette(tokens), styles: createParentAppStyles(tokens) }), [tokens])
   const { palette, styles } = theme
   const homeSections = useParentHomeSections(leagueUser.id)
+  const isPlayer = connection.relationship_type === 'player'
   const allowed = getFanAccessForPlan(connection, matchdayPolicy).filter(item => connection.permissions[item.key])
   const canSchedule = allowed.some(item => item.key === 'schedule')
   const additionalActions = allowed.filter(item => item.key !== 'schedule' && item.key !== 'game_day')
@@ -3270,8 +3271,9 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
   const fixtures = following.filter(item => item.event_type === 'match_day')
   const agenda = following.filter(item => item.event_type !== 'match_day').slice(0, 4)
   const directions = getParentCalendarDirectionsUrl(next, Platform.OS)
-  const hasAttendance = canSchedule && isFanAccessAllowedForPlan(connection, 'attendance', matchdayPolicy)
-  const hasStats = connection.permissions.game_day && isFanAccessAllowedForPlan(connection, 'stats', matchdayPolicy)
+  const hasAttendance = isPlayer && canSchedule && isFanAccessAllowedForPlan(connection, 'attendance', matchdayPolicy)
+  const hasStats = isPlayer && connection.permissions.game_day && isFanAccessAllowedForPlan(connection, 'stats', matchdayPolicy)
+  const notificationsLabel = isPlayer ? 'Player notifications' : 'Game Day notifications'
   const renderEvent = (item, prominent = false) => <CalendarCard
     event={{ id: item.id, title: item.title, eventType: item.event_type, startsAt: getFanScheduleStart(item), location: item.location }}
     key={item.id}
@@ -3283,7 +3285,7 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
 
   return <ParentThemeContext.Provider value={theme}>
     <View style={styles.screenStack}>
-      {canNotify || hasAttendance || hasStats || canSchedule ? <View accessibilityLabel="Player actions" style={styles.summaryGrid}>
+      {canNotify || hasAttendance || hasStats || canSchedule ? <View accessibilityLabel={isPlayer ? 'Player actions' : 'Fan actions'} style={styles.summaryGrid}>
         {canNotify ? <SummaryButton accessibilityLabel="View notifications" iconKey="notifications" label="Notifications" onPress={() => onOpen('notifications')} /> : null}
         {hasAttendance ? <SummaryButton iconKey="action.calendar" label="Attendance" onPress={() => onOpen('attendance')} /> : null}
         {hasStats ? <SummaryButton accessibilityLabel={`View stats for ${connection.player_name}`} iconKey="coach.development" label="Stats" onPress={() => onOpen('stats')} /> : null}
@@ -3294,7 +3296,7 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
         <SectionHeading copy="Your next fixture or event." title="Next up" />
         {next && scheduleError ? (
           <Pressable accessibilityRole="button" onPress={retry} style={styles.backButton}>
-            <Text style={styles.backButtonText}>Showing saved schedule. Check for updates</Text>
+            <Text style={styles.backButtonText}>{isPlayer ? 'Showing saved schedule. Check for updates' : 'Showing last loaded schedule. Check for updates'}</Text>
           </Pressable>
         ) : null}
         {next ? renderEvent(next, true) : requestSchedule && scheduleError ? (
@@ -3314,8 +3316,8 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
         </Pressable>)}
         {canNotify ? <View style={styles.compactRow}>
           <ParentIcon color={palette.accentText} iconKey="notifications" size={23} />
-          <Text style={[styles.cardMeta, { flex: 1 }]}>Player notifications</Text>
-          <PlayerSwitch inline accessibilityLabel={`Player notifications for ${connection.player_name}`} disabled={busy} value={connection.notifications_enabled} onValueChange={onNotifications} />
+          <Text style={[styles.cardMeta, { flex: 1 }]}>{notificationsLabel}</Text>
+          <PlayerSwitch inline accessibilityLabel={`${notificationsLabel} for ${connection.player_name}`} disabled={busy} value={connection.notifications_enabled} onValueChange={onNotifications} />
         </View> : null}
       </View> : null}
     </View>

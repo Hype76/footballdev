@@ -365,8 +365,8 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
           onNotifications: value => run(() => state.manage(connection.id, value ? 'notifications_on' : 'notifications_off')),
         }
         return <FansTheme.Provider key={connection.id} value={theme}>
-          {viewerShell && connection.relationship_type === 'player' && PlayerHomeComponent
-            ? <PlayerHomeComponent {...actionProps} key={JSON.stringify([user.id, connection.id, connection.club_id, connection.team_id, connection.player_id, connection.permissions.schedule, isFanAccessAllowedForPlan(connection, 'schedule', matchdayPolicy), user.isOfflineProfile === true])}
+          {viewerShell && PlayerHomeComponent
+            ? <PlayerHomeComponent {...actionProps} key={JSON.stringify([user.id, connection.id, connection.club_id, connection.team_id, connection.player_id, connection.relationship_type, connection.permissions.schedule, isFanAccessAllowedForPlan(connection, 'schedule', matchdayPolicy), user.isOfflineProfile === true])}
                 requestSchedule={user.isOfflineProfile ? undefined : request} scheduleCache={playerScheduleCache} tokens={theme} />
             : <FanPlayerCard {...actionProps} hideIdentity={viewerShell} mode={displayMode} />}
         </FansTheme.Provider>
