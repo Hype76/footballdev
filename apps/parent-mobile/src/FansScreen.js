@@ -38,6 +38,8 @@ import { MobileActivityProvider, useMobileActivity } from '../../mobile-core/src
 import { MobileHeaderActivity, MobileLoadingStatus } from '../../mobile-core/src/MobileHeaderActivity'
 import { MobileFailureNotice } from '../../mobile-core/src/MobileFailureNotice'
 import { isTransientConnectionMessage } from '../../mobile-core/src/useConfirmedConnectionIssue'
+import { readSavedPlayerMatches, savePlayerMatches } from './offline'
+import { loadMobileClubKits } from '../../mobile-core/src/mobileKitCache'
 
 function FanSwitch({ value, disabled = false, accessibilityLabel, onValueChange, inline = false }) {
   const tokens = useContext(FansTheme)
@@ -121,7 +123,12 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
   const systemTheme = useColorScheme()
   useEffect(() => { let active = true; parentThemePreference.read().then(() => { if (active) setSavedMode(parentThemePreference.peek()) }).catch(() => {}); return () => { active = false } }, [])
   const { user, signOut, refreshUserProfile } = useMobileAuth()
-  const state = useFans({ rpc, request, cacheContent: true })
+  const matchStorage = useMemo(() => ({
+    read: connectionId => readSavedPlayerMatches(user.id, connectionId),
+    write: (connectionId, snapshot, isCurrent) => savePlayerMatches(user.id, connectionId, snapshot, isCurrent),
+    loadKits: clubId => loadMobileClubKits(clubId),
+  }), [user.id])
+  const state = useFans({ rpc, request, cacheContent: true, matchStorage })
   const { clearView, reload, open } = state
   const parents = (user?.parentPortalLinks || []).filter((p) => p.linkType !== 'fan' && p.linkType !== 'family')
   const [parentId, setParentId] = useState(user?.selectedParentLinkId || parents[0]?.id || '')
@@ -149,6 +156,13 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
   const viewerConnection = followed.find(c => c.id === viewerConnectionId)
     || followed.find(c => c.id === defaultTeam && c.relationship_type === 'player')
     || (defaultTeamKey && defaultTeam === null ? undefined : followed[0])
+  const prepareMatches = state.prepareMatches
+  useEffect(() => {
+    if (viewerShell && viewerConnection && !state.view && !user.isOfflineProfile
+      && isFanAccessAllowedForPlan(viewerConnection, 'matches', matchdayPolicy)) {
+      void prepareMatches(viewerConnection.id)
+    }
+  }, [viewerShell, viewerConnection, state.view, user.isOfflineProfile, matchdayPolicy, prepareMatches])
   const accountLabel = viewerConnection?.relationship_type === 'player' ? 'Player account' : 'Fan account'
   const brandSource = state.connections.find((c) => c.id === state.view?.connectionId) || parent || viewerConnection
   useLiveActivityStartSubscriptions('parent', state.connections
