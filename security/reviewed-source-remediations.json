@@ -771,10 +771,10 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "ecd054578172a4fc6d09720258d2aed1c4a48edd97d6e3b0daa4f635f27f5fcd",
-    "scripts/security-verify-reviewed-backports.mjs": "661dee085a2717b1354be1896a3d8276e9ba610ebf6f7fdde8c5cdecb7e8abfd",
+    "scripts/security-verify-reviewed-backports.mjs": "4639c3af911e897cef0eaa18e1735559e053691d105c7b3527694a46ecfc8188",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
-    "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
+    "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
     "tests/security-reviewed-backports.test.mjs": "b40b2e6360d001ec0c5d0d9935904c1e35f95aba2442017a8e28827a049b12af",
     "scripts/security-provision-reviewed-backports.mjs": "853c3c58c688b1a260651e38b2fff41d60d094c7a89e0352d3e53bebce753285",
     "tests/security-reviewed-provisioning.test.mjs": "edf0a13180d6b8b0fae0709adedafca9f255bec9ba2dd4d43a8752e10db53b3e",
@@ -798,7 +798,7 @@
     "tests/security-glob-compatibility.test.mjs": "8ca1569dd36740d9b19275138a3b6d1534cdcb8cf8b81614ddcc1d1d2fd0c8cb",
     "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835"
   },
-  "payloadSha256": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
+  "payloadSha256": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
   "adoptionProposalSha256": "2fc949ac983dec2fc4104ea0aed4b15d97ae4775a65938e1536bce60fdc44a44",
   "nativeInputs": [
     {
@@ -1091,7 +1091,7 @@
       "apps/parent-mobile/package-lock.json": "e43ed2f3514a3356352bb90dff966efb3fc1e01620cb4834ec07fccb107de19e",
       "package.json": "2ce8bfa20073b11f8a314ed02419b53f609521c8e5130a75b28acba959a09f67",
       "package-lock.json": "bb44242eac1ef6c59fbe7e0593685d55548c40feb8baee07628bf246c3f4b4f4",
-      "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
+      "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
       "tests/tooling-glob-minimatch-compatibility.test.mjs": "eb10a54472197ebed29247376e9459ca15454aa52e2529749c00f5a68b822d00"
     },
     "compatibleOfficialJavaScriptPrerequisite": {
@@ -1686,7 +1686,7 @@
       "nativeDirectDependenciesChanged": false
     }
   },
-  "dependencyRemediationSha256": "c85cc74c73dabb5d8711ffc9cd8d194265fac0d516fa6b3c7b9ab29a7b9583d0",
+  "dependencyRemediationSha256": "4e5246bd6508769f4dec030a1b0286e2c220a63be9c658b77685931ae16cf82d",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -2693,7 +2693,7 @@
       "scripts/security-apply-reviewed-backports.mjs": "ecd054578172a4fc6d09720258d2aed1c4a48edd97d6e3b0daa4f635f27f5fcd",
       "scripts/security-maintained-release-gate.mjs": "1cb8be848e0d6670ebc538800dec5433794d4e2c2e4bfe70cddc9ab235326b5d",
       "security/maintained-source-policy.json": "2fc949ac983dec2fc4104ea0aed4b15d97ae4775a65938e1536bce60fdc44a44",
-      "security/patches/reviewed-source-manifest.json": "0507b50c4ce7a772508ed3a0d18290548bb1fd48802db4599a5ec8e47e2eed49",
+      "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
       "tests/security-backport-runtime.test.mjs": "11e090c33300b075c7438923fdee8967e89b834d821ac70e2cb0adcce1c830ef",
       "tests/security-maintained-source.test.mjs": "44160d76be252b08851afd73d3664bac012cf557a796d2be03abfd97a27c7eec",
       "tests/security-reviewed-backports.test.mjs": "b40b2e6360d001ec0c5d0d9935904c1e35f95aba2442017a8e28827a049b12af",
@@ -4353,9 +4353,10 @@
     "toolingAndRouter20261201": "Qualify upstream cross-spawn 7.1.0 in the three existing lock graphs and React Router 7.18.5 in the website dependency graph after the new release-gate advisories. Existing package dependencies, mobile native modules and runtimes, package review policy and release gates remain in effect.",
     "fanHomeParity20261201": "Standalone Fan Home reuses Player Home presentation. Existing role, team, schedule and plan permissions remain authoritative. Ordinary Fans show eligible shared fixtures and keep only a brief in-memory Home schedule preview. Player encrypted persistence stays scoped to Player access. Shared account headers show Parent account, Player account or Fan account according to the selected role, including adult Player access.",
     "coachAccessTeamView20261201": "Constrain web Coach Access to the selected team for club administrators. Preserve club-wide view and server authority, and keep list counts, pending invites and role controls aligned with the selected scope.",
-    "playerHomeMatchdaySaved20261202": "User-requested Home fixture links open the selected Matchday fixture. Prefetch and retain Player fixture details in the existing encrypted account-scoped phone store, show saved details immediately while refreshing, preserve Calendar event routing and current account, team, role and plan permissions. Football Player 1.5.0 Android and iPhone OTA only. Exact independent source review, maintained dependency controls, required tests and release checks remain in effect."
+    "playerHomeMatchdaySaved20261202": "User-requested Home fixture links open the selected Matchday fixture. Prefetch and retain Player fixture details in the existing encrypted account-scoped phone store, show saved details immediately while refreshing, preserve Calendar event routing and current account, team, role and plan permissions. Football Player 1.5.0 Android and iPhone OTA only. Exact independent source review, maintained dependency controls, required tests and release checks remain in effect.",
+    "nodeForgeAdvisoryMetadata20261202": "Requalify the official 1 December withdrawal of duplicate GHSA-86w9-cpqp-85rv and retain live verification of canonical GHSA-2g46-22mc-6gwp, CVE-2026-85393. Both describe node-forge through 1.4.0, fixed by official 1.4.1; both installed official node-forge 1.4.4 trees remain unchanged. No new advisory acceptance, dependency change or security-policy relaxation. Fresh independent source review and existing full compatibility and release checks are required."
   },
-  "releasePreparationSha256": "63ed76d5759ebbfb5d917e4251f3b35013cde78b1ceb96f147e769634e403385",
+  "releasePreparationSha256": "99d4ace010f52aa6b0105c8fe2c865af0e4b5ff159edd5fe6d5a3676297dc08b",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
