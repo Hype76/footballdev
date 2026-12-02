@@ -38,7 +38,7 @@ jobs:
       - name: Set up npm
         run: npm install --global npm@${NPM_VERSION}
       - name: Clean install
-        run: npm ci --include=optional
+        run: npm ci --include=optional --ignore-scripts
       - name: Provision exact externally reviewed backports
         run: npm run security:provision -- --install-mobile
       - name: Dependency, lifecycle and license gate
@@ -95,7 +95,7 @@ jobs:
       - name: Set up npm
         run: npm install --global npm@${NPM_VERSION}
       - name: Clean install
-        run: npm ci --include=optional
+        run: npm ci --include=optional --ignore-scripts
       - name: Provision exact externally reviewed backports
         run: npm run security:provision -- --install-mobile
       - name: Install Playwright browsers
@@ -163,7 +163,7 @@ jobs:
       - name: Development report form progression and output parity
         run: node --test tests/development-report-form-progression.test.mjs tests/development-parent-email-output.test.mjs tests/development-parent-report-content.test.mjs tests/development-scores-filenames-10c.test.mjs tests/parent-development-library-10b.test.mjs tests/parent-development-progression.test.mjs
       - name: Install Parent encryption test dependencies
-        run: npm ci --prefix apps/parent-mobile --include=optional
+        run: npm ci --prefix apps/parent-mobile --include=optional --ignore-scripts
       - name: Reapply exact backports after Parent clean install
         run: npm run security:provision -- --no-install
       - name: Parent calendar, Fans back navigation and PDF saving
@@ -237,7 +237,7 @@ jobs:
       - name: Staff invitation administrator authority
         run: node --test tests/staff-invitation-admin-authority.test.mjs tests/phone-team-administration-pglite.test.mjs tests/linked-staff-workspaces-pglite.test.mjs
       - name: Install Coach browser test dependencies
-        run: npm ci --prefix apps/coach-mobile --include=optional
+        run: npm ci --prefix apps/coach-mobile --include=optional --ignore-scripts
       - name: Reapply exact backports after Coach clean install
         run: npm run security:provision -- --no-install
       - name: Mobile signup and Coach referral security
@@ -386,7 +386,7 @@ jobs:
       - name: Set up npm
         run: npm install --global npm@${NPM_VERSION}
       - name: Clean install
-        run: npm ci --include=optional
+        run: npm ci --include=optional --ignore-scripts
       - name: Provision exact externally reviewed backports
         run: npm run security:provision -- --install-mobile
       - name: Build production artifact
@@ -443,7 +443,7 @@ jobs:
       - name: Set up npm
         run: npm install --global npm@${NPM_VERSION}
       - name: Clean install
-        run: npm ci --include=optional
+        run: npm ci --include=optional --ignore-scripts
       - name: Provision exact externally reviewed backports
         run: npm run security:provision -- --install-mobile
       - name: Build all Netlify functions
@@ -490,7 +490,7 @@ jobs:
       - name: Set up npm
         run: npm install --global npm@${NPM_VERSION}
       - name: Clean install
-        run: npm ci --include=optional
+        run: npm ci --include=optional --ignore-scripts
       - name: Provision exact externally reviewed backports
         run: npm run security:provision -- --install-mobile
       - name: Review dependency changes

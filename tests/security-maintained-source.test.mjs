@@ -14,6 +14,13 @@ const payload = JSON.parse(fs.readFileSync('security/patches/reviewed-source-man
 const clone = value => JSON.parse(JSON.stringify(value))
 function responses() {
   const map = new Map()
+  const compatibility = JSON.parse(fs.readFileSync('security/tar8-consumer-compatibility.json'))
+  for (const library of Object.values(compatibility.libraries)) {
+    map.set(`https://registry.npmjs.org/${encodeURIComponent(library.name)}/${library.version}`, {
+      name: library.name, version: library.version, dist: { integrity: library.registryIntegrity },
+    })
+  }
+  map.set('https://registry.npmjs.org/tar/latest', { name: 'tar', version: '8.0.5', dist: { integrity: compatibility.libraries.tar.registryIntegrity } })
   for (const snapshot of payload.advisories) map.set('https://api.github.com/advisories/' + snapshot.ghsaId, {
     ghsa_id: snapshot.ghsaId, cve_id: snapshot.cveId, severity: snapshot.severity,
     summary: snapshot.summary, description: snapshot.description, vulnerabilities: snapshot.vulnerabilities,

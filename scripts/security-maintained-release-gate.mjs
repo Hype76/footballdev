@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url'
 import { artifactPath, hash, loadRecord, verifySource, verifyCopies, verifyReview, verifyInstallation, verifyUpstream } from './security-verify-reviewed-backports.mjs'
 
 export const maintainedTestFiles = [
+  'tests/tar8-consumer-compatibility.test.mjs',
+  'tests/release-dependency-compatibility.test.mjs',
+  'tests/tar8-integrity.test.mjs',
   'tests/security-picomatch-source.test.mjs',
   'tests/security-reviewed-backports.test.mjs', 'tests/security-reviewed-provisioning.test.mjs',
   'tests/security-backport-runtime.test.mjs', 'tests/security-maintained-source.test.mjs',
@@ -27,7 +30,7 @@ export async function verifyMaintainedRelease(root) {
   const { record, payload } = loadRecord(root), source = verifySource(root, record)
   const copies = verifyCopies(root, record), review = verifyReview(root, record, source)
   verifyInstallation(root, record, source, copies, review)
-  const upstream = await verifyUpstream(record, payload)
+  const upstream = await verifyUpstream(record, payload, fetch, root)
   const after = verifySource(root, loadRecord(root).record)
   assert.equal(after.head, source.head, 'Source HEAD changed during live verification')
   verifyReview(root, record, after)

@@ -4,10 +4,16 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { verifyTar8ConsumerCompatibility, verifyTar8CompatibilityUpstream } from './tar8-consumer-compatibility.mjs'
 
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const textHash = (bytes) => hash(Buffer.from(bytes.toString('utf8').replaceAll('\r\n', '\n')))
 const implementationFiles = [
+  'scripts/tar8-consumer-compatibility.mjs', 'security/tar8-consumer-compatibility.json',
+  'security/patches/tar8-node-pre-gyp-2.0.3.patch', 'security/patches/tar8-expo-cli-54.0.27.patch',
+  'tests/tar8-consumer-compatibility.test.mjs',
+  'tests/release-dependency-compatibility.test.mjs',
+  'tests/tar8-integrity.test.mjs',
   'tests/security-picomatch-source.test.mjs',
   'scripts/security-supply-chain-gate.mjs', 'scripts/security-apply-reviewed-backports.mjs',
   'scripts/security-verify-reviewed-backports.mjs', 'security/patches/braces-3.0.3.patch',
@@ -76,7 +82,7 @@ export function loadRecord(root) {
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
   assert.equal(record.adoptionProposalSha256, '2fc949ac983dec2fc4104ea0aed4b15d97ae4775a65938e1536bce60fdc44a44', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
-  assert.equal(record.releasePreparationSha256, "99d4ace010f52aa6b0105c8fe2c865af0e4b5ff159edd5fe6d5a3676297dc08b", 'Release preparation scope drift')
+  assert.equal(record.releasePreparationSha256, "99d23a090f50155a892ebb8a3f5e6a1b70d9446e58a2ef541ec600bf7022890e", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
   assert.equal(record.releasePreparation.baseline, record.baseline, 'Release preparation baseline mismatch')
   verifyReleasePreparation(root, record.releasePreparation)
@@ -272,6 +278,7 @@ export function verifyReviewBytes(root, record, source, bytes, trustedReceiptSha
   return review
 }
 export function verifyInstallation(root, record, source, copies, review) {
+  verifyTar8ConsumerCompatibility(root)
   const receipt = JSON.parse(fs.readFileSync(artifactPath(root, 'backport-installation.json')))
   assert.equal(receipt.head, source.head, 'Installation HEAD differs from reviewed HEAD')
   assert.equal(receipt.recordSha256, hash(fs.readFileSync(path.join(root, 'security/reviewed-source-remediations.json'))), 'Installation record drift')
@@ -282,7 +289,7 @@ export function verifyInstallation(root, record, source, copies, review) {
   assert.equal(receipt.publicationApproved, false)
   return receipt
 }
-export async function verifyUpstream(record, payload, request = fetch) {
+export async function verifyUpstream(record, payload, request = fetch, root = process.cwd()) {
   let githubToken = ''
   if (request === fetch) {
     try {
@@ -300,6 +307,7 @@ export async function verifyUpstream(record, payload, request = fetch) {
     return response.json()
   }
   const receipts = []
+  receipts.push(...await verifyTar8CompatibilityUpstream(root, get))
   for (const snapshot of payload.advisories) {
     const current = await get('https://api.github.com/advisories/' + snapshot.ghsaId)
     const semantic = { ghsaId: current.ghsa_id, cveId: current.cve_id, severity: current.severity, summary: current.summary, description: current.description, vulnerabilities: current.vulnerabilities, references: current.references, withdrawnAt: current.withdrawn_at }
