@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "637386d7e1bb647b24456663077f8b8b14e347b5d7a46360c7b30c34ffcde5ac",
+    "scripts/security-verify-reviewed-backports.mjs": "39a078b547b9032c72c97f7138cd692ade5d1b00e550c661e0aec4e839502248",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -1099,7 +1099,7 @@
       "package.json": "6020b085a6aa3e7e3122e7efbe32c2cc9b8e7e2d17a22d3042246990ec562412",
       "package-lock.json": "e3a99bd3f6fbb75cd4496ce16f9aafb6d0c11367b01ef3fc736e519534afbd29",
       "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "eb10a54472197ebed29247376e9459ca15454aa52e2529749c00f5a68b822d00"
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "85a8a27153da90cd94d3dca62b542a7a9de757a3948cbcc5ae7216cb9df12e02"
     },
     "compatibleOfficialJavaScriptPrerequisite": {
       "baseline": "ec2288c01cd22801d96aa26329fab2b6ed0d0b05",
@@ -1694,7 +1694,7 @@
     },
     "toolingCompatibility20261202": "Steve explicitly approved fast-xml-parser5.12.1, tar8.0.5, terser5.51.4 and ws6.2.7/7.5.14/8.23.1 across existing graphs after overnight advisories blocked release. Exact registry-derived consumer migrations preserve node-pre-gyp2.0.3 and ExpoCLI54.0.27 archive handling, with official tar8 bytes unchanged. Install lifecycle execution is held until independent source acceptance and root compatibility provisioning. No new advisory acceptance, SDK or native-runtime change."
   },
-  "dependencyRemediationSha256": "527e33217818d34d08a3b15ecb9f1d4d54f05c24fdac1733edb1876300f82a9b",
+  "dependencyRemediationSha256": "15567523906277d7371cd7506c636a994a540d77bd9d3526bb870aa7ab6880a9",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -2407,7 +2407,7 @@
       "apps/parent-mobile/src/parentConnectivityCore.js": "bcb11a0761c67e6e08a04012a4188fa49172a33d6316d16f21905dd932461646",
       "tests/parent-chat-connectivity-20261030.test.mjs": "fcbcf04a1b3856616fde838992fa2da8c62768844ed664ab2cc3f345100bd9b8",
       "tests/v1-parent-reconnect-browser.mjs": "943ed51b9d40127ad27a2757b3d1d7f485edf2fb9d5c1869d62cca7fd7fc5a6e",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "eb10a54472197ebed29247376e9459ca15454aa52e2529749c00f5a68b822d00",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "85a8a27153da90cd94d3dca62b542a7a9de757a3948cbcc5ae7216cb9df12e02",
       "tests/coach-invites-cache-recovery.test.mjs": "a27ec4ba2e9ab2fa7d9b26bd440810db0f14584be33f3b754a0037e777634be2",
       "tests/coach-invites-offline-warning-browser.test.mjs": "c0689d50d8b2fd94fd5630874ea0892c61e506da8c0561fba4bf506c04b5b084",
       "apps/mobile-core/src/parentCalendarCore.js": "cc06bcce0e3b9215d8141e1ae4368f3d4eb98c074b1817fa712f2010e53dd19a",
@@ -4365,7 +4365,7 @@
     "nodeForgeAdvisoryMetadata20261202": "Requalify the official 1 December withdrawal of duplicate GHSA-86w9-cpqp-85rv and retain live verification of canonical GHSA-2g46-22mc-6gwp, CVE-2026-85393. Both describe node-forge through 1.4.0, fixed by official 1.4.1; both installed official node-forge 1.4.4 trees remain unchanged. No new advisory acceptance, dependency change or security-policy relaxation. Fresh independent source review and existing full compatibility and release checks are required.",
     "toolingCompatibility20261202": "Steve explicitly approved fast-xml-parser5.12.1, tar8.0.5, terser5.51.4 and ws6.2.7/7.5.14/8.23.1 across existing graphs after overnight advisories blocked release. Exact registry-derived consumer migrations preserve node-pre-gyp2.0.3 and ExpoCLI54.0.27 archive handling, with official tar8 bytes unchanged. Install lifecycle execution is held until independent source acceptance and root compatibility provisioning. No new advisory acceptance, SDK or native-runtime change."
   },
-  "releasePreparationSha256": "99d23a090f50155a892ebb8a3f5e6a1b70d9446e58a2ef541ec600bf7022890e",
+  "releasePreparationSha256": "6f01edda3dd30be224b63c99b30d9b27b2dfdb4782d0302781acee279d0aab43",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
