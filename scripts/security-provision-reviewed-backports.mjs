@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { artifactPath, hash, loadRecord, verifySource, verifyReviewBytes, verifyCopies, verifyInstallation } from './security-verify-reviewed-backports.mjs'
+import { applyTar8ConsumerCompatibility } from './tar8-consumer-compatibility.mjs'
 
 const scopes = ['apps/parent-mobile', 'apps/coach-mobile']
 export function decodeReceipt(encoded, trustedSha256) {
@@ -77,6 +78,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   } else verifyCopies(root, record, 'install')
   fs.writeFileSync(artifactPath(root, 'implementation-review.json'), bytes)
   if (npmCli) {
+    // Root installs hold lifecycle scripts until the exact consumer migration is accepted and installed.
+    applyTar8ConsumerCompatibility(root, true)
+    execFileSync(process.execPath, [npmCli, 'rebuild', '--include=optional', '--ignore-scripts=false', '--foreground-scripts', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' })
     for (const scope of scopes) execFileSync(process.execPath, [npmCli, 'ci', '--prefix', scope, '--include=optional', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' })
   }
   const verified = loadRecord(root)

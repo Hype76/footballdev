@@ -167,6 +167,29 @@ export async function readSavedPlayerSchedule(userScope, connectionId) {
   return select(await readDocument(userScope))
 }
 
+export async function readSavedPlayerMatches(userScope, connectionId) {
+  const select = document => document?.playerMatchSnapshots?.[connectionId] || null
+  if (store.readSnapshot) return (await store.readSnapshot(userScope, select)).document
+  return select(await readDocument(userScope))
+}
+
+export async function savePlayerMatches(userScope, connectionId, snapshot, isCurrent) {
+  await store.update(userScope, document => {
+    if (!document || !isCurrent()) return document
+    const snapshots = { ...document.playerMatchSnapshots }
+    if (snapshot) {
+      const previous = snapshots[connectionId]
+      if (previous?.authority === snapshot.authority
+        && JSON.stringify(previous.content) === JSON.stringify(snapshot.content)
+        && JSON.stringify(previous.details) === JSON.stringify(snapshot.details)) return document
+      snapshots[connectionId] = snapshot
+    } else if (Object.hasOwn(snapshots, connectionId)) delete snapshots[connectionId]
+    else return document
+    const recent = Object.entries(snapshots).sort((left, right) => right[1].savedAt - left[1].savedAt)
+    return { ...document, playerMatchSnapshots: Object.fromEntries(recent.slice(0, 12)) }
+  })
+}
+
 export async function savePlayerSchedule(userScope, connectionId, snapshot, isCurrent) {
   await store.update(userScope, document => {
     if (!document || !isCurrent()) return document

@@ -1,0 +1,35 @@
+diff --git a/build/src/utils/npm.js b/build/src/utils/npm.js
+index 3b13756d..8de4fff0 100644
+--- a/build/src/utils/npm.js
++++ b/build/src/utils/npm.js
+@@ -183,3 +183,5 @@ async function extractNpmTarballAsync(stream, props) {
+-    const transformStream = new (_stream()).PassThrough();
+-    transformStream.on('data', (chunk)=>{
+-        hash.update(chunk);
++    const transformStream = new (_stream()).Transform({
++        transform (chunk, _encoding, callback) {
++            hash.update(chunk);
++            callback(null, chunk);
++        }
+@@ -187,6 +189,15 @@ async function extractNpmTarballAsync(stream, props) {
+-    await pipeline(stream, transformStream, (0, _tar().extract)({
+-        cwd,
+-        filter,
+-        onentry: (0, _createFileTransform.createEntryResolver)(name),
+-        strip: strip ?? 1
+-    }, fileList));
++    const pumping = pipeline(stream, transformStream);
++    try {
++        await Promise.all([pumping, (0, _tar().extract)({
++            input: transformStream,
++            cwd,
++            filter,
++            onentry: (0, _createFileTransform.createEntryResolver)(name),
++            strip: strip ?? 1
++        }, fileList)]);
++    } catch (error) {
++        stream.destroy();
++        transformStream.destroy();
++        await pumping.catch(()=>{});
++        throw error;
++    }

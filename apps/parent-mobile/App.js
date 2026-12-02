@@ -3278,7 +3278,9 @@ export function PlayerHome({ busy, connection, leagueUser, matchdayPolicy, onNot
   const renderEvent = (item, prominent = false) => <CalendarCard
     event={{ id: item.id, title: item.title, eventType: item.event_type, startsAt: getFanScheduleStart(item), location: item.location }}
     key={item.id}
-    onPress={() => onOpen('schedule', { eventId: item.id })}
+    onPress={() => item.event_type === 'match_day' && connection.permissions.game_day && isFanAccessAllowedForPlan(connection, 'matches', matchdayPolicy)
+      ? onOpen('matches', { matchId: item.id })
+      : onOpen('schedule', { eventId: item.id })}
     prominent={prominent}
     showResponse={false}
     shortVenue

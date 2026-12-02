@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { hash, inventory, loadRecord, verifySource, verifyCopies, verifyReview, artifactPath } from './security-verify-reviewed-backports.mjs'
+import { applyTar8ConsumerCompatibility } from './tar8-consumer-compatibility.mjs'
 
 // Validate every package, source file and complete postimage before the first write.
 export function prepareWrites(record, payload, copies) {
@@ -54,6 +55,7 @@ const writes = prepareWrites(record, payload, copies)
 try {
   for (const item of writes) fs.writeFileSync(item.destination, item.content)
   verifyCopies(root, record)
+  applyTar8ConsumerCompatibility(root)
 } catch (error) {
   for (const item of writes) fs.writeFileSync(item.destination, item.original)
   throw error

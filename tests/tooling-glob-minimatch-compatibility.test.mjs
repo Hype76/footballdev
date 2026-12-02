@@ -18,6 +18,56 @@ const qualifiedForge = {
   integrity: 'sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==',
 }
 
+// Reapply the exact approved security refresh, including only its known lock paths.
+function applyApprovedSecurityRefresh(pkg, lock, scope) {
+  const prefix = scope === '.' ? '' : `${scope}/`
+  const read = (rev, file) => JSON.parse(execFileSync('git', ['show', `${rev}:${prefix}${file}`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
+  const pre = read('e7f79a70e099bdbf5bef1a66b00db51dc94a78de', 'package-lock.json')
+  const post = read('c236771daa0260647681cdd92503a35d0304acb3', 'package-lock.json')
+  const common = ['node_modules/@isaacs/fs-minipass', 'node_modules/chownr', 'node_modules/minipass', 'node_modules/minizlib', 'node_modules/tar', 'node_modules/tar/node_modules/yallist', 'node_modules/terser']
+  const expected = scope === '.'
+    ? ['', ...common, 'node_modules/fast-xml-builder', 'node_modules/fast-xml-parser', 'node_modules/puppeteer-core/node_modules/ws', 'node_modules/xml-naming', 'node_modules/ws']
+    : [...common, 'node_modules/@react-native/dev-middleware/node_modules/ws', 'node_modules/expo/node_modules/ws', 'node_modules/react-native/node_modules/ws', 'node_modules/ws']
+  const changed = [...new Set([...Object.keys(pre.packages), ...Object.keys(post.packages)])].filter(key => JSON.stringify(pre.packages[key]) !== JSON.stringify(post.packages[key]))
+  assert.deepEqual(changed.sort(), expected.sort(), `${scope}: approved security refresh scope`)
+  const versions = { 'node_modules/tar': '8.0.5', 'node_modules/terser': '5.51.4', 'node_modules/ws': scope === '.' ? '8.23.1' : '7.5.14', 'node_modules/@react-native/dev-middleware/node_modules/ws': '6.2.7', 'node_modules/react-native/node_modules/ws': '6.2.7', 'node_modules/expo/node_modules/ws': '8.23.1', 'node_modules/fast-xml-parser': '5.12.1', 'node_modules/fast-xml-builder': '1.3.2', 'node_modules/xml-naming': '0.3.1' }
+  const integrities = {
+    '8.0.5': 'sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==',
+    '5.51.4': 'sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==',
+    '5.12.1': 'sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==',
+    '1.3.2': 'sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ==',
+    '0.3.1': 'sha512-EJ9yNAfjrIz2z7chbVlj4CD3HkPxXNPD6U6LzhKEfIFlRmEHtl7CN6C0qdPGL4hplTuj2wePPgIZN8aklE/2Og==',
+    '6.2.7': 'sha512-Zf1UJBlTF9DUHCi6LG990YXwa3modcX6VsSQbZPzdp45f5aqSVmzMFJL+SliIpb4M719yQGYIw5D3CKYEmmB3g==',
+    '7.5.14': 'sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==',
+    '8.23.1': 'sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==',
+  }
+  for (const key of changed) {
+    assert.deepEqual(lock.packages[key], pre.packages[key], `${scope}: unexpected preimage at ${key}`)
+    if (post.packages[key]) {
+      if (versions[key]) {
+        assert.equal(post.packages[key].version, versions[key])
+        assert.equal(post.packages[key].integrity, integrities[versions[key]])
+      }
+      lock.packages[key] = post.packages[key]
+    } else delete lock.packages[key]
+  }
+  if (pkg) {
+    if (scope === '.') {
+      assert.equal(pkg.dependencies['fast-xml-parser'], '5.12.0')
+      pkg.dependencies['fast-xml-parser'] = '5.12.1'
+      assert.equal(pkg.overrides['ws@>=8.0.0 <8.21.0'], '8.21.0')
+      delete pkg.overrides['ws@>=8.0.0 <8.21.0']
+    } else {
+      assert.equal(pkg.overrides['ws@>=6.0.0 <6.2.4'], '6.2.6')
+      assert.equal(pkg.overrides['ws@>=7.0.0 <7.5.11'], '7.5.13')
+      delete pkg.overrides['ws@>=6.0.0 <6.2.4']
+      delete pkg.overrides['ws@>=7.0.0 <7.5.11']
+      Object.assign(pkg.overrides, { 'ws@>=6.0.0 <7.0.0': '6.2.7', 'ws@>=7.0.0 <8.0.0': '7.5.14' })
+    }
+    Object.assign(pkg.overrides, { tar: '8.0.5', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
+  }
+}
+
 function applyQualifiedForgeLock(lock) {
   const entry = lock.packages['node_modules/node-forge']
   assert.equal(entry.version, '1.4.3')
@@ -184,6 +234,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
       applyLiveMatchDelta(before)
       applyApprovedMobile150Version(before, previousLock)
     }
+    applyApprovedSecurityRefresh(before, previousLock, scope)
     const current = JSON.parse(fs.readFileSync(`${prefix}package.json`))
     if (scope === '.') applyApprovedSupplyChainAuditDelta(before, current)
     const { overrides: oldOverrides, ...oldPackage } = before
@@ -233,6 +284,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       applyQualifiedForgeLock(oldLock)
       applyApprovedMobile150Version(oldPackage, oldLock)
     }
+    applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
     oldPackage.overrides.minimatch = '11.0.10'
     oldPackage.overrides['glob@>=9.0.0 <=14.0.1'] = '15.0.0'
     assert.deepEqual(newPackage, oldPackage)
@@ -364,6 +416,7 @@ test('glob 15.0.0 and minimatch 11.0.10 change only the reviewed entries in each
       applyApprovedMobile150Version(null, before)
     }
     if (scope === 'apps/coach-mobile') applyApprovedCoachPdfCodecs(null, before)
+    applyApprovedSecurityRefresh(null, before, scope)
     assert.deepEqual(after, before, `${scope}: only the exact qualified dependency changes are permitted`)
   }
 })

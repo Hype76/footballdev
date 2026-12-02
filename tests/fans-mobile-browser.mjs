@@ -38,7 +38,7 @@ const mocks = {
   'expo-keep-awake': `export const activateKeepAwakeAsync=async()=>{},deactivateKeepAwake=()=>{},isAvailableAsync=async()=>false;`,
   'expo-file-system/legacy': `export const cacheDirectory='',downloadAsync=async()=>({}),deleteAsync=async()=>{};`,
   'expo-sharing': `export const isAvailableAsync=async()=>false,shareAsync=async()=>{};`,
-  offline: `const key=(scope,id)=>'synthetic-preview.'+scope+'.'+id;export const readSavedPlayerSchedule=async(scope,id)=>JSON.parse(localStorage.getItem(key(scope,id)));export const savePlayerSchedule=async(scope,id,snapshot,isCurrent)=>{if(isCurrent())localStorage.setItem(key(scope,id),JSON.stringify(snapshot))};`,
+  offline: `const key=(scope,id)=>'synthetic-preview.'+scope+'.'+id;export const readSavedPlayerSchedule=async(scope,id)=>JSON.parse(localStorage.getItem(key(scope,id)));export const savePlayerSchedule=async(scope,id,snapshot,isCurrent)=>{if(isCurrent())localStorage.setItem(key(scope,id),JSON.stringify(snapshot))};export const readSavedPlayerMatches=async(scope,id)=>JSON.parse(localStorage.getItem('synthetic-matches.'+scope+'.'+id));export const savePlayerMatches=async(scope,id,snapshot,isCurrent)=>{if(isCurrent()){const key='synthetic-matches.'+scope+'.'+id;if(snapshot)localStorage.setItem(key,JSON.stringify(snapshot));else localStorage.removeItem(key)}};`,
   'react-native-safe-area-context': `import React from 'react';import {View} from 'react-native';export const useSafeAreaInsets=()=>({top:/Android/.test(navigator.userAgent)?24:59,bottom:12,left:0,right:0});export const SafeAreaView=({children,style})=><View style={[style,{paddingTop:useSafeAreaInsets().top,height:'100dvh'}]}>{children}</View>;`,
 }
 const entry = `
@@ -97,7 +97,7 @@ window.rpc=async(name,args)=>{
 window.readRequests=[];window.responses={};window.failRead=false;window.delayRead=false;
 if(phonePreview){
  window.responses.schedule={schedule:[{id:'phone-training',title:'Shared Tuesday training',event_type:'training',date:'2099-11-17',time:'16:00',location:'Demo Training Ground, Ring Road, Demo Town'}]};
- if(appearancePreview==='fan')window.responses.schedule.schedule.push({id:'phone-fixture',title:'Shared Saturday fixture',event_type:'match_day',date:'2099-11-20',time:'14:00',location:'Demo Stadium, Stadium Road, Demo Town'});
+ window.responses.schedule.schedule.push({id:'phone-future',title:'Shared Saturday fixture',event_type:'match_day',date:'2099-11-20',time:'14:00',location:'Demo Stadium, Stadium Road, Demo Town'});
  window.responses.matches={matches:[
   {id:'phone-live',status:'live',opponent:'Live visitors',home_away:'home',match_date:'2099-11-15',home_score:1,away_score:0},
   {id:'phone-future',status:'scheduled',opponent:'Next visitors',home_away:'home',match_date:'2099-11-20'},
@@ -110,7 +110,7 @@ window.emailRequests=0;window.fetch=async(_url,options)=>{
  if(body.action==='device_status')return {ok:true,status:200,json:async()=>({registered:window.phoneRegistered===true&&window.registeredPhoneToken===body.token&&window.registeredPhoneAccount===window.user.id})};
  if(body.action==='register_device'){if(window.failPhoneRegistration)return {ok:false,status:503,json:async()=>({message:'Phone registration failed. Try again.'})};window.phoneRegistered=true;window.registeredPhoneToken=body.token;window.registeredPhoneAccount=window.user.id;return {ok:true,status:200,json:async()=>({success:true})}}
  if(body.action==='unregister_device'){if(window.registeredPhoneToken===body.token&&window.registeredPhoneAccount===window.user.id)window.phoneRegistered=false;return {ok:true,status:200,json:async()=>({success:true})}}
- window.readRequests.push(body);const payload=structuredClone(window.responses[body.action]||{});const fail=window.failRead;
+ window.readRequests.push(body);const payload=structuredClone(window.responses[body.action]||{});if(body.action==='matches'&&body.matchId&&payload.matches)payload.matches=payload.matches.filter(match=>match.id===body.matchId);const fail=window.failRead;
  if(window.delayRead)await new Promise(resolve=>{window.finishRead=resolve});
  return {ok:!fail,status:fail?503:200,json:async()=>fail?{message:'Could not load shared items. Try again.'}:payload};
 };
@@ -859,6 +859,19 @@ try {
 
       const holdRead = () => phone.evaluate(() => { window.finishRead = null; window.delayRead = true })
       const releaseRead = () => phone.evaluate(() => { window.delayRead = false; window.finishRead() })
+      if (relationship === 'player') {
+        await phone.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('synthetic-matches.')))
+        await holdRead()
+        await phone.getByRole('button', { name: /Shared Saturday fixture/ }).click()
+        assert.equal(await phone.getByRole('tab', { name: 'Matchday', exact: true }).getAttribute('aria-selected'), 'true')
+        await phone.getByText('Next visitors', { exact: true }).waitFor()
+        assert.equal(await phone.getByText('Loading match', { exact: true }).count(), 0, 'Home opens the saved selected fixture directly in Matchday')
+        await phone.waitForFunction(() => typeof window.finishRead === 'function')
+        await releaseRead()
+        await phone.screenshot({ path: `${out}/${label}-player-home-fixture-matchday.png` })
+        await tab('Home').click()
+        await phone.getByText('Shared Tuesday training', { exact: true }).waitFor()
+      }
       await holdRead()
       await tab('Calendar').click()
       await phone.getByRole('heading', { name: 'Calendar', exact: true }).waitFor()
@@ -870,7 +883,7 @@ try {
       await tab('Matchday').click()
       await phone.getByRole('heading', { name: 'Matchday', exact: true }).waitFor()
       await phone.waitForFunction(() => typeof window.finishRead === 'function')
-      assert.equal(await phone.getByRole('button', { name: /Open Demo FC v Live visitors/ }).count(), 0)
+      assert.equal(await phone.getByRole('button', { name: /Open Demo FC v Live visitors/ }).count(), relationship === 'player' ? 1 : 0)
       await releaseRead()
       await phone.getByRole('button', { name: /Open Demo FC v Live visitors/ }).waitFor()
       assert.equal(await phone.getByRole('button', { name: /Open Demo FC v Next visitors/ }).count(), relationship === 'player' ? 1 : 0)
