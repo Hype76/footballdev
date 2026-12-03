@@ -3,7 +3,7 @@ import { loadMobileClubKits, peekMobileClubKits } from '../../mobile-core/src/mo
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { deleteCoachFormationBoard, getCoachFormationBoards } from '../../mobile-core/src/coachFormationBoardData'
+import { deleteCoachFormationBoard, getCoachFormationBoard, getCoachFormationBoardSummaries } from '../../mobile-core/src/coachFormationBoardData'
 import { FormationPitchLines, FormationPlayerArtwork, FormationSubArtwork, formationVisualStyles } from '../../mobile-core/src/FormationBoardVisuals'
 import { getFormationMarkerVisualPosition } from '../../mobile-core/src/formationVisualCore'
 import { canEditCoachFormationBoard, getCoachFormationRouteScope } from './coachFormationEntryCore'
@@ -47,16 +47,18 @@ export function CoachSavedFormationBoards({ context, match, onEdit, palette, use
   current.current = { scope, user, match }
   const [result, setResult] = useState({ scope: '', items: [], error: '' })
   const [expanded, setExpanded] = useState(false)
-  const [selectedId, setSelectedId] = useState('')
+  const [selected, setSelected] = useState(null)
+  const selectionRevision = useRef(0)
   const [busyId, setBusyId] = useState('')
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     let active = true
     const request = current.current
-    setSelectedId('')
+    ++selectionRevision.current
+    setSelected(null)
     setBusyId('')
     setExpanded(false)
-    getCoachFormationBoards(request.user).then(items => {
+    getCoachFormationBoardSummaries(request.user, request.match.id).then(items => {
       if (active) setResult({ scope, items: items.filter(board => board.linkedMatchDayId === request.match.id), error: '' })
     }).catch(error => {
       if (active) setResult({ scope, items: [], error: error.message || 'Saved formations could not be loaded.' })
@@ -64,7 +66,21 @@ export function CoachSavedFormationBoards({ context, match, onEdit, palette, use
     return () => { active = false }
   }, [scope, revision])
   const items = result.scope === scope ? result.items : []
-  const selected = items.find(board => board.id === selectedId)
+  const openBoard = async board => {
+    const request = current.current
+    const revision = ++selectionRevision.current
+    setBusyId(board.id)
+    try {
+      const selectedBoard = await getCoachFormationBoard(request.user, board.id)
+      if (revision !== selectionRevision.current || current.current.scope !== request.scope) return
+      if (!selectedBoard || selectedBoard.linkedMatchDayId !== request.match.id) throw new Error('This saved formation is no longer available.')
+      setSelected(selectedBoard)
+    } catch (error) {
+      if (revision === selectionRevision.current && current.current.scope === request.scope) setResult(value => ({ ...value, error: error.message || 'Saved formation could not be loaded.' }))
+    } finally {
+      if (revision === selectionRevision.current && current.current.scope === request.scope) setBusyId('')
+    }
+  }
   const remove = (board) => {
     const request = current.current
     Alert.alert('Delete saved formation?', `Delete “${board.title}”? Parents and coaches will no longer see this saved board.`, [
@@ -93,10 +109,10 @@ export function CoachSavedFormationBoards({ context, match, onEdit, palette, use
       {result.scope === scope && result.error ? <Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={row}><Text style={{ color: palette.textPrimary }}>{result.error} Tap to retry.</Text></Pressable> : null}
       {result.scope === scope && !items.length && !result.error ? <Text style={{ color: palette.textSecondary }}>No formations saved for this match.</Text> : null}
       {items.map(board => <View key={board.id} style={[row, { borderTopColor: palette.border, borderTopWidth: 1 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`View saved formation ${board.title}`} onPress={() => setSelectedId(board.id)} style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}><Text style={{ color: palette.textPrimary }}>{board.title}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`View saved formation ${board.title}`} disabled={Boolean(busyId)} onPress={() => void openBoard(board)} style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}><Text style={{ color: palette.textPrimary }}>{board.title}</Text></Pressable>
         {board.canDelete && canEditCoachFormationBoard(user) ? <Pressable accessibilityRole="button" accessibilityLabel={`Delete saved formation ${board.title}`} disabled={Boolean(busyId)} onPress={() => remove(board)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><MaterialIcons color={palette.textPrimary} name="delete-outline" size={23} /></Pressable> : null}
       </View>)}
     </View> : null}
-    {selected ? <CoachFormationWorkspace onBack={() => setSelectedId('')} palette={palette}><View style={{ flex: 1 }}><SavedFormationSnapshot key={selected.id} board={selected} match={match} />{onEdit && canEditCoachFormationBoard(user) && selected.canEdit !== false && !selected.isLocked ? <Pressable accessibilityRole="button" accessibilityLabel={`Edit saved formation ${selected.title}`} onPress={() => { setSelectedId(''); onEdit(selected.id) }} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderTopColor: palette.border, borderTopWidth: 1 }}><Text style={{ color: palette.textPrimary, fontWeight: '700' }}>Edit formation</Text></Pressable> : null}</View></CoachFormationWorkspace> : null}
+    {selected ? <CoachFormationWorkspace onBack={() => { ++selectionRevision.current; setSelected(null) }} palette={palette}><View style={{ flex: 1 }}><SavedFormationSnapshot key={selected.id} board={selected} match={match} />{onEdit && canEditCoachFormationBoard(user) && selected.canEdit !== false && !selected.isLocked ? <Pressable accessibilityRole="button" accessibilityLabel={`Edit saved formation ${selected.title}`} onPress={() => { setSelected(null); onEdit(selected.id) }} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderTopColor: palette.border, borderTopWidth: 1 }}><Text style={{ color: palette.textPrimary, fontWeight: '700' }}>Edit formation</Text></Pressable> : null}</View></CoachFormationWorkspace> : null}
   </View>
 }

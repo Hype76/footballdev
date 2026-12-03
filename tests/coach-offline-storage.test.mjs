@@ -4,6 +4,7 @@ import { build } from 'esbuild'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { formationContentKey } from '../apps/mobile-core/src/coachFormationDraftCore.js'
 import { resolveCoachStaffContext } from '../apps/mobile-core/src/coachContextCore.js'
 import { resolveCoachBranding } from '../apps/coach-mobile/src/coachThemeCore.js'
 const mocks = {
@@ -14,7 +15,7 @@ const mocks = {
   config: `export const getMobileRuntimeConfig=()=>({isUsable:true,isProduction:false,supabaseUrl:'https://ndohkecigwlwayghsopw.supabase.co'})`,
 }
 const offlineEntry = path.resolve('apps/coach-mobile/src/offline.js')
-const instrumentedOffline = `${(await readFile(offlineEntry, 'utf8')).replace('const legacyStore = createLegacyStore(environment, ref)', 'const legacyStore = createLegacyStore(environment, ref); globalThis.testLegacyStore = legacyStore')}\nexport const testEncryptedStore = store\n`
+const instrumentedOffline = `${(await readFile(offlineEntry, 'utf8')).replace('const legacyStore = createLegacyStore(environment, ref)', 'const legacyStore = createLegacyStore(environment, ref); globalThis.testLegacyStore = legacyStore')}\nexport const testEncryptedStore = store\nexport const testFormationJournalStore = formationJournalStore\n`
 const bundle = await build({entryPoints:[offlineEntry],bundle:true,write:false,format:'esm',platform:'node',nodePaths:[path.resolve('apps/coach-mobile/node_modules')],plugins:[{name:'synthetic-native-adapters',setup(b){b.onResolve({filter:/.*/},args=>{const key=args.path.endsWith('/config')?'config':args.path;return mocks[key]?{path:key,namespace:'mock'}:undefined});b.onLoad({filter:/offline\.js$/},args=>args.path === offlineEntry ? {contents:instrumentedOffline,loader:'js',resolveDir:path.dirname(offlineEntry)} : undefined);b.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'js'}))}}]})
 await mkdir('output/feedback-tools',{recursive:true})
 const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
@@ -155,7 +156,7 @@ test('actual encrypted adapter retains every fixture and Development work with a
   assert.equal(await storage.countPendingCoachDevelopmentDrafts('coach'),0)
 })
 
-test('Formation edits and pending saves use a small encrypted journal and preserve older local drafts', async () => {
+test('Formation edits only write the open draft and recover older drafts, failed writes and confirmed saves', async () => {
   const userId = 'formation-coach'
   const context = { id: 'formation-a', authorityId: 'staff-a', authoritySource: 'team_staff', clubId: 'club-a', teamId: 'team-a', role: 'coach' }
   const other = { ...context, id: 'formation-b', authorityId: 'staff-b', teamId: 'team-b' }
@@ -170,7 +171,14 @@ test('Formation edits and pending saves use a small encrypted journal and preser
       ...document.contexts[context.id], resources: { formation: { localDrafts: { [legacyKey]: legacy }, board: { id: 'legacy' } } },
     } },
   }))
-  const accountCiphertext = () => [...globalThis.offlineCiphertext].filter(([key]) => !key.includes('startup-formation'))
+  const oldJournalKey = 'board:old-journal'
+  const oldJournalDraft = { title: 'Draft from the previous journal' }
+  const workspaceScope = JSON.stringify([context.id, context.authorityId, context.authoritySource, context.clubId, context.role, context.teamId])
+  storage.testFormationJournalStore.activate(userId)
+  await storage.testFormationJournalStore.update(userId, () => ({
+    workspaces: { [workspaceScope]: { drafts: { [oldJournalKey]: oldJournalDraft } } },
+  }))
+  const accountCiphertext = () => [...globalThis.offlineCiphertext].filter(([key]) => !key.includes('startup-formation') && !key.startsWith('fp.coach.formation-draft.'))
   const accountBefore = accountCiphertext()
   const draft = { title: 'Unsynced private board', draft: { gameFormat: '11v11' }, matchDayId: '' }
   const pending = { ...draft, queueKey: ':new', boardId: '', startedAt: '2026-11-30T14:00:00Z' }
@@ -179,7 +187,30 @@ test('Formation edits and pending saves use a small encrypted journal and preser
   assert.deepEqual(accountCiphertext(), accountBefore)
   const readFormation = async active => (await storage.readCoachOfflineResources(userId, active, ['formation']))?.resources.formation
   const restored = await readFormation(context)
-  assert.deepEqual(restored.localDrafts, { [legacyKey]: legacy, 'standalone:new': draft })
+  assert.deepEqual(restored.localDrafts, { [legacyKey]: legacy, [oldJournalKey]: oldJournalDraft, 'standalone:new': draft })
+  const secondKey = 'board:another-board'
+  const secondDraft = { ...draft, title: 'Another board still being edited' }
+  await storage.saveCoachFormationLocalDraft(userId, context, secondKey, secondDraft)
+  const savedKeys = new Map(globalThis.offlineCiphertext)
+  const edited = { ...draft, title: 'Player moved to the new position' }
+  await storage.saveCoachFormationLocalDraft(userId, context, 'standalone:new', edited)
+  const changedKeys = [...new Set([...savedKeys.keys(), ...globalThis.offlineCiphertext.keys()])]
+    .filter(key => savedKeys.get(key) !== globalThis.offlineCiphertext.get(key))
+  assert.ok(changedKeys.length > 0)
+  const rewritten = new Set(changedKeys.map(key => key.match(/startup-formation-draft-([a-f0-9]{64})/)?.[1]))
+  assert.equal(rewritten.has(undefined), false)
+  assert.equal(rewritten.size, 1)
+  const latest = await storage.readCoachOfflineResources(userId, context, ['formation'], { draftKey: 'standalone:new' })
+  assert.deepEqual(latest.resources.formation.localDrafts['standalone:new'], edited)
+  assert.equal(Object.hasOwn(latest.resources.formation.localDrafts, secondKey), false)
+  assert.deepEqual((await readFormation(context)).localDrafts[secondKey], secondDraft)
+  globalThis.offlineNativeFailure = 'data-write'
+  try {
+    await assert.rejects(storage.saveCoachFormationLocalDraft(userId, context, 'standalone:new', { title: 'Failed replacement' }))
+  } finally {
+    globalThis.offlineNativeFailure = null
+  }
+  assert.deepEqual((await readFormation(context)).localDrafts['standalone:new'], edited)
   assert.deepEqual(restored.pendingSaves, { ':new': pending })
   assert.equal(await readFormation(other), undefined)
   assert.ok(![...globalThis.offlineCiphertext.values()].join('').includes(draft.title))
@@ -187,12 +218,24 @@ test('Formation edits and pending saves use a small encrypted journal and preser
   const done = { ...pending, boardId: 'confirmed', acknowledged: true }
   await storage.saveCoachOfflineResources(userId, context, { formation: { pendingSave: done, pendingSaveChanges: { ':new': null, ':confirmed': done } } })
   assert.deepEqual((await readFormation(context)).pendingSaves, { ':confirmed': done })
-  await storage.saveCoachOfflineResources(userId, context, { formation: { board: { id: 'confirmed' }, clearDraftKey: 'standalone:new', pendingSave: null, pendingSaveChanges: { ':confirmed': null } } })
+  const confirm = entry => storage.saveCoachOfflineResources(userId, context, { formation: {
+    board: { id: 'confirmed' },
+    clearDraftKey: 'standalone:new',
+    clearDraftContent: { contentKey: formationContentKey(entry.draft, entry.title), shared: false, submitStartingSquad: false },
+    pendingSave: null,
+    pendingSaveChanges: { ':confirmed': null },
+  } })
+  await storage.saveCoachFormationLocalDraft(userId, context, 'standalone:new', draft)
+  await confirm(edited)
+  assert.deepEqual((await readFormation(context)).localDrafts['standalone:new'], draft)
+  await confirm(draft)
   const cleared = await readFormation(context)
-  assert.deepEqual(cleared.localDrafts, {})
+  assert.deepEqual(cleared.localDrafts, { [oldJournalKey]: oldJournalDraft, [secondKey]: secondDraft })
   assert.deepEqual(cleared.pendingSaves, {})
+  await storage.saveCoachFormationLocalDraft(userId, context, 'standalone:new', draft)
+  assert.deepEqual((await readFormation(context)).localDrafts, { [oldJournalKey]: oldJournalDraft, [secondKey]: secondDraft, 'standalone:new': draft })
   await storage.clearCoachOfflineState()
-  assert.equal([...globalThis.offlineCiphertext.keys()].some(key => key.includes('startup-formation')), false)
+  assert.equal([...globalThis.offlineCiphertext.keys()].some(key => key.includes('startup-formation') || key.startsWith('fp.coach.formation-draft.')), false)
 })
 
 const recoveryContext = { id: 'recovery-context', authorityId: 'recovery-authority', authoritySource: 'team_staff', clubId: 'recovery-club', teamId: 'recovery-team', role: 'head_manager' }

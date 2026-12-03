@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_ASYNC_SCENARIO) {
-  for (const scenario of ['race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
+  for (const scenario of ['explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, FORMATION_ASYNC_SCENARIO: scenario },
       encoding: 'utf8',
@@ -77,6 +77,7 @@ const entry = `
         context={{ id: scopeId === 'a' ? 'club-context-a' : 'club-context-b', authorityId: scopeId === 'a' ? 'authority-a' : 'authority-b', authoritySource: 'team_staff', clubId: scenario === 'shirt-kit' ? 'club-2' : 'club-1', teamId: scopeId === 'a' ? 'team-1' : 'team-2', role: 'coach', roleRank: 30, hasActivePlanAccess: true }}
         match={scenario === 'standalone' ? null : scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
         matches={[]}
+        initialBoardId={scenario === 'explicit-independent' ? 'board-a' : ''}
         onBack={() => { window.__formationTest.backCount = (window.__formationTest.backCount || 0) + 1; setVisible(false) }}
         palette={palette}
         players={[{ id: 'player-1', playerName: 'Player One', shirtNumber: 1 }]}
@@ -134,7 +135,7 @@ const dataMock = `
   export const getCoachFormationBoards = async () => {
     const state = globalThis.__formationTest
     if (state.mode === 'restored-denied' || state.mode === 'account-denied') throw Object.assign(new Error('permission denied'), { status: 403 })
-    if (state.mode === 'race' || state.mode === 'scope' || state.mode === 'cache' || state.mode === 'cache-missing' || state.mode === 'restored-authority' || state.mode === 'restored-revoked' || state.mode === 'loading-back') {
+    if (state.mode === 'explicit-independent' || state.mode === 'race' || state.mode === 'scope' || state.mode === 'cache' || state.mode === 'cache-missing' || state.mode === 'restored-authority' || state.mode === 'restored-revoked' || state.mode === 'loading-back') {
       const call = ++state.boardCalls
       return new Promise(resolve => { state.boardResolvers[call] = resolve })
     }
@@ -158,6 +159,18 @@ const dataMock = `
       return state.serverBoards
     }
     return state.serverBoard ? [state.serverBoard] : []
+  }
+
+  let lastBoardList = []
+  export const getCoachFormationBoardSummaries = async (user, matchId) => {
+    lastBoardList = await getCoachFormationBoards(user)
+    return lastBoardList.filter(item => (item.linkedMatchDayId || '') === (matchId || ''))
+  }
+  export const getCoachFormationBoard = async (user, id) => globalThis.__formationTest.mode === 'explicit-independent' ? raceBoards.a : lastBoardList.find(item => item.id === id) || (globalThis.__formationTest.serverBoard?.id === id ? globalThis.__formationTest.serverBoard : null)
+  export const getCoachFormationRecoveryCandidates = async (user, matchId) => {
+    const state = globalThis.__formationTest
+    const items = state.serverBoards || (state.serverBoard ? [state.serverBoard] : lastBoardList)
+    return items.filter(item => (item.linkedMatchDayId || '') === (matchId || ''))
   }
 
   export const saveCoachMatchFormationBoard = async (user, match, currentBoard, draft, title, shared) => {
@@ -322,7 +335,11 @@ try {
     return value
   }
 
-  if (process.env.FORMATION_ASYNC_SCENARIO === 'account-offline') {
+  if (process.env.FORMATION_ASYNC_SCENARIO === 'explicit-independent') {
+    await page.getByLabel('Formation pitch', { exact: true }).waitFor({ timeout: 5000 })
+    assert.equal(await page.evaluate(() => window.__formationTest.boardCalls), 1)
+    console.log('PASS: selected board opens while the summary request is still pending')
+  } else if (process.env.FORMATION_ASYNC_SCENARIO === 'account-offline') {
     await page.getByText('Viewing saved Formation Boards. Connect to refresh or make changes.', { exact: true }).waitFor()
     assert.equal(await readPlanTitle(), 'Account saved board')
     assert.equal(await page.getByRole('button', { name: 'Players', exact: true }).isEnabled(), false)

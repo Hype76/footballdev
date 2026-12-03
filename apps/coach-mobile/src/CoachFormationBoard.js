@@ -36,7 +36,9 @@ import {
 } from '../../mobile-core/src/coachFormationBoardCore'
 import {
   createCoachFormationBoard,
-  getCoachFormationBoards,
+  getCoachFormationBoard,
+  getCoachFormationBoardSummaries,
+  getCoachFormationRecoveryCandidates,
   saveCoachFormationBoard,
   saveCoachMatchFormationBoard,
   submitCoachMatchStartingSquad,
@@ -404,7 +406,14 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   const applyBoard = useCallback(async (nextBoard, nextPresets = presets) => {
     const { context: currentContext, user: currentUser } = propsRef.current
     const request = ++loadSequence.current
-    const saved = await readCoachOfflineResources(currentUser.id, currentContext, ['formation', 'formations', 'formationPresets', 'formationPublications']).catch(() => null)
+    const saved = await readCoachOfflineResources(currentUser.id, currentContext, ['formation', 'formations', 'formationPresets', 'formationPublications'], { draftKey: formationDraftKey(nextBoard.id) }).catch(() => null)
+    if (!offlineViewing && !nextBoard.currentVersion) {
+      try { nextBoard = await getCoachFormationBoard(currentUser, nextBoard.id) }
+      catch (error) { if (request !== loadSequence.current) return; throw error }
+      if (request !== loadSequence.current) return
+      if (!nextBoard) { setError('The saved Formation Board is no longer available.'); return }
+      if (nextBoard.linkedMatchDayId !== normalize(propsRef.current.match?.id)) throw new Error('This saved Formation Board belongs to another match.')
+    }
     if (request !== loadSequence.current) return
     const localEntry = findFormationLocalDraft(saved?.resources?.formation, '', nextBoard.id)
     const local = nextBoard?.isLocked ? null : localEntry?.[1]
@@ -431,7 +440,8 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     setRefreshPending(false)
     setServerBoardUnavailable(false)
     setNotice(local ? 'Your unsent changes are restored. Review them before saving to the match.' : '')
-  }, [offlineViewing, presets, resolvePublications, setDraft, setTitle])
+    if (!offlineViewing) void saveOfflineFormationRef.current?.({ nextBoard, nextBoards: boards, nextDraft, nextPresets, nextPublications: nextPublications.matchItems }).catch(() => {})
+  }, [boards, offlineViewing, presets, resolvePublications, setDraft, setTitle])
 
   const load = useCallback(async () => {
     const { context: currentContext, match: currentMatch, user: currentUser } = propsRef.current
@@ -460,14 +470,18 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     setQueuedRetryPending(false)
     setQueuedSaveAcknowledged(false)
     setError('')
+    const summaries = currentUser.isOfflineProfile ? null : getCoachFormationBoardSummaries(currentUser, currentMatch?.id || '')
+    void summaries?.catch(() => {})
+    const explicitBoard = !currentUser.isOfflineProfile && initialBoardId ? getCoachFormationBoard(currentUser, initialBoardId) : null
+    void explicitBoard?.catch(() => {})
     const remote = currentUser.isOfflineProfile ? null : Promise.all([
       getCoachFormationPresets(currentUser),
-      getCoachFormationBoards(currentUser),
+      initialBoardId ? Promise.resolve([]) : summaries,
     ])
     void remote?.catch(() => {})
     const [savedPreference, savedOffline] = await Promise.all([
       AsyncStorage.getItem(preferenceKey).catch(() => null),
-      readCoachOfflineResources(currentUser.id, currentContext, ['formation', 'formations', 'formationPresets', 'formationPublications']).catch(() => null),
+      readCoachOfflineResources(currentUser.id, currentContext, ['formation', 'formations', 'formationPresets', 'formationPublications'], initialBoardId ? { draftKey: formationDraftKey(initialBoardId) } : undefined).catch(() => null),
     ])
     if (!isCurrent()) return
     const savedFormation = savedOffline?.resources?.formation
@@ -520,21 +534,29 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
         || nextPresets.find((preset) => preset.gameFormat === '11v11')
         || nextPresets[0]
       const cachedBoardId = cacheMatchesRoute ? normalize(savedFormation?.board?.id) : ''
-      const refreshedCachedBoard = cachedBoardId ? nextBoards.find((candidate) => candidate.id === cachedBoardId) || null : null
       const routeMatchId = normalize(currentMatch?.id)
-      const linkedBoard = initialBoardId
-        ? nextBoards.find(candidate => candidate.id === initialBoardId && candidate.linkedMatchDayId === routeMatchId) || null
-        : routeMatchId ? nextBoards.find(candidate => candidate.linkedMatchDayId === routeMatchId) || null : refreshedCachedBoard
-      const pendingThreshold = pendingSave?.startedAt ? new Date(pendingSave.startedAt).getTime() - (2 * 60 * 1000) : 0
+      const selectedId = initialBoardId || restored?.board?.id || cachedBoardId || (routeMatchId ? nextBoards[0]?.id : '')
+      const selectedBoard = selectedId ? await (initialBoardId ? explicitBoard : getCoachFormationBoard(currentUser, selectedId)) : null
+      if (!isCurrent()) return
+      const validSelected = selectedBoard?.linkedMatchDayId === routeMatchId ? selectedBoard : null
+      if (initialBoardId && validSelected) nextBoards.push(validSelected)
+      const refreshedCachedBoard = cachedBoardId === validSelected?.id ? validSelected : null
+      const linkedBoard = validSelected
       const attemptedDraft = pendingSave || (restored?.board ? { boardId: restored.board.id, draft: restored.draft, title: restored.title } : null)
+      const pendingTime = pendingSave?.startedAt ? Date.parse(pendingSave.startedAt) : NaN
+      const pendingThreshold = Number.isFinite(pendingTime) ? new Date(pendingTime - (2 * 60 * 1000)).toISOString() : null
+      const candidates = attemptedDraft && !attemptedDraft.boardId && pendingThreshold
+        ? await getCoachFormationRecoveryCandidates(currentUser, routeMatchId, pendingThreshold)
+        : validSelected ? [validSelected] : []
+      if (!isCurrent()) return
       const attemptedCreatorId = normalize(attemptedDraft?.createdByProfileId) || currentUser.id
-      const recoveredBoard = attemptedDraft ? nextBoards.find((candidate) => (
-        candidate.linkedMatchDayId === normalize(currentMatch?.id)
-        && (attemptedDraft.boardId ? candidate.id === attemptedDraft.boardId : candidate.createdByProfileId === attemptedCreatorId && new Date(candidate.createdAt || 0).getTime() >= pendingThreshold)
+      const recoveredBoard = attemptedDraft ? candidates.find(candidate => (
+        candidate.linkedMatchDayId === routeMatchId
+        && (attemptedDraft.boardId ? candidate.id === attemptedDraft.boardId : candidate.createdByProfileId === attemptedCreatorId)
         && formationMatchesBoard(attemptedDraft.draft, attemptedDraft.title, candidate)
       )) || null : null
       // Keep the restored base version so a concurrent coach edit still conflicts.
-      const canonicalRestoredBoard = restored?.board?.id ? nextBoards.find(candidate => candidate.id === restored.board.id) : null
+      const canonicalRestoredBoard = restored?.board?.id === validSelected?.id ? validSelected : null
       let nextBoard = recoveredBoard || (canonicalRestoredBoard?.isLocked ? canonicalRestoredBoard : restored ? reconcileCoachFormationDraftAuthority(restored.board || null, canonicalRestoredBoard) : linkedBoard)
       const upgradedLockedBoard = Boolean(nextBoard?.isLocked && canonicalRestoredBoard && !canonicalRestoredBoard.isLocked)
       if (upgradedLockedBoard) nextBoard = canonicalRestoredBoard
@@ -589,6 +611,9 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       setRefreshPending(false)
       setServerBoardUnavailable(Boolean(cachedBoardUnavailable))
       setLoading(false)
+      if (initialBoardId && summaries) void summaries.then(items => {
+        if (isCurrent()) setBoards(previous => [...previous.filter(item => !items.some(candidate => candidate.id === item.id)), ...items])
+      }).catch(() => {})
       if (!editorChangedDuringRefresh) {
         const pendingForWrite = pendingSave ? unresolvedPendingSave : undefined
         await saveOfflineFormationRef.current?.({ nextBoard, nextBoards, nextDraft, nextPresets, nextPublications: nextPublications.matchItems, pendingSave: pendingForWrite, pendingQueueKey: pendingSave?.queueKey }).catch(() => {})
@@ -781,7 +806,15 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     setNotice('New Formation Board ready. Tap any pitch position to choose a Player.')
   }
 
-  const saveOfflineFormation = async ({ nextBoard = board, nextBoards = boards, nextDraft = draft, nextPresets = presets, nextPublications = matchPublications, pendingSave, pendingQueueKey, clearDraftKey } = {}) => {
+  const saveOfflineFormation = async ({ nextBoard = board, nextBoards = boards, nextDraft = draft, nextPresets = presets, nextPublications = matchPublications, pendingSave, pendingQueueKey, clearDraftKey, clearDraftContent } = {}) => {
+    const existing = await readCoachOfflineResources(user.id, context, ['formation', 'formations'], { skipDrafts: true }).catch(() => null)
+    const snapshots = new Map()
+    for (const item of [...(existing?.resources?.formations || []), ...(existing?.resources?.formation?.boards || [])]) {
+      if (item?.id && item.currentVersion) snapshots.set(item.id, item)
+    }
+    for (const item of nextBoards) if (item?.id && item.currentVersion) snapshots.set(item.id, item)
+    if (nextBoard?.id && nextBoard.currentVersion) snapshots.set(nextBoard.id, nextBoard)
+    const cachedBoards = [...nextBoards.map(item => snapshots.get(item.id) || item), ...[...snapshots.values()].filter(item => !nextBoards.some(candidate => candidate.id === item.id))]
     const pendingKey = `${match?.id || ''}:${pendingSave?.boardId || nextBoard?.id || board?.id || 'new'}`
     const pendingSaveChanges = pendingSave === undefined ? undefined : {
       ...((pendingSave?.queueKey || pendingQueueKey) ? { [pendingSave?.queueKey || pendingQueueKey]: null } : {}),
@@ -790,8 +823,9 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     await saveCoachOfflineResources(user.id, context, {
       formation: {
         board: nextBoard,
-        boards: nextBoards,
+        boards: cachedBoards,
         clearDraftKey,
+        clearDraftContent,
         draft: nextDraft,
         matchDayId: match?.id || '',
         matchPublications: nextPublications,
@@ -804,10 +838,12 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   saveOfflineFormationRef.current = saveOfflineFormation
 
   const reconcilePendingBoard = async (pendingSave) => {
-    if (!pendingSave?.startedAt || !normalize(pendingSave?.title)) return null
+    if (!pendingSave) return null
+    if (!pendingSave.startedAt || !normalize(pendingSave.title)) throw new Error('The earlier save cannot be checked safely. Your changes remain on this phone for review.')
     const threshold = new Date(pendingSave.startedAt).getTime() - (2 * 60 * 1000)
+    if (!Number.isFinite(threshold)) throw new Error('The earlier save cannot be checked safely. Your changes remain on this phone for review.')
     const createdByProfileId = normalize(pendingSave.createdByProfileId) || user.id
-    const items = await getCoachFormationBoards(user)
+    const items = await getCoachFormationRecoveryCandidates(user, matchId, new Date(threshold).toISOString())
     const candidate = items.find((candidate) => (
       candidate.linkedMatchDayId === matchId
       && candidate.createdByProfileId === createdByProfileId
@@ -815,13 +851,13 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       && formationMatchesBoard(pendingSave.draft, pendingSave.title, candidate)
     )) || null
     if (!candidate) return null
-    if (!matchId) return { board: candidate, boards: items, publications: [] }
+    if (!matchId) return { board: candidate, boards: [candidate, ...boards.filter(item => item.id !== candidate.id)], publications: [] }
     const publications = await resolvePublications(candidate, user)
     const publication = getActiveFormationPublication(publications.matchItems, matchId)
     const audienceMatches = pendingSave.shared
       ? Boolean(publication && (publication.board_version_id ?? publication.boardVersionId) === candidate.currentVersionId)
       : !publication
-    return audienceMatches ? { board: candidate, boards: items, publications: publications.matchItems } : null
+    return audienceMatches ? { board: candidate, boards: [candidate, ...boards.filter(item => item.id !== candidate.id)], publications: publications.matchItems } : null
   }
 
   const persistBoard = async ({ queuedSave = null, queuedEditorRevision = null } = {}) => {
@@ -935,7 +971,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       let nextPublications = recovered?.publications || (saveShared ? [{ match_day_id: matchId, board_version_id: nextBoard.currentVersionId }] : [])
       if (queuedSave?.acknowledged) {
         const [latestBoards, publications] = await Promise.all([
-          getCoachFormationBoards(user),
+          getCoachFormationBoardSummaries(user, matchId),
           resolvePublications(nextBoard, user),
         ])
         if (!latestBoards.some((candidate) => candidate.id === nextBoard.id)) throw new Error('The saved Formation Board is no longer available to this account.')
@@ -973,6 +1009,11 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
           pendingSave: null,
           pendingQueueKey: pendingSave.queueKey,
           clearDraftKey: preserveCurrentDraft || savedShared !== saveShared ? undefined : currentDraftKey,
+          clearDraftContent: {
+            contentKey: queuedSave ? formationContentKey(currentEditor.draft, currentEditor.title) : formationContentKey(draft, title),
+            shared: saveShared,
+            submitStartingSquad: saveStartingSquad,
+          },
         })
       } catch {
         // Preserve the server identity if local cleanup fails after a confirmed save.
@@ -1083,8 +1124,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   const reloadLatestBoard = () => confirmDraftReplacement(async () => {
     setBusy(true)
     try {
-      const latestBoards = await getCoachFormationBoards(user)
-      const latest = latestBoards.find((item) => item.id === board?.id)
+      const [latest, latestBoards] = await Promise.all([getCoachFormationBoard(user, board?.id), getCoachFormationBoardSummaries(user, matchId)])
       if (!latest) throw new Error('This board is no longer available. Your open lineup has been kept.')
       await applyBoard(latest)
       setBoards(latestBoards)
@@ -1300,7 +1340,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
               {draft.placements.length ? <Action disabled={!canEdit} label={removalMode ? 'Cancel taking Players off' : 'Take Players off'} onPress={() => { setRemovalMode((current) => !current); setRemovalIds([]); setSelectedPlayerId(''); closeSheet() }} secondary styles={styles} /> : null}
               <Action disabled={!hasEditAuthority || refreshPending || busy} iconKey="action.new-board" label={serverBoardUnavailable ? 'Start replacement board' : 'New board'} onPress={() => { closeSheet(); confirmDraftReplacement(startNewBoard) }} secondary styles={styles} />
               {matchBoards.length ? <Pressable accessibilityRole="button" onPress={() => setShowBoards((current) => !current)}><Text style={styles.count}>{showBoards ? 'Hide saved boards' : `Open saved boards (${matchBoards.length})`}</Text></Pressable> : null}
-              {showBoards ? matchBoards.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => { closeSheet(); confirmDraftReplacement(() => applyBoard(item)) }} style={styles.savedBoard}><Text style={styles.label}>{item.title}</Text><Text style={styles.body}>{matchId ? 'Saved to this match' : 'Standalone'} | Version {item.currentVersionNumber}</Text></Pressable>) : null}
+              {showBoards ? matchBoards.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => { closeSheet(); confirmDraftReplacement(() => { const pending = applyBoard(item); const request = loadSequence.current; return pending.catch(error => { if (request === loadSequence.current) setError(error.message || 'The saved Formation Board could not be loaded.') }) }) }} style={styles.savedBoard}><Text style={styles.label}>{item.title}</Text><Text style={styles.body}>{matchId ? 'Saved to this match' : 'Standalone'} | Version {item.currentVersionNumber}</Text></Pressable>) : null}
             </ScrollView> : null}
           </View>
           </KeyboardAvoidingView>

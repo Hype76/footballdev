@@ -80,6 +80,9 @@ const dataMock = `
   const board = { id: 'board-1', title: 'Match shape', linkedMatchDayId: 'match-1', createdByProfileId: 'coach-1', currentVersionId: 'board-v1', currentVersionNumber: 1, currentVersion: { id: 'board-v1', versionNumber: 1, gameFormat: '11v11', formationPresetKey: '11v11-4-4-2', presetRegistryVersion: 1, placements, bench } }
   export const getCoachFormationPresets = async () => [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots }]
   export const getCoachFormationBoards = async () => [{...board,isLocked:Boolean(window.__workspaceTest.lockSaved),canDelete:true}]
+  export const getCoachFormationBoardSummaries = async () => getCoachFormationBoards()
+  export const getCoachFormationBoard = async () => (await getCoachFormationBoards())[0]
+  export const getCoachFormationRecoveryCandidates = async () => getCoachFormationBoards()
   export const getCoachFormationPublications = async () => []
   export const getCoachFormationResourcePublications = async () => []
   export const saveCoachMatchFormationBoard = async (user, match, previous, draft, title, shared) => { window.__workspaceTest.lastSave = { title, shared }; return {...board,title,isLocked:Boolean(window.__workspaceTest.lockSaved)} }

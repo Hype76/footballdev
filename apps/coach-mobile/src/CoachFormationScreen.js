@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { formatUkDate, normalizeDateOnly } from '../../../src/lib/date-format.js'
 import { getCoachMatchDayList, normalizeCoachMatchDay } from '../../mobile-core/src/coachMatchDayData'
-import { getCoachFormationBoards } from '../../mobile-core/src/coachFormationBoardData'
+import { getCoachFormationBoardSummaries } from '../../mobile-core/src/coachFormationBoardData'
 import { getCoachPlayerList } from '../../mobile-core/src/coachPlayersData'
 import { CoachFormationBoard } from './CoachFormationBoard'
 import { getCoachFormationAuthorityScope, getLinkableCoachFormationMatches } from './coachFormationEntryCore'
@@ -171,8 +171,8 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     setSavedCategory(previous => ({
       scope: authorityScope, expanded: true, loading: true, error: '', boards: previous?.scope === authorityScope ? previous.boards : [],
     }))
-    const saved = readCoachOfflineResources(user.id, context, ['formations', 'formation']).catch(() => null)
-    const remote = user.isOfflineProfile ? null : readMobileResource(user, 'coach:formation-boards', () => getCoachFormationBoards(user), { force: true })
+    const saved = readCoachOfflineResources(user.id, context, ['formations', 'formation'], { skipDrafts: true }).catch(() => null)
+    const remote = user.isOfflineProfile ? null : readMobileResource(user, 'coach:formation-boards', () => getCoachFormationBoardSummaries(user), { force: true })
     const cacheResult = saved.then(cache => {
       if (request !== savedRevision.current) return null
       const boards = cache?.resources?.formation?.boards || cache?.resources?.formations
@@ -197,7 +197,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
   }
   const onBoardSaved = (boards) => {
     ++savedRevision.current
-    setSavedCategory({ scope: authorityScope, expanded: true, loading: false, error: '', boards })
+    setSavedCategory(previous => ({ scope: authorityScope, expanded: true, loading: false, error: '', boards: [...boards, ...(previous?.scope === authorityScope ? previous.boards.filter(item => !boards.some(board => board.id === item.id)) : [])] }))
   }
   useEffect(() => {
     const requests = savedRevision
