@@ -888,6 +888,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const [pendingSquadCount, setPendingSquadCount] = useState(0)
   const [pending, setPending] = useState(null)
   const [players, setPlayers] = useState([])
+  const hasScopedFormationRoster = useRef(false)
   const [scoreDraft, setScoreDraft] = useState({ away: '0', home: '0' })
   const [stale, setStale] = useState(false)
   const [fixtureStale, setFixtureStale] = useState(true)
@@ -990,6 +991,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     setFixtureStale(true)
     setOlderMatchOffset(null)
     matchRef.current = null; selectedMatchId.current = ''; playersRef.current = []
+    hasScopedFormationRoster.current = false
     setMatches([]); setPlayers([]); setMatch(null); setFixtureFormOpen(false); setFixtureFormMatch(null); setPending(null); setPanel('overview'); setBusy(false); setStale(true)
   }
   const load = useCallback(async () => {
@@ -1009,6 +1011,13 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       readMobileResource(currentUser, 'coach:players', () => withMobileAsyncTimeout(() => getCoachPlayerList(currentUser))),
     ]).then(([result]) => result)
     const offline = accessDeniedRef.current ? Promise.resolve(null) : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayDetail', 'matchDayPlayers']).catch(() => null)
+    void offline.then(cached => {
+      const roster = cached?.resources?.matchDayPlayers
+      if (!isCurrentScope() || accessDeniedRef.current || hasScopedFormationRoster.current || !Array.isArray(roster)) return
+      hasScopedFormationRoster.current = true
+      playersRef.current = roster
+      setPlayers(roster)
+    })
     const initialOffline = hasMatchListSnapshot.current ? Promise.resolve(null) : offline
     const saved = remoteMatches ? await Promise.race([initialOffline, remoteMatches.then(result => result.status === 'fulfilled' || isMatchDayAccessDenied(result.reason) ? null : initialOffline)]) : await initialOffline
     if (!isCurrentScope()) { loadInFlight.current = false; setRefreshing(false); return }
@@ -1020,7 +1029,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       hasMatchListSnapshot.current = true
       setMatches(normalizeCachedMatches(saved.resources.matchDayList))
       setTabDataStatus('saved')
-      setPlayers(Array.isArray(saved.resources.matchDayPlayers) ? saved.resources.matchDayPlayers : [])
       if (cachedMatch && !matchRef.current && selectionBeforeLoad === cachedMatch.id && selectedMatchId.current === cachedMatch.id) {
         selectedMatchId.current = cachedMatch.id
         matchRef.current = cachedMatch
@@ -1115,6 +1123,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         ? playersResult.value
         : Array.isArray(fallback?.resources?.matchDayPlayers) ? fallback.resources.matchDayPlayers : playersRef.current
       playersStaleRef.current = playersResult.status === 'rejected'
+      if (playersResult.status === 'fulfilled' || Array.isArray(fallback?.resources?.matchDayPlayers)) hasScopedFormationRoster.current = true
       setPlayers(nextPlayers)
       if (!reconciliationPendingRef.current) setReconciling(false)
       setStale(playersStaleRef.current)
@@ -1655,6 +1664,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
               context={context}
               initialBoardId={formationBoardId}
               startNew={!formationBoardId}
+              localMatchDraft={!formationBoardId}
+              hasScopedRoster={hasScopedFormationRoster.current && !accessDenied}
               match={match}
               onBack={closeFormationWorkspace}
               onMarkerGestureEnd={onMarkerGestureEnd}
@@ -1664,7 +1675,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
               palette={palette}
               players={players}
               registerBackHandler={registerBackHandler}
-              stale={stale}
+              stale={stale || (!formationBoardId && fixtureStale)}
               user={user}
             />
           )}
