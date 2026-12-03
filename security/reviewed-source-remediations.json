@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "011e0b5e80d55f36e7b4f7b7e68ba1800c915ad16618c3d658163eb2b82150dd",
+    "scripts/security-verify-reviewed-backports.mjs": "b08044fc2d6dda33c6220654b56a3d132b5d84623a873ea74b1ef96a5b968430",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -2140,7 +2140,7 @@
       "tests/mobile-coach-team-kits-browser.mjs": "51cd1db4e0ff4e55e4541f3ecb6dc382c2ed21d11575052802084ef3fe4b3184",
       "tests/mobile-compaction-attention-65.test.mjs": "ae6bab0116931827ffd3d9fcff8d0bd8998a289386175874bb77ef5ddb064e56",
       "tests/mobile-connection-invites-72.test.mjs": "3b8cd960f9b1101a53c8dfa23e1b87eec353908f6ca5b6265ae7080f6c65dcc2",
-      "tests/mobile-development-background-domain-browser.mjs": "5d9ea7fbaaae18d72e011d6d94e0ef0cfb61fa5b646b4a11d1f6fdedb041f93f",
+      "tests/mobile-development-background-domain-browser.mjs": "f2d3399d53d172e989aa54ff792b8f4b2e10ab3ca010c5a32fe196bafe57c766",
       "tests/mobile-development-background.test.mjs": "2e0fd4661f00fd181437fe2a481aeec61e736bf0fd309b0ac261a95e8f86ed97",
       "tests/mobile-development-unfinished-drafts.test.mjs": "e4355b8381830bbbfb2ed40f77b83b62008562d02a9ad6f2500761119428ee34",
       "tests/mobile-eas-test-boundary-07.test.mjs": "7b006768b746380b07d708588c4edcaf4b30ad66e4ae5364d9e086c51498433d",
@@ -2161,7 +2161,7 @@
       "tests/mobile-notification-reminder.test.mjs": "b972d6e52f3f3823ecf3942ca94f04f759684182a678f5326a5b996213cd75cb",
       "tests/mobile-notification-settings-browser.mjs": "d8e8d644fd6553059911fa2d9e4bc3e76e81d7c2862407d8cc6ce355398a1e04",
       "tests/mobile-notifications-profile-66.test.mjs": "6ac2fd7e1ce96803e2647519ed5cbbbfb4da011941b4b021059bbfbb712777aa",
-      "tests/mobile-offline-development-browser.mjs": "cc95299a3b609fcaed3ca2cc21282cbeab96de524434f3b0e29166c7f2d0c8b0",
+      "tests/mobile-offline-development-browser.mjs": "c0bb42d59c714af2fd831f46895bf772f7b519268b999f40ab8a83ef939d34fd",
       "tests/mobile-offline-storage-timeout.test.mjs": "476f80e521cfc316047ae47aa04c496a7818ad83217a4c7cdcf5779536a56fc1",
       "tests/mobile-parent-airplane-browser.mjs": "fd3d0b95e0f741eb03bc3c7918fc894a6ecacb77909ff003ecc1e8c86711ffca",
       "tests/mobile-parent-dropdown-browser.mjs": "043683e6e32ecc2b39d71bf13f73449a3c7805ee377e6c506a575cfcf7727050",
@@ -4367,7 +4367,7 @@
     "coachPendingDraftScope": "Coach background Development sync inspects one committed encrypted snapshot and only syncs teams with pending authorised work. Coach 1.5.0 OTA only, no dependency or native runtime change.",
     "tarLatestPublicationReview": "Reviewed the official tar 8.1.0 release and registry revision d91968321ecaed7a2d014465a919a16898beb627. It is observed only. The installed tar 8.0.5 and exact consumer patches are unchanged. All four fresh registry audit scopes reported zero vulnerabilities. The gate still rejects any change to the observed latest release, installed artifacts or accepted advisories."
   },
-  "releasePreparationSha256": "63ddb46160604ea30727cf58b274fc0e722414585c81c06085de7bab211b7119",
+  "releasePreparationSha256": "bbf36ba44bbb4ac66cf284cee63ae85dc88b5f6fc17961d9040f666fc138c50b",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
