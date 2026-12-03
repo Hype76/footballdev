@@ -1412,8 +1412,8 @@ function CoachHome() {
       <SafeAreaView edges={['top', 'right', 'left']} onTouchStart={markCoachInteraction} onTouchMove={markCoachInteraction} style={styles.appShell}>
         <StatusBar style={themeModel.mode === 'dark' ? 'light' : 'dark'} />
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          enabled={Platform.OS === 'ios' || Platform.OS === 'android'}
+          behavior="padding"
+          enabled={Platform.OS === 'ios'}
           style={styles.keyboardShell}
         >
           {activeContext.paymentAccess.state === 'payment_required' ? (

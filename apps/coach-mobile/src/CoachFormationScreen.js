@@ -1,3 +1,4 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { BrandLoader } from '../../mobile-core/src/BrandLoader'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -18,9 +19,13 @@ function createStyles(palette) {
     body: { color: palette.textSecondary, fontSize: 14, lineHeight: 21 },
     back: { alignItems: 'center', alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44, paddingHorizontal: 4 },
     backText: { color: palette.textPrimary, fontSize: 14, fontWeight: '700' },
-    category: { gap: 4, paddingBottom: 8 },
-    row: { borderBottomColor: palette.border, borderBottomWidth: StyleSheet.hairlineWidth, justifyContent: 'center', minHeight: 48 },
-    savedBoard: { paddingLeft: 16 },
+    category: { gap: 4, marginBottom: 14 },
+    heading: { color: palette.textSecondary, fontSize: 12, fontWeight: '800', letterSpacing: 0.7, marginTop: 8, textTransform: 'uppercase' },
+    groupHeading: { color: palette.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 10 },
+    row: { alignItems: 'center', borderBottomColor: palette.border, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, minHeight: 48, paddingVertical: 10 },
+    rowText: { flex: 1, minWidth: 0 },
+    actionText: { color: palette.accentText, fontSize: 15, fontWeight: '800' },
+    savedBoard: { paddingLeft: 12 },
     error: { color: palette.danger, fontSize: 14, fontWeight: '800', lineHeight: 21 },
     loading: { alignItems: 'center', gap: 8, paddingVertical: 20 },
     secondary: { alignItems: 'center', backgroundColor: palette.surfaceRaised, borderRadius: 13, justifyContent: 'center', minHeight: 46, paddingHorizontal: 14, paddingVertical: 10 },
@@ -224,38 +229,50 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       {readyScope === authorityScope && stale && !inWorkspace ? <View style={styles.warning}><Text style={styles.body}>The last encrypted Team data is available to view. Saving, linking and publishing stay blocked until the connection refreshes.</Text></View> : null}
       {readyScope !== authorityScope && loading ? <View style={styles.loading}><BrandLoader /><Text style={styles.body}>Loading Formation Board...</Text></View> : null}
       {boardRendered && !boardOpen ? <ScrollView contentContainerStyle={{ paddingTop: inWorkspace ? 52 : 0, paddingHorizontal: 16, gap: 8 }}>
-        <Pressable accessibilityRole="button" onPress={() => setStandaloneScope(authorityScope)} style={{ minHeight: 48, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.border }}>
-          <Text style={styles.backText}>Create or open a standalone board</Text>
+        <Text accessibilityRole="header" style={styles.heading}>Standalone boards</Text>
+        <Pressable accessibilityRole="button" onPress={() => { setSelectedBoardId(''); setStandaloneScope(authorityScope) }} style={styles.row}>
+          <MaterialIcons accessible={false} color={palette.accentText} name="add-circle-outline" size={22} />
+          <Text style={[styles.actionText, styles.rowText]}>New standalone board</Text>
+          <MaterialIcons accessible={false} color={palette.accentText} name="chevron-right" size={22} />
         </Pressable>
         <View style={styles.category}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: Boolean(category?.expanded) }} onPress={() => {
+          <Pressable accessibilityLabel="Saved formation boards" accessibilityRole="button" accessibilityState={{ expanded: Boolean(category?.expanded) }} onPress={() => {
             if (category?.expanded) { ++savedRevision.current; setSavedCategory({ ...category, expanded: false, loading: false }) }
             else void loadSavedCategory()
           }} style={styles.row}>
-            <Text style={styles.backText}>Saved formation boards</Text>
+            <MaterialIcons accessible={false} color={palette.accentText} name="folder-open" size={22} />
+            <Text style={[styles.actionText, styles.rowText]}>Saved formation boards</Text>
+            <MaterialIcons accessible={false} color={palette.accentText} name={category?.expanded ? 'expand-less' : 'expand-more'} size={24} />
           </Pressable>
           {category?.expanded ? <>
             {savedGroups.map(group => <View key={group.key}>
-              <Text accessibilityRole="header" style={styles.backText}>{group.label}</Text>
+              <Text accessibilityRole="header" style={styles.groupHeading}>{group.label}</Text>
               {group.boards.map(board => <Pressable accessibilityRole="button" key={board.id} onPress={() => {
                 setSelectedBoardId(board.id)
                 setStandaloneScope(authorityScope)
-              }} style={[styles.row, styles.savedBoard]}><Text style={styles.body}>{board.title}</Text></Pressable>)}
+              }} style={[styles.row, styles.savedBoard]}>
+                <Text style={[styles.backText, styles.rowText]}>{board.title}</Text>
+                <MaterialIcons accessible={false} color={palette.accentText} name="chevron-right" size={22} />
+              </Pressable>)}
             </View>)}
             {category.loading ? <Text accessibilityLiveRegion="polite" style={styles.body}>Loading saved boards...</Text> : null}
             {category.error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{category.error}</Text> : null}
-            {category.error ? <Pressable accessibilityRole="button" onPress={() => void loadSavedCategory()} style={styles.row}><Text style={styles.backText}>Retry saved boards</Text></Pressable> : null}
+            {category.error ? <Pressable accessibilityRole="button" onPress={() => void loadSavedCategory()} style={styles.row}><Text style={styles.actionText}>Retry saved boards</Text></Pressable> : null}
             {!category.loading && !category.error && !savedGroups.length ? <Text style={styles.body}>No standalone boards saved yet.</Text> : null}
           </> : null}
         </View>
-        <Text style={styles.backText}>Choose a match</Text>
-        {matches.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => setSelectedMatchId(item.id)} style={{ minHeight: 56, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.border }}>
-          <Text style={styles.backText}>{item.teamName} v {item.opponent}</Text>
-          <Text style={styles.body}>{formatUkDate(item.matchDate, 'Date TBC')}</Text>
+        <Text accessibilityRole="header" style={styles.heading}>Choose a match</Text>
+        {matches.length ? <Text style={styles.body}>Pick a fixture to start a new lineup.</Text> : null}
+        {matches.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => { setSelectedBoardId(''); setSelectedMatchId(item.id) }} style={styles.row}>
+          <View style={styles.rowText}>
+            <Text style={styles.backText}>{item.teamName} v {item.opponent}</Text>
+            <Text style={styles.body}>{formatUkDate(item.matchDate, 'Date TBC')}</Text>
+          </View>
+          <MaterialIcons accessible={false} color={palette.accentText} name="chevron-right" size={22} />
         </Pressable>)}
         {!matches.length ? <Text style={styles.body}>No upcoming matches. Open an existing fixture from Match Day to view its saved lineups.</Text> : null}
       </ScrollView> : null}
-      {boardRendered && boardOpen ? <CoachFormationBoard key={selectedMatch?.id || selectedBoardId || 'standalone'} context={context} initialBoardId={selectedBoardId} match={selectedMatch} matches={matches} onBack={clearSelectedMatch} onBoardSaved={onBoardSaved} onMarkerGestureEnd={onMarkerGestureEnd} onMarkerGestureStart={onMarkerGestureStart} palette={palette} players={players} refreshingTeam={loading} registerBackHandler={registerBackHandler} stale={stale} user={user} /> : null}
+      {boardRendered && boardOpen ? <CoachFormationBoard key={selectedMatch?.id || selectedBoardId || 'standalone'} context={context} initialBoardId={selectedBoardId} match={selectedMatch} matches={matches} onBack={clearSelectedMatch} onBoardSaved={selectedMatch ? undefined : onBoardSaved} startNew={!selectedBoardId} onMarkerGestureEnd={onMarkerGestureEnd} onMarkerGestureStart={onMarkerGestureStart} palette={palette} players={players} refreshingTeam={loading} registerBackHandler={registerBackHandler} stale={stale} user={user} /> : null}
     </View>
   )
 }
