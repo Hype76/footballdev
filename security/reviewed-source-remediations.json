@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "372e4fc2cf1eb8a4e2b98f612208cac26d3b813de786e8dc4da58478e727be8d",
+    "scripts/security-verify-reviewed-backports.mjs": "f252e8ce9bebbe204a0de61a14f13933bbd23f01fc449746ddbe1be2097c8438",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -2269,7 +2269,7 @@
       "tests/signup-notification-email.test.mjs": "a6dc16b2b6460102613ea3a8017c5d88171148510717c917c63d04ddde514def",
       "tests/stripe-signup-notification.test.mjs": "aa4f582767f3697bb034b9bfcb25ea5e89cb6bb5d4d5eaed5ecb4a7bf19b0c9b",
       "tests/workspace-owner-invites.test.mjs": "3f628caa4a643a7682da316cf5f5bb8903af10d37275c8e617df99e4e30b826a",
-      "apps/coach-mobile/src/CoachFormationBoard.js": "937b3a93c79b46ec1ceb2700cb673cc9cbd819252d582fee9807121f5979268c",
+      "apps/coach-mobile/src/CoachFormationBoard.js": "67f91c40feca8b050fdff65a6b2563ca34bf28d8cc45f32a7206cc012ff77f8d",
       "apps/mobile-core/src/coachFormationBoardCore.js": "53b946706f6afd4d546ebff49b592d79c04d35970de3e0118022b4afc1f1c5ed",
       "apps/mobile-core/src/coachFormationBoardData.js": "d613a635718384e646fe1d1a8f4f3b272cd34cbfce3fc0971e952fba8ce68b89",
       "apps/mobile-core/src/coachFormationBoardPayload.js": "92b70223b74bfc79b2b7bca24233374d3e4857c5e0517d208d9434efb2201e04",
@@ -2280,7 +2280,7 @@
       "supabase/migrations/20261018162711_fix_carpool_read_and_5v5_label.sql": "00e92e60c6e3d22fd2770c7eb1b69321ba3eeebd2c7cc74b24b8a7ad448cbd76",
       "tests/assessment-scoring-10-point.test.mjs": "b8c0fd4508033f29c261e20a98a5dffeca294786ded23f182a5327f9e5a7fab6",
       "tests/calendar-invites-trials-39b.test.mjs": "aead4525d6ac6758d233a3f88212b02bc7226b3169733c75350e576cf5fd9863",
-      "tests/coach-formation-async-recovery-browser.mjs": "c0ec9267cb64a4ec74c1318c442402cfcc47a278c8bd8ed73f72227bea1968ae",
+      "tests/coach-formation-async-recovery-browser.mjs": "dae1c2ef3213875253834796561cc874a88c83b19576d20fae93b54c5812c47e",
       "tests/coach-formation-fullscreen-workspace-browser.mjs": "2f35f2dcb3a1d579da8d7dc9dea8b717f3fbd274b893c53d538e0129abf2041b",
       "tests/coach-match-formation-save.test.mjs": "29d7c450a432bd9f48001f3f722b80d3972afa0a13dce108eb962f602091873d",
       "tests/email-app-access-browser.mjs": "f692adaaa08785454fe3184a6ca7466a56d2a58344bb2ab44fbe7d320ae5cc55",
@@ -4379,7 +4379,7 @@
     "coachOfflineStoreCpu20261203": "Reuse authenticated plaintext safely, verify the exact serialized contents before promoting a generation, use bounded Base64 conversion, and release settled transaction queues. The encrypted format and authority protections remain compatible.",
     "coachFormationOpeningLatency20261203": "Show the Formation loading state and open new boards independently of the saved-board list. Resolve duplicate names before creating a board and expose a team refresh while stale access stays read-only."
   },
-  "releasePreparationSha256": "6dcf7047b16b94940e9d4219d5cbd32cc2550eecaea14ab89228c7ebc5d09845",
+  "releasePreparationSha256": "06615700508891719faaa597e00de7ed3d56a3a8cf9af0cbac231cf844f91f91",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

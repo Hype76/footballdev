@@ -56,6 +56,7 @@ import { isFormationMarkerTap } from './formationMarkerTapCore'
 import { getCoachOfflineFormationView } from './coachOfflineFormationView'
 import { getMobileIconName } from '../../mobile-core/src/mobileIconSystem'
 
+import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
 import { CoachFormationWorkspaceContext } from './coachFormationWorkspaceContext'
 
 const normalize = (value) => String(value ?? '').trim()
@@ -472,7 +473,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     setQueuedRetryPending(false)
     setQueuedSaveAcknowledged(false)
     setError('')
-    const summaries = currentUser.isOfflineProfile ? null : getCoachFormationBoardSummaries(currentUser, currentMatch?.id || '')
+    const summaries = currentUser.isOfflineProfile ? null : withMobileAsyncTimeout(() => getCoachFormationBoardSummaries(currentUser, currentMatch?.id || ''))
     void summaries?.catch(() => {})
     const explicitBoard = !currentUser.isOfflineProfile && initialBoardId ? getCoachFormationBoard(currentUser, initialBoardId) : null
     void explicitBoard?.catch(() => {})
@@ -898,7 +899,11 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     const nameChanged = normalize(saveBoard?.title).toLowerCase() !== requestedTitle.toLowerCase()
     if (!previousPendingSave && nameChanged && summaries?.request === operation) {
       setSaveStage('Checking saved board names')
-      const latest = await summaries.promise.catch(() => getCoachFormationBoardSummaries(user, matchId))
+      void writeCurrentDraft().catch(() => {})
+      const latest = await withMobileAsyncTimeout(
+        () => summaries.promise.catch(() => getCoachFormationBoardSummaries(user, matchId)),
+        { timeoutMs: 4000, timeoutMessage: 'Saved board names are still loading. Try saving again in a moment.' },
+      )
       requireActiveBoard()
       competingBoards = [...latest, ...matchBoards]
       setSaveStage('Saving draft on this device')
