@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_ASYNC_SCENARIO) {
-  for (const scenario of ['new-from-tab', 'explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
+  for (const scenario of ['new-from-tab', 'names-timeout', 'explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, FORMATION_ASYNC_SCENARIO: scenario },
       encoding: 'utf8',
@@ -63,7 +63,7 @@ const entry = `
     const [scopeId, setScopeId] = React.useState('a')
     const [revision, setRevision] = React.useState(0)
     const [visible, setVisible] = React.useState(true)
-    const [stale, setStale] = React.useState(false)
+    const [stale, setStale] = React.useState(scenario === 'new-from-tab')
     const backHandler = React.useRef(null)
     const match = matches[matchId]
     return <View>
@@ -71,7 +71,7 @@ const entry = `
       {scenario === 'queue-switch' ? <button type="button" onClick={() => setMatchId('a')}>Switch to match A</button> : null}
       {scenario === 'scope' ? <button type="button" onClick={() => setScopeId('b')}>Switch account and team</button> : null}
       {scenario === 'stable' ? <button type="button" onClick={() => setRevision(current => current + 1)}>Equivalent parent refresh {revision}</button> : null}
-      {scenario === 'back' || scenario === 'back-offline' || scenario === 'loading-back' ? <button type="button" onClick={() => backHandler.current?.()}>Native workspace back</button> : null}
+      {scenario === 'back' || scenario === 'back-offline' || scenario === 'loading-back' || scenario === 'names-timeout' ? <button type="button" onClick={() => backHandler.current?.()}>Native workspace back</button> : null}
       {scenario === 'back-offline' ? <button type="button" onClick={() => setStale(true)}>Lose connection</button> : null}
       {['queue-resume', 'ack-refresh', 'ack-restart'].includes(scenario) ? <button type="button" onClick={() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }); document.dispatchEvent(new Event('visibilitychange')) }}>Resume connection</button> : null}
       {visible ? <CoachFormationBoard
@@ -79,7 +79,8 @@ const entry = `
         match={scenario === 'standalone' ? null : scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
         matches={[]}
         initialBoardId={scenario === 'explicit-independent' ? 'board-a' : ''}
-        startNew={scenario === 'new-from-tab'}
+        startNew={['new-from-tab', 'names-timeout'].includes(scenario)}
+        onRefreshTeam={() => setStale(false)}
         onBack={() => { window.__formationTest.backCount = (window.__formationTest.backCount || 0) + 1; setVisible(false) }}
         palette={palette}
         players={[{ id: 'player-1', playerName: 'Player One', shirtNumber: 1 }]}
@@ -156,9 +157,9 @@ const dataMock = `
         currentVersion: version('confirmed-v1', 1, draft),
       }]
     }
-    if (state.mode === 'new-from-tab') {
+    if (['new-from-tab', 'names-timeout'].includes(state.mode)) {
       state.serverBoards ||= [board('old-a', 'Starting lineup', 'match-a'), board('old-b', 'Starting lineup (1)', 'match-a')]
-      return state.serverBoards
+      return new Promise(resolve => { state.boardResolvers[call] = () => resolve(state.serverBoards) })
     }
     if (state.mode === 'multiple') {
       if (!state.serverBoards) state.serverBoards = [board('board-a', 'Board A', 'match-a'), board('board-b', 'Board B', 'match-a'), board('board-c', 'Board C', 'match-b')]
@@ -347,20 +348,40 @@ try {
     return value
   }
 
-  if (process.env.FORMATION_ASYNC_SCENARIO === 'new-from-tab') {
+  if (process.env.FORMATION_ASYNC_SCENARIO === 'names-timeout') {
+    await page.getByLabel('Formation pitch', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).click()
+    await page.getByRole('button', { name: /#1 Player One.*Add/ }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Save to match', exact: true }).click()
+    await page.getByRole('dialog', { name: 'share options', exact: true }).getByText('Saved board names are still loading. Try saving again in a moment.', { exact: true }).waitFor({ timeout: 8000 })
+    assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
+    await page.getByRole('button', { name: 'Close options', exact: true }).click()
+    await page.getByRole('dialog', { name: 'share options', exact: true }).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Native workspace back', exact: true }).click()
+    await page.waitForFunction(() => window.__formationTest.backCount === 1)
+    assert.equal(await page.evaluate(() => window.__formationTest.lastLocalDraft.draft.placements[0].playerId), 'player-1')
+    console.log('PASS: a hung saved-name request releases Save and Back and preserves the unsaved lineup')
+  } else if (process.env.FORMATION_ASYNC_SCENARIO === 'new-from-tab') {
     await page.getByLabel('Formation pitch', { exact: true }).waitFor()
     const fixtureScreen = await readFile(path.join(rootDir, 'apps/coach-mobile/src/CoachMatchDayScreen.js'), 'utf8')
     assert.match(fixtureScreen, /initialBoardId=\{formationBoardId\}\s+startNew=\{!formationBoardId\}/)
     assert.equal(await readPlanTitle(), 'Team A v Opponent A')
+    await page.getByText('Viewing only', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).count(), 0)
+    await page.getByRole('button', { name: 'Refresh team data', exact: true }).click()
     await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).click()
     await page.getByRole('button', { name: /#1 Player One.*Add/ }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByLabel('Formation plan title', { exact: true }).fill('Starting lineup')
     await page.getByRole('button', { name: 'Save to match', exact: true }).click()
+    await page.getByText('Checking saved board names...', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
+    await page.evaluate(() => window.__formationTest.boardResolvers[1]())
     await page.getByRole('dialog', { name: 'share options', exact: true }).waitFor({ state: 'hidden' })
     const result = await page.evaluate(() => window.__formationTest.serverBoards.map(({ id, title }) => [id, title]))
     assert.deepEqual(result, [['old-a', 'Starting lineup'], ['old-b', 'Starting lineup (1)'], ['board-created-1', 'Starting lineup (2)']])
-    console.log('PASS: Formation opens blank and a repeated title adds a new board without changing previous lineups')
+    console.log('PASS: a new pitch displays before saved names arrive, stale access stays read-only until refreshed, and a repeated title creates a separate board')
   } else if (process.env.FORMATION_ASYNC_SCENARIO === 'explicit-independent') {
     await page.getByLabel('Formation pitch', { exact: true }).waitFor({ timeout: 5000 })
     assert.equal(await page.evaluate(() => window.__formationTest.boardCalls), 1)
