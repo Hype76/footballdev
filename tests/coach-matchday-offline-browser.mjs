@@ -33,6 +33,7 @@ const entry = `
   const contexts=[context];
   window.navigations=[];
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
+  if(window.formationRosterTest)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}],matchDayDetail:window.server}}));
   function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
     const lastFixture=React.useRef('');
     const tabPress=React.useRef(0);
@@ -108,7 +109,7 @@ const mocks = [
   [/ClubKitDisplay(?:\.js)?$/, 'export const ClubKitDisplay=()=>null;'],
   [/coachSquadTemplateData$/, 'export const createCoachSquadTemplateStore=()=>async()=>[];'],
   [/coachMatchDayData(?:\.js)?$/, dataMock],
-  [/coachPlayersData$/, `export async function getCoachPlayerList(){if(window.performanceTest||window.volunteerRefreshTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
+  [/coachPlayersData$/, `export async function getCoachPlayerList(){if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
   [/\/offline$/, `export async function readCoachOfflineResources(){return JSON.parse(localStorage.getItem('resources')||'null')}
     export async function saveCoachOfflineResources(user,context,resources){localStorage.setItem('resources',JSON.stringify({resources}));}
     export async function readCoachMatchDayOutbox(){if(window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
@@ -116,7 +117,9 @@ const mocks = [
     export async function updateCoachMatchDayOutbox(user,context,match,change){if(window.failJournalWrites) throw new Error('Device storage is unavailable');const value=change(window.readJournal());if(value && localStorage.getItem('unprepared')==='1')value.verifiedAt='2000-01-01T00:00:00.000Z';localStorage.setItem('journal',JSON.stringify(value));return value;}`],
   [/\/config$/, 'export const getMobileRuntimeConfig=()=>({isProduction:true,isUsable:true});'],
   [/BrandLoader$/, 'export const BrandLoader=()=>null;'],
-  [/CoachFormationBoard$/, 'export const CoachFormationBoard=()=>null;'],
+  [/CoachFormationBoard$/, `export const CoachFormationBoard=({hasScopedRoster,localMatchDraft,onBack,players,stale})=>window.formationRosterTest
+    ? <div><output data-testid="formation-entry">{JSON.stringify({hasScopedRoster,localMatchDraft,playerIds:players.map(player=>player.id),stale})}</output><button onClick={onBack}>Close test formation</button></div>
+    : null;`],
   [/CoachFixtureForm$/, `export const CoachFixtureForm=({changesBlocked,match,onCancel,onUpdated})=>match
     ? <div><p>Editing fixture {match.id}</p><button onClick={onCancel}>Cancel fixture edit</button><button onClick={()=>onUpdated({...match,matchDate:'2099-09-20'})}>Save fixture edit</button><button onClick={()=>onUpdated({...match,matchDate:'2099-09-20',notificationNotice:'Notification requested for 2 parent contacts.'})}>Notify and save fixture edit</button></div>
     : <div><button disabled={changesBlocked}>Save new fixture</button><button onClick={onCancel}>Cancel new fixture</button></div>;`],
@@ -137,7 +140,7 @@ try {
   const page = await browser.newPage({viewport:{width:390,height:844}})
   const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)})
   await page.route('http://localhost:9876/**',route=>route.fulfill({contentType:'text/html',body:'<html style="scrollbar-gutter:stable"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>'}))
-  const mount = async()=>{await page.goto('http://localhost:9876/');if(process.argv.includes('--layout-only'))await page.evaluate(()=>window.startListOnly=true);if(process.argv.includes('--performance-only'))await page.evaluate(()=>window.performanceTest=true);if(process.argv.includes('--volunteers-only'))await page.evaluate(()=>{window.volunteerRefreshTest=true;window.detailDelay=true});if(process.argv.includes('--denial-only'))await page.evaluate(()=>{if(localStorage.getItem('denyFixture')==='1'){window.detailFailure=true;window.detailFailureMessage='permission denied'}});await page.addScriptTag({content:result.outputFiles[0].text})}
+  const mount = async()=>{await page.goto('http://localhost:9876/');if(process.argv.includes('--layout-only'))await page.evaluate(()=>window.startListOnly=true);if(process.argv.includes('--performance-only'))await page.evaluate(()=>window.performanceTest=true);if(process.argv.includes('--formation-roster-only'))await page.evaluate(()=>{window.formationRosterTest=true;window.detailDelay=true});if(process.argv.includes('--volunteers-only'))await page.evaluate(()=>{window.volunteerRefreshTest=true;window.detailDelay=true});if(process.argv.includes('--denial-only'))await page.evaluate(()=>{if(localStorage.getItem('denyFixture')==='1'){window.detailFailure=true;window.detailFailureMessage='permission denied'}});await page.addScriptTag({content:result.outputFiles[0].text})}
   const verifyTabResume = async () => {
     await page.goto('http://localhost:9876/')
     await page.evaluate(() => {
@@ -180,7 +183,17 @@ try {
     await verifyTabResume()
   } else {
   await mount()
-  if(process.argv.includes('--volunteers-only')) {
+  if(process.argv.includes('--formation-roster-only')) {
+    await page.waitForFunction(()=>Boolean(window.finishDetail && window.finishPlayers))
+    await page.getByRole('button',{name:'Formation',exact:true}).click()
+    const entry=page.getByTestId('formation-entry')
+    await entry.waitFor()
+    assert.deepEqual(JSON.parse(await entry.innerText()),{hasScopedRoster:true,localMatchDraft:true,playerIds:['saved-player'],stale:true})
+    await page.getByRole('button',{name:'Close test formation',exact:true}).click()
+    await page.getByRole('button',{name:'Back to fixtures',exact:true}).waitFor()
+    assert.deepEqual(errors,[])
+    console.log('PASS Match Day gives a new Formation Board its scoped saved roster while the online fixture and roster are still pending.')
+  } else if(process.argv.includes('--volunteers-only')) {
     await page.getByRole('button',{name:'Volunteers',exact:true}).click()
     const choose=page.getByText('Choose another parent',{exact:true}).first().locator('..')
     assert.equal(await choose.isDisabled(),true,'Cached fixture must not enable volunteer changes')

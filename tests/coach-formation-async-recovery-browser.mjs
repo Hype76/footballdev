@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_ASYNC_SCENARIO) {
-  for (const scenario of ['new-from-tab', 'names-timeout', 'explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
+  for (const scenario of ['new-from-tab', 'local-formation-denied', 'names-timeout', 'explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, FORMATION_ASYNC_SCENARIO: scenario },
       encoding: 'utf8',
@@ -63,7 +63,9 @@ const entry = `
     const [scopeId, setScopeId] = React.useState('a')
     const [revision, setRevision] = React.useState(0)
     const [visible, setVisible] = React.useState(true)
-    const [stale, setStale] = React.useState(scenario === 'new-from-tab')
+    const localMatchDraft = ['new-from-tab', 'local-formation-denied'].includes(scenario)
+    const [stale, setStale] = React.useState(localMatchDraft)
+    const [refreshingTeam, setRefreshingTeam] = React.useState(localMatchDraft)
     const backHandler = React.useRef(null)
     const match = matches[matchId]
     return <View>
@@ -71,7 +73,9 @@ const entry = `
       {scenario === 'queue-switch' ? <button type="button" onClick={() => setMatchId('a')}>Switch to match A</button> : null}
       {scenario === 'scope' ? <button type="button" onClick={() => setScopeId('b')}>Switch account and team</button> : null}
       {scenario === 'stable' ? <button type="button" onClick={() => setRevision(current => current + 1)}>Equivalent parent refresh {revision}</button> : null}
-      {scenario === 'back' || scenario === 'back-offline' || scenario === 'loading-back' || scenario === 'names-timeout' ? <button type="button" onClick={() => backHandler.current?.()}>Native workspace back</button> : null}
+      {scenario === 'back' || scenario === 'back-offline' || scenario === 'loading-back' || scenario === 'names-timeout' || localMatchDraft ? <button type="button" onClick={() => backHandler.current?.()}>Native workspace back</button> : null}
+      {localMatchDraft ? <button type="button" onClick={() => { setStale(false); setRefreshingTeam(false) }}>Finish team refresh</button> : null}
+      {scenario === 'local-formation-denied' ? <button type="button" onClick={() => { setStale(true); setRefreshingTeam(true); setVisible(true) }}>Reopen new board</button> : null}
       {scenario === 'back-offline' ? <button type="button" onClick={() => setStale(true)}>Lose connection</button> : null}
       {['queue-resume', 'ack-refresh', 'ack-restart'].includes(scenario) ? <button type="button" onClick={() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }); document.dispatchEvent(new Event('visibilitychange')) }}>Resume connection</button> : null}
       {visible ? <CoachFormationBoard
@@ -79,14 +83,20 @@ const entry = `
         match={scenario === 'standalone' ? null : scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
         matches={[]}
         initialBoardId={scenario === 'explicit-independent' ? 'board-a' : ''}
-        startNew={['new-from-tab', 'names-timeout'].includes(scenario)}
-        onRefreshTeam={() => setStale(false)}
+        startNew={['new-from-tab', 'local-formation-denied', 'names-timeout'].includes(scenario)}
+        localMatchDraft={localMatchDraft}
+        hasScopedRoster={localMatchDraft}
+        refreshingTeam={refreshingTeam}
+        onRefreshTeam={() => { setStale(false); setRefreshingTeam(false) }}
         onBack={() => { window.__formationTest.backCount = (window.__formationTest.backCount || 0) + 1; setVisible(false) }}
         palette={palette}
         players={[{ id: 'player-1', playerName: 'Player One', shirtNumber: 1 }]}
         registerBackHandler={handler => { backHandler.current = handler }}
         stale={stale}
-        user={{ id: scopeId === 'a' ? 'coach-1' : 'coach-2', clubId: 'club-1', activeTeamId: scopeId === 'a' ? 'team-1' : 'team-2', role: 'coach', roleRank: scenario === 'readonly' ? 20 : 30, hasActivePlanAccess: true, isOfflineProfile: scenario === 'account-offline' }}
+        user={{ id: scopeId === 'a' ? 'coach-1' : 'coach-2', clubId: 'club-1', activeTeamId: scopeId === 'a' ? 'team-1' : 'team-2', role: 'coach', roleRank: scenario === 'readonly' ? 20 : 30, hasActivePlanAccess: true, isOfflineProfile: scenario === 'account-offline', ...(localMatchDraft ? { waitForCoachAuthority: async () => {
+          window.__formationTest.authorityChecks = (window.__formationTest.authorityChecks || 0) + 1
+          if (scenario === 'local-formation-denied') throw Object.assign(new Error('Team permission denied'), { code: '42501' })
+        } } : {}) }}
       /> : null}
     </View>
   }
@@ -115,7 +125,12 @@ const dataMock = `
 
   export const getCoachFormationPresets = async () => {
     globalThis.__formationTest.presetCalls += 1
-    return [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots }]
+    const presets = [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots }]
+    const state = globalThis.__formationTest
+    if (['new-from-tab', 'local-formation-denied'].includes(state.mode) && !state.presetsReady) {
+      return new Promise(resolve => { state.resolvePresets = () => { state.presetsReady = true; resolve(presets) } })
+    }
+    return presets
   }
   export const getCoachFormationPublications = async (user, boardId) => {
     const state = globalThis.__formationTest
@@ -157,7 +172,7 @@ const dataMock = `
         currentVersion: version('confirmed-v1', 1, draft),
       }]
     }
-    if (['new-from-tab', 'names-timeout'].includes(state.mode)) {
+    if (['new-from-tab', 'local-formation-denied', 'names-timeout'].includes(state.mode)) {
       state.serverBoards ||= [board('old-a', 'Starting lineup', 'match-a'), board('old-b', 'Starting lineup (1)', 'match-a')]
       return new Promise(resolve => { state.boardResolvers[call] = () => resolve(state.serverBoards) })
     }
@@ -236,10 +251,10 @@ const offlineMock = `
       window.__formationTest.restartPending = pending
       const oldBoard = { id: 'old-board', title: 'Earlier lineup', linkedMatchDayId: 'match-a' }
       stored = { resources: { formation: { board: oldBoard, boards: [oldBoard], draft: { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [], bench: [] }, matchDayId: 'match-a', pendingSaves: { 'match-a:confirmed': pending }, localDrafts: {} } } }
-    } else if (window.__formationTest.mode === 'new-from-tab') {
+    } else if (['new-from-tab', 'local-formation-denied'].includes(window.__formationTest.mode)) {
       const oldBoard = { id: 'old-a', title: 'Starting lineup', linkedMatchDayId: 'match-a' }
       const draft = { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [{ playerId: 'old-player', displayName: 'Existing Player', slotId: 'goalkeeper', positionGroup: 'goalkeeper', x: 0.5, y: 0.88 }], bench: [] }
-      stored = { resources: { formation: { board: oldBoard, draft, matchDayId: 'match-a', localDrafts: {
+      stored = { resources: { formation: { board: oldBoard, draft, matchDayId: 'match-a', presets: [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots: cachedSlots }], localDrafts: {
         'board:old-a': { board: oldBoard, draft, title: 'Existing board edit', matchDayId: 'match-a' },
       } } } }
     } else if (window.__formationTest.mode === 'new-board-isolation') {
@@ -367,21 +382,48 @@ try {
     const fixtureScreen = await readFile(path.join(rootDir, 'apps/coach-mobile/src/CoachMatchDayScreen.js'), 'utf8')
     assert.match(fixtureScreen, /initialBoardId=\{formationBoardId\}\s+startNew=\{!formationBoardId\}/)
     assert.equal(await readPlanTitle(), 'Team A v Opponent A')
-    await page.getByText('Viewing only', { exact: true }).waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).count(), 0)
-    await page.getByRole('button', { name: 'Refresh team data', exact: true }).click()
+    await page.getByText('Editing on this phone.', { exact: false }).waitFor()
     await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).click()
     await page.getByRole('button', { name: /#1 Player One.*Add/ }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByLabel('Formation plan title', { exact: true }).fill('Starting lineup')
-    await page.getByRole('button', { name: 'Save to match', exact: true }).click()
+    const saveToMatch = page.getByRole('button', { name: 'Save to match', exact: true })
+    assert.equal(await saveToMatch.isEnabled(), false)
+    assert.equal(await page.getByRole('radio', { name: 'Players', exact: true }).isEnabled(), false)
+    await page.waitForFunction(() => window.__formationTest.lastLocalDraft?.title === 'Starting lineup')
+    assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
+    await page.evaluate(() => window.__formationTest.resolvePresets())
+    await page.getByRole('button', { name: 'Finish team refresh', exact: true }).click()
+    assert.equal(await page.getByLabel('Formation plan title', { exact: true }).inputValue(), 'Starting lineup')
+    await saveToMatch.click()
     await page.getByText('Checking saved board names...', { exact: true }).waitFor()
     assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
     await page.evaluate(() => window.__formationTest.boardResolvers[1]())
     await page.getByRole('dialog', { name: 'share options', exact: true }).waitFor({ state: 'hidden' })
     const result = await page.evaluate(() => window.__formationTest.serverBoards.map(({ id, title }) => [id, title]))
     assert.deepEqual(result, [['old-a', 'Starting lineup'], ['old-b', 'Starting lineup (1)'], ['board-created-1', 'Starting lineup (2)']])
-    console.log('PASS: a new pitch displays before saved names arrive, stale access stays read-only until refreshed, and a repeated title creates a separate board')
+    assert.equal(await page.evaluate(() => window.__formationTest.authorityChecks), 1)
+    console.log('PASS: a new pitch can be edited locally before presets and team refresh, and publishing checks current authority and saved names')
+  } else if (process.env.FORMATION_ASYNC_SCENARIO === 'local-formation-denied') {
+    await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).click()
+    await page.getByRole('button', { name: /#1 Player One.*Add/ }).click()
+    await page.getByRole('button', { name: 'Native workspace back', exact: true }).click()
+    await page.waitForFunction(() => window.__formationTest.backCount === 1)
+    await page.getByRole('button', { name: 'Reopen new board', exact: true }).click()
+    await page.getByRole('button', { name: /Player One, shirt 1/ }).first().waitFor()
+    await page.evaluate(() => window.__formationTest.resolvePresets())
+    await page.getByRole('button', { name: 'Finish team refresh', exact: true }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('radio', { name: 'Players', exact: true }).click()
+    await page.getByRole('button', { name: 'Save to match', exact: true }).click()
+    await page.evaluate(() => window.__formationTest.boardResolvers[window.__formationTest.boardCalls]())
+    await page.getByRole('dialog', { name: 'share options', exact: true }).getByText('Team permission denied', { exact: true }).waitFor()
+    const state = await page.evaluate(() => window.__formationTest)
+    assert.equal(state.saveCalls, 0)
+    assert.equal(state.publishCalls, 0)
+    assert.equal(state.startingSquadCalls, 0)
+    assert.equal(state.lastLocalDraft.draft.placements[0].playerId, 'player-1')
+    console.log('PASS: a local draft is restored after Back and a permission denial preserves it without uploading or publishing')
   } else if (process.env.FORMATION_ASYNC_SCENARIO === 'explicit-independent') {
     await page.getByLabel('Formation pitch', { exact: true }).waitFor({ timeout: 5000 })
     assert.equal(await page.evaluate(() => window.__formationTest.boardCalls), 1)
