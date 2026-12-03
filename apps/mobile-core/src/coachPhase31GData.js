@@ -62,7 +62,7 @@ export async function getCoachPhase31GPrimaryHomeSnapshot(user, onProgress, onTi
   return { ...buildCoachHomeOperationalSnapshot({ ...values, errors }), sourceStates: { ...sourceStates } }
 }
 
-export async function getCoachPhase31GAttentionSnapshot(user, { force = true, onTiming, readLocalDevelopmentDrafts = async () => ({}), joinPending = true, isolatePending = false } = {}) {
+export async function getCoachPhase31GAttentionSnapshot(user, { force = true, onTiming, onSource, readLocalDevelopmentDrafts = async () => ({}), joinPending = true, isolatePending = false } = {}) {
   const names = ['development', 'chatRooms', 'polls', 'invites']
   const routes = ['development', 'chat', 'polls', 'invites']
   const timed = (name, loader) => {
@@ -83,7 +83,17 @@ export async function getCoachPhase31GAttentionSnapshot(user, { force = true, on
     () => readMobileResource(user, 'coach:home-chat-summary', () => withMobileAsyncTimeout(() => getCoachHomeChatSummary(user)), { force, joinPending, isolatePending }),
     () => readMobileResource(user, 'coach:home-poll-summary', () => withMobileAsyncTimeout(() => getCoachHomePollSummary(user)), { force, joinPending, isolatePending }),
     () => readMobileResource(user, 'coach:home-availability-summary', () => withMobileAsyncTimeout(() => getCoachInvitesAndAvailability(user, { summaryOnly: true })), { force, joinPending, isolatePending, maxAgeMs: 180_000 }),
-  ].map((loader, index) => isMobileRouteAllowed(user, routes[index], user?.matchdayPolicy) ? timed(names[index], loader) : null))
+  ].map((loader, index) => {
+    if (!isMobileRouteAllowed(user, routes[index], user?.matchdayPolicy)) return null
+    const name = names[index]
+    return timed(name, loader).then(value => {
+      onSource?.(name, { value })
+      return value
+    }, error => {
+      onSource?.(name, { error })
+      throw error
+    })
+  }))
   const values = Object.fromEntries(results.map((result, index) => [names[index], result.status === 'fulfilled' ? result.value : null]))
   const errors = results.map((result, index) => sourceError(names[index], result)).filter(Boolean)
   return buildCoachHomeOperationalSnapshot({ ...values, localDevelopmentDrafts: values.development?.localDevelopmentDrafts, errors })
