@@ -1072,7 +1072,9 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
         deniedDetails.current.add(resourceKey)
         setProfileStats({ playerId: statsPlayerId, value: null, error: 'Access to these match stats has changed.' })
       },
-      onSaveError: () => {},
+      onSaveError: (_error, clearing) => {
+        if (clearing) setCacheWarning('Access changed, but this phone could not clear the saved match stats.')
+      },
     }).catch(() => {
       if (isCurrent()) setProfileStats({
         playerId: statsPlayerId, value: saved,

@@ -12,6 +12,7 @@ export const COACH_OFFLINE_READ_POLICIES = Object.freeze({
   calendarPlayers: Object.freeze({ cache: true, maxItems: null, sensitivity: 'child-data', staleLabel: 'Offline Calendar Players' }),
   players: Object.freeze({ cache: true, maxItems: null, sensitivity: 'child-data', staleLabel: 'Offline Player list' }),
   playerDetail: Object.freeze({ cache: true, maxItems: null, sensitivity: 'child-data', staleLabel: 'Offline Player detail' }),
+  playerStats: Object.freeze({ cache: true, maxItems: null, sensitivity: 'child-data', staleLabel: 'Saved Player match stats' }),
   sessions: Object.freeze({ cache: true, maxItems: null, sensitivity: 'operational', staleLabel: 'Offline Sessions' }),
   sessionDetail: Object.freeze({ cache: true, maxItems: null, sensitivity: 'child-data', staleLabel: 'Offline Session detail' }),
   sessionPlayers: Object.freeze({ cache: true, maxItems: null, sensitivity: 'child-data', staleLabel: 'Offline Session Players' }),
@@ -69,8 +70,9 @@ export const COACH_OFFLINE_MUTATION_POLICIES = Object.freeze(Object.fromEntries(
 export function getCoachOfflineReadPolicy(resourceKey) {
   const key = normalize(resourceKey).replace(/^phase31e:/, '')
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-  const detail = key.match(new RegExp('^(playerDetail|sessionDetail):' + uuid + '$', 'i'))
-  const collectionKey = detail ? detail[1].toLowerCase() === 'playerdetail' ? 'playerDetail' : 'sessionDetail'
+  const detail = key.match(new RegExp('^(playerDetail|playerStats|sessionDetail):' + uuid + '$', 'i'))
+  const detailPolicies = { playerdetail: 'playerDetail', playerstats: 'playerStats', sessiondetail: 'sessionDetail' }
+  const collectionKey = detail ? detailPolicies[detail[1].toLowerCase()]
     : new RegExp('^chatMessages:(staff|parent):' + uuid + '$', 'i').test(key) ? 'chat' : key
   return COACH_OFFLINE_READ_POLICIES[collectionKey] || Object.freeze({ cache: false, maxItems: 0, sensitivity: 'unclassified', staleLabel: 'Offline data unavailable' })
 }

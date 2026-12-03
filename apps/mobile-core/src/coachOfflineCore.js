@@ -141,8 +141,19 @@ export function setCoachOfflineResources(document, contextId, resources, now = n
   )
   const nextResources = scopeChanged ? {} : { ...(previous.resources || {}) }
   const nextMetadata = scopeChanged ? {} : { ...(previous.resourceMetadata || {}) }
+  const updates = { ...resources }
+  for (const [resourceKey, value] of Object.entries(updates)) {
+    if (!value?.playerId || value.denied !== true || resourceKey !== 'playerStats:' + value.playerId || !getCoachOfflineReadPolicy(resourceKey).cache) continue
+    const profileKey = 'playerDetail:' + value.playerId
+    const profile = updates[profileKey] ?? nextResources[profileKey]
+    // Remove the legacy embedded copy in the same commit as the denial.
+    // Evicting the separate denial later cannot bring those old stats back.
+    if (profile?.player?.id === value.playerId && profile.matchStats) {
+      updates[profileKey] = { ...profile, matchStats: null, matchStatsError: '' }
+    }
+  }
   let changed = scopeChanged
-  for (const [resourceKey, value] of Object.entries(resources || {})) {
+  for (const [resourceKey, value] of Object.entries(updates)) {
     const policy = getCoachOfflineReadPolicy(resourceKey)
     if (!policy.cache) continue
     const bounded = boundCoachOfflineResource(resourceKey, value)
