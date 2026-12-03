@@ -33,7 +33,10 @@ const entry = `
   const contexts=[context];
   window.navigations=[];
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
-  if(window.formationRosterTest)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}],matchDayDetail:window.server}}));
+  if(window.formationRosterTest) {
+    window.server={...window.server,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started'};
+    localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}],matchDayDetail:window.server}}));
+  }
   function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
     const lastFixture=React.useRef('');
     const tabPress=React.useRef(0);

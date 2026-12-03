@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "f61e8c5b810efa66b1b3085a69eeb530ea2f86aa20912f8b401af9238c3fb3f0",
+    "scripts/security-verify-reviewed-backports.mjs": "cfc10769036d07a554ab9e5dd043c1490876a36ed5dd856838ca85b09976687b",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -2049,7 +2049,7 @@
       "tests/coach-home-warning-recovery.test.mjs": "68fb1e469d2b8900089fca24fbd40031de0f2680cd78d698b9c7e29239899c20",
       "tests/coach-invite-table-browser.mjs": "4ae438746ac2395afee307fc8d58bb758a2d397f4498d3ae4ea2eccc0f29e601",
       "tests/coach-keyboard-viewport.test.mjs": "782d2e0a74a4760d93b4cc4167d2bf44faeb80a909f9889e24b7aa36b771f671",
-      "tests/coach-matchday-offline-browser.mjs": "84ebd4e5d5044c3075528b3021fbcfa4816f980194564c653dbb31539797c4ba",
+      "tests/coach-matchday-offline-browser.mjs": "65e13153b3accb07b30bbceac97e2804cd89a6f0a899daec1385d49da5019e83",
       "tests/coach-mobile-parent-invite-email-80.test.mjs": "4dc2b311ae45aa1eb1a03cd5a40c135dde789590aabb7c2a94072f41c735f006",
       "tests/coach-more-menu-browser.mjs": "e6d4ea6c73762d2f72e83cc24e164ebc932baec812af56613a45a5ebb898be23",
       "tests/coach-offline-storage.test.mjs": "eccf221f1bcfb10d61c220039619e1ddb43e86ce7a1fb1ff48a8a9f552caf324",
@@ -4380,7 +4380,7 @@
     "coachFormationOpeningLatency20261203": "Show the Formation loading state and open new boards independently of the saved-board list. Resolve duplicate names before creating a board and expose a team refresh while stale access stays read-only.",
     "coachFormationLocalDraft20261203": "Allow a new Match Day draft to use the scoped saved roster and presets while team data refreshes. Keep the encrypted draft independent of online confirmation and recheck authority before saving or publishing."
   },
-  "releasePreparationSha256": "9d03f21e198ebc77b95a08bf93df347ab53f07bf145acd8e3ac5284d216d7b28",
+  "releasePreparationSha256": "fea57b8de6bb65d47be806f93c49d137ba001cd704a14826e7106b5d19065dec",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
