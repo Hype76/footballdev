@@ -4,6 +4,11 @@ export const MOBILE_OFFLINE_NONCE_BYTES = 24
 
 const GENERATIONS = ['a', 'b']
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const BASE64_CODE = Uint8Array.from(BASE64_ALPHABET, char => char.charCodeAt(0))
+const BASE64_VALUE = new Uint8Array(128)
+for (let index = 0; index < BASE64_ALPHABET.length; index++) {
+  BASE64_VALUE[BASE64_ALPHABET.charCodeAt(index)] = index
+}
 const queues = new Map()
 const runningTransactions = new Map()
 const scopes = new WeakMap()
@@ -26,18 +31,30 @@ function offlineError(code) {
 }
 
 export function bytesToBase64(bytes) {
-  let output = ''
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index]
-    const second = index + 1 < bytes.length ? bytes[index + 1] : 0
-    const third = index + 2 < bytes.length ? bytes[index + 2] : 0
-    const packed = (first << 16) | (second << 8) | third
-    output += BASE64_ALPHABET[(packed >> 18) & 63]
-    output += BASE64_ALPHABET[(packed >> 12) & 63]
-    output += index + 1 < bytes.length ? BASE64_ALPHABET[(packed >> 6) & 63] : '='
-    output += index + 2 < bytes.length ? BASE64_ALPHABET[packed & 63] : '='
+  const blockSize = 3_072
+  const fullLength = bytes.length - bytes.length % 3
+  const codes = new Uint8Array(Math.min(blockSize, fullLength) / 3 * 4)
+  const chunks = []
+  for (let offset = 0; offset < fullLength; offset += blockSize) {
+    const end = Math.min(offset + blockSize, fullLength)
+    let at = 0
+    for (let index = offset; index < end; index += 3) {
+      const packed = (bytes[index] << 16) | (bytes[index + 1] << 8) | bytes[index + 2]
+      codes[at++] = BASE64_CODE[(packed >> 18) & 63]
+      codes[at++] = BASE64_CODE[(packed >> 12) & 63]
+      codes[at++] = BASE64_CODE[(packed >> 6) & 63]
+      codes[at++] = BASE64_CODE[packed & 63]
+    }
+    // Bounded chunks avoid both a string per byte and oversized native call arguments.
+    chunks.push(String.fromCharCode(...codes.subarray(0, at)))
   }
-  return output
+  const remaining = bytes.length - fullLength
+  if (remaining) {
+    const packed = (bytes[fullLength] << 16) | ((bytes[fullLength + 1] || 0) << 8)
+    chunks.push(BASE64_ALPHABET[(packed >> 18) & 63] + BASE64_ALPHABET[(packed >> 12) & 63]
+      + (remaining === 2 ? BASE64_ALPHABET[(packed >> 6) & 63] : '=') + '=')
+  }
+  return chunks.join('')
 }
 
 export function base64ToBytes(value) {
@@ -46,16 +63,16 @@ export function base64ToBytes(value) {
     throw offlineError('offline_storage_corrupt')
   }
 
+  // Padding is verified once and its lookup value is zero.
   const padding = input.endsWith('==') ? 2 : input.endsWith('=') ? 1 : 0
   if (input.slice(0, input.length - padding).includes('=')) throw offlineError('offline_storage_corrupt')
   const output = new Uint8Array(input.length / 4 * 3 - padding)
   let offset = 0
   for (let index = 0; index < input.length; index += 4) {
-    const a = BASE64_ALPHABET.indexOf(input[index])
-    const b = BASE64_ALPHABET.indexOf(input[index + 1])
-    const c = input[index + 2] === '=' ? 0 : BASE64_ALPHABET.indexOf(input[index + 2])
-    const d = input[index + 3] === '=' ? 0 : BASE64_ALPHABET.indexOf(input[index + 3])
-    if (a < 0 || b < 0 || c < 0 || d < 0 || (index < input.length - 4 && input.slice(index, index + 4).includes('='))) throw offlineError('offline_storage_corrupt')
+    const a = BASE64_VALUE[input.charCodeAt(index)]
+    const b = BASE64_VALUE[input.charCodeAt(index + 1)]
+    const c = BASE64_VALUE[input.charCodeAt(index + 2)]
+    const d = BASE64_VALUE[input.charCodeAt(index + 3)]
     const packed = (a << 18) | (b << 12) | (c << 6) | d
     output[offset++] = (packed >> 16) & 255
     if (offset < output.length) output[offset++] = (packed >> 8) & 255
@@ -104,7 +121,12 @@ function enqueue(namespace, operation, timeoutMs, { kind, mustComplete = false }
     try { return await operation(transaction) }
     finally { if (runningTransactions.get(namespace) === transaction) runningTransactions.delete(namespace) }
   })
-  queues.set(namespace, current.catch(() => {}))
+  // A settled queue must not retain the last decrypted result for this record.
+  const tail = current.then(() => undefined, () => undefined)
+  queues.set(namespace, tail)
+  void tail.then(() => {
+    if (queues.get(namespace) === tail) queues.delete(namespace)
+  })
   return Promise.race([current, new Promise((_, reject) => {
     timer = setTimeout(() => {
       timeoutError = offlineError('offline_storage_timeout')
@@ -219,13 +241,16 @@ export function createEncryptedOfflineStore({
       && normalize(document.userScope) === normalize(userScope)
   }
 
-  async function readGeneration(generation, key, userScope, transaction) {
+  async function readGeneration(generation, key, userScope, transaction, expectedPlaintext) {
     const raw = await transaction.wait('generation_read', () => storage.getItem(generationName(generation)))
     const cached = verifiedGenerations.get(generation)
-    // Still read and compare the actual ciphertext and key. Tampering, missing
-    // storage and key rotation must never be hidden by the decoded cache.
-    if (cached?.raw === raw && cached.key === bytesToBase64(key) && validateDocument(cached.document, userScope)) {
-      return { document: copy(cached.document), status: 'ready', valid: true }
+    const keyFingerprint = bytesToBase64(key)
+    const scope = normalize(userScope)
+    const invalid = { document: null, status: 'corrupt', valid: false }
+    // Native storage and the key must still match before reusing authenticated plaintext.
+    if (cached && cached.raw === raw && cached.key === keyFingerprint && cached.scope === scope) {
+      if (expectedPlaintext !== undefined && cached.plaintext !== expectedPlaintext) return invalid
+      return { document: JSON.parse(cached.plaintext), status: 'ready', valid: true }
     }
     verifiedGenerations.delete(generation)
     const envelope = parseJson(raw)
@@ -242,11 +267,12 @@ export function createEncryptedOfflineStore({
       const ciphertext = base64ToBytes(envelope.ciphertext)
       if (nonce.length !== MOBILE_OFFLINE_NONCE_BYTES || ciphertext.length < 17) throw offlineError('offline_storage_corrupt')
       const plaintext = await transaction.wait('crypto_decrypt', () => cryptoProvider.open({ aad, ciphertext, key, nonce }))
+      if (expectedPlaintext !== undefined && plaintext !== expectedPlaintext) return invalid
       const document = JSON.parse(plaintext)
-      if (!validateDocument(document, userScope)) {
+      if (!validateDocument(document, scope)) {
         return { document: null, status: 'scope_mismatch', valid: false }
       }
-      verifiedGenerations.set(generation, { raw, key: bytesToBase64(key), document: copy(document) })
+      verifiedGenerations.set(generation, { raw, key: keyFingerprint, scope, plaintext })
       return { document, status: 'ready', valid: true }
     } catch (error) {
       if (['offline_storage_timeout', 'offline_scope_invalidated'].includes(error.code)) throw error
@@ -330,11 +356,9 @@ export function createEncryptedOfflineStore({
     const target = pointer.active === 'a' ? 'b' : 'a'
     const key = await getOrCreateKey(transaction)
     const nonce = await transaction.wait('crypto_random', () => cryptoProvider.randomBytes(MOBILE_OFFLINE_NONCE_BYTES))
+    const plaintext = JSON.stringify(document)
     const ciphertext = await transaction.wait('crypto_encrypt', () => cryptoProvider.seal({
-      aad,
-      key,
-      nonce,
-      plaintext: JSON.stringify(document),
+      aad, key, nonce, plaintext,
     }))
     const envelope = JSON.stringify({
       algorithm: 'xchacha20-poly1305',
@@ -345,8 +369,8 @@ export function createEncryptedOfflineStore({
     })
 
     await transaction.wait('generation_write', () => storage.setItem(generationName(target), envelope), true)
-    const verified = await readGeneration(target, key, scope, transaction)
-    if (!verified.valid || JSON.stringify(verified.document) !== JSON.stringify(document)) {
+    const verified = await readGeneration(target, key, scope, transaction, plaintext)
+    if (!verified.valid) {
       await transaction.wait('generation_remove', () => storage.removeItem(generationName(target)), true)
       throw offlineError('offline_storage_readback_failed')
     }

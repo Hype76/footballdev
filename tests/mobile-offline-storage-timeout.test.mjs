@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createEncryptedOfflineStore } from '../apps/mobile-core/src/offlineStorageCore.js'
+import { base64ToBytes, bytesToBase64, createEncryptedOfflineStore } from '../apps/mobile-core/src/offlineStorageCore.js'
 import { developmentSaveStatus } from '../apps/mobile-core/src/developmentSaveStatusCore.js'
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 function harness(ref) {
   const values = new Map(), keys = new Map()
   const blockers = new Map(), calls = []
+  let transformNextSeal
   let writeGate = null, readGate = null, pendingWrites = 0, maximumWrites = 0, mutations = 0
   async function nativeStep(stage) {
     calls.push(stage)
@@ -28,7 +29,12 @@ function harness(ref) {
   // the existing real-cipher suites verify authentication and ciphertext privacy.
   const cryptoProvider = {
     async randomBytes(length) { await nativeStep('crypto_random'); return new Uint8Array(length).fill(1) },
-    async seal({ plaintext }) { await nativeStep('crypto_encrypt'); return new TextEncoder().encode(plaintext) },
+    async seal({ plaintext }) {
+      await nativeStep('crypto_encrypt')
+      const transform = transformNextSeal
+      transformNextSeal = undefined
+      return new TextEncoder().encode(transform ? transform(plaintext) : plaintext)
+    },
     async open({ ciphertext }) { await nativeStep('crypto_decrypt'); return new TextDecoder().decode(ciphertext) },
   }
   const create = () => createEncryptedOfflineStore({ appRole: 'coach', environment: 'test', projectRef: ref, storage,
@@ -43,8 +49,40 @@ function harness(ref) {
     blockNext(stage, skip = 0) { const gate = deferred(); blockers.set(stage, { gate, skip }); return gate },
     blockWrite() { writeGate = deferred(); return writeGate }, blockRead() { readGate = deferred(); return readGate },
     release() { readGate?.resolve(); writeGate?.resolve(); readGate = null; writeGate = null }, maximumWrites: () => maximumWrites,
-    mutations: () => mutations }
+    mutations: () => mutations, replaceNextPlaintext(transform) { transformNextSeal = transform } }
 }
+
+test('encrypted storage reads existing base64 envelopes and rejects malformed alphabet and padding', () => {
+  const input = Uint8Array.from({ length: 24577 }, (_, index) => (index * 43) % 256)
+  for (const size of [1, 2, 3, 24, 32, 3071, 3072, 3073, 12289, 24577]) {
+    const bytes = input.subarray(0, size)
+    const encoded = Buffer.from(bytes).toString('base64')
+    assert.equal(bytesToBase64(bytes), encoded)
+    assert.deepEqual(base64ToBytes(encoded), bytes)
+  }
+  for (const bad of ['', 'abc', 'a===', '=bad', 'ab=c', 'ab\n=', 'ab?=', 'Z✓==']) {
+    assert.throws(() => base64ToBytes(bad), { code: 'offline_storage_corrupt' })
+  }
+})
+
+test('verified records return independent copies and reject different write-readback content', async () => {
+  const f = harness('verifiedreadback')
+  const saved = await f.store.write('coach', { values: { score: 4 } })
+  saved.values.score = 9
+  const read = await f.store.read('coach')
+  assert.equal(read.document.values.score, 4)
+  read.document.values.score = 11
+  assert.equal((await f.store.read('coach')).document.values.score, 4)
+  f.replaceNextPlaintext(value => {
+    const different = JSON.parse(value)
+    different.values.score = 15
+    return JSON.stringify(different)
+  })
+  await assert.rejects(f.store.write('coach', { values: { score: 5 } }), { code: 'offline_storage_readback_failed' })
+  assert.equal((await f.store.read('coach')).document.values.score, 4)
+  await f.store.update('coach', doc => ({ ...doc, values: { score: 6 } }))
+  assert.equal((await f.store.read('coach')).document.values.score, 6)
+})
 
 test('stalled native save releases callers without claiming success or overlapping later writes', async () => {
   const f = harness('assessmenttimeoutwrite')
