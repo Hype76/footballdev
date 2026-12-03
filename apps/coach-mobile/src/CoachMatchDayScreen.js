@@ -1592,6 +1592,15 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     run: () => deleteFixture(serverMatch),
   })
 
+  const openFixturePanel = (nextPanel) => {
+    if (nextPanel === 'formation') {
+      formationReturnPanelRef.current = panel
+      setFormationBoardId('')
+      if (stale && !refreshing && !user.isOfflineProfile) void load()
+    }
+    setPanel(nextPanel)
+  }
+
   const focusedLiveMode = Boolean(match && !fixtureFormOpen && panel === 'live')
 
   return <View style={styles.stack}>
@@ -1631,7 +1640,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     {selectedMatchIsLive && serverMatch && !fixtureFormOpen ? <LiveMatchFollowAction role="coach" matchId={serverMatch.id} textStyle={styles.body} /> : null}
     {!fixtureFormOpen && !match ? <MatchList clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} filter={visibleFilter} loadingOlder={loadingOlder} matches={matches} onLoadOlder={olderMatchOffset !== null && !refreshing && !stale && !user.isOfflineProfile ? loadOlderMatches : null} onOpen={open} selectedId={match?.id} setFilter={(nextFilter) => { setFilter(nextFilter); setFilterChosen(true) }} styles={styles} /> : null}
     {match && !fixtureFormOpen ? <>{!focusedLiveMode ? <><View style={styles.row}><Button compact iconKey="action.back" label="Back to fixtures" onPress={closeFixture} secondary styles={styles} />{canEditCoachFixture({ context, fixture: serverMatch, stale: fixtureChangesBlocked }) ? <Button compact disabled={busy} iconKey="action.edit" label="Edit fixture" onPress={() => { setFixtureFormMatch(serverMatch); setFixtureFormOpen(true); setError(''); setNotice(''); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
-      </View><FixtureHero clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} match={match} styles={styles} /><FixtureNavigation key={match.id} panel={panel} deleteDisabled={busy} onDelete={canDeleteCurrentFixture ? prepareFixtureDeletion : undefined} onChange={(nextPanel) => { if (nextPanel === 'formation') { formationReturnPanelRef.current = panel; setFormationBoardId('') } setPanel(nextPanel) }} styles={styles} /></> : null}
+      </View><FixtureHero clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} match={match} styles={styles} /><FixtureNavigation key={match.id} panel={panel} deleteDisabled={busy} onDelete={canDeleteCurrentFixture ? prepareFixtureDeletion : undefined} onChange={openFixturePanel} styles={styles} /></> : null}
       {reportMatch.status === 'full_time' && !reportMatch.concludedAt && panel === 'overview' ? <View style={styles.stack}><Text style={styles.cardTitle}>Ready for coach review</Text><Text style={styles.body}>Full time has been recorded. Review the result and conclude this match.</Text><Button disabled={busy || reconciling} label="Review and conclude" onPress={() => { setPanel('report'); onRequestScrollTop?.() }} styles={styles} /></View> : null}
       {canCorrectConcludedMatch && panel === 'overview' ? <Button compact disabled={busy} iconKey="action.edit" label="Edit match timeline" onPress={() => { setPanel('timeline'); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
       {panel === 'overview' ? <View style={styles.stack}><View style={styles.card}><Text style={styles.cardTitle}>Fixture details</Text><CoachSavedFormationBoards key={`${user.id}:${context.id}:${match.id}`} context={context} match={match} onEdit={(boardId) => { formationReturnPanelRef.current = 'overview'; setFormationBoardId(boardId); setPanel('formation') }} palette={palette} user={user} /><FixtureDetailRow icon="calendar-month" styles={styles}>{formatFixtureDate(match.matchDate)}</FixtureDetailRow><FixtureDetailRow icon="schedule" styles={styles}>Kick-off: {match.kickoffTimeTbc ? 'TBC' : match.kickoffTime?.slice(0, 5) || 'TBC'}{!match.kickoffTimeTbc && match.arrivalTime ? ` (Arrival ${match.arrivalTime.slice(0, 5)})` : ''}</FixtureDetailRow><FixtureDetailRow icon="place" styles={styles}>{match.venueAddress || match.venueName || 'Venue TBC'}</FixtureDetailRow><ClubKitDisplay clubId={context.clubId || user.clubId} teamId={context.teamId || user.activeTeamId} shirtChoice={match.shirtChoice} textStyle={styles.body} />{match.notes ? <><Text style={styles.fieldLabel}>Match notes</Text><Text selectable style={styles.body}>{match.notes}</Text></> : null}<Text style={styles.meta}>Clock {match.clockMode}, {match.matchDurationMinutes} minutes | Rule {label(match.conclusionRule, 'normal time')}</Text></View>{actions.timerActions.some((item) => item.action === 'start') ? <View style={styles.card}><Text style={styles.cardTitle}>Ready for kick-off?</Text><Text style={styles.body}>Start the match clock and open the live controller.</Text><Button disabled={busy || reconciling} label="Start match" onPress={() => setPending({ kind: 'start-match', label: 'Start match', run: async () => { const detail = await runTimer('start'); setPanel('live'); return detail } })} styles={styles} /></View> : actions.startBlockedReason ? <View style={styles.warning}><Text style={styles.cardTitle}>Not available to start today</Text><Text style={styles.body}>This fixture is scheduled for {formatFixtureDate(match.matchDate)}. It can only be started on that date. If the match has moved, edit the fixture date first.</Text></View> : <Button label="Open Game Mode" onPress={() => setPanel('live')} styles={styles} />}</View> : null}
@@ -1650,6 +1659,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
               onBack={closeFormationWorkspace}
               onMarkerGestureEnd={onMarkerGestureEnd}
               onMarkerGestureStart={onMarkerGestureStart}
+              onRefreshTeam={user.isOfflineProfile ? undefined : load}
+              refreshingTeam={refreshing}
               palette={palette}
               players={players}
               registerBackHandler={registerBackHandler}

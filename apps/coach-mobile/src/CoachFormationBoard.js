@@ -99,6 +99,7 @@ function createStyles(palette, fullScreen = false) {
     heading: { color: palette.textPrimary, fontSize: 20, fontWeight: '900' },
     input: { backgroundColor: palette.surfaceRaised, borderBottomColor: palette.border, borderBottomWidth: 1, color: palette.textPrimary, fontSize: 15, minHeight: 50, paddingHorizontal: 4, paddingVertical: 10 },
     label: { color: palette.textPrimary, fontSize: 14, fontWeight: '900' },
+    loadingNotice: { alignItems: 'center', flex: 1, gap: 10, justifyContent: 'center', padding: 20 },
     modalBackdrop: { backgroundColor: 'rgba(0,0,0,0.62)', flex: 1, justifyContent: 'flex-end' },
     modalKeyboardArea: { flex: 1, justifyContent: 'flex-end' },
     modalPanel: { backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, gap: 12, maxHeight: '88%', padding: 16, paddingBottom: 24 },
@@ -306,7 +307,7 @@ function ScrollSafePressable({ onPress, ...props }) {
 }
 
 
-export function CoachFormationBoard({ context, initialBoardId = '', match = null, matches = [], onBack, onBoardSaved, onMarkerGestureEnd, onMarkerGestureStart, palette, players, refreshingTeam = false, registerBackHandler, stale = false, startNew = false, user }) {
+export function CoachFormationBoard({ context, initialBoardId = '', match = null, matches = [], onBack, onBoardSaved, onMarkerGestureEnd, onMarkerGestureStart, onRefreshTeam, palette, players, refreshingTeam = false, registerBackHandler, stale = false, startNew = false, user }) {
   const matchId = normalize(match?.id)
   const saveInFlight = useRef(false)
   const [saveStage, setSaveStage] = useState('')
@@ -374,6 +375,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   editorSnapshotRef.current = { draft, title, shared }
   const editorRevision = useRef(0)
   const loadSequence = useRef(0)
+  const pendingSummaries = useRef(null)
   const propsRef = useRef({ context, match, user })
   useEffect(() => {
     propsRef.current = { context, match, user }
@@ -474,9 +476,11 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
     void summaries?.catch(() => {})
     const explicitBoard = !currentUser.isOfflineProfile && initialBoardId ? getCoachFormationBoard(currentUser, initialBoardId) : null
     void explicitBoard?.catch(() => {})
+    const deferSummaries = Boolean(initialBoardId || startNew)
+    pendingSummaries.current = summaries && deferSummaries ? { request, promise: summaries } : null
     const remote = currentUser.isOfflineProfile ? null : Promise.all([
       getCoachFormationPresets(currentUser),
-      initialBoardId ? Promise.resolve([]) : summaries,
+      deferSummaries ? Promise.resolve([]) : summaries,
     ])
     void remote?.catch(() => {})
     const newDraftKey = startNew && !initialBoardId ? formationDraftKey('', currentMatch?.id) : ''
@@ -543,7 +547,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       const selectedBoard = selectedId ? await (initialBoardId ? explicitBoard : getCoachFormationBoard(currentUser, selectedId)) : null
       if (!isCurrent()) return
       const validSelected = selectedBoard?.linkedMatchDayId === routeMatchId ? selectedBoard : null
-      if (initialBoardId && validSelected) nextBoards.push(validSelected)
+      if (deferSummaries && validSelected) nextBoards.push(validSelected)
       const refreshedCachedBoard = cachedBoardId === validSelected?.id ? validSelected : null
       const linkedBoard = validSelected
       const attemptedDraft = pendingSave || (restored?.board ? { boardId: restored.board.id, draft: restored.draft, title: restored.title } : null)
@@ -615,7 +619,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       setRefreshPending(false)
       setServerBoardUnavailable(Boolean(cachedBoardUnavailable))
       setLoading(false)
-      if (initialBoardId && summaries) void summaries.then(items => {
+      if (deferSummaries && summaries) void summaries.then(items => {
         if (isCurrent()) setBoards(previous => [...previous.filter(item => !items.some(candidate => candidate.id === item.id)), ...items])
       }).catch(() => {})
       if (!editorChangedDuringRefresh) {
@@ -889,8 +893,18 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
       && [saveDraft, draft].some(candidate => formationContentKey(cachedPending.draft, cachedPending.requestedTitle || cachedPending.title) === formationContentKey(candidate, requestedTitle))
       && cachedPending.submitStartingSquad === saveStartingSquad
       ? cachedPending : null)
-    const competingBoards = matchBoards.filter(candidate => candidate.id !== saveBoard?.id)
-    const saveTitle = previousPendingSave?.title || (normalize(saveBoard?.title).toLowerCase() === requestedTitle.toLowerCase()
+    let competingBoards = matchBoards
+    const summaries = pendingSummaries.current
+    const nameChanged = normalize(saveBoard?.title).toLowerCase() !== requestedTitle.toLowerCase()
+    if (!previousPendingSave && nameChanged && summaries?.request === operation) {
+      setSaveStage('Checking saved board names')
+      const latest = await summaries.promise.catch(() => getCoachFormationBoardSummaries(user, matchId))
+      requireActiveBoard()
+      competingBoards = [...latest, ...matchBoards]
+      setSaveStage('Saving draft on this device')
+    }
+    competingBoards = competingBoards.filter(candidate => candidate.id !== saveBoard?.id)
+    const saveTitle = previousPendingSave?.title || (!nameChanged
       ? requestedTitle : getDistinctFormationTitle(requestedTitle, competingBoards))
     const pendingSave = queuedSave || {
       board: saveBoard || null,
@@ -1185,7 +1199,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
   if (loading || draftScope !== routeScope) return (
     <View style={[styles.workspace, fullScreen && styles.canvas, fullScreen && { height: '100%' }]}>
       {!registerBackHandler && onBack ? <Pressable accessibilityLabel="Back from Formation Board" accessibilityRole="button" onPress={() => void handleBack()} style={styles.topIcon}><Text style={styles.label}>Back</Text></Pressable> : null}
-      <View style={styles.card}><BrandLoader /><Text style={styles.body}>Loading Formation Board...</Text></View>
+      <View accessibilityLiveRegion="polite" style={styles.loadingNotice}><BrandLoader /><Text style={[styles.body, fullScreen && styles.canvasText]}>Loading Formation Board...</Text></View>
     </View>
   )
 
@@ -1272,7 +1286,7 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
 
       <ScrollView style={fullScreen ? styles.canvasAlert : null}>
       {refreshPending || (stale && refreshingTeam) ? <View accessibilityLiveRegion="polite" style={styles.warning}><Text style={styles.label}>Refreshing Formation Board</Text><Text style={styles.body}>Your saved board is shown while the latest information loads. Editing and saving are temporarily unavailable.</Text></View> : null}
-      {!hasEditAuthority && !(stale && refreshingTeam) ? <View style={styles.warning}><Text style={styles.label}>Viewing only</Text><Text style={styles.body}>{offlineViewing ? 'Viewing saved Formation Boards. Connect to refresh or make changes.' : stale ? 'Refresh the Team data before editing, saving or sharing this Formation Board.' : 'Coach or manager plan access is required to edit, save or share this Formation Board.'}</Text></View> : null}
+      {!hasEditAuthority && !(stale && refreshingTeam) ? <View style={styles.warning}><Text style={styles.label}>Viewing only</Text><Text style={styles.body}>{offlineViewing ? 'Viewing saved Formation Boards. Connect to refresh or make changes.' : stale ? 'Refresh the Team data before editing, saving or sharing this Formation Board.' : 'Coach or manager plan access is required to edit, save or share this Formation Board.'}</Text>{stale && onRefreshTeam ? <Pressable accessibilityRole="button" onPress={onRefreshTeam} style={styles.topIcon}><Text style={styles.count}>Refresh team data</Text></Pressable> : null}</View> : null}
       {hasEditAuthority && !refreshPending && board?.isLocked ? <View style={styles.warning}><Text style={styles.label}>Saved lineup</Text><Text style={styles.body}>This saved board is a snapshot. Open Options and choose New board to create another lineup.</Text></View> : null}
       {localState === 'failed' ? <Text accessibilityRole="alert" style={styles.body}>Changes could not be protected on this device. Keep this screen open and save to the match when connected.</Text> : null}
       {serverBoardUnavailable ? <View style={styles.warning}><Text style={styles.heading}>Board unavailable</Text><Text style={styles.body}>The saved board is no longer available to this account. Cached content cannot be edited or sent.</Text></View> : null}

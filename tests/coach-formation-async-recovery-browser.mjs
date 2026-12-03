@@ -63,7 +63,7 @@ const entry = `
     const [scopeId, setScopeId] = React.useState('a')
     const [revision, setRevision] = React.useState(0)
     const [visible, setVisible] = React.useState(true)
-    const [stale, setStale] = React.useState(false)
+    const [stale, setStale] = React.useState(scenario === 'new-from-tab')
     const backHandler = React.useRef(null)
     const match = matches[matchId]
     return <View>
@@ -80,6 +80,7 @@ const entry = `
         matches={[]}
         initialBoardId={scenario === 'explicit-independent' ? 'board-a' : ''}
         startNew={scenario === 'new-from-tab'}
+        onRefreshTeam={() => setStale(false)}
         onBack={() => { window.__formationTest.backCount = (window.__formationTest.backCount || 0) + 1; setVisible(false) }}
         palette={palette}
         players={[{ id: 'player-1', playerName: 'Player One', shirtNumber: 1 }]}
@@ -158,7 +159,7 @@ const dataMock = `
     }
     if (state.mode === 'new-from-tab') {
       state.serverBoards ||= [board('old-a', 'Starting lineup', 'match-a'), board('old-b', 'Starting lineup (1)', 'match-a')]
-      return state.serverBoards
+      return new Promise(resolve => { state.boardResolvers[call] = () => resolve(state.serverBoards) })
     }
     if (state.mode === 'multiple') {
       if (!state.serverBoards) state.serverBoards = [board('board-a', 'Board A', 'match-a'), board('board-b', 'Board B', 'match-a'), board('board-c', 'Board C', 'match-b')]
@@ -352,15 +353,21 @@ try {
     const fixtureScreen = await readFile(path.join(rootDir, 'apps/coach-mobile/src/CoachMatchDayScreen.js'), 'utf8')
     assert.match(fixtureScreen, /initialBoardId=\{formationBoardId\}\s+startNew=\{!formationBoardId\}/)
     assert.equal(await readPlanTitle(), 'Team A v Opponent A')
+    await page.getByText('Viewing only', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).count(), 0)
+    await page.getByRole('button', { name: 'Refresh team data', exact: true }).click()
     await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).click()
     await page.getByRole('button', { name: /#1 Player One.*Add/ }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByLabel('Formation plan title', { exact: true }).fill('Starting lineup')
     await page.getByRole('button', { name: 'Save to match', exact: true }).click()
+    await page.getByText('Checking saved board names...', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
+    await page.evaluate(() => window.__formationTest.boardResolvers[1]())
     await page.getByRole('dialog', { name: 'share options', exact: true }).waitFor({ state: 'hidden' })
     const result = await page.evaluate(() => window.__formationTest.serverBoards.map(({ id, title }) => [id, title]))
     assert.deepEqual(result, [['old-a', 'Starting lineup'], ['old-b', 'Starting lineup (1)'], ['board-created-1', 'Starting lineup (2)']])
-    console.log('PASS: Formation opens blank and a repeated title adds a new board without changing previous lineups')
+    console.log('PASS: a new pitch displays before saved names arrive, stale access stays read-only until refreshed, and a repeated title creates a separate board')
   } else if (process.env.FORMATION_ASYNC_SCENARIO === 'explicit-independent') {
     await page.getByLabel('Formation pitch', { exact: true }).waitFor({ timeout: 5000 })
     assert.equal(await page.evaluate(() => window.__formationTest.boardCalls), 1)
