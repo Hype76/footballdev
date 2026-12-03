@@ -33,10 +33,13 @@ const entry = `
   const contexts=[context];
   window.navigations=[];
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
-  function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState((window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
+  function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
+    const lastFixture=React.useRef('');
+    const tabPress=React.useRef(0);
+    window.openMatchDayTab=()=>{setTarget({fromMatchDayTab:true,fixtureId:lastFixture.current,requestId:'tab-'+(++tabPress.current)});setShow(true)};
     useCoachMatchDayBackgroundSync({user,contexts,enabled:!show});
     return show?<View style={{padding:16,backgroundColor:createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens.background,minHeight:'100vh'}}><CoachMatchDayScreen user={user} context={context} palette={createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens}
-      matchDayTarget={target} onMatchDayTargetHandled={()=>setTarget(null)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}/></View>:<div>Home</div>;}
+      matchDayTarget={target} onMatchDayViewed={id=>{lastFixture.current=id}} onMatchDayUnavailable={id=>{window.unavailableFixture=id;if(lastFixture.current===id)lastFixture.current=''}} onMatchDayTargetHandled={id=>setTarget(current=>current?.requestId===id?null:current)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}/></View>:<div>Home</div>;}
   createRoot(document.getElementById('root')).render(<App/>);
 `
 const implemented = new Set(['createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
@@ -135,6 +138,47 @@ try {
   const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)})
   await page.route('http://localhost:9876/**',route=>route.fulfill({contentType:'text/html',body:'<html style="scrollbar-gutter:stable"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>'}))
   const mount = async()=>{await page.goto('http://localhost:9876/');if(process.argv.includes('--layout-only'))await page.evaluate(()=>window.startListOnly=true);if(process.argv.includes('--performance-only'))await page.evaluate(()=>window.performanceTest=true);if(process.argv.includes('--volunteers-only'))await page.evaluate(()=>{window.volunteerRefreshTest=true;window.detailDelay=true});if(process.argv.includes('--denial-only'))await page.evaluate(()=>{if(localStorage.getItem('denyFixture')==='1'){window.detailFailure=true;window.detailFailureMessage='permission denied'}});await page.addScriptTag({content:result.outputFiles[0].text})}
+  const verifyTabResume = async () => {
+    await page.goto('http://localhost:9876/')
+    await page.evaluate(() => {
+      localStorage.clear()
+      window.tabResumeTest = true
+      const fixture = { id:'fixture', clubId:'club', teamId:'team', teamName:'FP TEST', opponent:'Visitors',
+        homeAway:'away', status:'scheduled', currentMatchPhase:'not_started', timerStatus:'not_started',
+        matchDate:'2099-09-19', matchDurationMinutes:70, clockMode:'fixed', events:[], squadDecisions:[] }
+      localStorage.setItem('server', JSON.stringify(fixture))
+      localStorage.setItem('resources', JSON.stringify({ resources:{ matchDayList:[fixture], matchDayDetail:fixture, matchDayPlayers:[] } }))
+    })
+    await page.addScriptTag({ content:result.outputFiles[0].text })
+    const upcoming = page.getByRole('button',{name:'Upcoming',exact:true})
+    const back = page.getByRole('button',{name:'Back to fixtures',exact:true})
+    const row = page.getByLabel('Visitors versus FP TEST')
+    await row.waitFor()
+    assert.equal(await upcoming.getAttribute('aria-selected'),'true')
+    assert.equal(await back.count(),0,'A previous session snapshot must not open by itself')
+    await row.click()
+    await back.waitFor()
+    await back.click()
+    await row.waitFor()
+    await page.evaluate(()=>window.openMatchDayTab())
+    await back.waitFor()
+    await page.evaluate(()=>window.leaveMatch())
+    await page.getByText('Home',{exact:true}).waitFor()
+    await page.evaluate(()=>window.openMatchDayTab())
+    await back.waitFor()
+    await page.evaluate(()=>{window.detailFailure=true;window.detailFailureMessage='This match day is not linked to your active Team.';window.leaveMatch()})
+    await page.getByText('Home',{exact:true}).waitFor()
+    await page.evaluate(()=>window.openMatchDayTab())
+    await page.waitForFunction(()=>window.unavailableFixture==='fixture', undefined, {timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>({failure:window.detailFailure, detailStarted:window.detailStarted, unavailable:window.unavailableFixture, body:document.body.innerText.slice(0,900)})));throw error})
+    await upcoming.waitFor({timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>({failure:window.detailFailure, unavailable:window.unavailableFixture, body:document.body.innerText.slice(0,1500)})));throw error})
+    assert.equal(await upcoming.getAttribute('aria-selected'),'true')
+    assert.equal(await back.count(),0,'An unavailable remembered fixture must leave the list open')
+    assert.deepEqual(errors,[])
+    console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
+  }
+  if(process.argv.includes('--tab-resume-only')) {
+    await verifyTabResume()
+  } else {
   await mount()
   if(process.argv.includes('--volunteers-only')) {
     await page.getByRole('button',{name:'Volunteers',exact:true}).click()
@@ -600,5 +644,7 @@ try {
   assert.deepEqual(errors,[])
   console.log('PASS actual Coach Match Day screen and hooks: offline goal remains enabled, survives reload, syncs exactly once, and another goal syncs after leaving Match Day.')
   }
+  }
+  if (process.argv.length === 2) await verifyTabResume()
   }
 } finally {await browser.close()}

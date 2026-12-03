@@ -6,6 +6,21 @@ export function formationDraftKey(boardId = '', matchId = '') {
   return boardId ? `board:${boardId}` : matchId ? `match:${matchId}` : 'standalone:new'
 }
 
+export function getDistinctFormationTitle(title, boards) {
+  const requested = text(title)
+  const taken = new Set(boards.map(board => text(board.title).toLowerCase()))
+  if (!taken.has(requested.toLowerCase())) return requested
+  const unnumbered = requested.replace(/ \(\d+\)$/, '')
+  const base = taken.has(unnumbered.toLowerCase()) ? unnumbered : requested
+  let number = 1
+  while (true) {
+    const suffix = ' (' + number + ')'
+    const candidate = Array.from(base).slice(0, 120 - suffix.length).join('').trimEnd() + suffix
+    if (!taken.has(candidate.toLowerCase())) return candidate
+    number += 1
+  }
+}
+
 // Compare the editable content, not transport version numbers or object key order.
 export function formationContentKey(draft, title) {
   const player = (item) => [item.playerId, item.displayName, text(item.shirtNumber)]
