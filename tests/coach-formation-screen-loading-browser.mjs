@@ -36,7 +36,7 @@ const entry = `
   function App() {
     const [dark, setDark] = React.useState(false)
     window.__screenTest.setDark = setDark
-    const palette = ${JSON.stringify(scenario)} === 'theme' ? { background: dark ? '#0b1110' : '#f5f8f6', textPrimary: dark ? '#f6fbf8' : '#101828', textSecondary: dark ? '#d7e3dc' : '#4b5f55', border: '#66766d', isDark: dark } : fallbackPalette
+    const palette = ${JSON.stringify(scenario)} === 'theme' ? { background: dark ? '#0b1110' : '#f5f8f6', textPrimary: dark ? '#f6fbf8' : '#101828', textSecondary: dark ? '#d7e3dc' : '#4b5f55', border: '#66766d', accentText: dark ? '#a7c9ff' : '#154472', isDark: dark } : fallbackPalette
     const [revision, setRevision] = React.useState(0)
     const [scope, setScope] = React.useState('a')
     const [visible, setVisible] = React.useState(true)
@@ -62,7 +62,7 @@ const entry = `
 
 const boardMock = `
   import React from 'react'
-  export function CoachFormationBoard({ initialBoardId, players, stale, onBack, registerBackHandler }) {
+  export function CoachFormationBoard({ initialBoardId, match, players, stale, onBack, registerBackHandler, startNew }) {
     const [edits, setEdits] = React.useState(0)
     React.useEffect(() => registerBackHandler?.(onBack), [registerBackHandler, onBack])
     React.useEffect(() => {
@@ -72,6 +72,8 @@ const boardMock = `
     return <div aria-label="Screen formation board">
       <span>{stale ? 'Cached screen data' : 'Live screen data'}</span>
       <span>{initialBoardId || 'New board'}</span>
+      <span>{startNew ? (match ? 'Start a new fixture lineup' : 'Start a standalone board') : 'Open saved board'}</span>
+      <button onClick={onBack}>Back to picker</button>
       <span>{players[0]?.playerName || 'No player'}</span>
       <button disabled={stale} onClick={() => setEdits(value => value + 1)}>Local board edit {edits}</button>
     </div>
@@ -113,6 +115,7 @@ const mocks = [
   [/coachMatchDayData$/, `export const getCoachMatchDayList = async () => []; export const normalizeCoachMatchDay = value => value`],
   [/coachFormationBoardData$/, `export const getCoachFormationBoardSummaries = async () => []`],
   [/coachPlayersData$/, `export const getCoachPlayerList = async () => []`],
+  [/^@expo\/vector-icons\/MaterialIcons$/, `import React from 'react'; export default ({name}) => <span aria-hidden="true" data-icon={name}>{{"expand-more":"⌄","expand-less":"⌃","chevron-right":"›","add-circle-outline":"⊕","folder-open":"▱"}[name]}</span>`],
   [/BrandLoader$/, `export const BrandLoader = () => null`],
   [/coachFriendlyErrors$/, `export const getCoachFriendlyError = error => error.message`],
 ]
@@ -156,9 +159,10 @@ try {
     const title = page.getByText('Choose a match', { exact: true })
     await title.waitFor()
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="coach-formation-workspace"]')).backgroundColor === 'rgb(245, 248, 246)')
-    assert.equal(await title.evaluate(el => getComputedStyle(el).color), 'rgb(16, 24, 40)')
+    assert.equal(await title.evaluate(el => getComputedStyle(el).color), 'rgb(75, 95, 85)')
     assert.equal(await page.getByText('Back', { exact: true }).evaluate(el => getComputedStyle(el).color), 'rgb(16, 24, 40)')
     await mkdir('outputs/formation-picker-theme', { recursive: true })
+    await page.waitForFunction(() => document.querySelector('[data-testid="coach-formation-workspace"]').getBoundingClientRect().top < 80)
     await page.screenshot({ path: 'outputs/formation-picker-theme/light.png' })
     await chooseMatch('Team v Opponent')
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="coach-formation-workspace"]')).backgroundColor === 'rgb(10, 108, 47)')
@@ -168,19 +172,30 @@ try {
     assert.equal(await background(), 'rgb(245, 248, 246)')
     await page.evaluate(() => window.__screenTest.setDark(true))
     await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="coach-formation-workspace"]')).backgroundColor === 'rgb(11, 17, 16)')
-    assert.equal(await title.evaluate(el => getComputedStyle(el).color), 'rgb(246, 251, 248)')
+    assert.equal(await title.evaluate(el => getComputedStyle(el).color), 'rgb(215, 227, 220)')
     await page.screenshot({ path: 'outputs/formation-picker-theme/dark.png' })
     console.log('PASS: match picker follows light/dark palette, board stays green, and Back restores picker colours')
   } else if (scenario === 'saved-category') {
     const category = page.getByRole('button', { name: 'Saved formation boards' })
     await category.waitFor()
     assert.equal(await page.evaluate(() => window.__screenTest.resourceCalls), 2)
+    await page.getByRole('heading', { name: 'Standalone boards' }).waitFor()
+    await page.getByRole('heading', { name: 'Choose a match' }).waitFor()
+    await category.locator('[data-icon="expand-more"]').waitFor()
     await category.click()
+    await category.locator('[data-icon="expand-less"]').waitFor()
     await page.getByRole('heading', { name: 'Simon - 30-11-26' }).waitFor()
     assert.equal(await page.getByText('Private match lineup', { exact: true }).count(), 0)
     await page.getByRole('button', { name: 'Training board' }).click()
     await page.getByText('standalone-coach-a', { exact: true }).waitFor()
-    console.log('PASS: saved category loads on demand, groups by creator and date, and opens the chosen standalone board')
+    await page.getByText('Open saved board', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Back to picker' }).click()
+    await chooseMatch('Team v Opponent')
+    await page.getByText('Start a new fixture lineup', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Back to picker' }).click()
+    await page.getByRole('button', { name: 'New standalone board' }).click()
+    await page.getByText('Start a standalone board', { exact: true }).waitFor()
+    console.log('PASS: picker distinguishes expandable saved boards from the two ways to start a fresh board')
   } else if (scenario === 'stable') {
     await chooseMatch('Team v Opponent')
     await page.getByText('Live screen data', { exact: true }).waitFor()

@@ -5,9 +5,11 @@ import { createCoachScrollBounds } from '../apps/coach-mobile/src/coachScrollBou
 
 const coachApp = await readFile(new URL('../apps/coach-mobile/App.js', import.meta.url), 'utf8')
 
-test('Coach form routes avoid the iOS and Android keyboards without double-adjusting insets', () => {
+test('Coach uses the native Android keyboard resize and applies root keyboard padding on iOS', async () => {
+  const config = await readFile(new URL('../apps/mobile-core/appConfig.cjs', import.meta.url), 'utf8')
+  assert.match(config, /softwareKeyboardLayoutMode: 'resize'/)
   assert.match(coachApp, /import \{[^}]*\bKeyboardAvoidingView,[^}]*\} from 'react-native'/)
-  assert.match(coachApp, /<KeyboardAvoidingView[\s\S]*behavior=\{Platform\.OS === 'ios' \? 'padding' : 'height'\}[\s\S]*enabled=\{Platform\.OS === 'ios' \|\| Platform\.OS === 'android'\}[\s\S]*style=\{styles\.keyboardShell\}/)
+  assert.match(coachApp, /<KeyboardAvoidingView[\s\S]*behavior="padding"[\s\S]*enabled=\{Platform\.OS === 'ios'\}[\s\S]*style=\{styles\.keyboardShell\}/)
   assert.match(coachApp, /<KeyboardAvoidingView[\s\S]*<ScrollView[\s\S]*<CoachRoute[\s\S]*<\/ScrollView>[\s\S]*<PrimaryNavigation[\s\S]*<CoachQuickActions[\s\S]*<\/KeyboardAvoidingView>/)
   assert.match(coachApp, /automaticallyAdjustKeyboardInsets=\{false\}/)
   assert.match(coachApp, /keyboardDismissMode=\{Platform\.OS === 'ios' \? 'interactive' : 'on-drag'\}/)
