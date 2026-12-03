@@ -100,7 +100,7 @@ const dataMock = `
 const mocks = [
   [/^\.\/supabase$/, `export const supabase={storage:{from:()=>({getPublicUrl:()=>({data:{publicUrl:''}})})}}`],
   [/mobileKitImageStorage$/, `export const mobileKitImageStorage={resolve:async uri=>uri}`],
-  [/coachFormationBoardData$/, `export const getCoachFormationBoards=async()=>[];export const deleteCoachFormationBoard=async()=>{throw new Error('No saved boards in this fixture')}`],
+  [/coachFormationBoardData$/, `export const getCoachFormationBoardSummaries=async()=>[];export const getCoachFormationBoard=async()=>null;export const deleteCoachFormationBoard=async()=>{throw new Error('No saved boards in this fixture')}`],
   // Kit rendering and permissions have their own browser and database checks.
   [/ClubKitDisplay(?:\.js)?$/, 'export const ClubKitDisplay=()=>null;'],
   [/coachSquadTemplateData$/, 'export const createCoachSquadTemplateStore=()=>async()=>[];'],

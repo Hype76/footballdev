@@ -46,6 +46,22 @@ export async function getCoachFormationBoards(user) {
   return array(data).map(normalizeCoachFormationBoard).filter(Boolean)
 }
 
+async function readCoachFormationBoards(user, mode, options = {}) {
+  assertFormationRead(user)
+  const data = await rpc('coach_formation_board_read', {
+    target_team_id: user.activeTeamId,
+    read_mode: mode,
+    target_board_id: options.boardId || null,
+    target_match_id: options.matchId || null,
+    created_since: options.createdSince || null,
+  })
+  return array(data).map(normalizeCoachFormationBoard).filter(Boolean)
+}
+
+export const getCoachFormationBoardSummaries = (user, matchId = '') => readCoachFormationBoards(user, 'summaries', { matchId })
+export const getCoachFormationBoard = async (user, boardId) => (await readCoachFormationBoards(user, 'exact', { boardId }))[0] || null
+export const getCoachFormationRecoveryCandidates = (user, matchId, createdSince) => readCoachFormationBoards(user, 'recovery', { matchId, createdSince })
+
 export async function createCoachFormationBoard(user, match, draft, title) {
   assertFormationWrite(user)
   const data = await rpc('create_formation_board_v2', {

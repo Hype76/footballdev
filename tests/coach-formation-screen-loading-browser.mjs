@@ -111,7 +111,7 @@ const mocks = [
   [/mobileResourceCache$/, resourceMock],
   [/^\.\/offline$/, offlineMock],
   [/coachMatchDayData$/, `export const getCoachMatchDayList = async () => []; export const normalizeCoachMatchDay = value => value`],
-  [/coachFormationBoardData$/, `export const getCoachFormationBoards = async () => []`],
+  [/coachFormationBoardData$/, `export const getCoachFormationBoardSummaries = async () => []`],
   [/coachPlayersData$/, `export const getCoachPlayerList = async () => []`],
   [/BrandLoader$/, `export const BrandLoader = () => null`],
   [/coachFriendlyErrors$/, `export const getCoachFriendlyError = error => error.message`],
