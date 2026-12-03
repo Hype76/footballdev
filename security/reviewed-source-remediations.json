@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "5f2f486f12a2a9d7b6ffbf8b2e56d32fa912b9d10d8c79ab522c94ee42839f96",
+    "scripts/security-verify-reviewed-backports.mjs": "011e0b5e80d55f36e7b4f7b7e68ba1800c915ad16618c3d658163eb2b82150dd",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -788,7 +788,7 @@
     "security/backport-requalification.json": "95f1b5c782335dea22aee6223bbf1426cfe5f2e281dc30e5076f4c7ad0177a91",
     "scripts/security-maintained-release-gate.mjs": "3c6a6d72487860850662ac96a8d8e248452087feef2bfd87670a4a191ebefe6f",
     "scripts/security-netlify-build.mjs": "addebe95880ca66b90fe784f68cc23a61d67cf9e4482f8af1ed87f98d54243f6",
-    "tests/security-maintained-source.test.mjs": "ea3720ea9d4aa786c5be9065a1957b95a2f63cb63b833b7be2f5a21ec26b64ca",
+    "tests/security-maintained-source.test.mjs": "bca4bb2a744b93cc14c1c1e3dbb885caadf951303e734e58a5b6d4ca668cbfc9",
     "netlify.toml": "24355fc9ade642f0468a30288ad52230672cd58b0166a03b9cbca5ba668fca8d",
     "security/maintained-source-policy.json": "2fc949ac983dec2fc4104ea0aed4b15d97ae4775a65938e1536bce60fdc44a44",
     "tests/security-m3-governance.test.mjs": "1e1134b46175e6b8a5fcfd853dc85ae0a74393bdb99cfddba6945de4c5114e20",
@@ -797,7 +797,7 @@
     "security/patches/glob-7.2.3-minimatch11.patch": "0521132b1174bc849cb0c95ef463c84eead81a5b3ecd54369aba7eb1a86a7273",
     "tests/security-glob-compatibility.test.mjs": "8ca1569dd36740d9b19275138a3b6d1534cdcb8cf8b81614ddcc1d1d2fd0c8cb",
     "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835",
-    "scripts/tar8-consumer-compatibility.mjs": "581b6b2e861fb634b833d8356e1b16a0d6e7867c83ab22454eb257693aedcc38",
+    "scripts/tar8-consumer-compatibility.mjs": "58d115e5b6e0bbcf0f30bb8b27f193916913361fd696087a3cf02c1b1db98365",
     "security/tar8-consumer-compatibility.json": "8ba759955e69eadb8d7a6cb5dc4d95d920dc78b217bf7b3d9cac9d8855872155",
     "security/patches/tar8-node-pre-gyp-2.0.3.patch": "9639e71c3be3c1cb7fb3e001750e4d992d5a1a73f6d514c267550e5e7e73d912",
     "security/patches/tar8-expo-cli-54.0.27.patch": "4206484c33a30cdf86466a57d8492d69c80cf6496d381790cf92943ead345580",
@@ -2703,7 +2703,7 @@
       "security/maintained-source-policy.json": "2fc949ac983dec2fc4104ea0aed4b15d97ae4775a65938e1536bce60fdc44a44",
       "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
       "tests/security-backport-runtime.test.mjs": "11e090c33300b075c7438923fdee8967e89b834d821ac70e2cb0adcce1c830ef",
-      "tests/security-maintained-source.test.mjs": "ea3720ea9d4aa786c5be9065a1957b95a2f63cb63b833b7be2f5a21ec26b64ca",
+      "tests/security-maintained-source.test.mjs": "bca4bb2a744b93cc14c1c1e3dbb885caadf951303e734e58a5b6d4ca668cbfc9",
       "tests/security-reviewed-backports.test.mjs": "b40b2e6360d001ec0c5d0d9935904c1e35f95aba2442017a8e28827a049b12af",
       "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835",
       "supabase/migrations/20261117173402_adult_player_status_authority_transaction.sql": "5fa2f20cf8b5a6fd5b1426b3a0c4dc3beda742a3f146ec238704c1b9bde9956a",
@@ -4364,9 +4364,10 @@
     "playerHomeMatchdaySaved20261202": "User-requested Home fixture links open the selected Matchday fixture. Prefetch and retain Player fixture details in the existing encrypted account-scoped phone store, show saved details immediately while refreshing, preserve Calendar event routing and current account, team, role and plan permissions. Football Player 1.5.0 Android and iPhone OTA only. Exact independent source review, maintained dependency controls, required tests and release checks remain in effect.",
     "nodeForgeAdvisoryMetadata20261202": "Requalify the official 1 December withdrawal of duplicate GHSA-86w9-cpqp-85rv and retain live verification of canonical GHSA-2g46-22mc-6gwp, CVE-2026-85393. Both describe node-forge through 1.4.0, fixed by official 1.4.1; both installed official node-forge 1.4.4 trees remain unchanged. No new advisory acceptance, dependency change or security-policy relaxation. Fresh independent source review and existing full compatibility and release checks are required.",
     "toolingCompatibility20261202": "Steve explicitly approved fast-xml-parser5.12.1, tar8.0.5, terser5.51.4 and ws6.2.7/7.5.14/8.23.1 across existing graphs after overnight advisories blocked release. Exact registry-derived consumer migrations preserve node-pre-gyp2.0.3 and ExpoCLI54.0.27 archive handling, with official tar8 bytes unchanged. Install lifecycle execution is held until independent source acceptance and root compatibility provisioning. No new advisory acceptance, SDK or native-runtime change.",
-    "coachPendingDraftScope": "Coach background Development sync inspects one committed encrypted snapshot and only syncs teams with pending authorised work. Coach 1.5.0 OTA only, no dependency or native runtime change."
+    "coachPendingDraftScope": "Coach background Development sync inspects one committed encrypted snapshot and only syncs teams with pending authorised work. Coach 1.5.0 OTA only, no dependency or native runtime change.",
+    "tarLatestPublicationReview": "Reviewed the official tar 8.1.0 release and registry revision d91968321ecaed7a2d014465a919a16898beb627. It is observed only. The installed tar 8.0.5 and exact consumer patches are unchanged. All four fresh registry audit scopes reported zero vulnerabilities. The gate still rejects any change to the observed latest release, installed artifacts or accepted advisories."
   },
-  "releasePreparationSha256": "f3b198ba09a4503e6138fb84c9a310571ff174ebf87c829a677782259dc41c7f",
+  "releasePreparationSha256": "63ddb46160604ea30727cf58b274fc0e722414585c81c06085de7bab211b7119",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
