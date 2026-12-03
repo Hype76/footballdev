@@ -119,6 +119,7 @@ for (const name of ['useCoachDevelopmentSync', 'useCoachMatchDayBackgroundSync']
   useEffect: callback => { cleanup = callback() }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
   setInterval: () => 1, clearInterval() {},
   subscribeDevelopmentSync: () => () => {}, syncCoachDevelopmentDrafts: async () => { reads++; completed.resolve() },
+  getPendingCoachDevelopmentContexts: async () => [context.id],
   getPendingCoachMatchDays: async () => { reads++; completed.resolve(); return [] },
  }
  const hook = new Function(...Object.keys(dependencies), source + '; return ' + name)(...Object.values(dependencies))
