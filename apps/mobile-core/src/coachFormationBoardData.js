@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { readMobileResource } from './mobileResourceCache'
 import {
   array,
   buildCoachFormationBoardCreatePayload,
@@ -32,9 +33,11 @@ async function rpc(name, params) {
 
 export async function getCoachFormationPresets(user) {
   assertFormationRead(user)
-  const { data, error } = await supabase.from('formation_board_presets').select('*').eq('registry_version', 1).eq('readiness_state', 'ready').order('sort_order', { ascending: true })
-  if (error) throw error
-  return (data || []).map(normalizeCoachFormationPreset)
+  return readMobileResource(user, 'coach:formation-presets', async () => {
+    const { data, error } = await supabase.from('formation_board_presets').select('*').eq('registry_version', 1).eq('readiness_state', 'ready').order('sort_order', { ascending: true })
+    if (error) throw error
+    return (data || []).map(normalizeCoachFormationPreset)
+  }, { maxAgeMs: 5 * 60 * 1000 })
 }
 
 export async function getCoachFormationBoards(user) {

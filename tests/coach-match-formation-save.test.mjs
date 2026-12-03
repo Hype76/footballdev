@@ -19,7 +19,8 @@ globalThis.__matchFormationRpc = { rpc: async (name, params) => {
 const source = (await readFile(sourceUrl, 'utf8'))
   .replace("import { supabase } from './supabase'", 'const supabase = globalThis.__matchFormationRpc')
   .replaceAll("'./coachFormationBoardPayload.js'", JSON.stringify(new URL('../apps/mobile-core/src/coachFormationBoardPayload.js', import.meta.url).href))
-const { saveCoachMatchFormationBoard } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
+  .replace("'./mobileResourceCache'", JSON.stringify(new URL('../apps/mobile-core/src/mobileResourceCache.js', import.meta.url).href))
+const { getCoachFormationPresets, saveCoachMatchFormationBoard } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
 const user = { id: 'coach', clubId: 'club', activeTeamId: 'team', roleRank: 30, hasActivePlanAccess: true }
 const match = { id: 'match-a', teamName: 'Team', opponent: 'Visitors' }
 const draft = { gameFormat: '11v11', presetKey: '11v11-custom', placements: [{ playerId: 'one', x: 0.5, y: 0.5 }], bench: [], customSlots: [{ id: 'custom-1', x: 0.42, y: 0.88 }] }
@@ -82,4 +83,18 @@ test('atomic RPC failures are surfaced without any follow-up publish or withdraw
   try { await assert.rejects(saveCoachMatchFormationBoard(user, match, null, draft, 'Lineup', true), /version_conflict/) }
   finally { failure = null }
   assert.equal(calls.length, 1)
+})
+
+test('repeated board opens reuse ready presets while a different team keeps a separate read', async () => {
+  let reads = 0
+  globalThis.__matchFormationRpc.from = () => {
+    reads += 1
+    const query = { select: () => query, eq: () => query, order: async () => ({ data: [], error: null }) }
+    return query
+  }
+  await Promise.all([getCoachFormationPresets(user), getCoachFormationPresets(user)])
+  for (let open = 0; open < 10; open += 1) await getCoachFormationPresets(user)
+  assert.equal(reads, 1)
+  await getCoachFormationPresets({ ...user, activeTeamId: 'other-team' })
+  assert.equal(reads, 2)
 })

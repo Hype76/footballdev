@@ -16,7 +16,6 @@ import {
 } from './coachOperationalData'
 import { supabase } from './supabase'
 import { getCoachParentLinks } from './coachParentContactsData'
-import { getCoachPlayerStats } from './coachPlayerStatsData'
 
 function normalize(value) {
   return String(value ?? '').trim()
@@ -88,7 +87,7 @@ export async function getCoachPlayerDetail(user, playerId) {
   assertCoachOperationalRead(user, { requiresTeam: true })
   const normalizedPlayerId = normalize(playerId)
   if (!normalizedPlayerId) throw new Error('Choose a Player.')
-  const [playerResult, evaluationsResult, fieldsResult, sessionsResult] = await Promise.all([
+  const [playerResult, evaluationsResult, fieldsResult, sessionsResult, linksResult] = await Promise.all([
     supabase
       .from('players')
       .select('*')
@@ -116,6 +115,9 @@ export async function getCoachPlayerDetail(user, playerId) {
       .eq('player_id', normalizedPlayerId)
       .order('created_at', { ascending: false })
       .limit(30),
+    getCoachParentLinks(user, normalizedPlayerId)
+      .then(links => ({ links, error: '' }))
+      .catch(() => ({ links: [], error: 'Parent access status could not be loaded. Refresh before sending an invite or changing contacts.' })),
   ])
   const firstError = playerResult.error || evaluationsResult.error || fieldsResult.error || sessionsResult.error
   if (firstError) throw firstError
@@ -132,22 +134,12 @@ export async function getCoachPlayerDetail(user, playerId) {
       })
     })
     .filter((session) => session.id)
-  const [linksResult, statsResult] = await Promise.all([
-    getCoachParentLinks(user, normalizedPlayerId)
-      .then((links) => ({ links, error: '' }))
-      .catch(() => ({ links: [], error: 'Parent access status could not be loaded. Refresh before sending an invite or changing contacts.' })),
-    getCoachPlayerStats(user, normalizedPlayerId)
-      .then((stats) => ({ stats, error: '' }))
-      .catch(() => ({ stats: null, error: 'Match stats could not be loaded. Please try again.' })),
-  ])
   return Object.freeze({
     evaluations: (evaluationsResult.data || []).map(normalizeCoachPlayerEvaluation),
     fields: (fieldsResult.data || []).map(normalizeCoachPlayerField),
     player: normalizePlayerForUser(playerResult.data, user),
     parentLinks: linksResult.links,
     parentLinksError: linksResult.error,
-    matchStats: statsResult.stats,
-    matchStatsError: statsResult.error,
     sessions,
   })
 }

@@ -53,6 +53,7 @@ import {
   getCoachPlayerMutationPolicy,
 } from '../../mobile-core/src/coachPlayersCore'
 import { getCoachClubPlayerTypes, getCoachPlayerDetail, getCoachPlayerList, saveCoachPlayer } from '../../mobile-core/src/coachPlayersData'
+import { getCoachPlayerStats } from '../../mobile-core/src/coachPlayerStatsData'
 import { getCoachAdultPlayerLinkStatus, getCoachParentLinks, revokeCoachParentAccess, sendCoachAdultPlayerSetupInvite, sendCoachParentInvite } from '../../mobile-core/src/coachParentContactsData'
 import { sendNewMatchdayParentInvites } from '../../mobile-core/src/coachParentAutoInvite'
 import { getCoachParentInviteStatus } from '../../mobile-core/src/coachParentInviteStatus'
@@ -286,11 +287,11 @@ function operationalAccessDenied(error) {
   return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
-async function loadCoachOfflineDetail({ user, context, resourceKey, load, validate, isCurrent, allowOffline = true, onCurrent, onOffline, onDenied, onSaveError }) {
+async function loadCoachOfflineDetail({ user, context, resourceKey, resourceCacheKey, load, validate, mergeSaved, isCurrent, allowOffline = true, onCurrent, onOffline, onDenied, onSaveError }) {
   const generation = user.getCoachAuthorityGeneration?.()
   const current = () => isCurrent() && generation === user.getCoachAuthorityGeneration?.()
   const saveSnapshot = createCoachOfflineResourceSaver(user, context, { isCurrent: current })
-  const cached = allowOffline ? readCoachOfflineResources(user.id, context).catch(() => null) : Promise.resolve(null)
+  const cached = allowOffline ? readCoachOfflineResources(user.id, context, [resourceKey]).catch(() => null) : Promise.resolve(null)
   const network = user.isOfflineProfile
     ? Promise.resolve({ error: new Error('Network request failed. Showing saved details where available.') })
     : Promise.resolve().then(load).then(value => ({ value }), error => ({ error }))
@@ -308,7 +309,7 @@ async function loadCoachOfflineDetail({ user, context, resourceKey, load, valida
   if (result.error) {
     if (operationalAccessDenied(result.error) || Number(result.error.status || result.error.statusCode) === 401) {
       onDenied()
-      invalidateMobileResource(user, resourceKey.startsWith('playerDetail:') ? 'coach:player-detail:' + resourceKey.slice('playerDetail:'.length) : 'coach:session-detail:' + resourceKey.slice('sessionDetail:'.length))
+      invalidateMobileResource(user, resourceCacheKey || (resourceKey.startsWith('playerDetail:') ? 'coach:player-detail:' + resourceKey.slice('playerDetail:'.length) : 'coach:session-detail:' + resourceKey.slice('sessionDetail:'.length)))
       await saveSnapshot({ [resourceKey]: null }).catch(error => { if (current()) onSaveError(error, true) })
     } else if (!usedOffline) applyOffline(await cached)
     if (current()) throw result.error
@@ -316,7 +317,10 @@ async function loadCoachOfflineDetail({ user, context, resourceKey, load, valida
   }
   if (!validate(result.value)) throw new Error('The selected details could not be verified. Refresh and try again.')
   onCurrent(result.value)
-  await saveSnapshot({ [resourceKey]: result.value }).catch(error => { if (current()) onSaveError(error, false) })
+  const previous = mergeSaved ? (await cached)?.resources?.[resourceKey] : null
+  if (!current()) return
+  const snapshot = mergeSaved && validate(previous) ? mergeSaved(result.value, previous) : result.value
+  await saveSnapshot({ [resourceKey]: snapshot }).catch(error => { if (current()) onSaveError(error, false) })
 }
 
 function formatResourceCategory(value) {
@@ -1003,6 +1007,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const [openedEvaluation, setOpenedEvaluation] = useState(null)
   const [evaluationDetailScope, setEvaluationDetailScope] = useState(null)
   const [profileSections, setProfileSections] = useState({ contacts: false, notes: false, stats: false, details: false })
+  const [profileStats, setProfileStats] = useState(null)
   const [error, setError] = useState('')
   const [cacheWarning, setCacheWarning] = useState('')
   const [form, setForm] = useState(null)
@@ -1026,6 +1031,50 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const [revokeTarget, setRevokeTarget] = useState(null)
   const playerPolicy = getCoachPlayerMutationPolicy({ context, player: detail?.player })
   const policy = stale || detailStale ? { ...playerPolicy, canCreate: false, canEdit: false } : playerPolicy
+  const statsPlayerId = detail?.player?.id
+  const cachedMatchStats = detail?.matchStats
+  const matchStats = profileStats && profileStats.playerId === statsPlayerId ? profileStats.value : cachedMatchStats
+  useEffect(() => {
+    if (!profileSections.stats || !statsPlayerId || deniedDetails.current.has(`playerDetail:${statsPlayerId}`)) return undefined
+    const resourceKey = `playerStats:${statsPlayerId}`
+    const resourceCacheKey = `coach:player-detail-stats:${statsPlayerId}`
+    const request = playerRequest.current
+    const generation = user.getCoachAuthorityGeneration?.()
+    let active = true
+    let saved = cachedMatchStats
+    let denied = false
+    const isCurrent = () => active && request === playerRequest.current && generation === user.getCoachAuthorityGeneration?.()
+    setProfileStats({ playerId: statsPlayerId, value: saved, loading: true })
+    const showStats = response => {
+      if (!isCurrent()) return
+      saved = response.stats
+      setProfileStats({ playerId: statsPlayerId, value: saved })
+    }
+    void loadCoachOfflineDetail({
+      user, context, resourceKey, resourceCacheKey, isCurrent,
+      allowOffline: !deniedDetails.current.has(resourceKey),
+      validate: response => response?.playerId === statsPlayerId && Boolean(response.stats?.season),
+      load: () => readMobileResource(user, resourceCacheKey, () => withMobileAsyncTimeout(async () => ({
+        playerId: statsPlayerId,
+        stats: await getCoachPlayerStats(user, statsPlayerId),
+      }))),
+      onCurrent: response => { deniedDetails.current.delete(resourceKey); showStats(response) },
+      onOffline: showStats,
+      onDenied: () => {
+        denied = true
+        saved = null
+        deniedDetails.current.add(resourceKey)
+        setProfileStats({ playerId: statsPlayerId, value: null, error: 'Access to these match stats has changed.' })
+      },
+      onSaveError: () => {},
+    }).catch(() => {
+      if (isCurrent()) setProfileStats({
+        playerId: statsPlayerId, value: saved,
+        error: denied ? 'Access to these match stats has changed.' : 'Match stats could not be refreshed.',
+      })
+    })
+    return () => { active = false }
+  }, [cachedMatchStats, context, profileSections.stats, statsPlayerId, user])
   const adultPlayerId = detail?.player?.id
   const adultContactType = detail?.player?.contactType
   useEffect(() => {
@@ -1103,6 +1152,8 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     setFocusedPlayer(player)
     setForm(null)
     setOpeningPlayerId(player.id)
+    setProfileStats(null)
+    if (force) invalidateMobileResource(user, `coach:player-detail-stats:${player.id}`)
     onRequestScrollTop?.()
     setError('')
     setDetail(null)
@@ -1119,9 +1170,10 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       await loadCoachOfflineDetail({ user, context, resourceKey,
         load: () => readMobileResource(user, `coach:player-detail:${player.id}`, () => withMobileAsyncTimeout(() => getCoachPlayerDetail(user, player.id)), { force }),
         validate: value => value?.player?.id === player.id && value.player.clubId === user.clubId && value.player.teamId === user.activeTeamId,
+        mergeSaved: (value, previous) => previous.matchStats?.season ? { ...value, matchStats: previous.matchStats } : value,
         isCurrent: () => request === playerRequest.current,
         allowOffline: !deniedDetails.current.has(resourceKey),
-        onCurrent: value => { deniedDetails.current.delete(resourceKey); setDetail(value); setDetailStale(false); setEvaluationDetailScope(requestScope) },
+        onCurrent: value => { deniedDetails.current.delete(resourceKey); setDetail(value); setDetailStale(false); setEvaluationDetailScope(requestScope); setOpeningPlayerId('') },
         onOffline: value => { setDetail(value); setDetailStale(true); setEvaluationDetailScope(requestScope) },
         onDenied: () => { deniedDetails.current.add(resourceKey); setDetail(null); setDetailStale(true); setEvaluationDetailScope(null) },
         onSaveError: (_error, clearing) => setCacheWarning(clearing ? 'Access changed, but saved Player details could not be cleared on this phone.' : 'Player details are up to date, but this phone could not save an offline copy.'),
@@ -1137,6 +1189,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     setOpeningPlayerId('')
     setFocusedPlayer(null)
     setDetail(null)
+    setProfileStats(null)
     setDevelopmentOpen(false)
     setOpenedEvaluation(null)
     setEvaluationDetailScope(null)
@@ -1225,6 +1278,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       if (request === playerRequest.current) setError(message(revokeError, 'Parent access could not be removed.'))
     } finally { contactRequest.current = false; setContactBusy('') }
   }
+  const profileIdentity = detail?.player || (focusedPlayer && !deniedDetails.current.has(`playerDetail:${focusedPlayer.id}`) ? focusedPlayer : null)
   return (
     <View style={styles.stack}>
       {focusedPlayer && !form ? <Pressable accessibilityLabel="Back to Players" accessibilityRole="button" onPress={closePlayer} style={[styles.profileAction, { alignSelf: 'flex-start' }]}><MaterialIcons color={palette.accentText} name="arrow-back" size={20} /><Text style={styles.profileActionText}>Players</Text></Pressable> : null}
@@ -1275,13 +1329,15 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
           <Button disabled={saving} label="Cancel" onPress={cancelForm} secondary styles={styles} />
         </View>
       ) : null}
-      {detail && !form ? (
-        <View style={styles.stack}>
+      {profileIdentity && !form ? (
           <View style={styles.profileHeader}>
             <View style={styles.profileIdentity}><MaterialIcons accessibilityLabel="Player" color={palette.accentText} name="person" size={27} /></View>
-            <View style={{ flex: 1, gap: 2, minWidth: 0 }}><Text style={styles.cardTitle}>{detail.player.playerName}</Text><Text style={styles.meta}>{detail.player.section} | {detail.player.positions.join(', ') || 'No position'} | Shirt {detail.player.shirtNumber || 'not set'}</Text></View>
-            {policy.canEdit ? <Pressable accessibilityLabel="Edit Player" accessibilityRole="button" accessibilityState={{ disabled: Boolean(contactBusy) }} disabled={Boolean(contactBusy)} onPress={editPlayer} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="edit" size={18} /><Text style={styles.profileActionText}>Edit</Text></Pressable> : null}
+            <View style={{ flex: 1, gap: 2, minWidth: 0 }}><Text style={styles.cardTitle}>{profileIdentity.playerName}</Text><Text style={styles.meta}>{profileIdentity.section} | {profileIdentity.positions.join(', ') || 'No position'} | Shirt {profileIdentity.shirtNumber || 'not set'}</Text></View>
+            {detail && policy.canEdit ? <Pressable accessibilityLabel="Edit Player" accessibilityRole="button" accessibilityState={{ disabled: Boolean(contactBusy) }} disabled={Boolean(contactBusy)} onPress={editPlayer} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="edit" size={18} /><Text style={styles.profileActionText}>Edit</Text></Pressable> : null}
           </View>
+      ) : null}
+      {detail && !form ? (
+        <View style={styles.stack}>
           <View style={styles.profileSection}>
             {(() => {
               const unlistedLinks = getUnlistedParentAccessLinks({ contacts: detail.player.parentContacts, links: detail.parentLinks || [] })
@@ -1324,13 +1380,13 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
           <View style={styles.profileSection}>
             <Pressable accessibilityLabel={profileSections.stats ? 'Hide match stats' : 'Show match stats'} accessibilityRole="button" accessibilityState={{ expanded: profileSections.stats }} aria-expanded={profileSections.stats} onPress={() => toggleProfileSection('stats')} style={styles.profileSectionButton}><Text style={styles.profileSectionTitle}>Match stats</Text><MaterialIcons color={palette.textMuted} name={profileSections.stats ? 'expand-less' : 'expand-more'} size={24} /></Pressable>
             {profileSections.stats ? <>
-            {detail.matchStats?.season ? <>
-              <Text style={styles.meta}>{formatFootballSeasonLabel(detail.matchStats.season)}</Text>
+            {matchStats?.season ? <>
+              <Text style={styles.meta}>{formatFootballSeasonLabel(matchStats.season)}</Text>
               <View style={styles.filterRow}>
-                {[['Matchday squad', detail.matchStats.matchdaySquad], ['Goals', detail.matchStats.goals], ['Assists', detail.matchStats.assists], ['POM', detail.matchStats.playerOfTheMatch], ...(detail.matchStats.playingTimeMatches ? [['Recorded playing time', `${detail.matchStats.playingMinutes} min`]] : [])].map(([label, value]) => <View key={label} style={styles.profileStat}><Text style={styles.cardTitle}>{value ?? 'Not available'}</Text><Text style={styles.meta}>{label}</Text></View>)}
+                {[['Matchday squad', matchStats.matchdaySquad], ['Goals', matchStats.goals], ['Assists', matchStats.assists], ['POM', matchStats.playerOfTheMatch], ...(matchStats.playingTimeMatches ? [['Recorded playing time', `${matchStats.playingMinutes} min`]] : [])].map(([label, value]) => <View key={label} style={styles.profileStat}><Text style={styles.cardTitle}>{value ?? 'Not available'}</Text><Text style={styles.meta}>{label}</Text></View>)}
               </View>
               <Text style={styles.body}>Matchday squad counts completed matches where this player was selected. Goals and assists come from saved scoring records. Playing time appears for completed matches with a submitted starting squad and identified substitutions.</Text>
-            </> : <Text style={styles.body}>{detail.matchStatsError || (detail.matchStats ? 'Refresh player details online to load season totals.' : 'No match stats available yet.')}</Text>}
+            </> : <Text style={styles.body}>{profileStats?.error || (profileStats?.loading ? 'Loading match stats...' : 'No match stats available yet.')}</Text>}
             </> : null}
           </View>
           <View style={styles.profileSection}>
