@@ -287,11 +287,11 @@ function operationalAccessDenied(error) {
   return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
-async function loadCoachOfflineDetail({ user, context, resourceKey, resourceCacheKey, load, validate, mergeSaved, isCurrent, allowOffline = true, onCurrent, onOffline, onDenied, onSaveError }) {
+async function loadCoachOfflineDetail({ user, context, resourceKey, resourceCacheKey, load, validate, readSaved, deniedValue = null, isCurrent, allowOffline = true, onCurrent, onOffline, onDenied, onSaveError }) {
   const generation = user.getCoachAuthorityGeneration?.()
   const current = () => isCurrent() && generation === user.getCoachAuthorityGeneration?.()
   const saveSnapshot = createCoachOfflineResourceSaver(user, context, { isCurrent: current })
-  const cached = allowOffline ? readCoachOfflineResources(user.id, context, [resourceKey]).catch(() => null) : Promise.resolve(null)
+  const cached = allowOffline ? (readSaved ? readSaved() : readCoachOfflineResources(user.id, context, [resourceKey])).catch(() => null) : Promise.resolve(null)
   const network = user.isOfflineProfile
     ? Promise.resolve({ error: new Error('Network request failed. Showing saved details where available.') })
     : Promise.resolve().then(load).then(value => ({ value }), error => ({ error }))
@@ -310,17 +310,14 @@ async function loadCoachOfflineDetail({ user, context, resourceKey, resourceCach
     if (operationalAccessDenied(result.error) || Number(result.error.status || result.error.statusCode) === 401) {
       onDenied()
       invalidateMobileResource(user, resourceCacheKey || (resourceKey.startsWith('playerDetail:') ? 'coach:player-detail:' + resourceKey.slice('playerDetail:'.length) : 'coach:session-detail:' + resourceKey.slice('sessionDetail:'.length)))
-      await saveSnapshot({ [resourceKey]: null }).catch(error => { if (current()) onSaveError(error, true) })
+      await saveSnapshot({ [resourceKey]: deniedValue }).catch(error => { if (current()) onSaveError(error, true) })
     } else if (!usedOffline) applyOffline(await cached)
     if (current()) throw result.error
     return
   }
   if (!validate(result.value)) throw new Error('The selected details could not be verified. Refresh and try again.')
   onCurrent(result.value)
-  const previous = mergeSaved ? (await cached)?.resources?.[resourceKey] : null
-  if (!current()) return
-  const snapshot = mergeSaved && validate(previous) ? mergeSaved(result.value, previous) : result.value
-  await saveSnapshot({ [resourceKey]: snapshot }).catch(error => { if (current()) onSaveError(error, false) })
+  await saveSnapshot({ [resourceKey]: result.value }).catch(error => { if (current()) onSaveError(error, false) })
 }
 
 function formatResourceCategory(value) {
@@ -1032,8 +1029,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const playerPolicy = getCoachPlayerMutationPolicy({ context, player: detail?.player })
   const policy = stale || detailStale ? { ...playerPolicy, canCreate: false, canEdit: false } : playerPolicy
   const statsPlayerId = detail?.player?.id
-  const cachedMatchStats = detail?.matchStats
-  const matchStats = profileStats && profileStats.playerId === statsPlayerId ? profileStats.value : cachedMatchStats
+  const matchStats = profileStats && profileStats.playerId === statsPlayerId ? profileStats.value : null
   useEffect(() => {
     if (!profileSections.stats || !statsPlayerId || deniedDetails.current.has(`playerDetail:${statsPlayerId}`)) return undefined
     const resourceKey = `playerStats:${statsPlayerId}`
@@ -1041,10 +1037,10 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     const request = playerRequest.current
     const generation = user.getCoachAuthorityGeneration?.()
     let active = true
-    let saved = cachedMatchStats
+    let saved = null
     let denied = false
     const isCurrent = () => active && request === playerRequest.current && generation === user.getCoachAuthorityGeneration?.()
-    setProfileStats({ playerId: statsPlayerId, value: saved, loading: true })
+    setProfileStats({ playerId: statsPlayerId, value: null, loading: true })
     const showStats = response => {
       if (!isCurrent()) return
       saved = response.stats
@@ -1053,6 +1049,16 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     void loadCoachOfflineDetail({
       user, context, resourceKey, resourceCacheKey, isCurrent,
       allowOffline: !deniedDetails.current.has(resourceKey),
+      deniedValue: { playerId: statsPlayerId, denied: true },
+      readSaved: async () => {
+        const profileKey = 'playerDetail:' + statsPlayerId
+        const cached = await readCoachOfflineResources(user.id, context, [resourceKey, profileKey])
+        if (cached?.resources?.[resourceKey] || deniedDetails.current.has(resourceKey)) return cached
+        const profile = cached?.resources?.[profileKey]
+        const player = profile?.player
+        if (player?.id !== statsPlayerId || player.clubId !== user.clubId || player.teamId !== user.activeTeamId) return null
+        return { resources: { [resourceKey]: { playerId: statsPlayerId, stats: profile.matchStats } } }
+      },
       validate: response => response?.playerId === statsPlayerId && Boolean(response.stats?.season),
       load: () => readMobileResource(user, resourceCacheKey, () => withMobileAsyncTimeout(async () => ({
         playerId: statsPlayerId,
@@ -1074,7 +1080,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       })
     })
     return () => { active = false }
-  }, [cachedMatchStats, context, profileSections.stats, statsPlayerId, user])
+  }, [context, profileSections.stats, statsPlayerId, user])
   const adultPlayerId = detail?.player?.id
   const adultContactType = detail?.player?.contactType
   useEffect(() => {
@@ -1170,7 +1176,6 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       await loadCoachOfflineDetail({ user, context, resourceKey,
         load: () => readMobileResource(user, `coach:player-detail:${player.id}`, () => withMobileAsyncTimeout(() => getCoachPlayerDetail(user, player.id)), { force }),
         validate: value => value?.player?.id === player.id && value.player.clubId === user.clubId && value.player.teamId === user.activeTeamId,
-        mergeSaved: (value, previous) => previous.matchStats?.season ? { ...value, matchStats: previous.matchStats } : value,
         isCurrent: () => request === playerRequest.current,
         allowOffline: !deniedDetails.current.has(resourceKey),
         onCurrent: value => { deniedDetails.current.delete(resourceKey); setDetail(value); setDetailStale(false); setEvaluationDetailScope(requestScope); setOpeningPlayerId('') },

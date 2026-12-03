@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "c0f4b20d5a4609220fc5b48bddf11f120b3f3b7d8ea9e1ad6e69300da4b459f2",
+    "scripts/security-verify-reviewed-backports.mjs": "1f835658b2754a532d9ac1a42711d9426cf239604dfacf33fe03a146ad8cf954",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -1734,7 +1734,7 @@
       "apps/coach-mobile/src/CoachMatchDayScreen.js": "4c4eb1de10086e0e604396f4cfa347617b3cf0b02b0a570e13c823141521891b",
       "apps/coach-mobile/src/CoachMatchInviteTable.js": "70d854eb08b25770af0717fd38efb67c10a25a1bdf27583fb03017e0e0c0d57e",
       "apps/coach-mobile/src/CoachNativeTeamBrandingEditor.js": "bd7b007e1ddbd407f187bb417b53bc31916b9ab490e465e18af0ae5d0354a4cd",
-      "apps/coach-mobile/src/CoachOperationalScreens.js": "6ad69aef2f3a1b03e20bc5b323941b3f7751d3f4bda1c57726b0f42fa30109a7",
+      "apps/coach-mobile/src/CoachOperationalScreens.js": "79c4f080cfda53619e0a9210afb7be569645cace27218ee86a8bde5ddb195dba",
       "apps/coach-mobile/src/CoachPhase31EScreens.js": "6b5b4a94acbb8333491ec8e34fd9eb7605d8934f462f824b535587c46350c213",
       "apps/coach-mobile/src/CoachResourceUploadAction.js": "69782d79195192ec0b6dd0739b7bba50b4b147bbfdfb67c5d82de905b926dcce",
       "apps/coach-mobile/src/CoachSquadPanel.js": "4dca330502ca524396173f1d040a490ccffbfec8827c69d763cac3ef7dc06567",
@@ -2054,7 +2054,7 @@
       "tests/coach-more-menu-browser.mjs": "e6d4ea6c73762d2f72e83cc24e164ebc932baec812af56613a45a5ebb898be23",
       "tests/coach-offline-storage.test.mjs": "2654fa4c742c43eed849b5f94b928f7f5add544c78771de9c1e6514e443b2900",
       "tests/coach-partners-promotion-browser.mjs": "351201e0f915d7263305f9c650aabb4e76cd912fbc39e86bb70be97accd50a1d",
-      "tests/coach-player-profile-browser.mjs": "ec3a318c0128bf3fefdd73316f952149394a24722232b2f0e67a7ba3bbf9eaa0",
+      "tests/coach-player-profile-browser.mjs": "4ac93f4e775d312a01b871520e4abc5476461a95b7116f2dbd24c19f3a6066a9",
       "tests/coach-renewal.test.mjs": "ac1492e9eeaf53a8a59e334f0377567cfdcccc10e8890556d9e38841c5a462e3",
       "tests/coach-resource-upload-browser.mjs": "78299b709babba2fc41efe4faf44bf1dfc78dec4fafe888b3593711ba1cabf4c",
       "tests/coach-resource-upload-handoff.test.mjs": "c5a5735c5c69b2ac6bacde849cfd2709d276d47a4ff121ea99aa1e2aa442fb3f",
@@ -4368,9 +4368,9 @@
     "toolingCompatibility20261202": "Steve explicitly approved fast-xml-parser5.12.1, tar8.0.5, terser5.51.4 and ws6.2.7/7.5.14/8.23.1 across existing graphs after overnight advisories blocked release. Exact registry-derived consumer migrations preserve node-pre-gyp2.0.3 and ExpoCLI54.0.27 archive handling, with official tar8 bytes unchanged. Install lifecycle execution is held until independent source acceptance and root compatibility provisioning. No new advisory acceptance, SDK or native-runtime change.",
     "coachPendingDraftScope": "Coach background Development sync inspects one committed encrypted snapshot and only syncs teams with pending authorised work. Coach 1.5.0 OTA only, no dependency or native runtime change.",
     "tarLatestPublicationReview": "Reviewed the official tar 8.1.0 release and registry revision d91968321ecaed7a2d014465a919a16898beb627. It is observed only. The installed tar 8.0.5 and exact consumer patches are unchanged. All four fresh registry audit scopes reported zero vulnerabilities. The gate still rejects any change to the observed latest release, installed artifacts or accepted advisories.",
-    "coachProfileAndFormationResponsiveness": "Coach profile identity opens from the authorised roster; match stats load only on request. Formation marker taps respond on release, with an explicit Move to Bench action and short scoped reuse of preset data. Existing write permissions, offline protection and release gates are retained. Coach 1.5.0 OTA only."
+    "coachProfileAndFormationResponsiveness": "Coach profile identity opens from the authorised roster; match stats load only on request. Formation marker taps respond on release, with an explicit Move to Bench action and short scoped reuse of preset data. Existing write permissions, offline protection and release gates are retained. Coach 1.5.0 OTA only. A scoped saved denial prevents legacy Match stats from reappearing after a rejected request."
   },
-  "releasePreparationSha256": "0066086329ac7caf6424d25e75020b0fa520147d1933cac303b933fd509c8fb9",
+  "releasePreparationSha256": "2fac17af1f40656f912bf7919940f2ad6b8a9bf782eec38073329b3a1fafc8bc",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
