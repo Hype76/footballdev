@@ -444,7 +444,10 @@ try {
     console.log(`PASS: native workspace Back protects a rapid lineup edit before closing (${process.env.FORMATION_ASYNC_SCENARIO})`)
   } else if (process.env.FORMATION_ASYNC_SCENARIO === 'panels') {
     await page.getByLabel('Formation pitch', { exact: true }).waitFor()
-    for (let repeat = 0; repeat < 2; repeat += 1) {
+    const repeats = process.env.FORMATION_STRESS === '1' ? 20 : 2
+    const observations = []
+    for (let repeat = 0; repeat < repeats; repeat += 1) {
+      const started = performance.now()
       for (const label of ['Players', 'Formation', 'Save']) {
         await page.getByRole('button', { name: label, exact: true }).click()
         const dialogName = label === 'Save' ? 'share options' : `${label.toLowerCase()} options`
@@ -456,7 +459,9 @@ try {
       await page.getByRole('dialog', { name: 'Choose Player', exact: true }).waitFor()
       await page.getByRole('button', { name: 'Close Player picker', exact: true }).click()
       await page.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 0)
+      observations.push(Math.round(performance.now() - started))
     }
+    if (repeats > 2) console.log('Formation panel cycle timings in ms:', observations.join(', '))
     assert.equal(await page.evaluate(() => window.__formationTest.saveCalls), 0)
     console.log('PASS: Players, Formation, Save and empty positions repeatedly open and close without writes')
   } else if (process.env.FORMATION_ASYNC_SCENARIO === 'restored-denied') {

@@ -83,7 +83,7 @@ test('actual Player opener hydrates complete history only for the current player
  const loadCoachOfflineDetail=new Function(...Object.keys(helpers),source.slice(start,end)+';return loadCoachOfflineDetail')(...Object.values(helpers))
  const callbackStart=source.indexOf('  const openPlayer = async (player,'),callbackEnd=source.indexOf('  const closePlayer =',callbackStart)
  const deps={playerRequest:{current:0},evaluationScope:{clubId:'club',teamId:'team'},user,context:{id:'team'},loadCoachOfflineDetail,deniedDetails:{current:new Set()},onRequestScrollTop(){},message:error=>error.message}
- for(const name of ['setFocusedPlayer','setForm','setOpeningPlayerId','setError','setDevelopmentOpen','setOpenedEvaluation','setEvaluationDetailScope','setProfileSections','setContactNotice','setInviteResults','setRevokeTarget','setCacheWarning'])deps[name]=()=>{}
+ for(const name of ['setFocusedPlayer','setForm','setOpeningPlayerId','setError','setDevelopmentOpen','setOpenedEvaluation','setEvaluationDetailScope','setProfileSections','setContactNotice','setInviteResults','setRevokeTarget','setCacheWarning','setProfileStats'])deps[name]=()=>{}
  deps.setDetail=value=>{state.value=value};deps.setDetailStale=value=>{state.stale=value}
  const open=new Function(...Object.keys(deps),source.slice(callbackStart,callbackEnd)+';return openPlayer')(...Object.values(deps))
  await open({id:playerId})

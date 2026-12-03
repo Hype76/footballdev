@@ -50,7 +50,7 @@ import { coachTimingClock } from './coachPerformanceDiagnosticsCore'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
 import { isRetryableFormationSaveError } from './coachFormationSaveQueueCore'
 import { canEditCoachFormationBoard, getCoachFormationMarkerVisualPosition, getCoachFormationRouteScope, reconcileCoachFormationDraftAuthority } from './coachFormationEntryCore'
-import { createFormationMarkerTapRecognizer } from './formationMarkerTapCore'
+import { isFormationMarkerTap } from './formationMarkerTapCore'
 import { getCoachOfflineFormationView } from './coachOfflineFormationView'
 import { getMobileIconName } from '../../mobile-core/src/mobileIconSystem'
 
@@ -167,13 +167,6 @@ class FormationPlayerMarker extends Component {
   gestureActive = false
   movedBeforeHold = false
   holdTimer = null
-  tapRecognizer = createFormationMarkerTapRecognizer({
-    onSingleTap: () => { if (this.props.canEdit) this.props.onPress?.() },
-    onTripleTap: () => { if (this.props.canEdit) this.props.onTriplePress?.() },
-  })
-
-  clearTapSequence = () => this.tapRecognizer.cancel()
-
   clearHold = () => {
     clearTimeout(this.holdTimer)
     this.holdTimer = null
@@ -194,7 +187,6 @@ class FormationPlayerMarker extends Component {
 
   beginGesture = () => {
     if (this.gestureActive) return
-    this.clearTapSequence()
     this.gestureActive = true
     this.props.onGestureStart?.()
   }
@@ -207,7 +199,6 @@ class FormationPlayerMarker extends Component {
   }
 
   componentWillUnmount() {
-    this.clearTapSequence()
     this.endGesture()
   }
 
@@ -220,7 +211,6 @@ class FormationPlayerMarker extends Component {
         if (Math.hypot(gesture.dx, gesture.dy) > 8 || gesture.numberActiveTouches > 1) {
           this.movedBeforeHold = true
           this.clearHold()
-          this.clearTapSequence()
         }
         return
       }
@@ -246,12 +236,11 @@ class FormationPlayerMarker extends Component {
         x: this.clamp(playerX + (gesture.dx / layout.width)),
         y: this.clamp(playerY + (gesture.dy / layout.height)),
       })
-      else if (canEdit && !this.gestureActive && !this.movedBeforeHold && Math.hypot(gesture.dx, gesture.dy) <= 8) this.tapRecognizer.tap()
+      else if (canEdit && isFormationMarkerTap(gesture, { dragging: this.gestureActive, movedBeforeHold: this.movedBeforeHold })) this.props.onPress?.()
       this.endGesture()
       this.setState({ dragging: false, livePosition: null })
     },
     onPanResponderTerminate: () => {
-      this.clearTapSequence()
       this.endGesture()
       this.setState({ dragging: false, livePosition: null })
     },
@@ -273,7 +262,7 @@ class FormationPlayerMarker extends Component {
         accessibilityLabel={`Add Player at ${getMobileFormationSlotLabel(player)}`}
         accessibilityRole={canEdit ? 'button' : 'image'}
         accessibilityState={{ disabled: !canEdit }}
-        onAccessibilityTap={() => { if (canEdit) { this.clearTapSequence(); this.props.onPress?.() } }}
+        onAccessibilityTap={() => { if (canEdit) { this.props.onPress?.() } }}
         style={[styles.emptySlot, !canEdit && styles.actionDisabled, this.state.dragging && { opacity: 0.78 }, { left: `${position.x * 100}%`, top: `${position.y * 100}%` }]}
       >
         <MaterialIcons color="rgb(255,255,255)" name="add" size={24} />
@@ -283,8 +272,8 @@ class FormationPlayerMarker extends Component {
     return (
       <View
         {...this.panResponder.panHandlers}
-        accessibilityHint={canEdit ? canMove ? 'Tap to change this Player. Triple tap to move to Subs. Hold briefly, then drag to move the Player.' : 'Tap to select this Player. Triple tap to move to Subs.' : 'This player position is read-only.'}
-        onAccessibilityTap={() => { if (canEdit) { this.clearTapSequence(); this.props.onPress() } }}
+        accessibilityHint={canEdit ? canMove ? 'Tap to change this Player. Hold briefly, then drag to move the Player.' : 'Tap to select this Player.' : 'This player position is read-only.'}
+        onAccessibilityTap={() => { if (canEdit) { this.props.onPress() } }}
         accessibilityLabel={`${player.displayName}${player.shirtNumber ? `, shirt ${player.shirtNumber}` : ''}`}
         accessibilityRole={canEdit ? 'button' : 'image'}
         accessibilityState={{ disabled: !canEdit, selected: Boolean(selected || removal) }}
@@ -1200,12 +1189,6 @@ export function CoachFormationBoard({ context, initialBoardId = '', match = null
               else if (selectedPlayerId) selectPlayer(player.playerId, 'pitch')
               else if (player.slotId) openSlotPicker(player.slotId)
               else selectPlayer(player.playerId, 'pitch')
-            }}
-            onTriplePress={() => {
-              if (!canEdit) return
-              setDraft(moveMobileFormationPlayersToBench(draft, [player.playerId]))
-              setSelectedPlayerId('')
-              setRemovalIds((current) => current.filter((id) => id !== player.playerId))
             }}
             player={player}
             removal={removalIds.includes(player.playerId)}

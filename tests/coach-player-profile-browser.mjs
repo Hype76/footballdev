@@ -31,19 +31,21 @@ import {PLAYER_SECTIONS} from './src/lib/player-participation.js';
 import {withMobileAsyncTimeout} from './apps/mobile-core/src/http.js';
 const BrandLoader=()=>null,useConfirmedConnectionIssue=v=>v,useConfirmedConnectionMessage=v=>v,getMobileIconName=()=> 'person',message=e=>e.message;
 const getCoachClubPlayerTypes=async()=>PLAYER_SECTIONS.map(name=>({name}));
-const readCoachOfflineResources=async()=>null,saveCoachOfflineResources=async()=>{},peekMobileResource=()=>undefined,readMobileResource=async(u,k,fn)=>fn(),invalidateMobileResource=()=>{};
-const createCoachOfflineResourceSaver=()=>async()=>{};
+window.profileCache={};
+const readCoachOfflineResources=async()=>({resources:{...window.profileCache}}),saveCoachOfflineResources=async()=>{},peekMobileResource=()=>undefined,readMobileResource=async(u,k,fn)=>fn(),invalidateMobileResource=()=>{};
+const createCoachOfflineResourceSaver=()=>async resources=>{for(const [key,value] of Object.entries(resources))if(key.startsWith('playerStats:'))window.profileCache[key]=value};
 const players=Array.from({length:16},(_,i)=>({id:'player-'+i,teamId:'team',clubId:'club',playerName:'FP TEST Player '+i,section:'Squad',positions:['Defender'],shirtNumber:String(i+1),status:'active',parentContacts:[{name:'FP TEST Parent',email:'parent@example.test',type:'parent'},{name:'Second Parent',email:'second@example.test',type:'parent'}],parentAppInstallationStatusAvailable:true,parentAppContactCount:2,parentAppInstalledContactCount:1}));
 const sendCoachAdultPlayerSetupInvite=async id=>{window.adultInvite=id;return {state:'sent'}};
 window.adultStatus='awaiting_acceptance';window.adultStatusChecks=0;
 const getCoachAdultPlayerLinkStatus=async()=>{window.adultStatusChecks++;return {state:window.adultStatus}};
 const getCoachPlayerList=async()=>players.map(p=>({...p}));window.saved=[];window.inviteCalls=[];let parentLinks=[];window.setParentLinks=links=>{parentLinks=links};const saveCoachPlayer=async(u,f,p)=>{window.saved.push(f);if(window.holdSave)await new Promise((resolve,reject)=>{window.resolveSave=resolve;window.rejectSave=()=>reject(new Error('Earlier save failed.'))});const saved={...(p||{id:'created-player',status:'active',clubId:u.clubId,teamId:u.activeTeamId}),...f,positions:f.positions?f.positions.split(','):[]};const i=players.findIndex(row=>row.id===saved.id);if(i>=0)players[i]=saved;else players.push(saved);return saved};const sendCoachParentInvite=async(u,id,c)=>{window.inviteCalls.push(c.email);if(window.failInviteEmail===c.email)throw new Error('Invite failed');parentLinks=[...parentLinks.filter(l=>l.email!==c.email),{id:'link-'+c.email,email:c.email,status:'pending',invite_sent_at:'2026-09-21'}];return{success:true}};const getCoachParentLinks=async()=>parentLinks;const revokeCoachParentAccess=async()=>{parentLinks=[]};
-window.requests=[];window.scrollRequests=0;window.pending={};
+window.requests=[];window.statsRequests=[];window.scrollRequests=0;window.pending={};
+const getCoachPlayerStats=async(_user,id)=>{window.statsRequests.push(id);if(window.statsError)throw Object.assign(new Error('Synthetic stats failure'),{status:window.statsError});if(window.holdStats)await new Promise(resolve=>window.releaseStats=resolve);return {season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,goals:3,assists:2}};
 const getCoachPlayerDetail=async(user,id)=>{
  window.requests.push(id);
  if(window.hold===id)await new Promise(resolve=>window.pending[id]=resolve);
  if(window.fail){window.fail=false;throw new Error('Player details could not be loaded.');}
- return {player:{...players.find(p=>p.id===id),notes:'Private profile for '+id},parentLinks,matchStats:{season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,goals:3,assists:2},fields:[],sessions:[],evaluations:[normalizeCoachPlayerEvaluation({id:'evaluation-a-'+id,player_id:id,date:'2026-09-15',session:'FP TEST Session',feedback_form_name:'FP TEST Saved Review A',status:'Submitted',average_score:7,comments:{overall:'Development notes'},scores:{Finishing:7,'Restricted manager score':9,'Unknown hidden score':10},form_responses:{rating:7,choices:['near','far'],ready:false,repetitions:0,note:'Exact A response for '+id,restricted:'Restricted private response',invalid:'Malformed rank response',unknown:'Unmatched snapshot response'},feedback_form_snapshot:{fields:[{id:'rating',label:'Finishing',minimumRoleRank:20},{id:'choices',label:'Chosen targets',options:[{value:'near',label:'Near post'},{value:'far',label:'Far post'}]},{id:'ready',label:'Ready'},{id:'repetitions',label:'Repetitions'},{id:'note',label:'Saved review note',options:{invalid:true}},{id:'restricted',label:'Restricted manager score',minimumRoleRank:80},{id:'invalid',label:'Malformed field',minimumRoleRank:'invalid'}]}}),normalizeCoachPlayerEvaluation({id:'evaluation-b-'+id,player_id:id,date:'2026-09-14',session:'FP TEST Session B',status:'Submitted',average_score:5,comments:{overall:'Exact B summary for '+id},scores:{'Legacy finishing':5},form_responses:{legacy:'Exact B response for '+id}}),normalizeCoachPlayerEvaluation({id:'wrong-player-evaluation',player_id:'wrong-player',date:'2026-09-13',session:'Wrong player',scores:{},comments:{}})]};
+ return {player:{...players.find(p=>p.id===id),notes:'Private profile for '+id},parentLinks,fields:[],sessions:[],evaluations:[normalizeCoachPlayerEvaluation({id:'evaluation-a-'+id,player_id:id,date:'2026-09-15',session:'FP TEST Session',feedback_form_name:'FP TEST Saved Review A',status:'Submitted',average_score:7,comments:{overall:'Development notes'},scores:{Finishing:7,'Restricted manager score':9,'Unknown hidden score':10},form_responses:{rating:7,choices:['near','far'],ready:false,repetitions:0,note:'Exact A response for '+id,restricted:'Restricted private response',invalid:'Malformed rank response',unknown:'Unmatched snapshot response'},feedback_form_snapshot:{fields:[{id:'rating',label:'Finishing',minimumRoleRank:20},{id:'choices',label:'Chosen targets',options:[{value:'near',label:'Near post'},{value:'far',label:'Far post'}]},{id:'ready',label:'Ready'},{id:'repetitions',label:'Repetitions'},{id:'note',label:'Saved review note',options:{invalid:true}},{id:'restricted',label:'Restricted manager score',minimumRoleRank:80},{id:'invalid',label:'Malformed field',minimumRoleRank:'invalid'}]}}),normalizeCoachPlayerEvaluation({id:'evaluation-b-'+id,player_id:id,date:'2026-09-14',session:'FP TEST Session B',status:'Submitted',average_score:5,comments:{overall:'Exact B summary for '+id},scores:{'Legacy finishing':5},form_responses:{legacy:'Exact B response for '+id}}),normalizeCoachPlayerEvaluation({id:'wrong-player-evaluation',player_id:'wrong-player',date:'2026-09-13',session:'Wrong player',scores:{},comments:{}})]};
 };
 ${helpers}
 ${screen}
@@ -77,7 +79,13 @@ try {
   assert.ok(await page.evaluate(()=>window.scrollRequests>0 && window.scrollY===0))
   assert.equal(await page.getByLabel('Search Players',{exact:true}).count(),0)
   assert.equal(await page.getByText('FP TEST Player 11',{exact:true}).count(),0)
+  assert.deepEqual(await page.evaluate(()=>window.statsRequests),[])
+  await page.evaluate(()=>window.holdStats=true)
   await page.getByRole('button',{name:'Show match stats',exact:true}).click()
+  await page.getByText('Loading match stats...', { exact:true }).waitFor()
+  assert.deepEqual(await page.evaluate(()=>window.statsRequests),['player-12'])
+  await page.getByText('FP TEST Player 12',{exact:true}).waitFor()
+  await page.evaluate(()=>{window.holdStats=false;window.releaseStats()})
   await page.getByText('Season 26/27',{exact:true}).waitFor()
   await page.getByText('Matchday squad',{exact:true}).waitFor()
   await page.getByRole('button',{name:'Show player details',exact:true}).click()
@@ -194,6 +202,8 @@ try {
   await page.evaluate(()=>window.hold='player-10')
   await page.getByText('FP TEST Player 10',{exact:true}).click()
   await page.getByText('Opening FP TEST Player 10...',{exact:true}).waitFor()
+  await page.getByText('FP TEST Player 10',{exact:true}).waitFor({timeout:1000})
+  assert.equal(await page.getByRole('button',{name:'Edit Player',exact:true}).count(),0)
   await page.getByRole('button',{name:'Back to Players',exact:true}).click()
   await page.getByText('FP TEST Player 11',{exact:true}).click()
   await page.getByRole('button',{name:'Show match stats',exact:true}).waitFor()
@@ -276,6 +286,27 @@ try {
   await page.getByRole('button',{name:'Remove Parent access',exact:true}).click()
   await page.getByRole('button',{name:'Confirm remove access',exact:true}).click()
   await page.getByText('Player account not linked. Save the player to send an invitation.',{exact:true}).waitFor()
+  await page.evaluate(() => {
+    window.profileCache['playerDetail:created-player'] = {
+      player: { id:'created-player', clubId:'club', teamId:'team', playerName:'FP TEST Adult Login', positions:[], parentContacts:[] },
+      evaluations: [], fields: [], sessions: [], parentLinks: [],
+      matchStats: { season:{startDate:'2026-07-01',endDate:'2027-06-30'}, goals:99 },
+    }
+    window.statsError=403
+  })
+  await page.getByRole('button',{name:'Show match stats',exact:true}).click()
+  await page.getByText('Access to these match stats has changed.',{exact:true}).waitFor()
+  await page.waitForFunction(()=>window.profileCache['playerStats:created-player']?.denied===true)
+  await page.getByRole('button',{name:'Hide match stats',exact:true}).click()
+  await page.getByRole('button',{name:'Show match stats',exact:true}).click()
+  await page.getByText('Access to these match stats has changed.',{exact:true}).waitFor()
+  assert.equal(await page.getByText('99',{exact:true}).count(),0)
+  await page.evaluate(()=>{window.statsError=503;window.role(31)})
+  await page.getByLabel('Search Players',{exact:true}).waitFor()
+  await page.getByText('FP TEST Adult Login',{exact:true}).click()
+  await page.getByRole('button',{name:'Show match stats',exact:true}).click()
+  await page.getByText('Match stats could not be refreshed.',{exact:true}).waitFor()
+  assert.equal(await page.getByText('99',{exact:true}).count(),0,'Saved permission denial suppresses legacy stats after the screen remounts without a network response')
   assert.deepEqual(errors,[])
   console.log('PASS: Exact saved development A/B records, selected-player guard, read-only authorised snapshot responses, legacy fallback, team/account/role revocation and immediate open ('+recordOpenMs+'ms). Coach player profiles preserve contacts, reject duplicate saves, preserve newer Quick Add forms after delayed save success/error, retain filters, reject late detail responses, preserve permissions, and render at 320/390px in light/dark themes.')
 } finally {await browser.close()}

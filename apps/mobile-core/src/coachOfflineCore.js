@@ -49,6 +49,7 @@ export function recoverCoachOfflineCacheSpace(document, { retainContextId = '', 
   })).filter((candidate) => getCoachOfflineReadPolicy(candidate.resourceKey).cache
     && !(candidate.contextId === retainContextId && retainedKeys.has(normalize(candidate.resourceKey)))
     && !isProtectedCoachOfflineResource(candidate.resourceKey)
+    && !(candidate.resourceKey.startsWith('playerStats:') && contexts[candidate.contextId].resources[candidate.resourceKey]?.denied === true)
     && !(['development', 'players'].includes(normalize(candidate.resourceKey).replace(/^phase31e:/, ''))
       && Object.values(document.developmentDrafts?.[candidate.contextId]?.items || {}).some(draft => draft.status !== 'synced'))))
     .sort((left, right) => left.savedAt - right.savedAt || left.contextId.localeCompare(right.contextId) || left.resourceKey.localeCompare(right.resourceKey))
@@ -141,8 +142,33 @@ export function setCoachOfflineResources(document, contextId, resources, now = n
   )
   const nextResources = scopeChanged ? {} : { ...(previous.resources || {}) }
   const nextMetadata = scopeChanged ? {} : { ...(previous.resourceMetadata || {}) }
+  const updates = { ...resources }
+  for (const [resourceKey, profile] of Object.entries(updates)) {
+    const playerId = profile?.player?.id
+    if (!playerId || resourceKey !== 'playerDetail:' + playerId || !getCoachOfflineReadPolicy(resourceKey).cache) continue
+    const statsKey = 'playerStats:' + playerId
+    const previousProfile = nextResources[resourceKey]
+    const legacyStats = profile.matchStats?.season ? profile.matchStats
+      : previousProfile?.player?.id === playerId ? previousProfile.matchStats : null
+    if (legacyStats?.season && !Object.hasOwn(updates, statsKey) && !Object.hasOwn(nextResources, statsKey)) {
+      updates[statsKey] = { playerId, stats: legacyStats }
+    }
+    // Account preparation can still supply the previous combined DTO.
+    // Once split, background writes must not recreate its embedded copy.
+    if (profile.matchStats) updates[resourceKey] = { ...profile, matchStats: null, matchStatsError: '' }
+  }
+  for (const [resourceKey, value] of Object.entries(updates)) {
+    if (!value?.playerId || value.denied !== true || resourceKey !== 'playerStats:' + value.playerId || !getCoachOfflineReadPolicy(resourceKey).cache) continue
+    const profileKey = 'playerDetail:' + value.playerId
+    const profile = updates[profileKey] ?? nextResources[profileKey]
+    // Remove the legacy embedded copy in the same commit as the denial.
+    // Evicting the separate denial later cannot bring those old stats back.
+    if (profile?.player?.id === value.playerId && profile.matchStats) {
+      updates[profileKey] = { ...profile, matchStats: null, matchStatsError: '' }
+    }
+  }
   let changed = scopeChanged
-  for (const [resourceKey, value] of Object.entries(resources || {})) {
+  for (const [resourceKey, value] of Object.entries(updates)) {
     const policy = getCoachOfflineReadPolicy(resourceKey)
     if (!policy.cache) continue
     const bounded = boundCoachOfflineResource(resourceKey, value)

@@ -464,3 +464,47 @@ test('background Development check reads one committed snapshot and selects only
     await storage.clearCoachOfflineState()
   }
 })
+
+test('encrypted Coach cache strips legacy player stats atomically when the separate stats read is denied', async () => {
+  await storage.clearCoachOfflineState()
+  const userId = 'player-stats-denial-coach'
+  const playerId = '00000000-0000-4000-8000-000000000005'
+  const context = { id: 'team', teamId: 'team', clubId: 'club', role: 'coach', authorityId: 'assignment', authoritySource: 'team_staff' }
+  const profileKey = 'playerDetail:' + playerId
+  const statsKey = 'playerStats:' + playerId
+  const matchStats = { season: { startDate: '2026-07-01', endDate: '2027-06-30' }, goals: 9 }
+  try {
+    await storage.coachOfflineProfileStore.read(userId)
+    await storage.coachOfflineProfileStore.write({ id: userId, coachContexts: [context] })
+    const profile = { player: { id: playerId }, evaluations: [{ id: 'saved-evaluation' }] }
+    await storage.saveCoachOfflineResources(userId, context, { [profileKey]: profile })
+    // Seed the pre-upgrade document directly: the previous app kept stats inside the profile.
+    await storage.testEncryptedStore.update(userId, document => {
+      const team = document.contexts.team
+      return { ...document, contexts: { ...document.contexts, team: {
+        ...team, resources: { ...team.resources, [profileKey]: { ...profile, matchStats } },
+      } } }
+    })
+    const old = (await storage.testEncryptedStore.read(userId)).document.contexts.team.resources
+    assert.equal(old[statsKey], undefined)
+    assert.equal(old[profileKey].matchStats.goals, 9)
+    await storage.saveCoachOfflineResources(userId, context, { [profileKey]: profile })
+    const before = (await storage.testEncryptedStore.read(userId)).document.contexts.team.resources
+    assert.deepEqual(before[statsKey], { playerId, stats: matchStats })
+    await storage.saveCoachOfflineResources(userId, context, { [statsKey]: { playerId, denied: true } })
+    const committed = (await storage.testEncryptedStore.read(userId)).document.contexts.team.resources
+    assert.deepEqual(committed[statsKey], { playerId, denied: true })
+    assert.equal(committed[profileKey].matchStats, null)
+    assert.deepEqual(committed[profileKey].evaluations, [{ id: 'saved-evaluation' }])
+    await storage.saveCoachOfflineResources(userId, context, { [profileKey]: { ...profile, matchStats } })
+    const afterPreparation = (await storage.testEncryptedStore.read(userId)).document.contexts.team.resources
+    assert.deepEqual(afterPreparation[statsKey], { playerId, denied: true })
+    assert.equal(afterPreparation[profileKey].matchStats, null)
+    await storage.saveCoachOfflineResources(userId, context, { [statsKey]: null })
+    const cleared = (await storage.readCoachOfflineResources(userId, context, [profileKey, statsKey])).resources
+    assert.equal(cleared[profileKey].matchStats, null)
+    assert.equal(cleared[statsKey], null)
+  } finally {
+    await storage.clearCoachOfflineState()
+  }
+})
