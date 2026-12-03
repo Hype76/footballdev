@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { subscribeDevelopmentSync, syncCoachDevelopmentDrafts } from './coachDevelopmentSync'
+import { getPendingCoachDevelopmentContexts } from './offline'
 
 export function useCoachDevelopmentSync({ user, contexts, enabled }) {
   useEffect(() => {
@@ -18,9 +19,11 @@ export function useCoachDevelopmentSync({ user, contexts, enabled }) {
         const authorityGeneration = user.getCoachAuthorityGeneration?.()
         do {
           requested = false
+          const pending = new Set(await getPendingCoachDevelopmentContexts(user.id, contexts))
+          const isCurrent = () => !stopped && authorityGeneration === user.getCoachAuthorityGeneration?.()
           for (const context of contexts) {
-            if (stopped || AppState.currentState !== 'active') return
-            if (context.teamId) await syncCoachDevelopmentDrafts(user, context, () => !stopped && authorityGeneration === user.getCoachAuthorityGeneration?.())
+            if (!isCurrent() || AppState.currentState !== 'active') return
+            if (pending.delete(context.id)) await syncCoachDevelopmentDrafts(user, context, isCurrent)
           }
         } while (requested && !stopped)
       } catch { /* Keep the encrypted drafts for the next connection. */ }

@@ -431,3 +431,36 @@ test('real encrypted record writes reject a combined media budget overflow witho
     assert.deepEqual(await storage.readCoachDevelopmentDrafts(liveProfile.id,recoveryContext),drafts)
   } finally { storage.registerCoachOfflineMediaHooks({measureBytes:async()=>0,clearAccount:async()=>{},verifyInventory:async()=>false}) }
 })
+
+test('background Development check reads one committed snapshot and selects only authorised pending teams', async () => {
+  await storage.clearCoachOfflineState()
+  const userId = 'draft-scan-coach'
+  const teams = ['queued', 'synced', 'finalising', 'discarding', 'revoked', 'empty'].map(id => ({
+    id, teamId: id, clubId: 'club', role: 'coach', authorityId: id, authoritySource: 'team_staff',
+  }))
+  await storage.coachOfflineProfileStore.read(userId)
+  await storage.coachOfflineProfileStore.write({ id: userId, coachContexts: teams })
+  const [queued, synced, finalising, discarding, revoked] = teams
+  for (const [team, draft] of [
+    [queued, { status: 'pending' }], [synced, { status: 'synced' }],
+    [finalising, { status: 'synced', finalisation: {} }],
+    [discarding, { status: 'synced', discardRequested: true }],
+    [revoked, { status: 'pending' }],
+  ]) {
+    await storage.updateCoachDevelopmentDraft(userId, team, 'draft', () => ({ ...draft, id: team.id }))
+  }
+  const read = storage.testEncryptedStore.read
+  const readSnapshot = storage.testEncryptedStore.readSnapshot
+  let selections = 0
+  storage.testEncryptedStore.read = () => assert.fail('Background check must not use a full transactional read')
+  storage.testEncryptedStore.readSnapshot = (...args) => { selections++; return readSnapshot(...args) }
+  try {
+    const contexts = teams.map(team => team === revoked ? { ...team, authorityId: 'changed' } : team)
+    assert.deepEqual(await storage.getPendingCoachDevelopmentContexts(userId, contexts), ['queued', 'finalising', 'discarding'])
+    assert.equal(selections, 1)
+  } finally {
+    storage.testEncryptedStore.read = read
+    storage.testEncryptedStore.readSnapshot = readSnapshot
+    await storage.clearCoachOfflineState()
+  }
+})

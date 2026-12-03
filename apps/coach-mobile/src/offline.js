@@ -743,6 +743,18 @@ export async function saveCoachPreparedMatchDays(userId, context, matches, isCur
   })
 }
 
+export async function getPendingCoachDevelopmentContexts(userId, contexts) {
+  const select = document => contexts.flatMap(context => {
+    if (!context.teamId) return []
+    const entry = document?.developmentDrafts?.[context.id]
+    if (!entry || entry.authority !== outboxAuthority(context) || !matchesOfflineContext(document, userId, context)) return []
+    return Object.values(entry.items || {}).some(draft => draft.status !== 'synced' || draft.finalisation || draft.discardRequested)
+      ? [context.id] : []
+  })
+  if (store.readSnapshot) return (await store.readSnapshot(userId, select)).document || []
+  return select((await store.read(userId)).document)
+}
+
 export async function readCoachDevelopmentDrafts(userId, context, { committedSnapshot = false } = {}) {
   const select = document => {
     assertOutboxContext(document, userId, context)
