@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "996d65baafc96c4b2f543ee2cc75f4848d29619bc6160e7028e71dd7fb066563",
+    "scripts/security-verify-reviewed-backports.mjs": "f331b2384278df711e0ec64a0656d715d37e64466cdc58112ea96f05b597560d",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -2149,7 +2149,7 @@
       "tests/mobile-feedback-corrective-61.test.mjs": "7e276df943ee9209f804a08b606cb8549fddb833efac7c0b47e23414e61a5e38",
       "tests/mobile-header-activity-browser.mjs": "c831aeae067dbbbab44f15e651827b493f9d40d62a8b1d9c794bd77a73fdd60e",
       "tests/mobile-home-polish-browser.mjs": "82835ae2d560cb1315b9f6d2b5f80be52afae203497c9549833b76c8be8d4d56",
-      "tests/mobile-home-refresh-layout.test.mjs": "fde78b54fc76a0f4deeb1e6deeb892c9dfa17643e03ca15d5448b41be07cce54",
+      "tests/mobile-home-refresh-layout.test.mjs": "11de6d52a77436944441a7fbdf40608d4a6713d9a7459dc19d0889203f539d8b",
       "tests/mobile-invites-pdf-scroll-67.test.mjs": "57b440fe63f5d5e48fbe7377e38917cf465e8c4f4b6da7abf1707a4d867aa5c2",
       "tests/mobile-keyboard-fields-86.test.mjs": "b219d0ee11254d152d2344033235b9f29edd2c6dbdd6818af953d4bd74aeb172",
       "tests/mobile-kit-offline-browser.mjs": "df8384630429269481bc413c3f86c4cbcf2d5eae044cc5d6abed764a1387e7bf",
@@ -4382,7 +4382,7 @@
     "coachFormationLocalDraft20261203": "Allow a new Match Day draft to use the scoped saved roster and presets while team data refreshes. Keep the encrypted draft independent of online confirmation and recheck authority before saving or publishing.",
     "coachHomeEarlyRefresh20261203": "Clear the Coach Home spinner when the overview is usable. Publish Chat and Availability independently after primary authority succeeds and offer bounded section retries. Preserve cached data on transient failure and clear denied data."
   },
-  "releasePreparationSha256": "9155abb6286e220deb77360d1128c03f78eee3a1064d15abc5ab8a820c82021b",
+  "releasePreparationSha256": "5204b416abea5d1fb50ced9e5f4ed5b44c5430096dc8f62f8ad61f059e782d24",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
