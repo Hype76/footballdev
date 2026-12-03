@@ -1596,6 +1596,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
             <CoachFormationBoard
               context={context}
               initialBoardId={formationBoardId}
+              startNew={!formationBoardId}
               match={match}
               onBack={closeFormationWorkspace}
               onMarkerGestureEnd={onMarkerGestureEnd}

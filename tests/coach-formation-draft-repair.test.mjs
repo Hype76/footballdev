@@ -2,12 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { createMobileFormationDraft, moveMobileFormationPlayersToBench, placeMobileFormationPlayer, setMobileFormationSquad, toggleMobileFormationSquadPlayer } from '../apps/mobile-core/src/coachFormationBoardCore.js'
-import { findFormationLocalDraft, formationContentKey, formationDraftKey, formationMatchesBoard, getActiveFormationPublication, getFormationSaveLabel, updateFormationLocalDraft } from '../apps/mobile-core/src/coachFormationDraftCore.js'
+import { findFormationLocalDraft, formationContentKey, formationDraftKey, formationMatchesBoard, getActiveFormationPublication, getDistinctFormationTitle, getFormationSaveLabel, updateFormationLocalDraft } from '../apps/mobile-core/src/coachFormationDraftCore.js'
 import { createCoachOfflineDocument, getCoachOfflineResources, setCoachOfflineProfile, setCoachOfflineResources } from '../apps/mobile-core/src/coachOfflineCore.js'
 
 const player = { playerId: 'p1', displayName: 'Alex', shirtNumber: '1', slotId: 'gk', positionGroup: 'goalkeeper', x: 0.5, y: 0.92 }
 const board = { id: 'b1', title: 'Saturday', currentVersionId: 'v1', currentVersionNumber: 1, gameFormat: '11v11', formationPresetKey: '11v11-4-4-2', currentVersion: { placements: [player], bench: [], formationPresetKey: '11v11-4-4-2', gameFormat: '11v11' } }
 const draft = createMobileFormationDraft({ board })
+
+test('duplicate formation titles use the next available suffix within the title limit', () => {
+  const previous = ['Starting lineup', 'Starting Lineup (1)'].map(title => ({ title }))
+  assert.equal(getDistinctFormationTitle('Starting lineup', previous), 'Starting lineup (2)')
+  assert.equal(getDistinctFormationTitle('Starting lineup (1)', previous), 'Starting lineup (2)')
+  assert.equal(getDistinctFormationTitle('Second half', previous), 'Second half')
+  assert.equal(getDistinctFormationTitle('Cup (2026)', [{ title: 'Cup (2026)' }]), 'Cup (2026) (1)')
+  const fullTitle = 'A'.repeat(120)
+  assert.equal(getDistinctFormationTitle(fullTitle, [{ title: fullTitle }]), 'A'.repeat(116) + ' (1)')
+})
 
 test('saved state distinguishes device draft, server save and older Parent publication', () => {
   assert.equal(getFormationSaveLabel({ board: null, dirty: false }), 'Not saved')

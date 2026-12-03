@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_ASYNC_SCENARIO) {
-  for (const scenario of ['explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
+  for (const scenario of ['new-from-tab', 'explicit-independent', 'race', 'scope', 'cache', 'cache-missing', 'restored-authority', 'restored-revoked', 'restored-denied', 'stable', 'loading-back', 'back', 'back-offline', 'fast-save', 'fast-save-no-storage', 'standalone', 'shirt-kit', 'readonly', 'panels', 'multiple', 'queue-resume', 'recover-audience', 'conflict', 'ack-refresh', 'ack-restart', 'queue-switch', 'new-board-isolation', 'account-offline', 'account-denied']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, FORMATION_ASYNC_SCENARIO: scenario },
       encoding: 'utf8',
@@ -78,6 +79,7 @@ const entry = `
         match={scenario === 'standalone' ? null : scenario === 'race' || scenario === 'queue-switch' ? match : matches.a}
         matches={[]}
         initialBoardId={scenario === 'explicit-independent' ? 'board-a' : ''}
+        startNew={scenario === 'new-from-tab'}
         onBack={() => { window.__formationTest.backCount = (window.__formationTest.backCount || 0) + 1; setVisible(false) }}
         palette={palette}
         players={[{ id: 'player-1', playerName: 'Player One', shirtNumber: 1 }]}
@@ -154,6 +156,10 @@ const dataMock = `
         currentVersion: version('confirmed-v1', 1, draft),
       }]
     }
+    if (state.mode === 'new-from-tab') {
+      state.serverBoards ||= [board('old-a', 'Starting lineup', 'match-a'), board('old-b', 'Starting lineup (1)', 'match-a')]
+      return state.serverBoards
+    }
     if (state.mode === 'multiple') {
       if (!state.serverBoards) state.serverBoards = [board('board-a', 'Board A', 'match-a'), board('board-b', 'Board B', 'match-a'), board('board-c', 'Board C', 'match-b')]
       return state.serverBoards
@@ -196,7 +202,7 @@ const dataMock = `
       currentVersion: version('board-created-v2', 2, draft),
     }
     state.lastSavedBoardId = state.serverBoard.id
-    if (state.mode === 'multiple') {
+    if (['multiple', 'new-from-tab'].includes(state.mode)) {
       const existing = Array.isArray(state.serverBoards) ? state.serverBoards : []
       const index = existing.findIndex(item => item.id === state.serverBoard.id)
       state.serverBoards = index >= 0 ? existing.map((item, itemIndex) => itemIndex === index ? state.serverBoard : item) : [...existing, state.serverBoard]
@@ -229,6 +235,12 @@ const offlineMock = `
       window.__formationTest.restartPending = pending
       const oldBoard = { id: 'old-board', title: 'Earlier lineup', linkedMatchDayId: 'match-a' }
       stored = { resources: { formation: { board: oldBoard, boards: [oldBoard], draft: { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [], bench: [] }, matchDayId: 'match-a', pendingSaves: { 'match-a:confirmed': pending }, localDrafts: {} } } }
+    } else if (window.__formationTest.mode === 'new-from-tab') {
+      const oldBoard = { id: 'old-a', title: 'Starting lineup', linkedMatchDayId: 'match-a' }
+      const draft = { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [{ playerId: 'old-player', displayName: 'Existing Player', slotId: 'goalkeeper', positionGroup: 'goalkeeper', x: 0.5, y: 0.88 }], bench: [] }
+      stored = { resources: { formation: { board: oldBoard, draft, matchDayId: 'match-a', localDrafts: {
+        'board:old-a': { board: oldBoard, draft, title: 'Existing board edit', matchDayId: 'match-a' },
+      } } } }
     } else if (window.__formationTest.mode === 'new-board-isolation') {
       const otherMatchBoard = { id: 'other-match-board', title: 'Other match board', linkedMatchDayId: 'match-b', createdByProfileId: 'coach-1', currentVersionId: 'other-match-v1', currentVersionNumber: 1, currentVersion: { id: 'other-match-v1', versionNumber: 1, gameFormat: '11v11', formationPresetKey: '11v11-4-4-2', placements: [], bench: [] } }
       stored = { resources: { formation: { board: otherMatchBoard, boards: [otherMatchBoard], draft: { gameFormat: '11v11', presetKey: '11v11-4-4-2', placements: [], bench: [] }, localDrafts: {}, matchDayId: 'match-b', pendingSave: null, pendingSaves: {}, presets: [{ key: '11v11-4-4-2', gameFormat: '11v11', displayName: '4-4-2', slots: cachedSlots }] } } }
@@ -335,7 +347,21 @@ try {
     return value
   }
 
-  if (process.env.FORMATION_ASYNC_SCENARIO === 'explicit-independent') {
+  if (process.env.FORMATION_ASYNC_SCENARIO === 'new-from-tab') {
+    await page.getByLabel('Formation pitch', { exact: true }).waitFor()
+    const fixtureScreen = await readFile(path.join(rootDir, 'apps/coach-mobile/src/CoachMatchDayScreen.js'), 'utf8')
+    assert.match(fixtureScreen, /initialBoardId=\{formationBoardId\}\s+startNew=\{!formationBoardId\}/)
+    assert.equal(await readPlanTitle(), 'Team A v Opponent A')
+    await page.getByRole('button', { name: 'Add Player at Goalkeeper', exact: true }).click()
+    await page.getByRole('button', { name: /#1 Player One.*Add/ }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByLabel('Formation plan title', { exact: true }).fill('Starting lineup')
+    await page.getByRole('button', { name: 'Save to match', exact: true }).click()
+    await page.getByRole('dialog', { name: 'share options', exact: true }).waitFor({ state: 'hidden' })
+    const result = await page.evaluate(() => window.__formationTest.serverBoards.map(({ id, title }) => [id, title]))
+    assert.deepEqual(result, [['old-a', 'Starting lineup'], ['old-b', 'Starting lineup (1)'], ['board-created-1', 'Starting lineup (2)']])
+    console.log('PASS: Formation opens blank and a repeated title adds a new board without changing previous lineups')
+  } else if (process.env.FORMATION_ASYNC_SCENARIO === 'explicit-independent') {
     await page.getByLabel('Formation pitch', { exact: true }).waitFor({ timeout: 5000 })
     assert.equal(await page.evaluate(() => window.__formationTest.boardCalls), 1)
     console.log('PASS: selected board opens while the summary request is still pending')
