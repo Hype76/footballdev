@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
-import { buildCoachChatSummary, countPendingCoachAvailability, preserveCoachAvailabilitySummary, preserveCoachChatSummary, preserveCoachDevelopmentSummary, updateCoachHomeSourceState, mergeCoachHomeOperationalSnapshots } from '../apps/mobile-core/src/coachPhase31GCore.js'
+import { transformSync } from 'esbuild'
+import { buildCoachChatSummary, buildCoachHomeOperationalSnapshot, countPendingCoachAvailability, preserveCoachAvailabilitySummary, preserveCoachChatSummary, preserveCoachDevelopmentSummary, updateCoachHomeSourceState, mergeCoachHomeOperationalSnapshots } from '../apps/mobile-core/src/coachPhase31GCore.js'
 import { mergeUnfinishedDevelopmentDrafts } from '../apps/mobile-core/src/developmentOfflineCore.js'
 import { isMatchdayPlan, isMobileRouteAllowed } from '../apps/mobile-core/src/matchdayPolicyCore.js'
 
@@ -23,7 +24,8 @@ const healthy = () => ({ errors: [], partial: false, pendingAvailability: 0, cha
 
 function harness(errors = []) {
   let state = { ...healthy(), pendingAvailability: 9, chatRooms: [{ id: 'saved-room', unreadCount: 2 }], unreadChat: 2, errors, partial: errors.length > 0 }
-  const reads = [], attentionOptions = []
+  const reads = [], attentionOptions = [], refreshing = []
+  let retries = {}
   const deps = {
     HOME_REFRESH_MIN_INTERVAL_MS: 180000,
     selectedMobileUser: { id: 'synthetic-coach', clubId: 'synthetic-club', activeTeamId: 'synthetic-team' },
@@ -36,7 +38,10 @@ function harness(errors = []) {
     readMobileResource: async (user, key, loader, options) => { reads.push({ key, options }); return loader() },
     getCoachInvitesAndAvailability: async () => ({ all: [] }), getCoachHomeChatSummary: async () => [{ id: 'fresh-room', unreadCount: 5 }],
     buildCoachChatSummary, countPendingCoachAvailability, preserveCoachAvailabilitySummary: baselinePreserveAvailability, preserveCoachChatSummary, updateCoachHomeSourceState,
-    setIsRefreshing() {}, peekMobileResource: () => undefined, invalidateMobileResource() {}, readCoachOfflineResources: async () => null,
+    setIsRefreshing: value => { refreshing.push(value) },
+    setHomeSectionRetries: update => { retries = typeof update === 'function' ? update(retries) : update },
+    withMobileAsyncTimeout: async run => run(),
+    peekMobileResource: () => undefined, invalidateMobileResource() {}, readCoachOfflineResources: async () => null,
     readCoachHomeOfflineView: async (userId, context) => ({
       cache: await deps.readCoachOfflineResources(userId, context),
       developmentDrafts: await deps.readCoachDevelopmentDrafts(userId, context),
@@ -50,7 +55,7 @@ function harness(errors = []) {
     InteractionManager: { runAfterInteractions() {} }, getCoachFriendlyError: () => 'Unavailable',
     recordCoachPerformanceSample() {},
   }
-  return { deps, reads, attentionOptions, state: () => state, load: options => new Function(...Object.keys(deps), `return (${body})`)(...Object.values(deps))(options) }
+  return { deps, reads, attentionOptions, refreshing, retries: () => retries, state: () => state, load: options => new Function(...Object.keys(deps), `return (${body})`)(...Object.values(deps))(options) }
 }
 const targets = [
   { source: 'invites', options: { availabilityOnly: true }, loader: 'getCoachInvitesAndAvailability', value: { all: [] }, field: 'pendingAvailability', expected: 0 },
@@ -189,7 +194,7 @@ test('full forced retry clears every source failure and forces primary and atten
   assert.equal(h.attentionOptions.length, 1)
   assert.equal(h.attentionOptions[0].force, true)
   if (!process.env.COACH_HOME_BASELINE) assert.equal(typeof h.attentionOptions[0].readLocalDevelopmentDrafts, 'function')
-  assert.ok(source.includes('homeState.partial && !homeState.stale ? <Pressable'))
+  assert.ok(source.includes(process.env.COACH_HOME_BASELINE ? 'homeState.partial && !homeState.stale ? <Pressable' : 'overviewFailed && !homeState.stale ? <Pressable'))
   assert.ok(source.includes('onPress={() => reloadHome({ refresh: true })}'))
 })
 
@@ -277,4 +282,120 @@ test('a newer Development denial is saved identically to full and compact Home',
     assert.equal(home.homeSources.development, false)
     assert.ok(home.errors.includes('development:permission denied'))
   }
+})
+
+test('cold manual refresh stops the spinner once the first home section can be used', { skip: Boolean(process.env.COACH_HOME_BASELINE) }, async () => {
+  const h = harness(), primary = deferred(), attention = deferred()
+  h.deps.homeStateRef.current = { loading: true, errors: [] }
+  h.deps.setHomeState(h.deps.homeStateRef.current)
+  let progress
+  h.deps.getCoachPhase31GPrimaryHomeSnapshot = (_user, publish) => { progress = publish; return primary.promise }
+  h.deps.getCoachPhase31GAttentionSnapshot = () => attention.promise
+  const running = h.load({ refresh: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.refreshing.at(-1), true)
+  progress({ ...healthy(), sourceStates: { matches: 'ready', sessions: 'pending', calendar: 'pending' } })
+  assert.equal(h.refreshing.at(-1), false)
+  assert.equal(h.state().matches[0].id, 'synthetic-match')
+  primary.resolve(healthy())
+  attention.resolve(healthy())
+  await running
+})
+
+test('cached Home stays usable and independent attention results still wait for authorised primary data', { skip: Boolean(process.env.COACH_HOME_BASELINE) }, async () => {
+  const h = harness(), primary = deferred(), attention = deferred()
+  const started = deferred()
+  h.deps.getCoachPhase31GPrimaryHomeSnapshot = () => primary.promise
+  h.deps.getCoachPhase31GAttentionSnapshot = (_user, options) => { started.resolve(options); return attention.promise }
+  const running = h.load({ refresh: true })
+  const { onSource } = await started.promise
+  assert.equal(h.refreshing.includes(true), false)
+  onSource('chatRooms', { value: [{ id: 'fresh-room', unreadCount: 6 }] })
+  assert.equal(h.state().unreadChat, 2, 'Do not disclose counts before the primary authority check')
+  primary.resolve(healthy())
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.state().unreadChat, 6, 'Chat updates before Availability or the aggregate finishes')
+  assert.equal(h.state().pendingAvailability, 9)
+  onSource('invites', { error: new Error('Temporary network outage') })
+  assert.equal(h.state().pendingAvailability, 9)
+  assert.ok(h.state().errors.includes('invites:unavailable'))
+  assert.equal(h.refreshing.at(-1), false)
+  attention.resolve({ ...healthy(), errors: ['polls:unavailable'], partial: true })
+  await running
+  assert.equal(h.state().unreadChat, 6)
+  assert.equal(h.state().pendingAvailability, 9)
+  assert.deepEqual(h.state().errors.sort(), ['invites:unavailable', 'polls:unavailable'])
+})
+
+test('the real attention loader reports Availability before Chat settles', { skip: Boolean(process.env.COACH_HOME_BASELINE) }, async () => {
+  const text = readFileSync('apps/mobile-core/src/coachPhase31GData.js', 'utf8')
+  const sourceError = text.slice(text.indexOf('function sourceError'), text.indexOf('export async function getCoachPhase31GHomeSnapshot'))
+  const aggregator = text.slice(text.indexOf('export async function getCoachPhase31GAttentionSnapshot')).replace('export ', '')
+  const chat = deferred()
+  const deps = {
+    isMobileRouteAllowed: () => true,
+    buildCoachHomeOperationalSnapshot,
+    withMobileAsyncTimeout: async loader => loader(),
+    readMobileResource: async (_user, _key, loader) => loader(),
+    getCoachDevelopmentSummary: async () => ({ drafts: [] }),
+    getCoachHomeChatSummary: () => chat.promise,
+    getCoachHomePollSummary: async () => [],
+    getCoachInvitesAndAvailability: async () => ({ all: [] }),
+  }
+  const load = new Function(...Object.keys(deps), `${sourceError}
+${aggregator}
+return getCoachPhase31GAttentionSnapshot`)(...Object.values(deps))
+  const results = []
+  const pending = load({}, { onSource: (name, result) => results.push([name, result]) })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(results.find(([name]) => name === 'invites'), ['invites', { value: { all: [] } }])
+  assert.equal(results.some(([name]) => name === 'chatRooms'), false)
+  const denied = Object.assign(new Error('Membership removed'), { code: '42501' })
+  chat.reject(denied)
+  assert.deepEqual((await pending).errors, ['chatRooms:permission denied'])
+  assert.deepEqual(results.find(([name]) => name === 'chatRooms'), ['chatRooms', { error: denied }])
+})
+
+test('Chat and Availability retries request only their own source and retain permission boundaries', { skip: Boolean(process.env.COACH_HOME_BASELINE) }, async () => {
+  const h = harness(['chatRooms:unavailable', 'invites:unavailable'])
+  const chat = deferred()
+  h.deps.getCoachHomeChatSummary = () => chat.promise
+  const retry = h.load({ chatOnly: true, retrySection: true })
+  assert.equal(h.retries().chatRooms, true)
+  assert.equal(h.retries().invites, undefined)
+  assert.equal(h.refreshing.includes(true), false)
+  assert.deepEqual(h.reads.map(read => read.key), ['coach:home-chat-summary'])
+  assert.equal(h.reads[0].options.joinPending, false)
+  assert.equal(h.state().unreadChat, 2)
+  chat.reject(Object.assign(new Error('Membership removed'), { code: '42501' }))
+  await retry
+  assert.equal(h.retries().chatRooms, false)
+  assert.equal(h.state().unreadChat, 0)
+  assert.deepEqual(h.state().chatRooms, [])
+  assert.equal(h.state().pendingAvailability, 9)
+  await h.load({ availabilityOnly: true, retrySection: true })
+  assert.deepEqual(h.reads.map(read => read.key), ['coach:home-chat-summary', 'coach:home-availability-summary'])
+  assert.deepEqual(h.state().errors, ['chatRooms:permission denied'])
+  assert.equal(h.state().pendingAvailability, 0)
+})
+
+test('only the failing Home sections render their own usable retry actions', { skip: Boolean(process.env.COACH_HOME_BASELINE) }, () => {
+  const home = source.slice(source.indexOf('function HomeScreen('), source.indexOf('function FoundationRoute('))
+  const { code } = transformSync(home, { loader: 'jsx', jsxFactory: 'element', jsxFragment: 'Fragment' })
+  const bind = { useCoachTheme: () => ({ palette: {}, styles: {} }), resolveCoachRoute: () => true,
+    element: (type, props, ...children) => ({ type, props, children }) }
+  for (const component of ['View', 'Text', 'Pressable', 'Fragment', 'HomeNextRow', 'IconSection', 'IconStat', 'TeamLeagueLinkRow', 'StatePanel', 'EmptyPanel']) bind[component] = component
+  Object.assign(bind, { coachSupabase: {}, coachTeamLeagueScope: () => null, formatFixtureDateTime() {} })
+  const render = new Function(...Object.keys(bind), `${code}
+return HomeScreen`)(...Object.values(bind))
+  const clicks = []
+  const collect = node => Array.isArray(node) ? node.flatMap(collect)
+    : node && typeof node === 'object' ? [node, ...node.children.flatMap(collect)] : []
+  const props = { context: { teamId: 'team' }, homeSectionRetries: {}, reloadHome: value => clicks.push(value), onNavigate() {} }
+  const buttons = state => collect(render({ ...props, homeState: state })).filter(node => node.type === 'Pressable')
+  const outages = { ...healthy(), errors: ['chatRooms:unavailable', 'invites:unavailable'] }
+  assert.deepEqual(buttons(outages).map(node => node.props.accessibilityLabel), ['Retry Chat', 'Retry Availability'])
+  for (const button of buttons(outages)) button.props.onPress()
+  assert.deepEqual(clicks, [{ chatOnly: true, retrySection: true }, { availabilityOnly: true, retrySection: true }])
+  assert.deepEqual(buttons({ ...outages, errors: ['calendar:unavailable'] }).map(node => node.props.accessibilityLabel), ['Retry unavailable overview information'])
 })

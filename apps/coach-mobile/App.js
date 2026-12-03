@@ -81,6 +81,7 @@ import { getMobileNotificationIndicator, MOBILE_SETTING_LOAD_STATES, preserveMob
 import { UserFeedbackScreen } from '../mobile-core/src/UserFeedbackScreen'
 import { getCoachRouteIconKey, getMobileIconName } from '../mobile-core/src/mobileIconSystem'
 import { getCoachPhase31GAttentionSnapshot, getCoachPhase31GPrimaryHomeSnapshot, mergeCoachPhase31GHomeSnapshots } from '../mobile-core/src/coachPhase31GData'
+import { withMobileAsyncTimeout } from '../mobile-core/src/http'
 import { buildCoachChatSummary, countPendingCoachAvailability, preserveCoachAvailabilitySummary, preserveCoachChatSummary, preserveCoachDevelopmentSummary, updateCoachHomeSourceState } from '../mobile-core/src/coachPhase31GCore'
 import { MOBILE_STARTUP_STATES } from '../mobile-core/src/startupStateCore'
 import { useMobileAutomaticUpdates } from '../mobile-core/src/updates'
@@ -235,6 +236,7 @@ function CoachHome() {
   const homeDeniedScopeRef = useRef(false)
   homeStateRef.current = homeState
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [homeSectionRetries, setHomeSectionRetries] = useState({})
   const lastCoachInteraction = useRef(0)
   const markCoachInteraction = useCallback(() => { lastCoachInteraction.current = Date.now() }, [])
   const [lastUpdatedAt, setLastUpdatedAt] = useState('')
@@ -429,6 +431,7 @@ function CoachHome() {
     setHomeState(resetHome)
     setLastUpdatedAt(resetHome.savedAt)
     setIsRefreshing(false)
+    setHomeSectionRetries({})
     lastHomeRefreshAtRef.current = 0
     setMatchDayTarget(null)
     setMoreRoute('')
@@ -445,6 +448,7 @@ function CoachHome() {
     if (!preserveView) setContextReady(false)
     requestIdRef.current += 1
     setIsRefreshing(false)
+    setHomeSectionRetries({})
     let result
     try {
       result = await contextAuthority.synchronize({ user, context, isCurrent })
@@ -581,7 +585,7 @@ function CoachHome() {
     }
   }, [])
 
-  const loadHome = useCallback(async ({ refresh = false, chatOnly = false, availabilityOnly = false, developmentOnly = false, diagnostics = false, diagnosticRunId = '' } = {}) => {
+  const loadHome = useCallback(async ({ refresh = false, chatOnly = false, availabilityOnly = false, developmentOnly = false, retrySection = false, diagnostics = false, diagnosticRunId = '' } = {}) => {
     if (!contextAuthorityReadyRef.current || !selectedMobileUser?.clubId) return
     if (homeDeniedScopeRef.current && (chatOnly || availabilityOnly || developmentOnly)) return
     const publishHome = home => {
@@ -598,6 +602,19 @@ function CoachHome() {
       const home = updateCoachHomeSourceState(homeStateRef.current, source, patch, failure)
       publishHome(home)
       if (persist) persistHome(home)
+    }
+    const publishAttentionSection = (section, { value, error }, persist = false) => {
+      if (error) {
+        const denied = error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
+        const empty = section === 'invites' ? { pendingAvailability: 0 } : { chatRooms: [], unreadChat: 0 }
+        publishSource(section, denied ? { ...empty, homeSources: { ...homeStateRef.current.homeSources, [section]: false } } : {},
+          denied ? 'permission denied' : 'unavailable', denied)
+        return
+      }
+      const summary = section === 'invites'
+        ? { pendingAvailability: countPendingCoachAvailability(value?.all || [], new Date(), 7) }
+        : buildCoachChatSummary(value)
+      publishSource(section, { ...summary, homeSources: { ...homeStateRef.current.homeSources, [section]: true } }, '', persist)
     }
     if (developmentOnly) {
       if (!selectedMobileUser.activeTeamId || !isMobileRouteAllowed(selectedMobileUser, 'development', selectedMobileUser.matchdayPolicy)) return
@@ -622,40 +639,30 @@ function CoachHome() {
       }
       return
     }
-    if (availabilityOnly && !isMobileRouteAllowed(selectedMobileUser, 'invites', selectedMobileUser.matchdayPolicy)) return
-    if (chatOnly && !isMobileRouteAllowed(selectedMobileUser, 'chat', selectedMobileUser.matchdayPolicy)) return
-    if (availabilityOnly) {
-      if (selectedMobileUser.isOfflineProfile || !selectedMobileUser.activeTeamId) return
+    if (availabilityOnly || chatOnly) {
+      const route = availabilityOnly ? 'invites' : 'chat'
+      if (selectedMobileUser.isOfflineProfile || !isMobileRouteAllowed(selectedMobileUser, route, selectedMobileUser.matchdayPolicy)
+        || (availabilityOnly && !selectedMobileUser.activeTeamId)) return
+      const section = availabilityOnly ? 'invites' : 'chatRooms'
+      const generation = availabilityOnly ? availabilityRefreshIdRef : chatRefreshIdRef
       const requestId = requestIdRef.current
-      const availabilityRefreshId = ++availabilityRefreshIdRef.current
-      const isCurrent = () => requestId === requestIdRef.current && availabilityRefreshId === availabilityRefreshIdRef.current
+      const refreshId = ++generation.current
+      const isCurrent = () => requestId === requestIdRef.current && refreshId === generation.current
+      if (retrySection) setHomeSectionRetries(current => ({ ...current, [section]: true }))
       try {
-        const invites = await readMobileResource(selectedMobileUser, 'coach:home-availability-summary',
-          () => getCoachInvitesAndAvailability(selectedMobileUser, { summaryOnly: true }), { force: true, maxAgeMs: HOME_REFRESH_MIN_INTERVAL_MS })
-        if (isCurrent()) publishSource('invites', {
-          pendingAvailability: countPendingCoachAvailability(invites.all, new Date(), 7),
-          homeSources: { ...homeStateRef.current.homeSources, invites: true },
-        }, '', false)
+        const key = availabilityOnly ? 'coach:home-availability-summary' : 'coach:home-chat-summary'
+        const loader = availabilityOnly
+          ? () => getCoachInvitesAndAvailability(selectedMobileUser, { summaryOnly: true })
+          : () => getCoachHomeChatSummary(selectedMobileUser)
+        const options = availabilityOnly ? { force: true, maxAgeMs: HOME_REFRESH_MIN_INTERVAL_MS } : { force: true }
+        const value = await withMobileAsyncTimeout(() => readMobileResource(selectedMobileUser, key,
+          () => withMobileAsyncTimeout(loader), { ...options, joinPending: !retrySection }))
+        if (isCurrent()) publishAttentionSection(section, { value }, retrySection)
       } catch (error) {
-        const denied = error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
-        if (isCurrent()) publishSource('invites', denied ? { pendingAvailability: 0,
-          homeSources: { ...homeStateRef.current.homeSources, invites: false } } : {}, denied ? 'permission denied' : 'unavailable', denied)
-      }
-      return
-    }
-    if (chatOnly) {
-      const requestId = requestIdRef.current
-      const chatRefreshId = ++chatRefreshIdRef.current
-      const isCurrent = () => requestId === requestIdRef.current && chatRefreshId === chatRefreshIdRef.current
-      try {
-        const rooms = await readMobileResource(selectedMobileUser, 'coach:home-chat-summary',
-          () => getCoachHomeChatSummary(selectedMobileUser), { force: true })
-        if (isCurrent()) publishSource('chatRooms', { ...buildCoachChatSummary(rooms),
-          homeSources: { ...homeStateRef.current.homeSources, chatRooms: true } }, '', false)
-      } catch (error) {
-        const denied = error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
-        if (isCurrent()) publishSource('chatRooms', denied ? { unreadChat: 0, chatRooms: [],
-          homeSources: { ...homeStateRef.current.homeSources, chatRooms: false } } : {}, denied ? 'permission denied' : 'unavailable', denied)
+        if (isCurrent()) publishAttentionSection(section, { error })
+      } finally {
+        // A push-triggered refresh can take over an explicit retry of the same section.
+        if (isCurrent()) setHomeSectionRetries(current => current[section] ? { ...current, [section]: false } : current)
       }
       return
     }
@@ -663,10 +670,25 @@ function CoachHome() {
     const chatRefreshId = chatRefreshIdRef.current
     const availabilityRefreshId = availabilityRefreshIdRef.current
     const developmentRefreshId = developmentRefreshIdRef.current
+    const appliedAttention = new Set()
+    const waitingAttention = new Map()
+    let primaryAuthorised = false
+    const isAttentionCurrent = source => source === 'chatRooms'
+      ? chatRefreshId === chatRefreshIdRef.current
+      : availabilityRefreshId === availabilityRefreshIdRef.current
+    const onAttentionSource = (source, result) => {
+      if ((source !== 'chatRooms' && source !== 'invites') || requestId !== requestIdRef.current || !isAttentionCurrent(source)) return
+      if (!primaryAuthorised) {
+        waitingAttention.set(source, result)
+        return
+      }
+      publishAttentionSection(source, result)
+      appliedAttention.add(source)
+    }
     const preserveNewerHomeSources = (home, current) => {
       let next = home
-      if (chatRefreshId !== chatRefreshIdRef.current) next = preserveCoachChatSummary(next, current)
-      if (availabilityRefreshId !== availabilityRefreshIdRef.current) next = preserveCoachAvailabilitySummary(next, current)
+      if (appliedAttention.has('chatRooms') || chatRefreshId !== chatRefreshIdRef.current) next = preserveCoachChatSummary(next, current)
+      if (appliedAttention.has('invites') || availabilityRefreshId !== availabilityRefreshIdRef.current) next = preserveCoachAvailabilitySummary(next, current)
       if (developmentRefreshId !== developmentRefreshIdRef.current) next = preserveCoachDevelopmentSummary(next, current)
       return next
     }
@@ -678,13 +700,14 @@ function CoachHome() {
       }, current)
     }
     const hasCurrentHome = !homeDeniedScopeRef.current && Boolean(homeStateRef.current.hasSnapshot || homeStateRef.current.savedAt || (!homeStateRef.current.loading && !homeStateRef.current.error))
-    if (refresh) setIsRefreshing(true)
+    setHomeSectionRetries({})
     setHomeState((current) => ({ ...current, error: '', loading: !hasCurrentHome }))
 
     const primaryCacheKey = isMatchdayPlan(selectedMobileUser)
       ? `coach:home-primary:${JSON.stringify(selectedMobileUser.matchdayPolicy?.flags || {})}`
       : 'coach:home-primary'
     const recentPrimary = homeDeniedScopeRef.current ? undefined : peekMobileResource(selectedMobileUser, primaryCacheKey, { allowStale: true })
+    setIsRefreshing(Boolean(refresh && !hasCurrentHome && !recentPrimary))
     const shouldReadDevelopment = selectedMobileUser.activeTeamId && isMobileRouteAllowed(selectedMobileUser, 'development', selectedMobileUser.matchdayPolicy)
     if (!hasCurrentHome && recentPrimary) {
       setHomeState(current => ({ ...current, ...recentPrimary, error: '', hasSnapshot: true, loading: false, stale: true }))
@@ -697,8 +720,13 @@ function CoachHome() {
     let primarySource = 'network'
     const primaryRequest = selectedMobileUser.isOfflineProfile ? null : readMobileResource(selectedMobileUser, primaryCacheKey,
       () => getCoachPhase31GPrimaryHomeSnapshot(selectedMobileUser, partial => {
-        if (requestId === requestIdRef.current && !hasCurrentHome && !savedHome && !recentPrimary) setHomeState(current => {
-          const states = partial.sourceStates || {}
+        if (requestId !== requestIdRef.current || hasCurrentHome || savedHome || recentPrimary) return
+        const states = partial.sourceStates || {}
+        const usable = (states.calendar === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'calendar', selectedMobileUser.matchdayPolicy))
+          || (states.matches === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'matchday', selectedMobileUser.matchdayPolicy))
+          || (states.sessions === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'sessions', selectedMobileUser.matchdayPolicy))
+        if (usable) setIsRefreshing(false)
+        setHomeState(current => {
           const next = { ...current, sourceStates: states, loading: false }
           if (states.matches === 'ready') { next.matches = partial.matches; next.nextMatch = partial.nextMatch }
           if (states.calendar === 'ready') { next.calendar = partial.calendar; next.nextCalendar = partial.nextCalendar }
@@ -718,13 +746,14 @@ function CoachHome() {
     }
     const attentionRequest = selectedMobileUser.isOfflineProfile ? null : Promise.resolve().then(() =>
       getCoachPhase31GAttentionSnapshot(selectedMobileUser, { force: refresh,
-        joinPending: !diagnostics, isolatePending: diagnostics, onTiming: recordTiming,
+        joinPending: !diagnostics, isolatePending: diagnostics, onTiming: recordTiming, onSource: onAttentionSource,
         readLocalDevelopmentDrafts: readHomeDrafts,
       })).then(value => ({ value }), error => ({ error }))
     if (!hasCurrentHome && !recentPrimary && !homeDeniedScopeRef.current) {
       void readCoachStartupHome(user.id, activeContext).then(home => {
         if (!home || requestId !== requestIdRef.current || homeDeniedScopeRef.current || homeStateRef.current.hasSnapshot
           || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return
+        setIsRefreshing(false)
         setHomeState(current => current.hasSnapshot ? current : hydrateSavedHome(
           { ...current, ...home, error: '', hasSnapshot: true, loading: false, stale: true, timingOutcome: null }, current))
       }).catch(() => {})
@@ -757,6 +786,7 @@ function CoachHome() {
       const cachedHome = { ...savedHome, developmentDrafts, developmentRecords: developmentDrafts.length,
         errors: developmentReadFailed ? [...(savedHome.errors || []), 'development:unavailable'] : savedHome.errors,
         error: '', hasSnapshot: true, loading: false, savedAt: savedHome.savedAt || cached.savedAt, stale: true, timingOutcome: null }
+      setIsRefreshing(false)
       setHomeState(current => hydrateSavedHome(cachedHome, current))
       setLastUpdatedAt(savedHome.savedAt || cached.savedAt)
     } else if (Object.keys(localDevelopmentDrafts).length) {
@@ -801,10 +831,14 @@ function CoachHome() {
       const currentHome = homeStateRef.current
       const firstHome = preserveCoachDevelopmentSummary(preserveCoachChatSummary(preserveCoachAvailabilitySummary({ ...currentHome, ...primarySnapshot, timingOutcome }, currentHome), currentHome), currentHome)
       publishHome(firstHome)
+      setIsRefreshing(false)
       // Keep the first authorised overview if the coach leaves before attention finishes.
       if (!hasCurrentHome) void saveCoachStartupHome(user.id, activeContext, firstHome).catch(() => {})
       setLastUpdatedAt(savedAt)
       lastHomeRefreshAtRef.current = Date.now()
+      primaryAuthorised = true
+      for (const [section, result] of waitingAttention) onAttentionSource(section, result)
+      waitingAttention.clear()
 
       const attentionResult = await attentionRequest
       if (requestId !== requestIdRef.current) return
@@ -813,8 +847,7 @@ function CoachHome() {
         let home = homeStateRef.current
         const fields = { invites: { pendingAvailability: 0 }, polls: { activePolls: 0, polls: [] }, chatRooms: { unreadChat: 0, chatRooms: [] }, development: { developmentRecords: 0, developmentDrafts: [] } }
         for (const [source, empty] of Object.entries(fields)) {
-          if (source === 'invites' && availabilityRefreshId !== availabilityRefreshIdRef.current) continue
-          if (source === 'chatRooms' && chatRefreshId !== chatRefreshIdRef.current) continue
+          if ((source === 'invites' || source === 'chatRooms') && (appliedAttention.has(source) || !isAttentionCurrent(source))) continue
           if (source === 'development' && developmentRefreshId !== developmentRefreshIdRef.current) continue
           home = updateCoachHomeSourceState(home, source, denied ? { ...empty, homeSources: { ...home.homeSources, [source]: false } } : {}, denied ? 'permission denied' : 'unavailable')
         }
@@ -1499,6 +1532,7 @@ function CoachHome() {
               contexts={contextResolution.contexts}
               chatNotificationTarget={chatNotificationTarget}
               homeState={homeState}
+              homeSectionRetries={homeSectionRetries}
               isRegisteringPush={isRegisteringPush}
               isUpdatingBiometrics={isUpdatingBiometrics}
               lastUpdatedAt={lastUpdatedAt}
@@ -1598,7 +1632,7 @@ function CoachNotificationsScreen(props) {
   return <CoachNotificationHistoryScreen {...props} palette={palette} styles={styles} />
 }
 
-function HomeScreen({ context, homeState, onNavigate, reloadHome, user }) {
+function HomeScreen({ context, homeSectionRetries = {}, homeState, onNavigate, reloadHome, user }) {
   const { palette, styles } = useCoachTheme()
   const sourceDenied = source => homeState.sourceStates?.[source] === 'denied'
   const nextMatch = sourceDenied('matches') ? null : homeState.nextMatch
@@ -1614,8 +1648,14 @@ function HomeScreen({ context, homeState, onNavigate, reloadHome, user }) {
     if (states.includes('failed') && !saved) return 'Unavailable'
     return item ? format(item) : empty
   }
+  const attentionFailure = source => homeState.errors?.find(error => error.startsWith(`${source}:`))
+  const sectionRetries = [
+    { source: 'chatRooms', route: 'chat', label: 'Chat', options: { chatOnly: true } },
+    { source: 'invites', route: 'invites', label: 'Availability', options: { availabilityOnly: true } },
+  ]
+  const overviewFailed = homeState.errors?.some(error => !sectionRetries.some(({ source }) => error.startsWith(`${source}:`)))
   const attentionValue = (source, value) => {
-    const failure = homeState.errors?.find(error => error.startsWith(`${source}:`))
+    const failure = attentionFailure(source)
     if (!failure) return homeState.homeSources?.[source] ? value || 0 : 'Loading...'
     return homeState.homeSources?.[source] && !/permission denied|row.level security|not authori[sz]ed/i.test(failure) ? `${value || 0} (saved)` : 'Unavailable'
   }
@@ -1624,7 +1664,7 @@ function HomeScreen({ context, homeState, onNavigate, reloadHome, user }) {
     <View style={styles.stack}>
       {homeState.loading && !hasHomeContent ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>Loading your Coach overview...</Text> : null}
       {homeState.error ? <StatePanel actionLabel="Try again" message={homeState.error} onAction={reloadHome} title="Overview unavailable" tone="danger" /> : null}
-      {homeState.partial && !homeState.stale ? <Pressable accessibilityRole="button" accessibilityLabel="Retry unavailable overview information" onPress={() => reloadHome({ refresh: true })} style={{ paddingVertical: 8 }}><Text style={styles.helperText}>Some overview information could not refresh. Tap to retry.</Text></Pressable> : null}
+      {overviewFailed && !homeState.stale ? <Pressable accessibilityRole="button" accessibilityLabel="Retry unavailable overview information" onPress={() => reloadHome({ refresh: true })} style={{ paddingVertical: 8 }}><Text style={styles.helperText}>Some overview information could not refresh. Tap to retry.</Text></Pressable> : null}
       {!homeState.error || hasHomeContent ? <><View style={styles.iconList}>
         {user?.id && context.teamId ? <TeamLeagueLinkRow client={coachSupabase} coach palette={palette} scope={coachTeamLeagueScope(user, context.teamId)} styles={styles} /> : null}
         {canOpen('calendar') ? <HomeNextRow
@@ -1660,6 +1700,15 @@ function HomeScreen({ context, homeState, onNavigate, reloadHome, user }) {
           {canOpen('chat') ? <IconStat iconKey="coach.chat" label="Unread Chat" onPress={() => onNavigate('chat')} value={attentionValue('chatRooms', homeState.unreadChat)} /> : null}
           {canOpen('development') ? <IconStat iconKey="coach.development" label="Open development" onPress={() => onNavigate('development')} value={attentionValue('development', homeState.developmentRecords)} /> : null}
         </View>
+        {!user?.isOfflineProfile ? sectionRetries.map(({ source, route, label, options }) => {
+          if (!canOpen(route) || !attentionFailure(source)) return null
+          const retrying = Boolean(homeSectionRetries[source])
+          return <Pressable key={source} accessibilityRole="button" accessibilityLabel={`Retry ${label}`}
+            accessibilityState={{ busy: retrying, disabled: retrying }} disabled={retrying}
+            onPress={() => reloadHome({ ...options, retrySection: true })} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text accessibilityLiveRegion="polite" style={styles.helperText}>{retrying ? `Retrying ${label}…` : `Retry ${label}`}</Text>
+          </Pressable>
+        }) : null}
         {canOpen('invites') ? <Text style={styles.helperText}>Availability covers the next 7 days. Tap the count to see all outstanding requests.</Text> : null}
       </IconSection> : null}</> : null}
 
