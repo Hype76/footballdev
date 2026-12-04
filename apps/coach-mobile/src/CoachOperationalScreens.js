@@ -1027,7 +1027,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const [adultStatusRefresh, setAdultStatusRefresh] = useState(0)
   const [revokeTarget, setRevokeTarget] = useState(null)
   const playerPolicy = getCoachPlayerMutationPolicy({ context, player: detail?.player })
-  const policy = stale || detailStale ? { ...playerPolicy, canCreate: false, canEdit: false } : playerPolicy
+  const policy = stale || detailStale || detail?.partial ? { ...playerPolicy, canCreate: false, canEdit: false } : playerPolicy
   const statsPlayerId = detail?.player?.id
   const matchStats = profileStats && profileStats.playerId === statsPlayerId ? profileStats.value : null
   useEffect(() => {
@@ -1157,6 +1157,9 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const openPlayer = async (player, { force = false } = {}) => {
     const request = ++playerRequest.current
     const requestScope = evaluationScope
+    const authority = user.getCoachAuthorityGeneration?.()
+    let acceptPreview = true
+    const isCurrent = () => request === playerRequest.current && authority === user.getCoachAuthorityGeneration?.()
     setFocusedPlayer(player)
     setForm(null)
     setOpeningPlayerId(player.id)
@@ -1176,9 +1179,15 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     try {
       const resourceKey = `playerDetail:${player.id}`
       await loadCoachOfflineDetail({ user, context, resourceKey,
-        load: () => readMobileResource(user, `coach:player-detail:${player.id}`, () => withMobileAsyncTimeout(() => getCoachPlayerDetail(user, player.id)), { force }),
+        load: () => readMobileResource(user, 'coach:player-detail:' + player.id, () => withMobileAsyncTimeout(() => getCoachPlayerDetail(user, player.id, {
+          onPlayerReady: currentPlayer => {
+            if (!acceptPreview || !isCurrent() || currentPlayer.id !== player.id || currentPlayer.clubId !== user.clubId || currentPlayer.teamId !== user.activeTeamId) return
+            if (deniedDetails.current.has(resourceKey)) return
+            setDetail(current => current || { player: currentPlayer, evaluations: [], fields: [], sessions: [], parentLinks: [], partial: true })
+          },
+        })), { force }),
         validate: value => value?.player?.id === player.id && value.player.clubId === user.clubId && value.player.teamId === user.activeTeamId,
-        isCurrent: () => request === playerRequest.current,
+        isCurrent,
         allowOffline: !deniedDetails.current.has(resourceKey),
         onCurrent: value => { deniedDetails.current.delete(resourceKey); setDetail(value); setDetailStale(false); setEvaluationDetailScope(requestScope); setOpeningPlayerId('') },
         onOffline: value => { setDetail(value); setDetailStale(true); setEvaluationDetailScope(requestScope) },
@@ -1188,6 +1197,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     } catch (detailError) {
       if (request === playerRequest.current) setError(message(detailError, 'Player details could not be loaded.'))
     } finally {
+      acceptPreview = false
       if (request === playerRequest.current) setOpeningPlayerId('')
     }
   }
@@ -1351,7 +1361,8 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
               const contactCount = detail.player.parentContacts.length + unlistedLinks.length
               return <>
                 <View style={styles.row}><Pressable accessibilityLabel={profileSections.contacts ? 'Hide parent and player contacts' : 'Show parent and player contacts'} accessibilityRole="button" accessibilityState={{ expanded: profileSections.contacts }} aria-expanded={profileSections.contacts} onPress={() => toggleProfileSection('contacts')} style={[styles.profileSectionButton, { flex: 1 }]}><Text style={styles.profileSectionTitle}>Parent and player contacts ({contactCount})</Text><MaterialIcons color={palette.textMuted} name={profileSections.contacts ? 'expand-less' : 'expand-more'} size={24} /></Pressable>{policy.canEdit ? <Pressable accessibilityLabel="Manage contacts" accessibilityRole="button" accessibilityState={{ disabled: Boolean(contactBusy) }} disabled={Boolean(contactBusy)} onPress={editPlayer} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="manage-accounts" size={18} /><Text style={styles.profileActionText}>Manage</Text></Pressable> : null}</View>
-                {profileSections.contacts ? <>
+                {profileSections.contacts && detail.partial ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{openingPlayerId ? 'Checking Parent access...' : 'Parent access could not be loaded.'}</Text> : null}
+                {profileSections.contacts && !detail.partial ? <>
                   {contactNotice ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{contactNotice}</Text> : null}
                   {detail.parentLinksError ? <Text style={styles.danger}>{detail.parentLinksError}</Text> : null}
                   {['self', 'both'].includes(detail.player.contactType) && policy.canEdit ? <View style={styles.profileRow}>
@@ -1399,7 +1410,8 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
           <View style={styles.profileSection}>
             <Pressable accessibilityLabel="Refresh player details" accessibilityRole="button" accessibilityState={{ busy: Boolean(openingPlayerId), disabled: Boolean(openingPlayerId) }} disabled={Boolean(openingPlayerId)} onPress={() => openPlayer(detail.player, { force: true })} style={styles.profileSectionButton}><Text style={styles.profileSectionTitle}>Player details</Text><MaterialIcons color={palette.accentText} name="refresh" size={22} /></Pressable>
             <Pressable accessibilityLabel={profileSections.details ? 'Hide player details' : 'Show player details'} accessibilityRole="button" accessibilityState={{ expanded: profileSections.details }} aria-expanded={profileSections.details} onPress={() => toggleProfileSection('details')} style={styles.profileSectionButton}><Text style={styles.meta}>Custom fields and Session history</Text><MaterialIcons color={palette.textMuted} name={profileSections.details ? 'expand-less' : 'expand-more'} size={24} /></Pressable>
-            {profileSections.details ? <><Text style={styles.fieldLabel}>Custom fields</Text><Text style={styles.body}>{detail.fields.map((field) => field.label).join(', ') || 'No enabled fields.'}</Text><Text style={styles.fieldLabel}>Session history</Text>{detail.sessions.length ? detail.sessions.map((session) => <Text key={session.id} style={styles.body}>{formatUkDate(session.sessionDate)} | {session.title} | {session.status}</Text>) : <Text style={styles.body}>No Session history.</Text>}</> : null}
+            {profileSections.details && detail.partial ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{openingPlayerId ? 'Loading custom fields and Session history...' : 'Custom fields and Session history could not be loaded.'}</Text> : null}
+            {profileSections.details && !detail.partial ? <><Text style={styles.fieldLabel}>Custom fields</Text><Text style={styles.body}>{detail.fields.map((field) => field.label).join(', ') || 'No enabled fields.'}</Text><Text style={styles.fieldLabel}>Session history</Text>{detail.sessions.length ? detail.sessions.map((session) => <Text key={session.id} style={styles.body}>{formatUkDate(session.sessionDate)} | {session.title} | {session.status}</Text>) : <Text style={styles.body}>No Session history.</Text>}</> : null}
           </View>
           {policy.canViewDevelopment ? <View style={styles.profileSection}>
             <View style={styles.row}><Text style={styles.profileSectionTitle}>Development</Text><View style={styles.filterRow}><Pressable accessibilityLabel="Open Development" accessibilityRole="button" onPress={() => onNavigate('development')} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="trending-up" size={18} /></Pressable><Pressable accessibilityLabel="Open Resources" accessibilityRole="button" onPress={() => onNavigate('resources')} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="folder-open" size={18} /></Pressable></View></View>
@@ -1443,13 +1455,13 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
                 <Text style={styles.meta}>Saved record. Read-only.</Text>
               </View> : playerEvaluations.slice(0, 5).map((evaluation) => <Pressable accessibilityLabel={`Open development record ${evaluation.formName || evaluation.session || 'Evaluation'}, ${formatUkDate(evaluation.date, 'No date')}`} accessibilityRole="button" accessibilityState={{ disabled: !canOpenEvaluation }} disabled={!canOpenEvaluation} key={evaluation.id} onPress={() => { if (!canOpenEvaluation) return; setOpenedEvaluation({ id: evaluation.id, playerId: detail.player.id, scope: evaluationScope }); onRequestScrollTop?.() }} style={styles.profileRow}><MaterialIcons color={palette.accentText} name="description" size={22} /><View style={{ flex: 1, minWidth: 0 }}><Text style={styles.fieldLabel}>{evaluation.formName || evaluation.session || 'Development record'}</Text><Text style={styles.body}>{formatUkDate(evaluation.date, 'No date')} | Score {evaluation.averageScore ?? 'not scored'} | {evaluation.comments || 'No comments'}</Text></View><MaterialIcons color={palette.accentText} name="chevron-right" size={22} /></Pressable>) : null}
               {developmentOpen && playerEvaluations.length > 5 ? <Text style={styles.meta}>Showing the 5 most recent records. Open Development for the full history.</Text> : null}
-            </> : <Text style={styles.body}>No Development records.</Text>}
+            </> : <Text style={styles.body}>{detail.partial ? (openingPlayerId ? 'Loading Development records...' : 'Development records could not be loaded.') : 'No Development records.'}</Text>}
           </View> : null}
           <Text style={styles.meta}>Use the website to archive a player or transfer them to another team.</Text>
         </View>
       ) : null}
       {!focusedPlayer && !form && !loading && !stale && visible.length === 0 ? <Text style={styles.body}>No active Players match this view.</Text> : null}
-      {openingPlayerId ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Opening {focusedPlayer?.playerName || 'Player'}...</Text> : null}
+      {openingPlayerId ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{detail?.partial ? 'Loading profile sections...' : 'Opening ' + (focusedPlayer?.playerName || 'Player') + '...'}</Text> : null}
       {!focusedPlayer && !form ? visible.map((player) => <Pressable accessibilityState={{ busy: openingPlayerId === player.id }} accessibilityRole="button" key={player.id} onPress={() => openPlayer(player)} style={styles.playerCard}><MaterialIcons name="person-outline" size={28} style={styles.secondaryText} /><View style={styles.playerCopy}><Text numberOfLines={1} style={styles.cardTitle}>{player.playerName}</Text><Text numberOfLines={1} style={styles.meta}>{player.section} | {player.positions.join(', ') || 'No position'} | Shirt {player.shirtNumber || 'not set'}</Text><ParentAppInstallationStatus player={player} styles={styles} /></View><MaterialIcons name="chevron-right" size={22} style={styles.secondaryText} /></Pressable>) : null}
     </View>
   )

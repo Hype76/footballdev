@@ -940,6 +940,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const matchRef = useRef(null)
   const finishRef = useRef(null)
   const selectedMatchId = useRef('')
+  const openRequest = useRef(0)
+  const openingDetail = useRef(null)
   const targetRequestId = useRef('')
   const unavailableResume = useRef('')
   const mounted = useRef(true)
@@ -1004,6 +1006,21 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     const currentContext = contextRef.current
     const isCurrentScope = () => mounted.current && currentUser.id === userRef.current.id && currentUser.activeTeamId === userRef.current.activeTeamId && currentContext.id === contextRef.current.id
     const selectionBeforeLoad = selectedMatchId.current
+    const authority = currentUser.getCoachAuthorityGeneration?.()
+    let acceptingOverview = true
+    const getSelectedDetail = fixtureId => withMobileAsyncTimeout(() => getCoachMatchDayDetail(currentUser, fixtureId, {
+      onOverviewReady: detail => {
+        if (!acceptingOverview || !isCurrentScope() || selectedMatchId.current !== fixtureId
+          || authority !== currentUser.getCoachAuthorityGeneration?.() || accessDeniedRef.current
+          || matchRef.current?.id === fixtureId) return
+        setFixtureStale(true)
+        setStale(true)
+        matchRef.current = detail
+        setMatch(detail)
+        setLoading(false)
+      },
+    })).then(value => ({ value }), error => ({ error }))
+    const targetedDetail = selectionBeforeLoad && !currentUser.isOfflineProfile ? getSelectedDetail(selectionBeforeLoad) : null
     const remoteMatches = currentUser.isOfflineProfile ? null : Promise.allSettled([
       readMobileResource(currentUser, 'coach:match-list', () => withMobileAsyncTimeout(() => getCoachMatchDayList(currentUser)), { force: true }),
     ]).then(([result]) => result)
@@ -1063,7 +1080,9 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       let nextMatch = null
       if (activeSelectionId) {
         try {
-          nextMatch = await withMobileAsyncTimeout(() => getCoachMatchDayDetail(currentUser, activeSelectionId))
+          const result = await (activeSelectionId === selectionBeforeLoad && targetedDetail ? targetedDetail : getSelectedDetail(activeSelectionId))
+          if (result.error) throw result.error
+          nextMatch = result.value
           if (!isCurrentScope()) return
         } catch (detailError) {
           if (!isCurrentScope() || selectedMatchId.current !== activeSelectionId) return
@@ -1140,6 +1159,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         setError(errorMessage(loadError, 'Match Day could not be loaded.'))
       }
     } finally {
+      acceptingOverview = false
       loadInFlight.current = false
       if (isCurrentScope()) setRefreshing(false)
       if (isCurrentScope()) setLoading(false)
@@ -1219,6 +1239,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }, [load])
   useEffect(() => {
     const volunteersNeedRefresh = panel === 'volunteers' && fixtureStale && !user.isOfflineProfile && !accessDenied
+      && openingDetail.current?.matchId !== match?.id
     if ((!selectedMatchIsLive && !volunteersNeedRefresh) || reconciling) return undefined
     if (volunteersNeedRefresh) void load()
     const refreshId = setInterval(() => { if (!busyRef.current && appState.current === 'active') void load() }, volunteersNeedRefresh ? 5000 : 15000)
@@ -1226,45 +1247,65 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }, [accessDenied, fixtureStale, load, match?.id, panel, reconciling, selectedMatchIsLive, user.isOfflineProfile])
 
   const open = async (summary) => {
+    const request = ++openRequest.current
+    openingDetail.current = { request, matchId: summary.id }
     const previouslyUnavailable = unavailableResume.current === summary.id
     unavailableResume.current = ''
     selectedMatchId.current = summary.id
     setFixtureStale(true)
     setBusy(true); setError('')
     const currentScope = context.id
-    const isCurrent = () => mounted.current && contextRef.current.id === currentScope && selectedMatchId.current === summary.id
-    // Start the authorised detail read while encrypted local storage opens.
-    const remoteDetail = userRef.current.isOfflineProfile ? null : Promise.allSettled([
-      withMobileAsyncTimeout(() => getCoachMatchDayDetail(user, summary.id)),
-    ]).then(([result]) => result)
-    const savedJournal = await readCoachMatchDayOutbox(user.id, context, summary.id).catch(() => null)
-    const savedResources = savedJournal ? null : await readCoachOfflineResources(user.id, context, ['matchDayDetail']).catch(() => null)
-    const cached = previouslyUnavailable ? null : savedJournal?.baseMatch || (savedResources?.resources?.matchDayDetail?.id === summary.id ? savedResources.resources.matchDayDetail : null)
-    if (!isCurrent()) return
-    if (cached) {
-      const detail = normalizeCoachMatchDay(cached)
+    const authority = user.getCoachAuthorityGeneration?.()
+    const isCurrent = () => mounted.current && openRequest.current === request
+      && contextRef.current.id === currentScope && selectedMatchId.current === summary.id
+      && authority === user.getCoachAuthorityGeneration?.()
+    let previewShown = false
+    let authorised = false
+    let completed = false
+    const showPreview = detail => {
+      if (!isCurrent() || completed) return
       matchRef.current = detail; setMatch(detail); setStale(true); setBusy(false)
-      setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) })
-      setEventForm(createCoachMatchDayEventForm('goal', detail))
-      setPanel(isLiveMatch(detail) ? 'live' : 'overview')
+      if (!previewShown) {
+        setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) })
+        setEventForm(createCoachMatchDayEventForm('goal', detail))
+        setPanel(isLiveMatch(detail) ? 'live' : 'overview')
+      }
+      previewShown = true
     }
-    if (userRef.current.isOfflineProfile) {
-      if (!cached) setError('This fixture has not been downloaded. Connect and open it once before recording.')
-      setBusy(false)
-      return
-    }
+    const remoteDetail = userRef.current.isOfflineProfile ? null : withMobileAsyncTimeout(
+      () => getCoachMatchDayDetail(user, summary.id, { onOverviewReady: detail => {
+        authorised = true
+        showPreview(detail)
+      } }),
+    ).then(value => ({ value }), error => ({ error }))
+    const savedDetail = previouslyUnavailable || accessDeniedRef.current ? Promise.resolve(null) : (async () => {
+      const journal = await readCoachMatchDayOutbox(user.id, context, summary.id, { committedSnapshot: true }).catch(() => null)
+      if (journal?.baseMatch) return journal.baseMatch
+      const saved = await readCoachOfflineResources(user.id, context, ['matchDayDetail']).catch(() => null)
+      const detail = saved?.resources?.matchDayDetail
+      return detail?.id === summary.id ? detail : null
+    })()
+    const savedPreview = savedDetail.then(cached => {
+      if (cached && !authorised) showPreview(normalizeCoachMatchDay(cached))
+      return cached
+    })
     try {
-      const detailResult = await remoteDetail
-      if (detailResult.status === 'rejected') throw detailResult.reason
-      const detail = detailResult.value
+      if (!remoteDetail) {
+        const cached = await savedPreview
+        if (!cached && isCurrent()) setError('This fixture has not been downloaded. Connect and open it once before recording.')
+        return
+      }
+      const result = await remoteDetail
       if (!isCurrent()) return
-      matchRef.current = detail; setMatch(detail); setStale(playersStaleRef.current)
+      if (result.error) {
+        if (!isMatchDayAccessDenied(result.error) && !previewShown) await savedPreview
+        throw result.error
+      }
+      const detail = result.value
+      showPreview(detail)
+      setStale(playersStaleRef.current)
       setFixtureStale(false)
       if (!playersStaleRef.current) { accessDeniedRef.current = false; setAccessDenied(false) }
-      if (!cached) {
-        setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) })
-        setEventForm(createCoachMatchDayEventForm('goal', detail)); setPanel(isLiveMatch(detail) ? 'live' : 'overview')
-      }
       if (!playersStaleRef.current) void cache(matches, detail, players).catch(() => { if (isCurrent()) setNotice('The fixture is open online. Phone storage could not be refreshed.') })
     } catch (openError) {
       if (isCurrent()) {
@@ -1272,7 +1313,11 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         else setStale(true)
         setError(errorMessage(openError, 'Fixture details could not be loaded.'))
       }
-    } finally { if (isCurrent()) setBusy(false) }
+    } finally {
+      completed = true
+      if (openingDetail.current?.request === request) openingDetail.current = null
+      if (isCurrent()) setBusy(false)
+    }
   }
   const replace = async (operation, verify) => {
     let reconciliationPending = false
@@ -1605,7 +1650,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     if (nextPanel === 'formation') {
       formationReturnPanelRef.current = panel
       setFormationBoardId('')
-      if (stale && !refreshing && !user.isOfflineProfile) void load()
+      if (stale && !refreshing && !user.isOfflineProfile && openingDetail.current?.matchId !== match?.id) void load()
     }
     setPanel(nextPanel)
   }

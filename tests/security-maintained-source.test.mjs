@@ -21,8 +21,8 @@ function responses() {
     })
   }
   map.set('https://registry.npmjs.org/tar/latest', {
-    name: 'tar', version: '8.1.1', gitHead: '6abfc00d3aa44d800e71cc10df8e5af4e5cfb555',
-    dist: { integrity: 'sha512-PKbN6g5KthXDjceiEVoYuwBoa0rZmZL6McGUgGwypU/kS8YEiZdY4ySgvx1y0g/zS4JP9OR5vQMFnfKnf0FyiA==' },
+    name: 'tar', version: '8.1.2', gitHead: '1e78680fac299f98e2024bd6ee8e98143ca4b6d9',
+    dist: { integrity: 'sha512-yzdgDKPqRFlEYBtTJVP91hT2zyTwadRzAALlGccmGhNYucV2iJyShQLTdSAh/YY9efLmjNjkktsvAwhVg6Sifw==' },
   })
   for (const snapshot of payload.advisories) map.set('https://api.github.com/advisories/' + snapshot.ghsaId, {
     ghsa_id: snapshot.ghsaId, cve_id: snapshot.cveId, severity: snapshot.severity,
@@ -123,7 +123,7 @@ test('changed advisory, upstream patch, published version or registry integrity 
     ['https://api.github.com/advisories/GHSA-gcqx-w48m-w2h4', value => { value.description += ' changed' }],
     ['https://api.github.com/repos/TehShrike/deepmerge/pulls/274', value => { value.state = 'open' }],
     ['https://api.github.com/repos/pnpm/pnpm/pulls/17443', value => { value.head.sha = '0'.repeat(40) }],
-    ['https://registry.npmjs.org/tar/latest', value => { value.version = '8.1.2' }],
+    ['https://registry.npmjs.org/tar/latest', value => { value.version = '8.1.3' }],
     ['https://registry.npmjs.org/tar/latest', value => { value.dist.integrity = 'substituted' }],
     ['https://registry.npmjs.org/tar/latest', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/deepmerge/latest', value => { value.version = '4.3.2' }],

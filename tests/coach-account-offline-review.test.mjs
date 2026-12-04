@@ -54,7 +54,7 @@ test('actual readiness reader refuses missing or unverifiable physical media eve
  const document={profile:{value:{id:'user'}},accountPreparation:{team:{authority:'authority',status:{schemaVersion:1,state:'ready',savedAt:'2026-11-18',filesSaved:1,filesFailed:0,resources:{offlineMediaInventory:'expected'}}}}}
  const context={id:'team',clubId:'club',teamId:'team'}
  let verified=false,calls=0
- const dependencies={store:{readSnapshot:async()=>({document}),captureScopeGuard:()=>()=>{}},matchesOfflineContext:()=>true,outboxAuthority:()=> 'authority',getCoachOfflineResources:()=>cache,validateCoachAccountOfflineStatus,
+ const dependencies={store:{readSnapshot:async(_id, select)=>({document: select(document)}),captureScopeGuard:()=>()=>{}},matchesOfflineContext:()=>true,outboxAuthority:()=> 'authority',getCoachOfflineResources:()=>cache,validateCoachAccountOfflineStatus,
   mediaHooks:{verifyInventory:async()=>{calls++;return verified}}}
  const read=new Function(...Object.keys(dependencies),source.slice(start,end).replace('export ','')+';return readCoachAccountPreparation')(...Object.values(dependencies))
  assert.equal((await read('user',[context])).team.state,'partial')

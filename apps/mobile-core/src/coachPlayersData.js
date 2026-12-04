@@ -83,7 +83,7 @@ export async function getCoachClubPlayerTypes(user) {
   return (data || []).map(normalizeClubPlayerType)
 }
 
-export async function getCoachPlayerDetail(user, playerId) {
+export async function getCoachPlayerDetail(user, playerId, { onPlayerReady } = {}) {
   assertCoachOperationalRead(user, { requiresTeam: true })
   const normalizedPlayerId = normalize(playerId)
   if (!normalizedPlayerId) throw new Error('Choose a Player.')
@@ -94,7 +94,14 @@ export async function getCoachPlayerDetail(user, playerId) {
       .eq('id', normalizedPlayerId)
       .eq('club_id', user.clubId)
       .eq('team_id', user.activeTeamId)
-      .single(),
+      .single()
+      .then(result => {
+        if (result.error) throw result.error
+        if (!result.data) throw new Error('The selected player could not be verified.')
+        const player = normalizePlayerForUser(result.data, user)
+        onPlayerReady?.(player)
+        return { player }
+      }),
     supabase
       .from('evaluations')
       .select('id, player_id, date, session, status, average_score, scores, form_responses, feedback_form_name, feedback_form_snapshot, comments, created_at')
@@ -119,7 +126,7 @@ export async function getCoachPlayerDetail(user, playerId) {
       .then(links => ({ links, error: '' }))
       .catch(() => ({ links: [], error: 'Parent access status could not be loaded. Refresh before sending an invite or changing contacts.' })),
   ])
-  const firstError = playerResult.error || evaluationsResult.error || fieldsResult.error || sessionsResult.error
+  const firstError = evaluationsResult.error || fieldsResult.error || sessionsResult.error
   if (firstError) throw firstError
   const sessions = (sessionsResult.data || [])
     .map((row) => {
@@ -137,7 +144,7 @@ export async function getCoachPlayerDetail(user, playerId) {
   return Object.freeze({
     evaluations: (evaluationsResult.data || []).map(normalizeCoachPlayerEvaluation),
     fields: (fieldsResult.data || []).map(normalizeCoachPlayerField),
-    player: normalizePlayerForUser(playerResult.data, user),
+    player: playerResult.player,
     parentLinks: linksResult.links,
     parentLinksError: linksResult.error,
     sessions,

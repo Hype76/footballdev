@@ -42,8 +42,8 @@ test('actual automatic hook keeps equivalent rerenders alive and cancels changed
  const setTimeout=fn=>{initial=fn;return 1},clearTimeout=()=>{},setInterval=()=>1,clearInterval=()=>{}
  const createCoachPreparationRunner=({run})=>{let active=true;return{refresh:()=>run(()=>active),stop:()=>{active=false}}}
  const prepareCoachAccount=async(_user,items,_selected,current)=>{runCount++;for(const c of items){if(!saved.length){started.resolve();await release.promise}if(!current())return{cancelled:true};saved.push(c.id)}return{complete:true}}
- const hook=new Function('useMemo','useRef','useEffect','coachPreparationScopeKey','setTimeout','clearTimeout','setInterval','clearInterval','createCoachPreparationRunner','AppState','InteractionManager','prepareCoachAccount',body+';return useCoachOfflinePreparation')(
-  useMemo,useRef,useEffect,coachPreparationScopeKey,setTimeout,clearTimeout,setInterval,clearInterval,createCoachPreparationRunner,{currentState:'active',addEventListener:()=>({remove(){}})},{runAfterInteractions:fn=>fn()},prepareCoachAccount)
+ const hook=new Function('useMemo','useRef','useEffect','coachPreparationScopeKey','setTimeout','clearTimeout','setInterval','clearInterval','createCoachPreparationRunner','AppState','InteractionManager','prepareCoachAccount','COACH_PREPARATION_REFRESH_MS',body+';return useCoachOfflinePreparation')(
+  useMemo,useRef,useEffect,coachPreparationScopeKey,setTimeout,clearTimeout,setInterval,clearInterval,createCoachPreparationRunner,{currentState:'active',addEventListener:()=>({remove(){}})},{runAfterInteractions:fn=>fn()},prepareCoachAccount,300_000)
  const render=(user,items)=>{index=0;hook({user,contexts:items,activeContext:items[0],enabled:true})}
  const user={id:'user'};render(user,contexts);const running=initial();await started.promise
  render({...user},contexts.map(c=>({...c})));release.resolve();await running

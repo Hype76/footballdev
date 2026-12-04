@@ -175,20 +175,17 @@ export function setCoachOfflineResources(document, contextId, resources, now = n
     const fingerprint = getCoachCacheFingerprint(resourceKey === 'home' && bounded
       ? Object.fromEntries(Object.entries(bounded).filter(([field]) => field !== 'savedAt'))
       : bounded)
-    if (nextMetadata[resourceKey]?.fingerprint === fingerprint) {
-      const previousCheck = nextMetadata[resourceKey].checkedAt || nextMetadata[resourceKey].savedAt
-      if (Date.parse(now) - Date.parse(previousCheck) >= 30_000) {
-        changed = true
-        nextMetadata[resourceKey] = { ...nextMetadata[resourceKey], checkedAt: now }
-      }
-      continue
-    }
+    // The durable timestamp records when these bytes changed. A check that
+    // returns the same content must not rewrite the encrypted account.
+    if (nextMetadata[resourceKey]?.fingerprint === fingerprint) continue
     changed = true
     nextResources[resourceKey] = bounded
     nextMetadata[resourceKey] = { fingerprint, savedAt: now, checkedAt: now, sensitivity: policy.sensitivity }
   }
   const retainedResourceKeys = Object.keys(resources || {}).filter((resourceKey) => getCoachOfflineReadPolicy(resourceKey).cache)
-  if (!changed) return recoverCoachOfflineCacheSpace(document, { retainContextId: key, retainResourceKeys: retainedResourceKeys, maxBytes })
+  if (!changed) return maxBytes === COACH_PHASE_31F_MAX_CACHE_BYTES
+    ? document
+    : recoverCoachOfflineCacheSpace(document, { retainContextId: key, retainResourceKeys: retainedResourceKeys, maxBytes })
   const next = {
     ...document,
     cacheSchemaVersion: COACH_PHASE_31F_CACHE_SCHEMA_VERSION,

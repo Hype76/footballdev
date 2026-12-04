@@ -17,12 +17,16 @@ export function withMobileAsyncTimeout(operation, options = {}) {
     ? requestedTimeout
     : DEFAULT_TIMEOUT_MS
   const timeoutMessage = normalize(options.timeoutMessage) || 'The request timed out. Check your connection and try again.'
+  const controller = options.abort ? new AbortController() : null
   let timeoutId
 
   return Promise.race([
-    Promise.resolve().then(operation),
+    Promise.resolve().then(() => controller ? operation(controller.signal) : operation()),
     new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs)
+      timeoutId = setTimeout(() => {
+        reject(new Error(timeoutMessage))
+        controller?.abort()
+      }, timeoutMs)
     }),
   ]).finally(() => clearTimeout(timeoutId))
 }

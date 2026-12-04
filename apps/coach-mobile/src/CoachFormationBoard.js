@@ -490,7 +490,9 @@ export function CoachFormationBoard({ context, hasScopedRoster = false, initialB
     const draftKey = initialBoardId ? formationDraftKey(initialBoardId) : newDraftKey
     const [savedPreference, savedOffline] = await Promise.all([
       AsyncStorage.getItem(preferenceKey).catch(() => null),
-      readCoachOfflineResources(currentUser.id, currentContext, ['formation', 'formations', 'formationPresets', 'formationPublications'], draftKey ? { draftKey } : undefined)
+      readCoachOfflineResources(currentUser.id, currentContext,
+        newDraftKey ? ['formation', 'formationPresets'] : ['formation', 'formations', 'formationPresets', 'formationPublications'],
+        draftKey ? { draftKey, blankMatchId: newDraftKey ? currentMatch?.id : undefined } : undefined)
         .catch(() => localMatchDraft ? false : null),
     ])
     if (!isCurrent()) return
@@ -811,6 +813,7 @@ export function CoachFormationBoard({ context, hasScopedRoster = false, initialB
 
   useEffect(() => {
     if (!canEdit || loading || busy || !savedContentKey || draftScope !== routeScope) return
+    if (localMatchDraftReady && !hasUnsavedChanges && !restoredDraftKey && lastDraftWrite.current?.fields[0] !== loadSequence.current) return
     const sequence = ++draftWriteSequence.current
     if (hasUnsavedChanges) setLocalState('saving')
     void writeCurrentDraft().then(() => {
@@ -818,7 +821,7 @@ export function CoachFormationBoard({ context, hasScopedRoster = false, initialB
     }).catch(() => {
       if (sequence === draftWriteSequence.current) setLocalState('failed')
     })
-  }, [busy, canEdit, draftScope, hasUnsavedChanges, loading, routeScope, savedContentKey, writeCurrentDraft])
+  }, [busy, canEdit, draftScope, hasUnsavedChanges, loading, localMatchDraftReady, restoredDraftKey, routeScope, savedContentKey, writeCurrentDraft])
 
   const confirmDraftReplacement = (action) => {
     if (!hasUnsavedChanges || !canEdit) { void action(); return }

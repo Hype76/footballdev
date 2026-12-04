@@ -238,6 +238,37 @@ test('Formation edits only write the open draft and recover older drafts, failed
   assert.equal([...globalThis.offlineCiphertext.keys()].some(key => key.includes('startup-formation') || key.startsWith('fp.coach.formation-draft.')), false)
 })
 
+test('a blank match board reads only its draft and preserves acknowledged saves and legacy tombstones for that fixture', async () => {
+  const userId = 'targeted-fixture-coach'
+  const context = { id: 'targeted-scope', authorityId: 'staff-a', authoritySource: 'team_staff', clubId: 'club-a', teamId: 'team-a', role: 'coach' }
+  const scope = JSON.stringify([context.id, context.authorityId, context.authoritySource, context.clubId, context.role, context.teamId])
+  const acknowledged = { matchDayId: 'wanted', boardId: 'saved', acknowledged: true, submitStartingSquad: true, startingSquadSubmitted: false }
+  const legacy = { matchDayId: 'wanted', boardId: 'legacy' }
+  const unrelated = { matchDayId: 'other', boardId: 'private' }
+  await storage.coachOfflineProfileStore.read(userId)
+  await storage.coachOfflineProfileStore.write({ id: userId, coachContexts: [context] })
+  await storage.saveCoachOfflineResources(userId, context, { players: [] })
+  await storage.testEncryptedStore.update(userId, document => ({
+    ...document, contexts: { ...document.contexts, [context.id]: {
+      ...document.contexts[context.id], resources: { formation: {
+        pendingSave: legacy, pendingSaves: { 'wanted:legacy': legacy, 'other:private': unrelated },
+        localDrafts: { 'match:other': { title: 'Unrelated draft' } },
+      } },
+    } },
+  }))
+  storage.testFormationJournalStore.activate(userId)
+  await storage.testFormationJournalStore.update(userId, () => ({
+    workspaces: { [scope]: { saves: { 'wanted:legacy': null, 'wanted:saved': acknowledged, 'other:private': unrelated } } },
+  }))
+  const draft = { title: 'Fixture draft' }
+  await storage.saveCoachFormationLocalDraft(userId, context, 'match:wanted', draft)
+  const { resources } = await storage.readCoachOfflineResources(userId, context, ['formation'], { draftKey: 'match:wanted', blankMatchId: 'wanted' })
+  assert.deepEqual(resources.formation.localDrafts, { 'match:wanted': draft })
+  assert.deepEqual(resources.formation.pendingSaves, { 'wanted:saved': acknowledged })
+  assert.equal(resources.formation.pendingSave, null)
+  await storage.clearCoachOfflineState()
+})
+
 const recoveryContext = { id: 'recovery-context', authorityId: 'recovery-authority', authoritySource: 'team_staff', clubId: 'recovery-club', teamId: 'recovery-team', role: 'head_manager' }
 
 test('unchanged assessment save preserves synced status and avoids any encrypted storage rewrite', async () => {

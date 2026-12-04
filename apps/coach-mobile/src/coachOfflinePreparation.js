@@ -111,11 +111,12 @@ export async function prepareCoachOfflineData({ user, context, dependencies, isC
   return { saved: isCurrent(), fixtures: upcoming.length }
 }
 
-export function createCoachPreparationRunner({ run, isActive, now = Date.now, refreshAfterSuccess = true }) {
+export function createCoachPreparationRunner({ run, isActive, now = Date.now, refreshAfterSuccess = true, resumeDelayMs = 0 }) {
   let running = false
   let stopped = false
   let retryAt = 0
   let consecutiveFailures = 0
+  let lastSuccessAt = -Infinity
   let generation = 0
   return {
     async refresh() {
@@ -125,7 +126,10 @@ export function createCoachPreparationRunner({ run, isActive, now = Date.now, re
       try {
         const result = await run(() => !stopped && captured === generation && isActive())
         if (captured !== generation || stopped) return
-        if (!result?.cancelled) consecutiveFailures = 0
+        if (!result?.cancelled) {
+          consecutiveFailures = 0
+          lastSuccessAt = now()
+        }
         retryAt = result?.cancelled ? 0 : refreshAfterSuccess ? now() + COACH_PREPARATION_REFRESH_MS : Infinity
       } catch {
         if (captured === generation) {
@@ -135,7 +139,7 @@ export function createCoachPreparationRunner({ run, isActive, now = Date.now, re
       }
       finally { running = false }
     },
-    pause() { generation += 1; if (!consecutiveFailures) retryAt = 0 },
+    pause() { generation += 1; if (!consecutiveFailures) retryAt = Math.max(0, lastSuccessAt + resumeDelayMs) },
     stop() { stopped = true },
   }
 }

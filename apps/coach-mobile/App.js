@@ -652,11 +652,11 @@ function CoachHome() {
       try {
         const key = availabilityOnly ? 'coach:home-availability-summary' : 'coach:home-chat-summary'
         const loader = availabilityOnly
-          ? () => getCoachInvitesAndAvailability(selectedMobileUser, { summaryOnly: true })
-          : () => getCoachHomeChatSummary(selectedMobileUser)
+          ? signal => getCoachInvitesAndAvailability(selectedMobileUser, { summaryOnly: true, signal })
+          : signal => getCoachHomeChatSummary(selectedMobileUser, { signal })
         const options = availabilityOnly ? { force: true, maxAgeMs: HOME_REFRESH_MIN_INTERVAL_MS } : { force: true }
         const value = await withMobileAsyncTimeout(() => readMobileResource(selectedMobileUser, key,
-          () => withMobileAsyncTimeout(loader), { ...options, joinPending: !retrySection }))
+          () => withMobileAsyncTimeout(loader, { abort: true }), { ...options, joinPending: !retrySection }))
         if (isCurrent()) publishAttentionSection(section, { value }, retrySection)
       } catch (error) {
         if (isCurrent()) publishAttentionSection(section, { error })

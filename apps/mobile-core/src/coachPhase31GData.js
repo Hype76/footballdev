@@ -80,9 +80,9 @@ export async function getCoachPhase31GAttentionSnapshot(user, { force = true, on
       ])
       return { ...development, localDevelopmentDrafts: Object.values(localDevelopmentDrafts || {}) }
     },
-    () => readMobileResource(user, 'coach:home-chat-summary', () => withMobileAsyncTimeout(() => getCoachHomeChatSummary(user)), { force, joinPending, isolatePending }),
+    () => readMobileResource(user, 'coach:home-chat-summary', () => withMobileAsyncTimeout(signal => getCoachHomeChatSummary(user, { signal }), { abort: true }), { force, joinPending, isolatePending }),
     () => readMobileResource(user, 'coach:home-poll-summary', () => withMobileAsyncTimeout(() => getCoachHomePollSummary(user)), { force, joinPending, isolatePending }),
-    () => readMobileResource(user, 'coach:home-availability-summary', () => withMobileAsyncTimeout(() => getCoachInvitesAndAvailability(user, { summaryOnly: true })), { force, joinPending, isolatePending, maxAgeMs: 180_000 }),
+    () => readMobileResource(user, 'coach:home-availability-summary', () => withMobileAsyncTimeout(signal => getCoachInvitesAndAvailability(user, { summaryOnly: true, signal }), { abort: true }), { force, joinPending, isolatePending, maxAgeMs: 180_000 }),
   ].map((loader, index) => {
     if (!isMobileRouteAllowed(user, routes[index], user?.matchdayPolicy)) return null
     const name = names[index]
