@@ -1008,17 +1008,18 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     const selectionBeforeLoad = selectedMatchId.current
     const authority = currentUser.getCoachAuthorityGeneration?.()
     let acceptingOverview = true
+    const showSelectedOverview = (fixtureId, detail) => {
+      if (!acceptingOverview || !isCurrentScope() || selectedMatchId.current !== fixtureId
+        || authority !== currentUser.getCoachAuthorityGeneration?.() || accessDeniedRef.current
+        || matchRef.current?.id === fixtureId || detail?.id !== fixtureId) return
+      setFixtureStale(true)
+      setStale(true)
+      matchRef.current = detail
+      setMatch(detail)
+      setLoading(false)
+    }
     const getSelectedDetail = fixtureId => withMobileAsyncTimeout(() => getCoachMatchDayDetail(currentUser, fixtureId, {
-      onOverviewReady: detail => {
-        if (!acceptingOverview || !isCurrentScope() || selectedMatchId.current !== fixtureId
-          || authority !== currentUser.getCoachAuthorityGeneration?.() || accessDeniedRef.current
-          || matchRef.current?.id === fixtureId) return
-        setFixtureStale(true)
-        setStale(true)
-        matchRef.current = detail
-        setMatch(detail)
-        setLoading(false)
-      },
+      onOverviewReady: detail => showSelectedOverview(fixtureId, detail),
     })).then(value => ({ value }), error => ({ error }))
     const targetedDetail = selectionBeforeLoad && !currentUser.isOfflineProfile ? getSelectedDetail(selectionBeforeLoad) : null
     const remoteMatches = currentUser.isOfflineProfile ? null : Promise.allSettled([
@@ -1028,6 +1029,14 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       readMobileResource(currentUser, 'coach:players', () => withMobileAsyncTimeout(() => getCoachPlayerList(currentUser))),
     ]).then(([result]) => result)
     const offline = accessDeniedRef.current ? Promise.resolve(null) : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayDetail', 'matchDayPlayers']).catch(() => null)
+    if (selectionBeforeLoad && !accessDeniedRef.current) {
+      const showSaved = detail => {
+        if (detail?.id === selectionBeforeLoad) showSelectedOverview(selectionBeforeLoad, normalizeCoachMatchDay(detail))
+      }
+      void offline.then(cached => showSaved(cached?.resources?.matchDayDetail)).catch(() => {})
+      void readCoachMatchDayOutbox(currentUser.id, currentContext, selectionBeforeLoad, { committedSnapshot: true })
+        .then(journal => showSaved(journal?.baseMatch)).catch(() => {})
+    }
     void offline.then(cached => {
       const roster = cached?.resources?.matchDayPlayers
       if (!isCurrentScope() || accessDeniedRef.current || hasScopedFormationRoster.current || !Array.isArray(roster)) return
@@ -1046,13 +1055,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       hasMatchListSnapshot.current = true
       setMatches(normalizeCachedMatches(saved.resources.matchDayList))
       setTabDataStatus('saved')
-      if (cachedMatch && !matchRef.current && selectionBeforeLoad === cachedMatch.id && selectedMatchId.current === cachedMatch.id) {
-        selectedMatchId.current = cachedMatch.id
-        matchRef.current = cachedMatch
-        setMatch(cachedMatch)
-        setStale(true)
-        setFixtureStale(true)
-      }
       if (!matchRef.current) setStale(true)
       setLoading(false)
     }
@@ -1152,7 +1154,11 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         if (isCurrentScope()) setNotice('Match Day is up to date. Offline storage could not be refreshed.')
       })
     } catch (loadError) {
-      if (isCurrentScope() && isMatchDayAccessDenied(loadError)) clearDenied()
+      if (isCurrentScope()) {
+        if (isMatchDayAccessDenied(loadError)) clearDenied()
+        // Let the saved fixture be offered before closing a failed list request.
+        else if (selectionBeforeLoad && selectedMatchId.current === selectionBeforeLoad) await offline
+      }
       if (isCurrentScope()) { setStale(true); setFixtureStale(true) }
       if (isCurrentScope()) {
         setTabDataStatus('error')

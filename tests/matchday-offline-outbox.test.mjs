@@ -49,14 +49,20 @@ test('a stopped account cannot send a command after its deferred journal read re
 test('identical recent server snapshots do not rewrite encrypted journals, but changes and old verification do', async () => {
   let journal = { ...initial(), verifiedAt: new Date().toISOString() }
   let writes = 0
-  const box = createMatchDayOutbox({ read: async () => journal, update: async change => {
+  let transactions = 0
+  let fullReads = 0
+  const box = createMatchDayOutbox({ read: async () => { fullReads++; return journal }, readCommitted: async () => structuredClone(journal), update: async change => {
+    transactions++
     const next = change(journal)
     if (next !== journal) writes++
     journal = next
     return next
   }, send: async () => { throw new Error('No action should be sent') } })
+  assert.deepEqual(await box.load(), journal)
   await box.refresh(structuredClone(match))
   assert.equal(writes, 0)
+  assert.equal(fullReads, 0)
+  assert.equal(transactions, 0)
   const updated = { ...match, homeScore: 1, updatedAt: new Date().toISOString() }
   await box.refresh(updated)
   assert.equal(writes, 1)
@@ -67,8 +73,56 @@ test('identical recent server snapshots do not rewrite encrypted journals, but c
   await box.refresh(updated)
   assert.equal(writes, 3)
   assert.equal(journal.error, '')
+  assert.equal(transactions, 3)
 })
 const goal = (id, minute = 5) => ({ id, kind: 'event', capturedAt: iso(minute), payload: { eventType: 'goal', teamSide: 'club', minute, scorerName: 'FP TEST' } })
+
+test('a delayed committed load or refresh cannot replace newly published pending actions', async () => {
+  for (const operation of ['load', 'refresh']) {
+    let journal = { ...initial(), verifiedAt: new Date().toISOString() }
+    let releaseSnapshot
+    const published = []
+    const box = createMatchDayOutbox({
+      read: async () => journal,
+      readCommitted: () => {
+        const snapshot = structuredClone(journal)
+        return new Promise(resolve => { releaseSnapshot = () => resolve(snapshot) })
+      },
+      update: async change => (journal = change(journal)),
+      send: async () => { throw new Error('No action should be sent') },
+      onChange: value => published.push(value.pending.map(command => command.id)),
+    })
+    const reading = box[operation](match)
+    await box.enqueue(goal('new-goal'))
+    releaseSnapshot()
+    assert.deepEqual((await reading).pending.map(command => command.id), ['new-goal'])
+    assert.deepEqual(published, [['new-goal']])
+  }
+})
+
+test('a delayed committed refresh cannot restore a pending action already acknowledged by sync', async () => {
+  const capturedAt = new Date().toISOString()
+  let journal = { ...initial(), verifiedAt: capturedAt, pending: [goal('confirmed-goal')] }
+  const updated = { ...match, awayScore: 1, updatedAt: capturedAt }
+  let releaseSnapshot
+  const published = []
+  const box = createMatchDayOutbox({
+    read: async () => journal,
+    readCommitted: () => {
+      const snapshot = structuredClone(journal)
+      return new Promise(resolve => { releaseSnapshot = () => resolve(snapshot) })
+    },
+    update: async change => (journal = change(journal)),
+    send: async () => updated,
+    onChange: value => published.push(value.pending.map(command => command.id)),
+  })
+  const reading = box.refresh(match)
+  await box.sync()
+  releaseSnapshot()
+  assert.deepEqual((await reading).pending, [])
+  assert.deepEqual(published, [[]])
+  assert.equal(journal.baseMatch.awayScore, 1)
+})
 
 test('definitively rejected substitution can be corrected without losing later full time or captured times', async () => {
   let journal = appendMatchDayCommand(initial(), { id:'bad-sub', kind:'event', capturedAt:iso(3), payload:{eventType:'substitution',teamSide:'club',minute:3,playerName:'Paul',playerOnName:'Other: Pat',notes:'Keep note'} })

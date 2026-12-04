@@ -35,7 +35,11 @@ const entry = `
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
   if(window.formationRosterTest) {
     window.server={...window.server,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started'};
-    localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}],matchDayDetail:window.server}}));
+    localStorage.setItem('resources',JSON.stringify({resources:{
+      matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}],
+      matchDayDetail:window.formationCachedDetailTest ? window.server : undefined,
+    }}));
+    localStorage.setItem('journal',JSON.stringify({baseMatch:window.server,pending:[],verifiedAt:new Date().toISOString()}));
   }
   function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
     const lastFixture=React.useRef('');
@@ -52,7 +56,7 @@ const dataMock = `
   export const createCoachMatchDayCommandId=()=>crypto.randomUUID();
   export const normalizeCoachMatchDay=value=>value;
   const requireSignal=()=>{if(!window.online){window.failedRefresh=(window.failedRefresh||0)+1;throw new Error('Waiting for a connection.');}};
-  export async function getCoachMatchDayList(){requireSignal();if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return [window.server]}
+  export async function getCoachMatchDayList(){requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return [window.server]}
   export async function getCoachMatchDayDetail(){window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.server}
   export async function selectCoachMatchDayVolunteer(user,match,parent,role,selected) {
     requireSignal()
@@ -113,9 +117,9 @@ const mocks = [
   [/coachSquadTemplateData$/, 'export const createCoachSquadTemplateStore=()=>async()=>[];'],
   [/coachMatchDayData(?:\.js)?$/, dataMock],
   [/coachPlayersData$/, `export async function getCoachPlayerList(){if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
-  [/\/offline$/, `export async function readCoachOfflineResources(){return JSON.parse(localStorage.getItem('resources')||'null')}
+  [/\/offline$/, `export async function readCoachOfflineResources(){if(window.formationCachedDetailTest)await new Promise(resolve=>setTimeout(resolve,150));return JSON.parse(localStorage.getItem('resources')||'null')}
     export async function saveCoachOfflineResources(user,context,resources){localStorage.setItem('resources',JSON.stringify({resources}));}
-    export async function readCoachMatchDayOutbox(){if(window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
+    export async function readCoachMatchDayOutbox(){if(window.formationCachedDetailTest||window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
     export async function getPendingCoachMatchDays(){return window.readJournal()?.pending.length?[{contextId:'context',matchId:'fixture'}]:[]}
     export async function updateCoachMatchDayOutbox(user,context,match,change){if(window.failJournalWrites) throw new Error('Device storage is unavailable');const value=change(window.readJournal());if(value && localStorage.getItem('unprepared')==='1')value.verifiedAt='2000-01-01T00:00:00.000Z';localStorage.setItem('journal',JSON.stringify(value));return value;}`],
   [/\/config$/, 'export const getMobileRuntimeConfig=()=>({isProduction:true,isUsable:true});'],
@@ -143,7 +147,9 @@ try {
   const page = await browser.newPage({viewport:{width:390,height:844}})
   const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)})
   await page.route('http://localhost:9876/**',route=>route.fulfill({contentType:'text/html',body:'<html style="scrollbar-gutter:stable"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>'}))
-  const mount = async()=>{await page.goto('http://localhost:9876/');if(process.argv.includes('--layout-only'))await page.evaluate(()=>window.startListOnly=true);if(process.argv.includes('--performance-only'))await page.evaluate(()=>window.performanceTest=true);if(process.argv.includes('--formation-roster-only'))await page.evaluate(()=>{window.formationRosterTest=true;window.detailDelay=true});if(process.argv.includes('--volunteers-only'))await page.evaluate(()=>{window.volunteerRefreshTest=true;window.detailDelay=true});if(process.argv.includes('--denial-only'))await page.evaluate(()=>{if(localStorage.getItem('denyFixture')==='1'){window.detailFailure=true;window.detailFailureMessage='permission denied'}});await page.addScriptTag({content:result.outputFiles[0].text})}
+  const formationCachedDetail = process.argv.includes('--formation-cached-detail-only')
+  const formationRoster = formationCachedDetail || process.argv.includes('--formation-roster-only')
+  const mount = async()=>{await page.goto('http://localhost:9876/');if(process.argv.includes('--layout-only'))await page.evaluate(()=>window.startListOnly=true);if(process.argv.includes('--performance-only'))await page.evaluate(()=>window.performanceTest=true);if(formationRoster)await page.evaluate(cached=>{window.formationRosterTest=true;window.detailDelay=true;window.formationCachedDetailTest=cached},formationCachedDetail);if(process.argv.includes('--volunteers-only'))await page.evaluate(()=>{window.volunteerRefreshTest=true;window.detailDelay=true});if(process.argv.includes('--denial-only'))await page.evaluate(()=>{if(localStorage.getItem('denyFixture')==='1'){window.detailFailure=true;window.detailFailureMessage='permission denied'}});await page.addScriptTag({content:result.outputFiles[0].text})}
   const verifyTabResume = async () => {
     await page.goto('http://localhost:9876/')
     await page.evaluate(() => {
@@ -186,8 +192,9 @@ try {
     await verifyTabResume()
   } else {
   await mount()
-  if(process.argv.includes('--formation-roster-only')) {
+  if(formationRoster) {
     await page.waitForFunction(()=>Boolean(window.finishDetail && window.finishPlayers))
+    if(formationCachedDetail) await page.waitForFunction(()=>Boolean(window.finishJournal))
     await page.getByRole('button',{name:'Formation',exact:true}).click()
     const entry=page.getByTestId('formation-entry')
     await entry.waitFor()
@@ -195,7 +202,9 @@ try {
     await page.getByRole('button',{name:'Close test formation',exact:true}).click()
     await page.getByRole('button',{name:'Back to fixtures',exact:true}).waitFor()
     assert.deepEqual(errors,[])
-    console.log('PASS Match Day gives a new Formation Board its scoped saved roster while the online fixture and roster are still pending.')
+    console.log(formationCachedDetail
+      ? 'PASS Match Day opens saved fixture detail after list failure while the committed journal read is pending.'
+      : 'PASS Match Day opens the scoped committed fixture and saved roster while online fixture and roster requests are pending.')
   } else if(process.argv.includes('--volunteers-only')) {
     await page.getByRole('button',{name:'Volunteers',exact:true}).click()
     const choose=page.getByText('Choose another parent',{exact:true}).first().locator('..')

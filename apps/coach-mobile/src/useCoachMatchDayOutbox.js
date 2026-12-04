@@ -17,6 +17,7 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
   const controller = useMemo(() => matchId ? createMatchDayOutbox({
     key: `${stableUser.id}:${stableContext.id}:${matchId}`,
     read: () => readCoachMatchDayOutbox(stableUser.id, stableContext, matchId),
+    readCommitted: () => readCoachMatchDayOutbox(stableUser.id, stableContext, matchId, { committedSnapshot: true }),
     update: change => updateCoachMatchDayOutbox(stableUser.id, stableContext, matchId, change),
     send: (command, baseMatch) => withMobileAsyncTimeout(() => syncCoachMatchDayCommand(stableUser, command, baseMatch), { timeoutMs: 35000 }),
     onChange: journal => setState({ scopeKey, journal }),
@@ -25,7 +26,9 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
   }) : null, [stableContext, matchId, scopeKey, stableUser])
   useEffect(() => {
     controller?.start()
-    controller?.load().then(() => controller.sync()).catch(() => {})
+    controller?.load().then(journal => {
+      if (journal?.pending?.length && AppState.currentState === 'active') return controller.sync()
+    }).catch(() => {})
     let polling = false
     const sync = () => {
       if (!controller || polling || AppState.currentState !== 'active') return
@@ -47,7 +50,7 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
   const refresh = useCallback(async match => {
     if (!controller) return null
     const journal = await controller.refresh(match)
-    void controller.sync().catch(() => {})
+    if (journal?.pending?.length) void controller.sync().catch(() => {})
     return journal
   }, [controller])
   const journal = state?.scopeKey === scopeKey ? state.journal : null
