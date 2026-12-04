@@ -49,14 +49,20 @@ test('a stopped account cannot send a command after its deferred journal read re
 test('identical recent server snapshots do not rewrite encrypted journals, but changes and old verification do', async () => {
   let journal = { ...initial(), verifiedAt: new Date().toISOString() }
   let writes = 0
-  const box = createMatchDayOutbox({ read: async () => journal, update: async change => {
+  let transactions = 0
+  let fullReads = 0
+  const box = createMatchDayOutbox({ read: async () => { fullReads++; return journal }, readCommitted: async () => structuredClone(journal), update: async change => {
+    transactions++
     const next = change(journal)
     if (next !== journal) writes++
     journal = next
     return next
   }, send: async () => { throw new Error('No action should be sent') } })
+  assert.deepEqual(await box.load(), journal)
   await box.refresh(structuredClone(match))
   assert.equal(writes, 0)
+  assert.equal(fullReads, 0)
+  assert.equal(transactions, 0)
   const updated = { ...match, homeScore: 1, updatedAt: new Date().toISOString() }
   await box.refresh(updated)
   assert.equal(writes, 1)
@@ -67,6 +73,7 @@ test('identical recent server snapshots do not rewrite encrypted journals, but c
   await box.refresh(updated)
   assert.equal(writes, 3)
   assert.equal(journal.error, '')
+  assert.equal(transactions, 3)
 })
 const goal = (id, minute = 5) => ({ id, kind: 'event', capturedAt: iso(minute), payload: { eventType: 'goal', teamSide: 'club', minute, scorerName: 'FP TEST' } })
 

@@ -97,22 +97,32 @@ export function appendMatchDayCommand(journal, { id, kind, payload, capturedAt =
   return { ...journal, pending: [...journal.pending, command], error: canReviewCoachMatchDayActions(journal) || canCorrectMatchDayCommand(journal) ? journal.error : '' }
 }
 
+function keepMatchDayOutbox(current, match) {
+  if (current?.pending?.length || Date.parse(match.updatedAt) < Date.parse(current?.baseMatch?.updatedAt)) return true
+  // Identical foreground reads can reuse a recently verified fixture.
+  return !current?.error && current?.baseMatch && JSON.stringify(current.baseMatch) === JSON.stringify(match)
+    && Date.now() - Date.parse(current.verifiedAt) < 60000
+}
+
 // Persist before showing success. Reuse each command ID after an uncertain response.
-export function createMatchDayOutbox({ read, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
+export function createMatchDayOutbox({ read, readCommitted, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
   let syncing = false
   let stopped = false
   const publish = journal => { if (!stopped) onChange(journal) }
   return {
     start() { stopped = false },
     stop() { stopped = true },
-    async load() { const journal = await read(); publish(journal); return journal },
+    async load() { const journal = await (readCommitted || read)(); publish(journal); return journal },
     async refresh(match) {
+      if (readCommitted) {
+        const current = await readCommitted()
+        if (keepMatchDayOutbox(current, match)) {
+          publish(current)
+          return current
+        }
+      }
       const journal = await update(current => {
-        if (current?.pending?.length || Date.parse(match.updatedAt) < Date.parse(current?.baseMatch?.updatedAt)) return current
-        // Identical foreground reads do not rewrite the whole encrypted cache.
-        // Refresh the offline authority timestamp periodically, never indefinitely.
-        if (!current?.error && current?.baseMatch && JSON.stringify(current.baseMatch) === JSON.stringify(match)
-          && Date.now() - Date.parse(current.verifiedAt) < 60000) return current
+        if (keepMatchDayOutbox(current, match)) return current
         return { baseMatch: match, pending: [], verifiedAt: new Date().toISOString(), error: '' }
       })
       publish(journal)

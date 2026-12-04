@@ -35,7 +35,8 @@ const entry = `
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
   if(window.formationRosterTest) {
     window.server={...window.server,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started'};
-    localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}],matchDayDetail:window.server}}));
+    localStorage.setItem('resources',JSON.stringify({resources:{matchDayPlayers:[{id:'saved-player',playerName:'Saved team player'}]}}));
+    localStorage.setItem('journal',JSON.stringify({baseMatch:window.server,pending:[],verifiedAt:new Date().toISOString()}));
   }
   function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
     const lastFixture=React.useRef('');
@@ -195,7 +196,7 @@ try {
     await page.getByRole('button',{name:'Close test formation',exact:true}).click()
     await page.getByRole('button',{name:'Back to fixtures',exact:true}).waitFor()
     assert.deepEqual(errors,[])
-    console.log('PASS Match Day gives a new Formation Board its scoped saved roster while the online fixture and roster are still pending.')
+    console.log('PASS Match Day opens the scoped committed fixture and saved roster while online fixture and roster requests are pending.')
   } else if(process.argv.includes('--volunteers-only')) {
     await page.getByRole('button',{name:'Volunteers',exact:true}).click()
     const choose=page.getByText('Choose another parent',{exact:true}).first().locator('..')
