@@ -26,7 +26,8 @@
 .club-tv-match-status{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
 .club-tv-match-status abbr{text-decoration:none}
 .club-tv-match-clock{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:inherit}
-.club-tv-yellow-card{vertical-align:middle}
+.club-tv-yellow{color:#ffd65b}
+.club-tv-light .club-tv-yellow{color:#805600}
 .club-tv-home{text-align:right}
 .club-tv-score{text-align:center;display:flex;flex-direction:column;gap:7px}.club-tv-score>strong{font-size:clamp(32px,2.6vw,48px);font-weight:800;white-space:nowrap;line-height:1.1;font-variant-numeric:tabular-nums}.club-tv-score small{font-size:10px;letter-spacing:.5px}
 .club-tv-upcoming .club-tv-score{color:#82998c}
