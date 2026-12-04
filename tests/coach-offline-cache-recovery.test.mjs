@@ -24,6 +24,12 @@ const setCoachOfflineResources = (document, context, resources, now) => saveCoac
 const userScope = 'coach-cache-recovery'
 const context = (id) => ({ authorityId: `authority-${id}`, authoritySource: 'team_staff', clubId: `club-${id}`, id, role: 'coach', teamId: `team-${id}` })
 const profile = (contexts) => ({ coachContexts: contexts, id: userScope })
+
+test('the cache budget counts UTF-8 bytes across mixed text and escaped surrogates', () => {
+  const value = { title: 'a'.repeat(100_000) + '\u00e9\u07ff\u0800\ud83c\udfc6b\ud800X\udc00c', number: 7 }
+  assert.equal(getCoachCacheByteLength(value), Buffer.byteLength(JSON.stringify(value), 'utf8'))
+})
+
 const cachedEntry = (item, savedAt) => ({
   authorityId: item.authorityId,
   authoritySource: item.authoritySource,
