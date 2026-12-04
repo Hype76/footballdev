@@ -1008,8 +1008,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     const selectionBeforeLoad = selectedMatchId.current
     const authority = currentUser.getCoachAuthorityGeneration?.()
     let acceptingOverview = true
-    const showSelectedOverview = (fixtureId, detail) => {
-      if (!acceptingOverview || !isCurrentScope() || selectedMatchId.current !== fixtureId
+    const showSelectedOverview = (fixtureId, detail, saved = false) => {
+      if ((!acceptingOverview && !saved) || !isCurrentScope() || selectedMatchId.current !== fixtureId
         || authority !== currentUser.getCoachAuthorityGeneration?.() || accessDeniedRef.current
         || matchRef.current?.id === fixtureId || detail?.id !== fixtureId) return
       setFixtureStale(true)
@@ -1030,12 +1030,12 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     ]).then(([result]) => result)
     const offline = accessDeniedRef.current ? Promise.resolve(null) : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayDetail', 'matchDayPlayers']).catch(() => null)
     if (selectionBeforeLoad && !accessDeniedRef.current) {
-      const cachedDetail = offline.then(cached => cached?.resources?.matchDayDetail)
+      const showSaved = detail => {
+        if (detail?.id === selectionBeforeLoad) showSelectedOverview(selectionBeforeLoad, normalizeCoachMatchDay(detail), true)
+      }
+      void offline.then(cached => showSaved(cached?.resources?.matchDayDetail)).catch(() => {})
       void readCoachMatchDayOutbox(currentUser.id, currentContext, selectionBeforeLoad, { committedSnapshot: true })
-        .catch(() => null).then(async journal => {
-          const detail = journal?.baseMatch || await cachedDetail
-          if (detail?.id === selectionBeforeLoad) showSelectedOverview(selectionBeforeLoad, normalizeCoachMatchDay(detail))
-        }).catch(() => {})
+        .then(journal => showSaved(journal?.baseMatch)).catch(() => {})
     }
     void offline.then(cached => {
       const roster = cached?.resources?.matchDayPlayers
