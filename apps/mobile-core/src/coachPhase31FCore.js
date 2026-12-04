@@ -132,7 +132,7 @@ export function getCoachCacheByteLength(value) {
   const input = JSON.stringify(value ?? null)
   // ASCII already contributes one byte per code unit. Scan only non-ASCII runs in JavaScript.
   let bytes = input.length
-  const nonAscii = /[^\x00-\x7f]+/g
+  const nonAscii = /[\u0080-\uffff]+/g
   for (let run = nonAscii.exec(input); run; run = nonAscii.exec(input)) {
     const end = nonAscii.lastIndex
     for (let index = run.index; index < end; index += 1) {
