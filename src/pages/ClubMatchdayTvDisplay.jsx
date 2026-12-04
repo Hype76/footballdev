@@ -15,7 +15,12 @@ const dayLabel = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString('e
 const fixtureDayLabel = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const goalTime = (goal) => Date.parse(goal.event.createdAt) || 0
 const tvEventLabels = { goal: 'Goal', red_card: 'Red card', yellow_card: 'Yellow card' }
-const tvEventClasses = { red_card: 'club-tv-red', yellow_card: 'club-tv-yellow' }
+
+function YellowCardIcon() {
+  return <svg className="club-tv-yellow-card" aria-hidden="true" width="10" height="13" viewBox="0 0 10 13">
+    <rect x="1" y="1" width="8" height="11" rx="1" fill="#ffdf00" stroke="#292200" strokeWidth="2" />
+  </svg>
+}
 
 function PitchsideOrdering({ url }) {
   const currentCode = useClubTvOrderingQr(url)
@@ -85,8 +90,8 @@ function GroundWeather({ clubId, postcode, viewerSlug, configured }) {
 }
 
 function EventLine({ events, side, matchDetails }) {
-  return <div className="club-tv-events">{events.filter((event) => event.side === side && (matchDetails.showYellowCards || event.type !== 'yellow_card') && (matchDetails.showRedCards || event.type !== 'red_card')).map((event) => <span key={event.id} className={tvEventClasses[event.type]}>
-    <span role="img" aria-label={tvEventLabels[event.type]}>{event.type === 'goal' ? '●' : '▮'}</span> {event.shirt ? `#${event.shirt}` : ''}{event.minute == null ? '' : ` ${event.minute}${event.stoppage ? `+${event.stoppage}` : ''}′`}
+  return <div className="club-tv-events">{events.filter((event) => event.side === side && (matchDetails.showYellowCards || event.type !== 'yellow_card') && (matchDetails.showRedCards || event.type !== 'red_card')).map((event) => <span key={event.id} className={event.type === 'red_card' ? 'club-tv-red' : undefined}>
+    <span role="img" aria-label={tvEventLabels[event.type]}>{event.type === 'yellow_card' ? <YellowCardIcon /> : event.type === 'goal' ? '●' : '▮'}</span> {event.shirt ? `#${event.shirt}` : ''}{event.minute == null ? '' : ` ${event.minute}${event.stoppage ? `+${event.stoppage}` : ''}′`}
   </span>)}</div>
 }
 
@@ -402,7 +407,7 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
       </aside> : null}
     </div>
     <RoadTicker matches={awayFixtures} clubLogo={club?.logoUrl || user.clubLogoUrl} showDate={rangeView} paused={paused} />
-    <footer className="club-tv-footer"><div><span className="club-tv-live-dot" /> YOUR CLUB · EVERY TEAM <span className="club-tv-legend">● Goals{matchDetails.showRedCards ? <> <span className="club-tv-red">▮ Red cards</span></> : null}{matchDetails.showYellowCards ? <> <span className="club-tv-yellow">▮ Yellow cards</span></> : null} · Shirt numbers only</span></div><div className="club-tv-pages">Page {currentPage + 1} / {totalPages}{totalPages > 1 ? ` · ${paused ? 'Paused' : `Next in ${seconds}s`}` : ''}</div><BrandCredit /></footer>
+    <footer className="club-tv-footer"><div><span className="club-tv-live-dot" /> YOUR CLUB · EVERY TEAM <span className="club-tv-legend">● Goals{matchDetails.showRedCards ? <> <span className="club-tv-red">▮ Red cards</span></> : null}{matchDetails.showYellowCards ? <> <span><YellowCardIcon /> Yellow cards</span></> : null} · Shirt numbers only</span></div><div className="club-tv-pages">Page {currentPage + 1} / {totalPages}{totalPages > 1 ? ` · ${paused ? 'Paused' : `Next in ${seconds}s`}` : ''}</div><BrandCredit /></footer>
     {!locked ? <nav className="club-tv-controls" aria-label="Display controls">{!standalone ? <Link to={preview ? "/club-matchday-tv/settings" : "/coach"}>Back to Club Admin</Link> : null}<label>Match date <input aria-label="Match date" type="date" min={today} value={date} onChange={(event) => { const next = event.target.value; if (validTvDate(next) && next >= clubTvDate()) { setDate(next); setPeriod('day') } }} /></label><button aria-pressed={period === 'day' && selectedToday} onClick={() => { setDate(clubTvDate()); setPeriod('day') }}>Today</button>{[['weekend', 'Weekend'], ['week', 'Week'], ['month', 'Month']].map(([value, label]) => <button key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>{label}</button>)}<button disabled={totalPages <= 1} onClick={() => changePage(-1)} aria-label="Previous match page">←</button><button disabled={totalPages <= 1} onClick={() => setPaused(!paused)}>{paused ? 'Resume carousel' : 'Pause carousel'}</button><button disabled={totalPages <= 1} onClick={() => changePage(1)} aria-label="Next match page">→</button><button onClick={fullScreen}>{standalone ? "Full screen" : "Full screen and lock"}</button>{fullscreenError ? <span role="status">{fullscreenError}</span> : null}</nav> : <div className="club-tv-lock-bar"><span>Display locked · Leaving full screen keeps Club Admin protected</span><button onClick={() => setUnlocking(true)}>Unlock Club Admin</button></div>}
     {unlocking ? <UnlockDisplay clubId={user.clubId} onClose={() => setUnlocking(false)} onUnlocked={async () => { setClubTvLocked(user, false); setLocked(false); setUnlocking(false); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); navigate('/coach') }} /> : null}
     {goal && !denied ? <div role="status" className={preferences.bigGoal ? 'club-tv-goal-large' : 'club-tv-goal-small'}><div><small>{goal.event.side === 'club' ? goal.match.teamName : goal.match.opponent}</small><strong>GOAL!</strong><h2>{goal.event.shirt ? `#${goal.event.shirt}` : 'Goal scored'} {goal.event.minute == null ? '' : `· ${goal.event.minute}′`}</h2><p>{tvMatchSides(goal.match).home} <b>{goal.match.homeScore} : {goal.match.awayScore}</b> {tvMatchSides(goal.match).away}</p>{preferences.bigGoal ? <BrandCredit /> : null}</div></div> : null}
