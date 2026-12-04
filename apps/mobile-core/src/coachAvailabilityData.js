@@ -15,10 +15,12 @@ export function normalizeCoachMatchAvailability({ matchResult, matchAvailability
   }))
 }
 
-export async function readAllPages(createQuery) {
+export async function readAllPages(createQuery, { signal } = {}) {
   const rows = []
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await createQuery().order('id', { ascending: true }).range(offset, offset + PAGE_SIZE - 1)
+    if (signal?.aborted) throw new Error('The availability request was cancelled.')
+    const query = createQuery().order('id', { ascending: true }).range(offset, offset + PAGE_SIZE - 1)
+    const { data, error } = await (signal ? query.abortSignal(signal) : query)
     if (error) throw error
     rows.push(...(data || []))
     if ((data || []).length < PAGE_SIZE) return rows

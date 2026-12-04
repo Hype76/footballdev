@@ -363,7 +363,7 @@ export async function cancelCoachMatchDayFixture(user, match, cancellationReason
   return normalizeCoachMatchDay({ ...data, clubName: user.clubName })
 }
 
-export async function getCoachMatchDayDetail(user, matchDayId, { includeVolunteerEligibility = true } = {}) {
+export async function getCoachMatchDayDetail(user, matchDayId, { includeVolunteerEligibility = true, onOverviewReady } = {}) {
   assertCoachMatchDayAccess(user)
   if (!normalize(matchDayId)) throw new Error('Choose a Match Day fixture.')
   const { data, error } = await supabase.rpc('get_staff_match_day_detail', {
@@ -387,12 +387,20 @@ export async function getCoachMatchDayDetail(user, matchDayId, { includeVoluntee
       return { volunteerEligibilityError: normalize(eligibilityError?.message) || 'Volunteer eligibility could not be loaded.' }
     }
   }
+  const presentationRequest = upcoming
+    ? supabase.rpc('get_match_day_presentation_states', { match_day_ids_value: [matchDayId] })
+    : null
   const [contacts, eligibility, presentation] = await Promise.all([
     canLoadContacts ? supabase.rpc('get_match_day_squad_notification_contacts', { match_id: matchDayId }) : null,
     includeVolunteerEligibility && upcoming ? loadEligibility() : null,
-    upcoming ? supabase.rpc('get_match_day_presentation_states', { match_day_ids_value: [matchDayId] }) : null,
+    Promise.resolve(presentationRequest).then(value => {
+      if (value?.error) throw value.error
+      if (upcoming && onOverviewReady) {
+        onOverviewReady(normalizeCoachMatchDay({ ...data, ...(value?.data?.[0] || {}), clubName: user.clubName }))
+      }
+      return value
+    }),
   ])
-  if (presentation?.error) throw presentation.error
   const result = { ...data }
   // Missing contact metadata disables Notify without blocking the fixture or live controller.
   if (canLoadContacts) result.squad_notification_contacts = !contacts?.error && Array.isArray(contacts?.data) ? contacts.data : []

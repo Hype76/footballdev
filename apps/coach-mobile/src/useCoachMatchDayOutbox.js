@@ -26,11 +26,18 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
   useEffect(() => {
     controller?.start()
     controller?.load().then(() => controller.sync()).catch(() => {})
-    const sync = () => { if (AppState.currentState === 'active') void controller?.sync().catch(() => {}) }
+    let polling = false
+    const sync = () => {
+      if (!controller || polling || AppState.currentState !== 'active') return
+      polling = true
+      void readCoachMatchDayOutbox(stableUser.id, stableContext, matchId, { committedSnapshot: true }).then(journal => {
+        if (journal?.pending?.length && AppState.currentState === 'active') return controller.sync()
+      }).catch(() => {}).finally(() => { polling = false })
+    }
     const appState = AppState.addEventListener('change', state => { if (state === 'active') sync() })
     const interval = setInterval(sync, 15000)
     return () => { controller?.stop(); appState.remove(); clearInterval(interval) }
-  }, [controller])
+  }, [controller, matchId, stableContext, stableUser.id])
   const enqueue = useCallback(async (kind, payload) => {
     if (!controller) throw new Error('Choose a fixture first.')
     const journal = await controller.enqueue({ id: createCoachMatchDayCommandId(), kind, payload })

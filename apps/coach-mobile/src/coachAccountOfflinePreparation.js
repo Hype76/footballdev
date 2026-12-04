@@ -86,6 +86,7 @@ export async function prepareCoachAccountOffline({ user, contexts, selectedConte
     const matches = new Map(), media = new Map()
     const notify = () => publishProgress(context.id, status)
     const persist = async () => {
+      await yieldControl(isCurrent)
       if (!isCurrent()) return
       await saveStatus(user.id, context, status, isCurrent)
       progressItems = 0
@@ -101,6 +102,7 @@ export async function prepareCoachAccountOffline({ user, contexts, selectedConte
     const flushResources = async () => {
       const entries = Object.entries(pendingResources)
       if (!entries.length) return
+      await yieldControl(isCurrent)
       assertCurrent()
       const saved = await save(pendingResources)
       assertCurrent()
@@ -114,6 +116,7 @@ export async function prepareCoachAccountOffline({ user, contexts, selectedConte
     }
     const flushMatches = async () => {
       if (!matches.size) return
+      await yieldControl(isCurrent)
       assertCurrent()
       const details = [...matches.values()]
       if (saveMatches) await saveMatches(user, context, details)

@@ -77,8 +77,9 @@ function getStarterSelectionId(templateKey, version) {
     : ''
 }
 
-async function rpc(name, parameters) {
-  const { data, error } = await supabase.rpc(name, parameters)
+async function rpc(name, parameters, signal) {
+  const query = supabase.rpc(name, parameters)
+  const { data, error } = await (signal ? query.abortSignal(signal) : query)
   if (error) throw error
   return data
 }
@@ -547,9 +548,9 @@ export async function getCoachParentChatRooms(user, status, roomId = null) {
     .filter(room => room.teamId === user.activeTeamId && room.status === status && (!roomId || room.id === roomId))
 }
 
-export async function getCoachParentChatUnread(user) {
+export async function getCoachParentChatUnread(user, { signal } = {}) {
   assertCoachOperationalRead(user, { requiresTeam: true })
-  const rows = await rpc('get_coach_parent_chat_unread', { active_team_id_value: user.activeTeamId })
+  const rows = await rpc('get_coach_parent_chat_unread', { active_team_id_value: user.activeTeamId }, signal)
   return (rows || []).filter(row => normalize(row.team_id) === user.activeTeamId)
     .map(row => Object.freeze({ id: normalize(row.id), kind: 'parent', teamId: normalize(row.team_id), unreadCount: Number(row.unread_count || 0) }))
 }
@@ -564,15 +565,17 @@ export async function getCoachChatRooms(user, { onStaffRoomsReady } = {}) {
   return Object.freeze({ staff: Object.freeze(staff), parent: Object.freeze(parent) })
 }
 
-export async function getCoachHomeChatSummary(user) {
+export async function getCoachHomeChatSummary(user, { signal } = {}) {
   assertCoachOperationalRead(user, { requiresTeam: true })
   const loadStaffSummary = async () => {
-    const staffRows = await rpc('get_staff_chat_unread_summary', { active_team_id_value: user.activeTeamId })
+    const staffRows = await rpc('get_staff_chat_unread_summary', { active_team_id_value: user.activeTeamId }, signal)
     const ids = (staffRows || []).map(row => normalize(row.id)).filter(Boolean)
     if (!ids.length) return []
     // The current room metadata retains the full screen's tighter Club/Team filter.
-    const metadata = await supabase.from('staff_chat_conversations').select('id,type,team_id')
+    if (signal?.aborted) throw new Error('The Chat summary request was cancelled.')
+    const query = supabase.from('staff_chat_conversations').select('id,type,team_id')
       .eq('club_id', user.clubId).in('id', ids)
+    const metadata = await (signal ? query.abortSignal(signal) : query)
     if (metadata.error) throw metadata.error
     const unread = new Map((staffRows || []).map(row => [normalize(row.id), Number(row.unread_count || 0)]))
     return (metadata.data || []).map(row => ({
@@ -580,7 +583,7 @@ export async function getCoachHomeChatSummary(user) {
       teamId: normalize(row.team_id), unreadCount: unread.get(normalize(row.id)) || 0,
     })).filter(room => unread.has(room.id) && canOpenStaffRoomInContext(user, room)).map(Object.freeze)
   }
-  const [staff, parent] = await Promise.all([loadStaffSummary(), getCoachParentChatUnread(user)])
+  const [staff, parent] = await Promise.all([loadStaffSummary(), getCoachParentChatUnread(user, { signal })])
   return Object.freeze({ staff: Object.freeze(staff), parent: Object.freeze(parent) })
 }
 
@@ -761,18 +764,19 @@ export async function getCoachMatchInvites(user, fixture, { onReady } = {}) {
   return Object.freeze(rows.map((row, index) => Object.freeze({ ...row, attendancePreparation: preparations[index] })))
 }
 
-async function getCoachAvailabilityHomeSummary(user) {
+async function getCoachAvailabilityHomeSummary(user, signal) {
   const now = new Date()
   const today = now.toISOString().slice(0, 10)
   const through = new Date(now.getTime() + 7 * 86400000)
   const throughDate = through.toISOString().slice(0, 10)
   const loadMatchAvailability = async () => {
-    const matchesResult = await supabase.from('match_days')
+    const query = supabase.from('match_days')
       .select('id,club_id,team_id,opponent,match_date,status,deleted_at')
       .eq('club_id', user.clubId).eq('team_id', user.activeTeamId)
       .in('status', ['scheduled', 'scorer_request'])
       .gte('match_date', today).lt('match_date', throughDate)
       .is('deleted_at', null).order('match_date', { ascending: true }).limit(30)
+    const matchesResult = await (signal ? query.abortSignal(signal) : query)
     if (matchesResult.error) throw matchesResult.error
     const matches = matchesResult.data || []
     const matchIds = matches.map((match) => match.id).filter(Boolean)
@@ -780,10 +784,10 @@ async function getCoachAvailabilityHomeSummary(user) {
     const [matchRequests, matchResponses] = await Promise.all([
       readAllPages(() => supabase.from('match_day_availability_requests')
         .select('id,club_id,team_id,match_day_id,player_id,player_name,status,sent_at,responded_at,expires_at,token_revoked_at,token_revoked_reason')
-        .eq('club_id', user.clubId).eq('team_id', user.activeTeamId).in('match_day_id', matchIds)),
+        .eq('club_id', user.clubId).eq('team_id', user.activeTeamId).in('match_day_id', matchIds), { signal }),
       readAllPages(() => supabase.from('match_day_player_availability')
         .select('match_day_id,player_id,status,selected_at,updated_at')
-        .eq('club_id', user.clubId).eq('team_id', user.activeTeamId).in('match_day_id', matchIds)),
+        .eq('club_id', user.clubId).eq('team_id', user.activeTeamId).in('match_day_id', matchIds), { signal }),
     ])
     const matchById = new Map(matches.map((match) => [normalize(match.id), match]))
     const matchResponseByPlayer = new Map(matchResponses.map((row) => [`${normalize(row.match_day_id)}:${normalize(row.player_id)}`, row]))
@@ -798,11 +802,11 @@ async function getCoachAvailabilityHomeSummary(user) {
       .select('id,request_id,club_id,team_id,calendar_event_id,player_id,player_name,status,email_sent_at,response_deadline_at,token_revoked_at,token_revoked_reason,training_availability_requests!inner(occurrence_date,occurrence_starts_at,status)')
       .eq('club_id', user.clubId).eq('team_id', user.activeTeamId)
       .gte('training_availability_requests.occurrence_starts_at', now.toISOString())
-      .lt('training_availability_requests.occurrence_starts_at', through.toISOString()))
+      .lt('training_availability_requests.occurrence_starts_at', through.toISOString()), { signal })
     const trainingRequestIds = [...new Set(trainingRows.map((row) => normalize(row.request_id)).filter(Boolean))]
     const trainingResponsesRows = trainingRequestIds.length ? await readAllPages(() => supabase.from('training_availability_responses')
       .select('id,request_id,player_id,status,responded_at')
-      .eq('club_id', user.clubId).eq('team_id', user.activeTeamId).in('request_id', trainingRequestIds))
+      .eq('club_id', user.clubId).eq('team_id', user.activeTeamId).in('request_id', trainingRequestIds), { signal })
       : []
     const trainingResponses = new Map(trainingResponsesRows.map((response) => [`${normalize(response.request_id)}:${normalize(response.player_id)}`, response]))
     return trainingRows.map((row) => {
@@ -815,9 +819,9 @@ async function getCoachAvailabilityHomeSummary(user) {
   return Object.freeze({ all: Object.freeze([...match, ...training]) })
 }
 
-export async function getCoachInvitesAndAvailability(user, { summaryOnly = false, onMatchReady, onAvailabilityReady } = {}) {
+export async function getCoachInvitesAndAvailability(user, { summaryOnly = false, onMatchReady, onAvailabilityReady, signal } = {}) {
   assertCoachOperationalRead(user, { requiresTeam: true })
-  if (summaryOnly) return getCoachAvailabilityHomeSummary(user)
+  if (summaryOnly) return getCoachAvailabilityHomeSummary(user, signal)
   const matchReads = getCoachMatchDayList(user).then(async (matches) => {
     const result = await readCoachMatchAvailability(supabase, user, matches)
     const match = normalizeCoachMatchAvailability(result)

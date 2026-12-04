@@ -416,26 +416,40 @@ export async function saveCoachAccountPreparation(userId, context, status, isCur
 }
 
 export async function readCoachAccountPreparation(userId, contexts, { verifyMedia = true, acceptUpdatedResources = true, beforeVerifyMedia } = {}) {
-  const { document } = await (store.readSnapshot ? store.readSnapshot(userId) : store.read(userId))
   const guard = store.captureScopeGuard(userId)
+  const select = document => {
+    const teams = contexts.map(context => {
+      const entry = document?.accountPreparation?.[context.id]
+      if (!matchesOfflineContext(document, userId, context) || entry?.authority !== outboxAuthority(context)) return { status: null }
+      const cache = getCoachOfflineResources(document, context)
+      let status = validateCoachAccountOfflineStatus(entry.status, cache, { acceptUpdatedResources })
+      if (status?.savedAt && (status.matchIds || []).some(id => {
+        const journal = document.matchDayOutboxes?.[context.id]?.[id]
+        return journal?.authority !== outboxAuthority(context) || journal?.baseMatch?.id !== id
+          || journal.baseMatch.clubId !== context.clubId || journal.baseMatch.teamId !== context.teamId
+      })) status = { ...status, checkpoint: undefined, state: 'partial', error: 'Some saved fixtures need downloading again.' }
+      const inventory = cache?.resources?.offlineMediaInventory || []
+      return verifyMedia && status?.savedAt && !status.filesFailed && ['ready', 'partial'].includes(status.state) && inventory.length
+        ? { status, inventory }
+        : { status }
+    })
+    return { teams, ...(teams.some(team => team.inventory) ? { profile: document.profile.value } : {}) }
+  }
+  const selected = store.readSnapshot
+    ? (await store.readSnapshot(userId, select)).document
+    : select((await store.read(userId)).document)
+  guard()
+  if (!selected) return Object.fromEntries(contexts.map(context => [context.id, null]))
   const results = []
-  for (const context of contexts) {
+  for (const [index, context] of contexts.entries()) {
     guard()
-    const entry = document?.accountPreparation?.[context.id]
-    if (!matchesOfflineContext(document, userId, context) || entry?.authority !== outboxAuthority(context)) { results.push([context.id, null]); continue }
-    const cache = getCoachOfflineResources(document, context)
-    let status = validateCoachAccountOfflineStatus(entry.status, cache, { acceptUpdatedResources })
-    if (status?.savedAt && (status.matchIds || []).some(id => {
-      const journal = document.matchDayOutboxes?.[context.id]?.[id]
-      return journal?.authority !== outboxAuthority(context) || journal?.baseMatch?.id !== id
-        || journal.baseMatch.clubId !== context.clubId || journal.baseMatch.teamId !== context.teamId
-    })) status = { ...status, checkpoint: undefined, state: 'partial', error: 'Some saved fixtures need downloading again.' }
-    const inventory = cache?.resources?.offlineMediaInventory || []
-    if (verifyMedia && status?.savedAt && !status.filesFailed && ['ready', 'partial'].includes(status.state) && inventory.length) {
+    let { status } = selected.teams[index]
+    const inventory = selected.teams[index].inventory
+    if (inventory) {
       if (beforeVerifyMedia) await beforeVerifyMedia()
       guard()
       let verified = false
-      try { verified = status.filesSaved === inventory.length && await mediaHooks.verifyInventory(userId, context, inventory, document.profile.value) } catch { /* Missing or unverifiable copies are incomplete. */ }
+      try { verified = status.filesSaved === inventory.length && await mediaHooks.verifyInventory(userId, context, inventory, selected.profile) } catch { /* Missing or unverifiable copies are incomplete. */ }
       guard()
       if (!verified) status = { ...status, state: 'partial', error: 'Some saved files need downloading again.' }
     }
@@ -488,16 +502,30 @@ export async function saveCoachStartupHome(userId, context, home) {
   })
 }
 
-export async function readCoachOfflineResources(userId, contextId, resourceKeys, { draftKey, skipDrafts = false } = {}) {
+export async function readCoachOfflineResources(userId, contextId, resourceKeys, { draftKey, skipDrafts = false, blankMatchId } = {}) {
   const readFormation = resourceKeys?.includes('formation') && typeof contextId === 'object'
+  const targetDraft = readFormation && blankMatchId && draftKey
+  const selectDraft = entries => Object.hasOwn(entries || {}, draftKey) ? { [draftKey]: entries[draftKey] } : {}
+  const selectPending = entries => Object.fromEntries(Object.entries(entries || {}).filter(([key, value]) => {
+    const queueKey = String(blankMatchId) + ':new'
+    return key === queueKey || value?.queueKey === queueKey
+  }))
+  const selectFormation = value => ({
+    presets: value.presets,
+    localDrafts: selectDraft(value.localDrafts),
+    pendingSaves: selectPending(value.pendingSaves),
+    pendingSave: String(value.pendingSave?.matchDayId || '') === String(blankMatchId) && !value.pendingSave?.boardId ? value.pendingSave : null,
+  })
   const select = document => {
     if (readFormation && !matchesOfflineContext(document, userId, contextId)) return null
     const cache = getCoachOfflineResources(document, contextId)
     if (!cache) return readFormation ? { resources: {}, resourceMetadata: {} } : null
     if (!resourceKeys) return cache
+    const resources = Object.fromEntries(resourceKeys.filter(key => Object.hasOwn(cache.resources, key)).map(key => [key, cache.resources[key]]))
+    if (targetDraft && resources.formation) resources.formation = selectFormation(resources.formation)
     return {
       ...cache,
-      resources: Object.fromEntries(resourceKeys.filter(key => Object.hasOwn(cache.resources, key)).map(key => [key, cache.resources[key]])),
+      resources,
       resourceMetadata: Object.fromEntries(resourceKeys.filter(key => Object.hasOwn(cache.resourceMetadata, key)).map(key => [key, cache.resourceMetadata[key]])),
     }
   }
@@ -512,7 +540,11 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
   }
   const scope = outboxAuthority(contextId)
   return formationDraftStore.serialize(async () => {
-    const journal = await readFormationJournal(userId, scope, guard)
+    const journal = await readFormationJournal(userId, scope, guard, targetDraft ? value => ({
+      drafts: selectDraft(value?.drafts),
+      saves: selectPending(value?.saves),
+      draftClearRevisions: selectDraft(value?.draftClearRevisions),
+    }) : undefined)
     const records = await formationDraftStore.read(userId, scope, guard, draftKey)
     const legacy = cache.resources.formation
     if (!legacy && !journal && !Object.keys(records).length) return cache
@@ -641,10 +673,10 @@ async function formationWriteGuard(userId, context, accountGuard) {
   }
 }
 
-async function readFormationJournal(userId, scope, guard) {
+async function readFormationJournal(userId, scope, guard, select = value => value) {
   guard()
   formationJournalStore.activate(userId)
-  const { document, status } = await formationJournalStore.readSnapshot(userId, value => value?.workspaces?.[scope] || null)
+  const { document, status } = await formationJournalStore.readSnapshot(userId, value => select(value?.workspaces?.[scope] || null))
   guard()
   if (!['ready', 'missing'].includes(status)) throw new Error('Formation Board drafts could not be read on this device.')
   return document
@@ -754,12 +786,15 @@ function outboxAuthority(context) {
   return JSON.stringify(['id', 'authorityId', 'authoritySource', 'clubId', 'role', 'teamId'].map(field => normalize(context[field])))
 }
 
-export async function readCoachMatchDayOutbox(userId, context, matchId) {
-  const { document } = await store.read(userId)
-  assertOutboxContext(document, userId, context)
-  const journal = document.matchDayOutboxes?.[context.id]?.[matchId] || null
-  if (journal && journal.authority !== outboxAuthority(context)) throw new Error('Your access to this saved fixture changed. The saved actions need review.')
-  return journal
+export async function readCoachMatchDayOutbox(userId, context, matchId, { committedSnapshot = false } = {}) {
+  const select = document => {
+    assertOutboxContext(document, userId, context)
+    const journal = document.matchDayOutboxes?.[context.id]?.[matchId] || null
+    if (journal && journal.authority !== outboxAuthority(context)) throw new Error('Your access to this saved fixture changed. The saved actions need review.')
+    return journal
+  }
+  if (committedSnapshot && store.readSnapshot) return (await store.readSnapshot(userId, select)).document
+  return select((await store.read(userId)).document)
 }
 
 export async function countPendingCoachMatchDayActions(userId) {
@@ -801,13 +836,20 @@ export async function saveCoachPreparedMatchDays(userId, context, matches, isCur
     assertOutboxContext(document, userId, context)
     const authority = outboxAuthority(context)
     const entries = { ...(document.matchDayOutboxes?.[context.id] || {}) }
-    const verifiedAt = new Date().toISOString()
+    const now = Date.now()
+    const verifiedAt = new Date(now).toISOString()
+    let changed = false
     for (const detail of matches) {
       if (!detail?.id || detail.clubId !== context.clubId || detail.teamId !== context.teamId) throw new Error('The saved fixture does not match this workspace.')
       const previous = entries[detail.id]
       if (previous && previous.authority !== authority) throw new Error('Your access to this saved fixture changed. The saved actions need review.')
-      if (!previous?.pending?.length) entries[detail.id] = { authority, baseMatch: detail, pending: [], verifiedAt, error: '' }
+      if (previous?.pending?.length || Date.parse(detail.updatedAt) < Date.parse(previous?.baseMatch?.updatedAt)) continue
+      if (!previous?.error && previous?.baseMatch && now - Date.parse(previous.verifiedAt) < 60_000
+        && JSON.stringify(previous.baseMatch) === JSON.stringify(detail)) continue
+      entries[detail.id] = { authority, baseMatch: detail, pending: [], verifiedAt, error: '' }
+      changed = true
     }
+    if (!changed) return document
     return { ...document, matchDayOutboxes: { ...(document.matchDayOutboxes || {}), [context.id]: entries } }
   })
 }

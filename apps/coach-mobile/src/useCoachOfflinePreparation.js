@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { AppState, InteractionManager } from 'react-native'
 import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
-import { createCoachPreparationRunner } from './coachOfflinePreparation'
+import { COACH_PREPARATION_REFRESH_MS, createCoachPreparationRunner } from './coachOfflinePreparation'
 import { createMatchDayOutbox } from '../../mobile-core/src/matchDayOutboxCore'
 import { syncCoachMatchDayCommand } from '../../mobile-core/src/coachMatchDayData'
 import { getPendingCoachMatchDays, readCoachMatchDayOutbox, readCoachOfflineReadiness, readCoachAccountPreparation, updateCoachMatchDayOutbox } from './offline'
@@ -25,6 +25,7 @@ export function useCoachOfflinePreparation({ user, contexts = null, context = nu
     const runner = createCoachPreparationRunner({
       isActive: () => AppState.currentState === 'active',
       refreshAfterSuccess: false,
+      resumeDelayMs: COACH_PREPARATION_REFRESH_MS,
       run: async runnerIsCurrent => {
         const waitForForeground = async isCurrent => {
           while (isCurrent() && (busy.current || Date.now() - (lastInteraction?.current || 0) < 2000)) {
@@ -32,7 +33,7 @@ export function useCoachOfflinePreparation({ user, contexts = null, context = nu
           }
         }
         const yieldControl = async isCurrent => {
-          await new Promise(resolve => setTimeout(resolve, 0))
+          await new Promise(resolve => setTimeout(resolve, 100))
           await waitForForeground(isCurrent)
         }
         await new Promise(resolve => InteractionManager.runAfterInteractions(resolve))
