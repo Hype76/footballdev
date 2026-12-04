@@ -4,6 +4,8 @@ export const MOBILE_OFFLINE_NONCE_BYTES = 24
 
 const GENERATIONS = ['a', 'b']
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+// Keep Base64 padding in the final batch by starting batches on three-byte boundaries.
+const BASE64_WRITE_BATCH_BYTES = 768 * 1024
 const BASE64_CODE = Uint8Array.from(BASE64_ALPHABET, char => char.charCodeAt(0))
 const BASE64_VALUE = new Uint8Array(128)
 for (let index = 0; index < BASE64_ALPHABET.length; index++) {
@@ -16,6 +18,7 @@ const STORAGE_STEP_LABELS = {
   queued: 'Waiting for an earlier save', preparing: 'Preparing saved work',
   pointer_read: 'Reading saved work', generation_read: 'Reading saved work', key_read: 'Preparing a secure save',
   crypto_random: 'Preparing a secure save', crypto_encrypt: 'Preparing a secure save', crypto_decrypt: 'Opening saved work',
+  ciphertext_encode: 'Preparing a secure save',
   key_write: 'Preparing a secure save', generation_write: 'Writing saved work', pointer_write: 'Writing saved work',
   pointer_remove: 'Clearing saved work', generation_remove: 'Clearing saved work', key_remove: 'Clearing saved work',
 }
@@ -45,8 +48,8 @@ export function bytesToBase64(bytes) {
       codes[at++] = BASE64_CODE[(packed >> 6) & 63]
       codes[at++] = BASE64_CODE[packed & 63]
     }
-    // Bounded chunks avoid both a string per byte and oversized native call arguments.
-    chunks.push(String.fromCharCode(...codes.subarray(0, at)))
+    // Apply consumes the typed array directly. Spread builds an intermediate argument list.
+    chunks.push(String.fromCharCode.apply(null, codes.subarray(0, at)))
   }
   const remaining = bytes.length - fullLength
   if (remaining) {
@@ -173,6 +176,7 @@ export function createEncryptedOfflineStore({
   operationTimeoutMs = 8000,
   namespaceSuffix = '',
   preserveOnFailure = false,
+  yieldDuringLargeWork,
 }) {
   if (namespaceSuffix && (!['coach', 'parent'].includes(appRole) || !new RegExp(`^${appRole}2\\.[A-Za-z0-9_-]{1,180}$`).test(namespaceSuffix))) throw offlineError('offline_storage_namespace_invalid')
   const namespace = deriveOfflineStorageNamespace({ appRole, environment, projectRef }) + (namespaceSuffix ? `.${namespaceSuffix}` : '')
@@ -197,6 +201,25 @@ export function createEncryptedOfflineStore({
 
   function generationName(generation) {
     return `${namespace}.g.${generation}`
+  }
+
+  function yieldForLargeValue(length, transaction, stage) {
+    if (yieldDuringLargeWork && length > BASE64_WRITE_BATCH_BYTES) {
+      return transaction.wait(stage, yieldDuringLargeWork)
+    }
+  }
+
+  function encodeCiphertext(ciphertext, transaction) {
+    if (!yieldDuringLargeWork || ciphertext.length <= BASE64_WRITE_BATCH_BYTES) return bytesToBase64(ciphertext)
+    return transaction.wait('ciphertext_encode', async () => {
+      const batches = []
+      for (let offset = 0; offset < ciphertext.length; offset += BASE64_WRITE_BATCH_BYTES) {
+        await yieldDuringLargeWork()
+        transaction.check()
+        batches.push(bytesToBase64(ciphertext.subarray(offset, offset + BASE64_WRITE_BATCH_BYTES)))
+      }
+      return batches.join('')
+    })
   }
 
   async function clearCiphertext(transaction) {
@@ -250,9 +273,11 @@ export function createEncryptedOfflineStore({
     // Native storage and the key must still match before reusing authenticated plaintext.
     if (cached && cached.raw === raw && cached.key === keyFingerprint && cached.scope === scope) {
       if (expectedPlaintext !== undefined && cached.plaintext !== expectedPlaintext) return invalid
+      await yieldForLargeValue(cached.plaintext.length, transaction, 'generation_read')
       return { document: JSON.parse(cached.plaintext), status: 'ready', valid: true }
     }
     verifiedGenerations.delete(generation)
+    await yieldForLargeValue(raw?.length, transaction, 'generation_read')
     const envelope = parseJson(raw)
     if (
       envelope?.schemaVersion !== MOBILE_OFFLINE_STORAGE_SCHEMA_VERSION
@@ -266,8 +291,10 @@ export function createEncryptedOfflineStore({
       const nonce = base64ToBytes(envelope.nonce)
       const ciphertext = base64ToBytes(envelope.ciphertext)
       if (nonce.length !== MOBILE_OFFLINE_NONCE_BYTES || ciphertext.length < 17) throw offlineError('offline_storage_corrupt')
+      await yieldForLargeValue(ciphertext.length, transaction, 'crypto_decrypt')
       const plaintext = await transaction.wait('crypto_decrypt', () => cryptoProvider.open({ aad, ciphertext, key, nonce }))
       if (expectedPlaintext !== undefined && plaintext !== expectedPlaintext) return invalid
+      await yieldForLargeValue(plaintext.length, transaction, 'generation_read')
       const document = JSON.parse(plaintext)
       if (!validateDocument(document, scope)) {
         return { document: null, status: 'scope_mismatch', valid: false }
@@ -357,12 +384,15 @@ export function createEncryptedOfflineStore({
     const key = await getOrCreateKey(transaction)
     const nonce = await transaction.wait('crypto_random', () => cryptoProvider.randomBytes(MOBILE_OFFLINE_NONCE_BYTES))
     const plaintext = JSON.stringify(document)
+    await yieldForLargeValue(plaintext.length, transaction, 'crypto_encrypt')
     const ciphertext = await transaction.wait('crypto_encrypt', () => cryptoProvider.seal({
       aad, key, nonce, plaintext,
     }))
+    const encodedCiphertext = await encodeCiphertext(ciphertext, transaction)
+    await yieldForLargeValue(encodedCiphertext.length, transaction, 'ciphertext_encode')
     const envelope = JSON.stringify({
       algorithm: 'xchacha20-poly1305',
-      ciphertext: bytesToBase64(ciphertext),
+      ciphertext: encodedCiphertext,
       generation: target,
       nonce: bytesToBase64(nonce),
       schemaVersion: MOBILE_OFFLINE_STORAGE_SCHEMA_VERSION,

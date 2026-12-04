@@ -130,16 +130,20 @@ export function getCoachCacheFingerprint(value) {
 
 export function getCoachCacheByteLength(value) {
   const input = JSON.stringify(value ?? null)
-  // Count UTF-8 bytes without allocating a regexp result for every character.
-  let bytes = 0
-  for (let index = 0; index < input.length; index += 1) {
-    const code = input.charCodeAt(index)
-    if (code < 0x80) bytes += 1
-    else if (code < 0x800) bytes += 2
-    else if (code >= 0xd800 && code <= 0xdbff && input.charCodeAt(index + 1) >= 0xdc00 && input.charCodeAt(index + 1) <= 0xdfff) {
-      bytes += 4
-      index += 1
-    } else bytes += 3
+  // ASCII already contributes one byte per code unit. Scan only non-ASCII runs in JavaScript.
+  let bytes = input.length
+  const nonAscii = /[^\x00-\x7f]+/g
+  for (let run = nonAscii.exec(input); run; run = nonAscii.exec(input)) {
+    const end = nonAscii.lastIndex
+    for (let index = run.index; index < end; index += 1) {
+      const code = input.charCodeAt(index)
+      const following = input.charCodeAt(index + 1)
+      if (code < 0x800) bytes += 1
+      else if (code >= 0xd800 && code <= 0xdbff && following >= 0xdc00 && following <= 0xdfff) {
+        bytes += 2
+        index += 1
+      } else bytes += 2
+    }
   }
   return bytes
 }

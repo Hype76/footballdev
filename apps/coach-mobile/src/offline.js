@@ -86,6 +86,7 @@ function createStore(environment, ref) {
       keyStoreOptions: { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, requireAuthentication: false },
       namespaceSuffix: `coach2.${key}`, preserveOnFailure: true,
       operationTimeoutMs: 60_000, storage: coachStorage,
+      yieldDuringLargeWork: () => new Promise(resolve => setTimeout(resolve, 0)),
     }),
   })
 }

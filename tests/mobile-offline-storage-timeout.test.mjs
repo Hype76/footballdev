@@ -4,7 +4,7 @@ import { base64ToBytes, bytesToBase64, createEncryptedOfflineStore } from '../ap
 import { developmentSaveStatus } from '../apps/mobile-core/src/developmentSaveStatusCore.js'
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
-function harness(ref) {
+function harness(ref, options = {}) {
   const values = new Map(), keys = new Map()
   const blockers = new Map(), calls = []
   let transformNextSeal
@@ -42,7 +42,7 @@ function harness(ref) {
       async getItemAsync(key) { await nativeStep('key_read'); return keys.get(key) || null },
       async setItemAsync(key, value) { await nativeStep('key_write'); mutations++; keys.set(key, value) },
       async deleteItemAsync(key) { await nativeStep('key_remove'); mutations++; keys.delete(key) },
-    } })
+    }, ...options })
   const store = create()
   store.activate('coach')
   return { store, values, keys, calls, restart: create,
@@ -63,6 +63,46 @@ test('encrypted storage reads existing base64 envelopes and rejects malformed al
   for (const bad of ['', 'abc', 'a===', '=bad', 'ab=c', 'ab\n=', 'ab?=', 'Z✓==']) {
     assert.throws(() => base64ToBytes(bad), { code: 'offline_storage_corrupt' })
   }
+})
+
+test('large ciphertext encoding yields before writing and produces the existing envelope format', async () => {
+  const entered = deferred()
+  const continueEncoding = deferred()
+  let batches = 0
+  const f = harness('batchedencoding', { operationTimeoutMs: 5000, yieldDuringLargeWork: async () => {
+    if (++batches === 2) { entered.resolve(); await continueEncoding.promise }
+  } })
+  await f.store.write('coach', { score: 4 })
+  const before = f.mutations()
+  const pending = f.store.write('coach', { score: 5, detail: 'é'.repeat(900_000) })
+  await entered.promise
+  assert.equal(f.mutations(), before)
+  assert.equal((await f.store.readSnapshot('coach', doc => doc.score)).document, 4)
+  continueEncoding.resolve()
+  const saved = await pending
+  assert.equal(saved.score, 5)
+  assert.ok(batches >= 3)
+  const generation = [...f.values.entries()].find(([key]) => /\.g\.[ab]$/.test(key))
+  assert.equal(JSON.parse(generation[1]).ciphertext, Buffer.from(JSON.stringify(saved)).toString('base64'))
+})
+
+test('storage invalidation during a large encoding yield cancels it before writing a generation', async () => {
+  const entered = deferred()
+  const continueEncoding = deferred()
+  let yields = 0
+  const f = harness('invalidatedencoding', { operationTimeoutMs: 5000, yieldDuringLargeWork: () => {
+    if (++yields !== 2) return
+    entered.resolve()
+    return continueEncoding.promise
+  } })
+  await f.store.write('coach', { score: 4 })
+  const before = f.mutations()
+  const pending = f.store.write('coach', { score: 5, detail: 'x'.repeat(900_000) })
+  await entered.promise
+  f.store.invalidate()
+  continueEncoding.resolve()
+  await assert.rejects(pending, { code: 'offline_scope_invalidated' })
+  assert.equal(f.mutations(), before)
 })
 
 test('verified records return independent copies and reject different write-readback content', async () => {
