@@ -108,16 +108,31 @@ function keepMatchDayOutbox(current, match) {
 export function createMatchDayOutbox({ read, readCommitted, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
   let syncing = false
   let stopped = false
-  const publish = journal => { if (!stopped) onChange(journal) }
+  let revision = 0
+  let publishedJournal = null
+  const publish = journal => {
+    if (stopped) return
+    revision++
+    publishedJournal = journal
+    onChange(journal)
+  }
   return {
     start() { stopped = false },
     stop() { stopped = true },
-    async load() { const journal = await (readCommitted || read)(); publish(journal); return journal },
+    async load() {
+      const started = revision
+      const journal = await (readCommitted || read)()
+      if (started !== revision) return publishedJournal
+      publish(journal)
+      return journal
+    },
     async refresh(match) {
       if (readCommitted) {
-        const current = await readCommitted()
+        const started = revision
+        const snapshot = await readCommitted()
+        const current = started === revision ? snapshot : publishedJournal
         if (keepMatchDayOutbox(current, match)) {
-          publish(current)
+          if (started === revision) publish(current)
           return current
         }
       }
