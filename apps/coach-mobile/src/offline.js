@@ -506,15 +506,16 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
   const readFormation = resourceKeys?.includes('formation') && typeof contextId === 'object'
   const targetDraft = readFormation && blankMatchId && draftKey
   const selectDraft = entries => Object.hasOwn(entries || {}, draftKey) ? { [draftKey]: entries[draftKey] } : {}
-  const selectPending = entries => Object.fromEntries(Object.entries(entries || {}).filter(([key, value]) => {
-    const queueKey = String(blankMatchId) + ':new'
-    return key === queueKey || value?.queueKey === queueKey
-  }))
+  const matchQueuePrefix = String(blankMatchId) + ':'
+  const selectPending = entries => Object.fromEntries(Object.entries(entries || {}).filter(([key, value]) =>
+    key.startsWith(matchQueuePrefix) || String(value?.queueKey || '').startsWith(matchQueuePrefix)
+      || String(value?.matchDayId || '') === String(blankMatchId),
+  ))
   const selectFormation = value => ({
     presets: value.presets,
     localDrafts: selectDraft(value.localDrafts),
     pendingSaves: selectPending(value.pendingSaves),
-    pendingSave: String(value.pendingSave?.matchDayId || '') === String(blankMatchId) && !value.pendingSave?.boardId ? value.pendingSave : null,
+    pendingSave: String(value.pendingSave?.matchDayId || '') === String(blankMatchId) ? value.pendingSave : null,
   })
   const select = document => {
     if (readFormation && !matchesOfflineContext(document, userId, contextId)) return null
