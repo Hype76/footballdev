@@ -218,14 +218,32 @@ try {
   assert.notEqual(await runningClock.textContent(), firstClockReading)
   assert.equal(await page.locator('.club-tv-match').nth(2).getByRole('timer').textContent(), '20:00')
   assert.equal(await page.locator('.club-tv-match').nth(3).getByRole('timer').count(), 0)
-  const bookingIcon = page.locator('.club-tv-match').first().getByRole('img', { name: 'Yellow card' }).locator('rect')
-  const legendIcon = page.locator('.club-tv-legend').getByText('Yellow cards').locator('rect')
-  const cardColours = (card) => card.evaluate((rect) => {
-    const { fill, stroke, strokeWidth } = getComputedStyle(rect)
-    return [fill, stroke, strokeWidth]
-  })
-  assert.deepEqual(await cardColours(bookingIcon), ['rgb(255, 223, 0)', 'rgb(41, 34, 0)', '2px'])
-  assert.deepEqual(await cardColours(legendIcon), await cardColours(bookingIcon))
+  const assertCardLayout = async (redFill) => {
+    for (const [name, fill] of [['Yellow card', 'rgb(255, 223, 0)'], ['Red card', redFill]]) {
+      const booking = page.locator('.club-tv-match').first().getByRole('img', { name })
+      const legend = page.locator('.club-tv-legend').getByText(`${name}s`, { exact: true })
+      for (const [label, marker] of [['booking', booking], ['legend', legend]]) {
+        const card = await marker.locator('svg').evaluate((svg, label) => {
+          const shape = svg.querySelector('rect')
+          const { fill, stroke } = getComputedStyle(shape)
+          const { width, height } = shape.getBoundingClientRect()
+          const textContainer = label === 'booking' ? svg.parentElement.parentElement : svg.parentElement
+          const text = [...textContainer.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const iconBox = svg.getBoundingClientRect()
+          const textBox = range.getBoundingClientRect()
+          const inline = textBox.left >= iconBox.right - 1 && textBox.top < iconBox.bottom && textBox.bottom > iconBox.top
+          return { fill, stroke, width, height, inline }
+        }, label)
+        assert.deepEqual(card, { fill, stroke: 'none', width: 8, height: 11, inline: true }, `${name} ${label} size and alignment`)
+      }
+    }
+  }
+  await assertCardLayout('rgb(188, 38, 56)')
+  await page.setViewportSize({ width: 763, height: 875 })
+  await assertCardLayout('rgb(188, 38, 56)')
+  await page.setViewportSize({ width: 1920, height: 1080 })
   assert.deepEqual((await page.locator('.club-tv-home-pitch').allTextContents()).slice(0, 2), ['1', ''])
   assert.ok((await page.locator('.club-tv-match-meta').first().boundingBox()).width >= 78)
   assert.ok((await page.locator('.club-tv-home-pitch').first().boundingBox()).width >= 76)
@@ -471,8 +489,7 @@ try {
   await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ appearance: 'dark' })), `fp:club-matchday-tv:user-${fixtureEmail}:club-fixture`)
   await page.goto(`${origin}/club-matchday-tv`)
   await page.locator('.club-tv-dark').waitFor()
-  assert.deepEqual(await cardColours(bookingIcon), ['rgb(255, 223, 0)', 'rgb(41, 34, 0)', '2px'])
-  assert.deepEqual(await cardColours(legendIcon), await cardColours(bookingIcon))
+  await assertCardLayout('rgb(255, 142, 149)')
   await openSettings()
   assert.equal(await page.getByLabel('Appearance', { exact: true }).inputValue(), 'dark')
   await page.getByLabel('Appearance', { exact: true }).selectOption('light')
