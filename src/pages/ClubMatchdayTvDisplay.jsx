@@ -17,7 +17,7 @@ const goalTime = (goal) => Date.parse(goal.event.createdAt) || 0
 const tvEventLabels = { goal: 'Goal', red_card: 'Red card', yellow_card: 'Yellow card' }
 
 function YellowCardIcon() {
-  return <svg aria-hidden="true" width="10" height="13" viewBox="0 0 10 13" style={{ verticalAlign: 'middle' }}>
+  return <svg className="club-tv-yellow-card" aria-hidden="true" width="10" height="13" viewBox="0 0 10 13">
     <rect x="1" y="1" width="8" height="11" rx="1" fill="#ffdf00" stroke="#292200" strokeWidth="2" />
   </svg>
 }
