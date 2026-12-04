@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "0a36db77ff1d136b0cc1f5bf328a4d268da377bf27699a7144b4e01d1c6341e0",
+    "scripts/security-verify-reviewed-backports.mjs": "29a77194cb19d7265744848a827af7da68d1f7876f28ca14761c5798419019c8",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -2132,7 +2132,7 @@
       "tests/mobile-coach-comms-corrective-36.test.mjs": "5212e93139f6e1cfbdfb4c4947c946e710d25b363c492c3fa6bd45e3232808d6",
       "tests/mobile-coach-home-open-development.test.mjs": "611c19d18164aeec0ff4f0d5ee846aafc78652860cc28a8c8ac37226e6139a88",
       "tests/mobile-coach-live-qa-corrective-35.test.mjs": "20a90968db99d54ecf124256f82df97407bcbdd2fb34776f4bcef7affaa7dbb5",
-      "tests/mobile-coach-matchday-31d.test.mjs": "b82679ae09543b1e6c674880c825214b161dbc2282dde2da5db7362f0639ffe6",
+      "tests/mobile-coach-matchday-31d.test.mjs": "b9a9e1517805916a1ad6f7974cb4450027d20baa0d36b501e59453d865e3c6ef",
       "tests/mobile-coach-operational-31c.test.mjs": "002c075cf0174f80ea8399c4634e03a755548f615a0e490b50c70f528f016a0c",
       "tests/mobile-coach-parity-closure-31g.test.mjs": "3bdabf992e1c8075631555b69305ffd193cf87c9231376f80f186e65086efe58",
       "tests/mobile-coach-phase31e.test.mjs": "3de919d1fabfdbfb8a27f0586069af1e1c4e61bbd569bef8025ac4831b3018e6",
@@ -4386,7 +4386,7 @@
     "coachOfflineResponsiveness20261204": "Preserve encrypted drafts and permission checks while reducing unchanged account-cache writes, scoping offline snapshots, pacing preparation, displaying fixture and player data early, and cancelling expired Home reads.",
     "coachFixtureStorageContention20261204": "Read committed fixtures and empty match queues directly so navigation does not reread the full account cache. Keep authoritative reads for pending actions and new writes."
   },
-  "releasePreparationSha256": "b1fbd76c38f55984ac71e38cdcdb26a93eb71855b15fda9bc45a2ae29ae3fbec",
+  "releasePreparationSha256": "a076fc166254e8706a7b93264a0d8f951419e5582535dbec5ed950a2b7639440",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
