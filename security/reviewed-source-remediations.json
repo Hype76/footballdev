@@ -771,7 +771,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "9c2f1fb30704e099a84d080168277c7d0a8677a3e94dd7f4fa74758dde3b0f70",
-    "scripts/security-verify-reviewed-backports.mjs": "a3d882b26c02450a4605f9e8e66596cc6ecb32e2db90f2f319f8251e8b5f949f",
+    "scripts/security-verify-reviewed-backports.mjs": "77614e1869a017a5aabb80b647d64747965a919cd13079a753237ba2d08893f1",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "6add530125f4d65f14fda5257af0a182ef043474eaecffe9abc405cfc33c730c",
@@ -1731,7 +1731,7 @@
       "apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js": "976c1e91e9b86eff4621bac8e58e06022e83c8c50f08b21dc389dec9b79dbdb9",
       "apps/coach-mobile/src/CoachFixtureForm.js": "bc39d306cba0826d528db5a057582a71812f899b6a778c265d93c0ebb81051db",
       "apps/coach-mobile/src/CoachKeyboardFocusContext.js": "2e24114b3755cd8b56ab5099019c0663ad6d24418a66e0a48fa06ca07e22d015",
-      "apps/coach-mobile/src/CoachMatchDayScreen.js": "114ca31b59a66075ffbfe8697c9ddca5f035fdb3c2aed5d0f5e8bd283e92285c",
+      "apps/coach-mobile/src/CoachMatchDayScreen.js": "ea1c19a4b81981b14ec6a81d19f5b9908c69a0b72932b01e0691370409effdec",
       "apps/coach-mobile/src/CoachMatchInviteTable.js": "70d854eb08b25770af0717fd38efb67c10a25a1bdf27583fb03017e0e0c0d57e",
       "apps/coach-mobile/src/CoachNativeTeamBrandingEditor.js": "bd7b007e1ddbd407f187bb417b53bc31916b9ab490e465e18af0ae5d0354a4cd",
       "apps/coach-mobile/src/CoachOperationalScreens.js": "f1ede285c29a27d51cc753b0dc80b96c4b4bb5dad3629fbaf0412e132d582d6c",
@@ -2049,7 +2049,7 @@
       "tests/coach-home-warning-recovery.test.mjs": "dcd9e52b8f27e390013b92ac1ec4fc575559b9b38223cf6b3c6e4d2db21af1c8",
       "tests/coach-invite-table-browser.mjs": "4ae438746ac2395afee307fc8d58bb758a2d397f4498d3ae4ea2eccc0f29e601",
       "tests/coach-keyboard-viewport.test.mjs": "782d2e0a74a4760d93b4cc4167d2bf44faeb80a909f9889e24b7aa36b771f671",
-      "tests/coach-matchday-offline-browser.mjs": "698086ba6e2c473f26f0def2ca93ada258f6fcdab6597228be0d0e3b22669ccf",
+      "tests/coach-matchday-offline-browser.mjs": "062f17c2e858c5b003ab3a7c62abd820158c840eeee0550a186d3b17275e864a",
       "tests/coach-mobile-parent-invite-email-80.test.mjs": "4dc2b311ae45aa1eb1a03cd5a40c135dde789590aabb7c2a94072f41c735f006",
       "tests/coach-more-menu-browser.mjs": "e6d4ea6c73762d2f72e83cc24e164ebc932baec812af56613a45a5ebb898be23",
       "tests/coach-offline-storage.test.mjs": "230276e29a16d65603bcba53631f6c613129630dbbf05464a01a9656086e08d9",
@@ -4386,7 +4386,7 @@
     "coachOfflineResponsiveness20261204": "Preserve encrypted drafts and permission checks while reducing unchanged account-cache writes, scoping offline snapshots, pacing preparation, displaying fixture and player data early, and cancelling expired Home reads.",
     "coachFixtureStorageContention20261204": "Read committed fixtures and empty match queues directly so navigation does not reread the full account cache. Keep authoritative reads for pending actions and new writes."
   },
-  "releasePreparationSha256": "5d7466e98f54a076913a3bebd2ea7e99110aac029c6ce0801e9be9e6eda39ffe",
+  "releasePreparationSha256": "ec96add32849c8c9e879ff69dd29e4068113dd34a1ecb954588d825e37d030a3",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
