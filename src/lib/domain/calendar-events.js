@@ -18,6 +18,7 @@ import {
 } from '../calendar-datetime-integrity.js'
 import { assertValidPitchType, normalizePitchType } from '../pitch-type.js'
 import { buildFootballCalendarEvents } from '../football-calendar-events.js'
+import { mergeParentCalendarSeries } from '../parent-cancelled-series.js'
 
 const USER_FACING_EVENT_TYPES = ['general', 'training', 'match', 'meeting', 'tournament', 'social', 'other']
 const LEGACY_EVENT_TYPES = ['availability_deadline', 'parent_cutoff']
@@ -83,6 +84,9 @@ export function normalizeCalendarEvent(row, options = {}) {
     recurrenceFrequency: normalizeRecurrenceFrequency(row.recurrence_frequency ?? row.recurrenceFrequency),
     recurrenceUntil: normalizeDateOnly(row.recurrence_until ?? row.recurrenceUntil),
     deletedOccurrenceDates: (row.deleted_occurrence_dates ?? row.deletedOccurrenceDates ?? []).map(normalizeDateOnly).filter(Boolean),
+    pausedOccurrenceReasons: row.paused_occurrence_reasons ?? {},
+    parentOccurrenceExclusions: row.parent_occurrence_exclusions ?? [],
+    authoritativeSeries: row.authoritative_series === true,
     parentVisible: row.parent_visible === true || row.parentVisible === true,
     parentAudience: normalizeParentAudience(row.parent_audience ?? row.parentAudience),
     cancelledAt: row.cancelled_at ?? row.cancelledAt ?? '',
@@ -299,20 +303,16 @@ export async function getParentPortalSharedCalendarEvents({ parentLinkId } = {})
     return []
   }
 
-  const { data, error } = await supabase.rpc('get_parent_portal_shared_calendar_events', {
-    parent_link_id_value: normalizedParentLinkId,
-  })
-
-  if (error) {
-    console.error(error)
-    throw error
-  }
-
-  const { data: cancellations, error: cancellationError } = await supabase.rpc('get_parent_portal_cancelled_shared_calendar_events', {
-    parent_link_id_value: normalizedParentLinkId,
-  })
-  if (cancellationError) throw cancellationError
-  return [...(data ?? []), ...(cancellations ?? [])].map(normalizeCalendarEvent)
+  const args = { parent_link_id_value: normalizedParentLinkId }
+  const [shared, cancelled, series] = await Promise.all([
+    supabase.rpc('get_parent_portal_shared_calendar_events', args),
+    supabase.rpc('get_parent_portal_cancelled_shared_calendar_events', args),
+    supabase.rpc('get_parent_portal_calendar_series', args),
+  ])
+  if (shared.error) throw shared.error
+  if (cancelled.error) throw cancelled.error
+  if (series.error) throw series.error
+  return [...mergeParentCalendarSeries(shared.data, series.data), ...(cancelled.data ?? [])].map(normalizeCalendarEvent)
 }
 
 export async function createCalendarEvent({ user, event }) {
@@ -729,6 +729,38 @@ export async function cancelCalendarEvent({ user, eventId, reason = '' }) {
     metadata: { title: data.title, startsAt: data.starts_at },
   })
   return normalizeCalendarEvent(data)
+}
+
+export async function changeCalendarSeriesState({ user, eventId, pause }) {
+  await blockDemoMutation(user)
+  assertCalendarAccess(user)
+  const { data: event, error: eventError } = await supabase.from('calendar_events')
+    .select('id, team_id, recurrence_frequency, parent_visible, updated_at')
+    .eq('id', eventId).eq('club_id', user.clubId).single()
+  if (eventError) throw eventError
+  await assertCalendarTeamAccess({ user, teamId: event.team_id })
+  await assertCalendarFeatureAccess({ user, payload: event })
+
+  const result = pause
+    ? await supabase.rpc('pause_calendar_series', {
+      event_id_value: eventId, club_id_value: user.clubId,
+      from_date: pause.from, through_date: pause.through, reason_value: pause.reason,
+    })
+    : await supabase.from('calendar_events').update({
+      cancelled_at: null, cancellation_reason: null, updated_by: getEntryUserId(user),
+      ...getEntryIdentity(user, 'updated_by'),
+    }).eq('id', eventId).eq('club_id', user.clubId).eq('updated_at', event.updated_at)
+      .not('cancelled_at', 'is', null).select('*').maybeSingle()
+  if (result.error) throw result.error
+  if (!result.data) throw new Error('This event changed. Refresh the Calendar and try again.')
+  clearViewCaches()
+  invalidateMemoryCacheByPrefix(`calendar-events:${user.clubId}:`)
+  await createAuditLog({
+    user, entityType: 'calendar_event', entityId: eventId,
+    action: pause ? 'calendar_series_paused' : 'calendar_event_restored',
+    metadata: pause ? { from: pause.from, through: pause.through } : {},
+  })
+  return normalizeCalendarEvent(result.data)
 }
 
 export async function deleteCalendarEvent({ user, eventId }) {

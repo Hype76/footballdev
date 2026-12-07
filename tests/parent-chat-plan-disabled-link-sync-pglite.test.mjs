@@ -207,6 +207,28 @@ test('enabled Parent Chat still performs normal room and membership synchronizat
   }
 })
 
+test('an unaccepted Parent invite skips chat while acceptance and revocation still reconcile', async () => {
+  const db = await createDatabase()
+  try {
+    const recovery = await readFile(new URL('../supabase/migrations/20261207105837_calendar_and_operational_recovery.sql', import.meta.url), 'utf8')
+    await db.exec(recovery.split('-- section: parent-contact')[1].split('-- section: platform-analytics')[0])
+    await setParentChat(db, true)
+    await db.query(`insert into public.parent_player_links (
+      id, club_id, team_id, player_id, auth_user_id, status
+    ) values ($1, $2, $3, $4, null, 'pending')`, [ids.link, ids.club, ids.team, ids.player])
+    assert.equal((await db.query('select count(*)::int count from public.parent_chat_memberships')).rows[0].count, 0)
+
+    await db.query("update public.parent_player_links set auth_user_id = $1, status = 'active' where id = $2", [ids.parent, ids.link])
+    const countParentMemberships = async () => (await db.query('select count(*)::int count from public.parent_chat_memberships where active and auth_user_id = $1', [ids.parent])).rows[0].count
+    assert.equal(await countParentMemberships(), 2)
+
+    await db.query("update public.parent_player_links set status = 'revoked' where id = $1", [ids.link])
+    assert.equal(await countParentMemberships(), 0)
+  } finally {
+    await db.close()
+  }
+})
+
 test('a stale membership cannot preserve room access after revocation while sync is disabled', async () => {
   const db = await createDatabase()
   try {

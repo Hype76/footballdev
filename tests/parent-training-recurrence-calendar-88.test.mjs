@@ -52,6 +52,25 @@ test('a closed unanswered Training request is history, not a live response marke
   assert.equal(getParentCalendarMarkerTone(event), 'training')
 })
 
+test('the active series sets Calendar dates before RSVPs and carries the reason for paused occurrences', () => {
+  const series = {
+    id: 'event-training', title: 'Wednesday Training', eventType: 'training',
+    authoritativeSeries: true, status: 'scheduled', startsAt: '2026-12-09T18:00:00Z',
+    recurrenceFrequency: 'weekly', recurrenceUntil: '2026-12-23',
+    deletedOccurrenceDates: ['2026-12-16'], pausedOccurrenceReasons: { '2026-12-16': 'Pitch closed' },
+    parentOccurrenceExclusions: [{ scope: 'occurrence', date: '2026-12-23' }],
+  }
+  const events = buildParentCalendarEvents({
+    calendarEvents: [series], now: new Date('2026-12-07T10:00:00Z'),
+    invitations: [{ ...closedTrainingInvitation(), eventStart: '2026-12-08T18:00:00Z', isPending: true }],
+  })
+  assert.deepEqual(events.map(event => [event.calendarDate, event.status, event.cancellationReason]), [
+    ['2026-12-09', 'scheduled', undefined],
+    ['2026-12-16', 'cancelled', 'Pitch closed'],
+  ])
+  assert.equal(events.some(isParentCalendarActionRequired), false)
+})
+
 test('fixture markers require a pending invitation when a match carries an unanswered availability default', () => {
   const match = { id: 'fixture', matchDate: '2026-12-05', availabilityStatus: 'no_response', status: 'scheduled' }
   const invite = { eventId: match.id, invitationType: 'match_attendance', adultPlayerLinkId: 'player-link',

@@ -17,6 +17,7 @@ const entry = `
 import {CoachCalendarSync} from './apps/coach-mobile/src/CoachCalendarSync.js';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {getCoachFormationAuthorityScope} from './apps/coach-mobile/src/coachFormationEntryCore.js'
+import {CoachDateTimeField} from './apps/coach-mobile/src/CoachDateTimeField'
 import {createRoot} from 'react-dom/client'
 import {AppState,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
@@ -27,6 +28,9 @@ import {getMatchDayShirtChoiceLabel} from './src/lib/matchday-model.js'
 import {CAPABILITIES,getFeatureAccess} from './src/lib/paywall-access.js'
 ${calendarImport}
 const BrandLoader=()=>null,useConfirmedConnectionIssue=v=>v,useConfirmedConnectionMessage=v=>v
+const PinnedEventNotes=()=>null, VenueMapPreview=()=>null, invalidateMobileResource=()=>{}
+const Alert={alert:(_title,_body,actions)=>actions.at(-1).onPress()}
+const changeCoachCalendarSeriesState=async(_user,event,pause)=>{window.changedSeries={id:event.id,pause}}
 const deriveTeamNotificationDisplayName=v=>v,getCoachTeamNotificationDisplayName=async()=> 'FP TEST',message=e=>e.message
 const readCoachOfflineResources=async()=>null,saveCoachOfflineResources=async()=>{},peekMobileResource=(_user,key)=>key==='coach:calendar'&&window.useWarmCalendar?window.events:undefined
 const readMobileResource=async(_u,key,loader,options)=>key==='coach:calendar' && !options?.force ? [] : loader(),getCoachPlayerList=async()=>[],getCoachResources=async()=>[]
@@ -51,12 +55,14 @@ window.events.push(...[
  {id:'meeting-only',title:'FP TEST meeting only',eventType:'meeting',day:'19'},
 ].map(event=>({sourceType:'calendar_event',status:'scheduled',teamId:'team',calendarDate:date.slice(0,8)+event.day,startsAt:date.slice(0,8)+event.day+'T12:00:00Z',...event})))
 window.iconGlyphs=MaterialIcons.glyphMap
+if(window.seriesControls){window.events=window.events.filter(event=>['training','cancelled'].includes(event.id)).map(event=>({...event,sourceId:event.id,occurrenceDate:event.calendarDate,recurrenceFrequency:'weekly',cancelledAt:event.status==='cancelled'?event.startsAt:''}))}
 if(window.paging){const end=getCoachCalendarTrainingWindow([]).endDate;const day=n=>{const date=new Date(end+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+n-28);return date.toISOString().slice(0,10)};window.events=[4,32,60].map(n=>({id:'training-'+n,title:'FP TEST training '+n,eventType:'training',sourceType:'calendar_event',status:'scheduled',teamId:'team',calendarDate:day(n),startsAt:day(n)+'T12:00:00Z'}));window.events.push({id:'future-match',title:'FP TEST future fixture',eventType:'match',sourceType:'match_day',status:'scheduled',teamId:'team',calendarDate:day(90),startsAt:day(90)+'T12:00:00Z'})}
 window.themeContrastRatio=themeContrastRatio
 function App(){const[mode,setMode]=useState('light');window.setMode=setMode;const palette=createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens;window.palette=palette;return <View style={{backgroundColor:palette.background,minHeight:'100vh',padding:12}}><CoachCalendarScreen context={context} contexts={[context]} onNavigate={()=>{}} palette={palette} user={user}/></View>}
 createRoot(document.getElementById('root')).render(<App/>);
 `
-const result = await build({ plugins: [coachCalendarSubscriptionFixture], stdin: { contents: entry, resolveDir: root, loader: 'jsx' }, bundle: true, write: false, jsx: 'automatic', loader: { '.js': 'jsx', '.ttf': 'dataurl' }, platform: 'browser', conditions: ['browser'], mainFields: ['browser', 'module', 'main'], nodePaths: [modules], resolveExtensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'], alias: { react: path.join(modules, 'react'), 'react-dom': path.join(modules, 'react-dom'), 'react-native': path.join(modules, 'react-native-web') }, define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis' }, banner: { js: 'globalThis.process={env:{NODE_ENV:"production"}};' } })
+const nativeDatePickerFixture = { name: 'native-date-picker', setup(builder) { builder.onResolve({ filter: /^@react-native-community\/datetimepicker$/ }, () => ({ path: 'picker', namespace: 'native-date-picker' })); builder.onLoad({ filter: /.*/, namespace: 'native-date-picker' }, () => ({ contents: 'export default () => null' })) } }
+const result = await build({ plugins: [coachCalendarSubscriptionFixture, nativeDatePickerFixture], stdin: { contents: entry, resolveDir: root, loader: 'jsx' }, bundle: true, write: false, jsx: 'automatic', loader: { '.js': 'jsx', '.ttf': 'dataurl' }, platform: 'browser', conditions: ['browser'], mainFields: ['browser', 'module', 'main'], nodePaths: [modules], resolveExtensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'], alias: { react: path.join(modules, 'react'), 'react-dom': path.join(modules, 'react-dom'), 'react-native': path.join(modules, 'react-native-web') }, define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis' }, banner: { js: 'globalThis.process={env:{NODE_ENV:"production"}};' } })
 const browser = await chromium.launch({ headless: true })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -73,6 +79,31 @@ try {
   await warmPage.evaluate(() => window.resumeCalendar())
   await warmPage.waitForFunction(() => window.calendarNetworkReads === 1)
   await warmPage.close()
+  const seriesPage = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const seriesErrors = []
+  seriesPage.on('pageerror', error => seriesErrors.push(error.message))
+  await seriesPage.clock.setFixedTime(new Date('2026-12-07T10:00:00Z'))
+  await seriesPage.setContent('<body style="margin:0"><div id="root"></div></body>')
+  await seriesPage.evaluate(() => { window.seriesControls = true })
+  await seriesPage.addScriptTag({ content: result.outputFiles[0].text })
+  await seriesPage.getByRole('button', { name: /15 .*1 event: Training/ }).click()
+  await seriesPage.getByText('FP TEST training', { exact: true }).click()
+  await seriesPage.getByRole('button', { name: 'Pause repeat series', exact: true }).click({ timeout: 4000 }).catch(async error => {
+    throw new Error(seriesErrors.join('\n') + '\n' + await seriesPage.locator('body').innerText(), { cause: error })
+  })
+  const pauseButton = seriesPage.getByRole('button', { name: 'Pause series', exact: true })
+  assert.equal(await pauseButton.isDisabled(), true)
+  await seriesPage.getByRole('textbox', { name: 'Pause through' }).fill('2026-12-29')
+  await seriesPage.getByRole('textbox', { name: 'Reason for pause' }).fill('Pitch closed')
+  await pauseButton.click()
+  assert.deepEqual(await seriesPage.evaluate(() => window.changedSeries), {
+    id: 'training', pause: { from: '2026-12-15', through: '2026-12-29', reason: 'Pitch closed' },
+  })
+  await seriesPage.getByRole('button', { name: /16 .*1 event: Cancelled training/ }).click()
+  await seriesPage.getByText('FP TEST cancelled training', { exact: true }).click()
+  await seriesPage.getByRole('button', { name: 'Restore event', exact: true }).click()
+  assert.deepEqual(await seriesPage.evaluate(() => window.changedSeries), { id: 'cancelled', pause: undefined })
+  await seriesPage.close()
   const mixed = page.getByRole('button', { name: /15 .*4 events: Match, Training, Development, Calendar event/ })
   await mixed.waitFor()
   await page.waitForFunction(() => document.fonts.check('14px material'))

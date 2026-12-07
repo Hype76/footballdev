@@ -230,8 +230,10 @@ function buildCalendarEventOccurrences(calendarEvent) {
     const occurrenceStartsAt = buildDateTime(date, calendarEvent.startsAt)
     const occurrenceEndsAt = buildDateTime(occurrenceEndDate, calendarEvent.endsAt || calendarEvent.startsAt)
     const isRecurring = frequency !== 'none'
+    const pauseReason = calendarEvent.pausedOccurrenceReasons?.[date]
+    const stateReason = calendarEvent.cancelledAt ? calendarEvent.cancellationReason : pauseReason
 
-    if (!deletedDates.has(date)) occurrences.push({
+    if (!deletedDates.has(date) || pauseReason) occurrences.push({
       id: occurrenceIndex === 0 ? `calendar:${calendarEvent.id}` : `calendar:${calendarEvent.id}:${date}`,
       sourceId: calendarEvent.id,
       sourceType: 'calendar',
@@ -239,14 +241,15 @@ function buildCalendarEventOccurrences(calendarEvent) {
       date,
       time: toTimeOnly(calendarEvent.startsAt),
       type: getCalendarEventDisplayType(calendarEvent.eventType),
-      title: `${calendarEvent.cancelledAt ? 'Cancelled: ' : ''}${occurrenceIndex === 0 ? calendarEvent.title : `${calendarEvent.title} repeats`}`,
-      description: [calendarEvent.cancelledAt && calendarEvent.cancellationReason ? `Reason: ${calendarEvent.cancellationReason}` : '', isClubWide ? 'Club-wide' : '', calendarEvent.location, getPitchTypeLabel(calendarEvent.pitchType), calendarEvent.notes].filter(Boolean).join(', ') || 'Calendar event',
-      editable: !calendarEvent.cancelledAt && calendarEvent.canEdit !== false,
+      title: `${calendarEvent.cancelledAt ? 'Cancelled: ' : pauseReason ? 'Paused: ' : ''}${occurrenceIndex === 0 ? calendarEvent.title : `${calendarEvent.title} repeats`}`,
+      description: [stateReason ? `Reason: ${stateReason}` : '', isClubWide ? 'Club-wide' : '', calendarEvent.location, getPitchTypeLabel(calendarEvent.pitchType), calendarEvent.notes].filter(Boolean).join(', ') || 'Calendar event',
+      editable: !calendarEvent.cancelledAt && !pauseReason && calendarEvent.canEdit !== false,
       isClubWide,
       isInheritedClubEvent,
       location: calendarEvent.location,
       data: {
         ...calendarEvent,
+        pauseReason,
         startsAt: occurrenceStartsAt || calendarEvent.startsAt,
         endsAt: occurrenceEndsAt || calendarEvent.endsAt,
         isGeneratedOccurrence: isRecurring && occurrenceIndex > 0,

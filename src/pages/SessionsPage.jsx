@@ -145,7 +145,7 @@ import {
   resolveTeamNotificationDisplayName,
 } from '../lib/team-notification-display.js'
 import { createScheduledEmail } from '../lib/domain/scheduled-emails.js'
-import { cancelCalendarEvent } from '../lib/domain/calendar-events.js'
+import { cancelCalendarEvent, changeCalendarSeriesState } from '../lib/domain/calendar-events.js'
 import { invalidateMemoryCacheByPrefix } from '../lib/domain/cache-store.js'
 import { cancelAssessmentSession } from '../lib/domain/sessions.js'
 import {
@@ -3991,6 +3991,26 @@ export function SessionsPage({ calendarOnly = false, historyOnly = false, liveOn
     }
   }
 
+  const handleCalendarSeriesState = async (pause) => {
+    const event = calendarModal?.event
+    if (event?.sourceType !== 'calendar' || !event.sourceId) return
+    calendarMutationSequence.current += 1
+    setIsSaving(true)
+    setErrorMessage('')
+    try {
+      const saved = await changeCalendarSeriesState({ user, eventId: event.sourceId, pause })
+      const next = [saved, ...calendarItems.filter(item => item.id !== saved.id)]
+      setCalendarItems(next)
+      writeCalendarAwareCache({ calendarItems: next })
+      setCalendarModal(null)
+      showToast({ title: pause ? 'Series paused' : 'Event restored', message: pause ? 'The selected dates have been paused.' : 'The original event is back on the Calendar.' })
+    } catch (error) {
+      showToast({ title: 'Calendar event not changed', message: error.message || 'Try again.', tone: 'error' })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const handleCalendarDelete = async () => {
     const activeEvent = calendarModal?.event || null
     const requiresRepeatDeleteScope = isRecurringCalendarEvent({ event: activeEvent, form: calendarForm })
@@ -4706,6 +4726,7 @@ export function SessionsPage({ calendarOnly = false, historyOnly = false, liveOn
           onDelete={handleCalendarDelete}
           onDeleteFixture={() => setFixtureDeletePending(true)}
           onCancelEvent={handleCalendarCancellation}
+          onChangeSeriesState={handleCalendarSeriesState}
           onRemoveDevelopmentCalendarEntry={handleHideDevelopmentCalendarEntry}
           onEdit={handleCalendarEdit}
           onOpenWorkflow={() => {
@@ -5077,6 +5098,7 @@ export function SessionsPage({ calendarOnly = false, historyOnly = false, liveOn
         onDelete={handleCalendarDelete}
         onDeleteFixture={() => setFixtureDeletePending(true)}
         onCancelEvent={handleCalendarCancellation}
+        onChangeSeriesState={handleCalendarSeriesState}
         onRemoveDevelopmentCalendarEntry={handleHideDevelopmentCalendarEntry}
         onEdit={handleCalendarEdit}
         onOpenWorkflow={() => {
@@ -6064,6 +6086,43 @@ function CalendarPollResults({ poll }) {
   )
 }
 
+function CalendarSeriesActions({ event, isBusy, onSave }) {
+  const [isConfirming, setIsConfirming] = useState(false)
+  const today = getTodayMatchDayDateValue()
+  const [from, setFrom] = useState(event.date < today ? today : event.date)
+  const [through, setThrough] = useState(from)
+  const [reason, setReason] = useState('')
+  const cancelled = Boolean(event.data.cancelledAt)
+  const action = cancelled ? 'Restore event' : 'Pause repeat series'
+  return (
+    <div className="mt-3 border-t border-[#d7e5dc] pt-3">
+      {!isConfirming ? (
+        <button type="button" className={secondaryButtonClass} disabled={isBusy} onClick={() => setIsConfirming(true)}>{action}</button>
+      ) : (
+        <div className="space-y-3">
+          {cancelled ? <p className="text-sm">Restore the original event and its existing invitations. Check for overlapping replacements first.</p> : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold">Pause from
+                <input className={fieldClass} type="date" min={today} value={from} disabled={isBusy} onChange={event => setFrom(event.target.value)} />
+              </label>
+              <label className="text-sm font-semibold">Pause through
+                <input className={fieldClass} type="date" min={from || today} value={through} disabled={isBusy} onChange={event => setThrough(event.target.value)} />
+              </label>
+              <label className="text-sm font-semibold sm:col-span-2">Reason
+                <textarea className={fieldClass} value={reason} maxLength={1000} required disabled={isBusy} onChange={event => setReason(event.target.value)} />
+              </label>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primaryButtonClass} disabled={isBusy || (!cancelled && (!from || !through || through < from || !reason.trim()))} onClick={() => onSave(cancelled ? undefined : { from, through, reason: reason.trim() })}>{action}</button>
+            <button type="button" className={secondaryButtonClass} disabled={isBusy} onClick={() => setIsConfirming(false)}>Go back</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function CalendarEventModal({
   attachedResources = [],
   currentInvites = [],
@@ -6085,6 +6144,7 @@ function CalendarEventModal({
   onDelete,
   onDeleteFixture,
   onCancelEvent,
+  onChangeSeriesState,
   onRemoveDevelopmentCalendarEntry,
   onEdit,
   onAcceptOnBehalf,
@@ -6509,6 +6569,10 @@ function CalendarEventModal({
               {selectedSummary || event?.description || 'Calendar activity'}
             </p>
             {event?.data?.cancelledAt ? <p className="mt-3 text-sm font-black text-red-700">Cancelled{event.data.cancellationReason ? `: ${event.data.cancellationReason}` : ''}</p> : null}
+            {event?.data?.pauseReason ? <p className="mt-3 text-sm font-black text-red-700">Paused: {event.data.pauseReason}</p> : null}
+            {onChangeSeriesState && event?.sourceType === 'calendar' && event.data?.canEdit !== false
+              && (event.data?.cancelledAt || (event.editable !== false && isRecurringCalendarEdit))
+              ? <CalendarSeriesActions key={event.id} event={event} isBusy={isBusy} onSave={onChangeSeriesState} /> : null}
             {form.notes ? <p className="mt-3 text-sm font-semibold leading-6 text-[#4b5f55]">{form.notes}</p> : null}
             {isMatchFixture ? (
               <div className="mt-4 grid gap-3 rounded-lg border border-[#d7e5dc] bg-white p-3 sm:grid-cols-2">

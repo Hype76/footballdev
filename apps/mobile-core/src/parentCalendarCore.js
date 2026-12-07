@@ -1,4 +1,4 @@
-import { expandCancelledParentSeries } from '../../../src/lib/parent-cancelled-series.js'
+import { expandInvitedParentCalendarSeries } from '../../../src/lib/parent-cancelled-series.js'
 import {
   getParentProductDateTimeParts,
   getParentProductSortTimestamp,
@@ -215,7 +215,7 @@ function normalizeMatchEvent(match, invitation) {
   }
 }
 
-export function buildParentCalendarEvents({ calendarEvents = [], invitations = [], matches = [] } = {}) {
+export function buildParentCalendarEvents({ calendarEvents = [], invitations = [], matches = [], now = new Date() } = {}) {
   const invitationByEvent = new Map()
   for (const invitation of invitations) {
     const key = invitationKey(invitation)
@@ -224,9 +224,10 @@ export function buildParentCalendarEvents({ calendarEvents = [], invitations = [
 
   const sharedIds = new Set(calendarEvents.map((event) => normalizeText(event?.id)).filter(Boolean))
   const matchIds = new Set(matches.map((match) => normalizeText(match?.id)).filter(Boolean))
-  const sharedOccurrences = expandCancelledParentSeries(calendarEvents.filter(event =>
+  const activeSeriesIds = new Set(calendarEvents.filter(event => event.authoritativeSeries).map(event => normalizeText(event.id)))
+  const sharedOccurrences = expandInvitedParentCalendarSeries(calendarEvents.filter(event =>
     event.eventType !== 'match_day' || !matchIds.has(normalizeText(event.id)),
-  ))
+  ), now)
   const sharedOccurrenceKeys = new Set(sharedOccurrences.map(event => `${event.id}:${dateOnly(event.startsAt)}`))
   const events = [
     ...sharedOccurrences.map(event => normalizeSharedEvent(event, getParentCalendarAttendanceInvitation(event, invitations))),
@@ -234,7 +235,7 @@ export function buildParentCalendarEvents({ calendarEvents = [], invitations = [
     ...invitations
       .filter((invitation) => {
         const key = invitationKey(invitation)
-        if (!key || matchIds.has(key)) return false
+        if (!key || matchIds.has(key) || activeSeriesIds.has(key)) return false
         return invitation.invitationType === 'training_attendance'
           ? !sharedOccurrenceKeys.has(`${key}:${dateOnly(invitation.eventStart || invitation.eventDate)}`)
           : !sharedIds.has(key)

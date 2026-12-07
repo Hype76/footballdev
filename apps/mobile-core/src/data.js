@@ -6,6 +6,7 @@ import { getAccessToken, supabase } from './supabase'
 import { normalizeMatchDayShirtChoice } from '../../../src/lib/matchday-model.js'
 import { normalizePitchType } from '../../../src/lib/pitch-type.js'
 import { normalizePersonName } from '../../../src/lib/person-name.js'
+import { mergeParentCalendarSeries } from '../../../src/lib/parent-cancelled-series.js'
 
 function normalizeText(value) {
   return String(value ?? '').trim()
@@ -264,11 +265,15 @@ function normalizeCalendarEvent(row) {
     location: normalizeText(row.location),
     notes: normalizeText(row.notes),
     parentAudience: normalizeText(row.parent_audience ?? row.parentAudience),
+    occurrenceKey: row.occurrenceKey,
     recurrenceFrequency: normalizeText(row.recurrence_frequency ?? row.recurrenceFrequency),
     recurrenceUntil: normalizeText(row.recurrence_until ?? row.recurrenceUntil),
     deletedOccurrenceDates: row.deleted_occurrence_dates ?? row.deletedOccurrenceDates ?? [],
+    pausedOccurrenceReasons: row.paused_occurrence_reasons ?? {},
+    parentOccurrenceExclusions: row.parent_occurrence_exclusions ?? [],
+    authoritativeSeries: row.authoritative_series === true,
     startsAt: row.starts_at ?? row.startsAt ?? '',
-    status: row.cancelled_at || row.cancelledAt ? 'cancelled' : 'scheduled',
+    status: row.cancelled_at || row.cancelledAt || row.status === 'cancelled' ? 'cancelled' : 'scheduled',
     teamId: row.team_id ?? row.teamId ?? '',
     title: normalizeText(row.title) || 'Calendar event',
   }
@@ -438,13 +443,15 @@ export async function getParentCalendarEvents(user, adultWorkspace) {
   }
 
   const args = { parent_link_id_value: selectedLink.id }
-  const [shared, cancelled] = await Promise.all([
+  const [shared, cancelled, series] = await Promise.all([
     supabase.rpc('get_parent_portal_shared_calendar_events', args),
     supabase.rpc('get_parent_portal_cancelled_shared_calendar_events', args),
+    supabase.rpc('get_parent_portal_calendar_series', args),
   ])
   if (shared.error) throw shared.error
   if (cancelled.error) throw cancelled.error
-  return [...(shared.data || []), ...(cancelled.data || []).map(row => ({ ...row, show_cancelled: true }))].map(normalizeCalendarEvent)
+  if (series.error) throw series.error
+  return [...mergeParentCalendarSeries(shared.data, series.data), ...(cancelled.data || []).map(row => ({ ...row, show_cancelled: true }))].map(normalizeCalendarEvent)
 }
 
 export async function getParentMessages(user, adultWorkspace) {

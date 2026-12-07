@@ -117,7 +117,7 @@ export async function getCoachCalendarResources(user, { homeSummary = false, inc
     const recurringFromDate = getDateInTimeZone(new Date(now.getTime() - 24 * 60 * 60 * 1000))
     const createHomeQuery = () => scopeCoachQuery(supabase
       .from('calendar_events')
-      .select('id,team_id,title,event_type,starts_at,ends_at,location,cancelled_at,parent_audience,recurrence_frequency,recurrence_until,deleted_occurrence_dates')
+      .select('id,team_id,title,event_type,starts_at,ends_at,location,cancelled_at,cancellation_reason,parent_audience,recurrence_frequency,recurrence_until,deleted_occurrence_dates,paused_occurrence_reasons,updated_at')
       .eq('club_id', user.clubId)
       .is('cancelled_at', null), user, { includeClubWide: true })
     const upcomingQuery = createHomeQuery()
@@ -463,6 +463,29 @@ export async function deleteCoachCalendarEvent(user, event) {
   const { error } = await supabase.from('calendar_events').delete().eq('id', event.sourceId).eq('club_id', user.clubId)
   if (error) throw error
   await recordCoachOperationalAudit({ action: 'calendar_event_deleted', entityId: event.sourceId, entityType: 'calendar_event', metadata: { title: event.title }, user })
+}
+
+export async function changeCoachCalendarSeriesState(user, event, pause) {
+  assertCoachOperationalMutation(user)
+  if (!event?.sourceId || event.sourceType !== 'calendar_event' || event.canEdit === false) {
+    throw new Error('This Calendar event cannot be changed here.')
+  }
+  const result = pause
+    ? await supabase.rpc('pause_calendar_series', {
+      event_id_value: event.sourceId, club_id_value: user.clubId,
+      from_date: pause.from, through_date: pause.through, reason_value: pause.reason,
+    })
+    : await supabase.from('calendar_events')
+      .update({ ...getCoachEntryIdentity(user, 'updated'), cancelled_at: null, cancellation_reason: null, updated_by: user.id })
+      .eq('id', event.sourceId).eq('club_id', user.clubId).eq('updated_at', event.updatedAt)
+      .not('cancelled_at', 'is', null).select('id').maybeSingle()
+  if (result.error) throw result.error
+  if (!result.data) throw new Error('This event changed. Refresh the Calendar and try again.')
+  await recordCoachOperationalAudit({
+    action: pause ? 'calendar_series_paused' : 'calendar_event_restored',
+    entityId: event.sourceId, entityType: 'calendar_event',
+    metadata: pause ? { from: pause.from, through: pause.through } : {}, user,
+  })
 }
 
 async function processCoachCalendarNotification(user, commandId) {

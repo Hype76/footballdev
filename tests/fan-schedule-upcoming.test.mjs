@@ -83,3 +83,20 @@ test('removed repeat dates are absent from the player schedule', () => {
   })
   assert.deepEqual(result.map((item) => item.id), ['training:2026-09-21'])
 })
+
+test('the Player schedule rejects an old request date and shows the pause reason', () => {
+  const events = [{
+    id: 'training', title: 'Wednesday Training', event_type: 'training',
+    starts_at: '2026-12-09T18:00:00Z', ends_at: '2026-12-09T19:00:00Z',
+    recurrence_frequency: 'weekly', recurrence_until: '2026-12-16',
+    deleted_occurrence_dates: ['2026-12-16'], paused_occurrence_reasons: { '2026-12-16': 'Pitch closed' },
+  }]
+  const result = buildFanScheduleEvents({
+    events, invitedIds: new Set(['training']), exclusions: [], parent: { team_id: 'team' },
+    occurrences: [{ calendar_event_id: 'training', occurrence_date: '2026-12-08', occurrence_starts_at: '2026-12-08T18:00:00Z' }],
+    now: new Date('2026-12-07T10:00:00Z'), showPauses: true,
+  })
+  assert.deepEqual(result.map(item => [item.date, item.cancellation_reason]), [
+    ['2026-12-09', undefined], ['2026-12-16', 'Pitch closed'],
+  ])
+})
