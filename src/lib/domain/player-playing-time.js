@@ -34,11 +34,15 @@ export function calculateMatchPlayingTime(match, startingSquad, events = [], now
 
     const { playerId, otherPlayerId } = getMatchEventPlayerIds(event)
     const minute = Number(event.minute) + Number(event.stoppage_minute ?? event.stoppageMinute ?? 0)
-    if (!playerId || (type === 'substitution' && !otherPlayerId)
-      || event.minute == null || !Number.isFinite(minute) || minute < 0) return { status: 'incomplete-events' }
+    if (event.minute == null || !Number.isFinite(minute) || minute < 0) {
+      return { status: 'incomplete-events', issue: { reason: 'missing-minute', type } }
+    }
+    if (!playerId || (type === 'substitution' && !otherPlayerId)) {
+      return { status: 'incomplete-events', issue: { reason: 'missing-player', type, minute } }
+    }
 
     changes.push({
-      type, playerId, otherPlayerId,
+      type, playerId, otherPlayerId, minute,
       seconds: Math.min(matchSeconds, minute * 60),
       sequence: Number(event.event_sequence ?? event.eventSequence ?? Number.MAX_SAFE_INTEGER),
       createdAt: String(event.created_at ?? event.createdAt ?? ''),
@@ -49,19 +53,23 @@ export function calculateMatchPlayingTime(match, startingSquad, events = [], now
   const enteredAt = new Map(startingSquad.player_ids.map(id => [id, 0]))
   const dismissed = new Set()
   const seconds = new Map(startingSquad.player_ids.map(id => [id, 0]))
-  let lineupConflict = false
+  let issue
   for (const change of changes) {
     const { type, playerId, otherPlayerId, seconds: at } = change
     if (enteredAt.has(playerId)) {
       seconds.set(playerId, seconds.get(playerId) + at - enteredAt.get(playerId))
       enteredAt.delete(playerId)
     } else if (type === 'substitution') {
-      lineupConflict = true
+      issue ??= { reason: 'player-off-not-on-pitch', playerId, minute: change.minute }
     }
     if (type === 'red_card') dismissed.add(playerId)
     if (type === 'substitution') {
-      if (enteredAt.has(otherPlayerId) || dismissed.has(otherPlayerId) || otherPlayerId === playerId) {
-        lineupConflict = true
+      if (otherPlayerId === playerId) {
+        issue ??= { reason: 'same-player', playerId, minute: change.minute }
+      } else if (enteredAt.has(otherPlayerId)) {
+        issue ??= { reason: 'player-on-already-on-pitch', playerId: otherPlayerId, minute: change.minute }
+      } else if (dismissed.has(otherPlayerId)) {
+        issue ??= { reason: 'player-on-dismissed', playerId: otherPlayerId, minute: change.minute }
       } else {
         enteredAt.set(otherPlayerId, at)
         if (!seconds.has(otherPlayerId)) seconds.set(otherPlayerId, 0)
@@ -69,7 +77,7 @@ export function calculateMatchPlayingTime(match, startingSquad, events = [], now
     }
   }
   for (const [id, start] of enteredAt) seconds.set(id, seconds.get(id) + matchSeconds - start)
-  return { status: lineupConflict ? 'lineup-conflict' : 'recorded', seconds, completed }
+  return { status: issue ? 'lineup-conflict' : 'recorded', seconds, completed, ...(issue ? { issue } : {}) }
 }
 
 export function calculatePlayerPlayingTime(matches = [], startingSquads = [], events = [], playerId = '') {

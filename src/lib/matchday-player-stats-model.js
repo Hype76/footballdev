@@ -66,6 +66,7 @@ export function buildMatchMinutes(match, lineup, players, now) {
   return {
     status: playingTime.status,
     completed: playingTime.completed,
+    ...(playingTime.issue ? { issue: playingTime.issue } : {}),
     rows: [...participants].filter(([id]) => id).map(([id, recordedName]) => ({
       id,
       name: nameById.get(id) || recordedName || 'Player name unavailable',
@@ -82,6 +83,25 @@ export const matchMinutesMessages = {
   'no-clock': 'Minutes are unavailable until match time is recorded.',
   'incomplete-events': 'Minutes are unavailable because a substitution or dismissal is missing a player or match minute.',
   'lineup-conflict': 'Check the starting lineup and recorded substitutions. They disagree about who was on the pitch.',
+}
+
+export function describeMatchMinutesIssue(report) {
+  const { issue } = report
+  if (!issue) return matchMinutesMessages[report.status]
+
+  const player = report.rows.find(row => row.id === issue.playerId)?.name
+  const who = player && player !== 'Player name unavailable' ? player : 'a player'
+  const event = issue.type === 'red_card' ? 'dismissal' : 'substitution'
+  const at = `At ${issue.minute} min`
+  switch (issue.reason) {
+    case 'missing-minute': return `A recorded ${event} is missing its match minute.`
+    case 'missing-player': return `${at}, a recorded ${event} is missing a player. Check the match timeline.`
+    case 'player-off-not-on-pitch': return `${at}, ${who} was recorded as coming off but wasn't on the pitch. Check the starting lineup and substitutions.`
+    case 'player-on-already-on-pitch': return `${at}, ${who} was recorded as coming on but was already on the pitch. Check the starting lineup and substitutions.`
+    case 'player-on-dismissed': return `${at}, ${who} was recorded as coming on after being sent off. Check the match timeline.`
+    case 'same-player': return `${at}, the same player was recorded as coming on and going off. Check the substitution.`
+    default: return matchMinutesMessages[report.status]
+  }
 }
 
 export function buildPlayerMatchStatsRows(matches, lineups, events, decisions, playerId, roster = []) {
