@@ -3292,6 +3292,10 @@ export function SessionsPage({ calendarOnly = false, historyOnly = false, liveOn
     if (!preparationId) return false
     try {
       const delivery = await commitCalendarChangeNotification(preparationId)
+      if (delivery.emailQueued) {
+        showToast({ title: 'Notifications requested', message: `${delivery.emailQueued} cancellation email${delivery.emailQueued === 1 ? '' : 's'} queued for delivery.` })
+        return true
+      }
       showToast({
         title: 'People notified',
         message: `${delivery.recipientCount || 0} involved contact${delivery.recipientCount === 1 ? '' : 's'} received the ${updateLabel} update.`,

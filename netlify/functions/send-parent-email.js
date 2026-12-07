@@ -1074,21 +1074,20 @@ export async function sendPreparedParentEmail(
   const sentPayload = preparedEmail.emailPayload
   const isResourceNotification = preparedEmail.storedPayload?.resourceNotification?.type === 'resource_shared'
   const isTrainingInvitation = preparedEmail.storedPayload?.trainingInvitation?.invitationType === 'training_rsvp'
+  const calendarCancellation = preparedEmail.storedPayload?.calendarCancellation
   const context = {
-    emailType: isTrainingInvitation
-      ? 'training_availability'
-      : isResourceNotification
-        ? 'resource_shared'
-        : 'parent_feedback',
+    emailType: calendarCancellation ? 'calendar_cancellation'
+      : isTrainingInvitation ? 'training_availability'
+        : isResourceNotification ? 'resource_shared' : 'parent_feedback',
     userRole: preparedEmail.storedPayload.actorRole || (isTrainingInvitation ? 'system' : ''),
     actorId: preparedEmail.storedPayload.actorId,
     actorEmail: preparedEmail.storedPayload.actorEmail,
     clubId: preparedEmail.planProfile.clubId,
     teamId: preparedEmail.storedPayload.teamId,
-    targetEntityType: isTrainingInvitation ? 'training_availability_request_player' : 'player',
-    targetEntityId: isTrainingInvitation
+    targetEntityType: calendarCancellation ? 'calendar_event' : isTrainingInvitation ? 'training_availability_request_player' : 'player',
+    targetEntityId: calendarCancellation?.eventId || (isTrainingInvitation
       ? preparedEmail.storedPayload.trainingInvitation.requestPlayerId || ''
-      : preparedEmail.storedPayload.playerId || '',
+      : preparedEmail.storedPayload.playerId || ''),
     emailLogId: emailLogRecord?.id || '',
     deliveryTelemetry: {
       ...(preparedEmail.storedPayload.deliveryTelemetry || {}),
