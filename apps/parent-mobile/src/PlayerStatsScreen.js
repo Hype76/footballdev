@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { getLinkedParentPlayerStats } from './parentPortalData'
 import ParentIcon from './ParentIcon'
 
-const teamMatchFilters = [
+const matchCategoryFilters = [
   { key: 'all', label: 'All' },
   { key: 'cup', label: 'Cup' },
   { key: 'league', label: 'League' },
@@ -21,43 +21,44 @@ export function PlayerStatsScreen({ connection, stats, themeTokens }) {
   const [fixtureType, setFixtureType] = useState('all')
   const [showFilters, setShowFilters] = useState(false)
   const breakdown = stats?.matchesByFixtureType
-  const filter = breakdown ? teamMatchFilters.find(option => option.key === fixtureType) : teamMatchFilters[0]
+  const filter = breakdown ? matchCategoryFilters.find(option => option.key === fixtureType) : matchCategoryFilters[0]
   const record = (filter.key === 'all' ? stats?.matches : breakdown[filter.key]) || {}
-  const personal = stats?.personal || {}
+  const personal = filter.key === 'all' ? stats?.personal : stats?.personalByFixtureType?.[filter.key]
+  const playerValue = (key) => personal ? personal[key] ?? 0 : 'Unavailable'
   const groupTitle = { color: themeTokens.textPrimary, fontSize: 18, fontWeight: '800', paddingVertical: 6 }
   return <View style={{ gap: 12 }}>
-    <Text accessibilityRole="header" style={{ color: themeTokens.textPrimary, fontSize: 25, fontWeight: '800' }}>Stats</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Text accessibilityRole="header" style={{ color: themeTokens.textPrimary, fontSize: 25, fontWeight: '800' }}>Stats</Text>
+      {breakdown ? <Pressable accessibilityRole="button" accessibilityLabel={`Match category, ${filter.label}`}
+        accessibilityState={{ expanded: showFilters }} onPress={() => setShowFilters(value => !value)}
+        style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 }}>
+        <Text style={{ color: themeTokens.accentText, fontWeight: '700' }}>{filter.label}</Text>
+        <ParentIcon iconKey={showFilters ? 'section.collapse' : 'section.expand'} color={themeTokens.accentText} size={18} />
+      </Pressable> : null}
+    </View>
     <Text style={{ color: themeTokens.textSecondary }}>{connection?.player_name || 'Player'} | {stats?.period || 'Last 12 months'}</Text>
+    {showFilters && breakdown ? <View accessibilityLabel="Match categories" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {matchCategoryFilters.map(option => (
+        <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: filter.key === option.key }}
+          onPress={() => { setFixtureType(option.key); setShowFilters(false) }}
+          style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
+          <Text style={{ color: themeTokens.accentText, fontWeight: filter.key === option.key ? '800' : '500' }}>{option.label}</Text>
+        </Pressable>
+      ))}
+    </View> : null}
     <View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Text accessibilityRole="header" style={groupTitle}>Team matches</Text>
-        {breakdown ? <Pressable accessibilityRole="button" accessibilityLabel={`Team matches filter, ${filter.label}`}
-          accessibilityState={{ expanded: showFilters }} onPress={() => setShowFilters(value => !value)}
-          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 }}>
-          <Text style={{ color: themeTokens.accentText, fontWeight: '700' }}>{filter.label}</Text>
-          <ParentIcon iconKey={showFilters ? 'section.collapse' : 'section.expand'} color={themeTokens.accentText} size={18} />
-        </Pressable> : null}
-      </View>
-      {showFilters && breakdown ? <View accessibilityLabel="Team match types" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {teamMatchFilters.map(option => (
-          <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: filter.key === option.key }}
-            onPress={() => { setFixtureType(option.key); setShowFilters(false) }}
-            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
-            <Text style={{ color: themeTokens.accentText, fontWeight: filter.key === option.key ? '800' : '500' }}>{option.label}</Text>
-          </Pressable>
-        ))}
-      </View> : null}
+      <Text accessibilityRole="header" style={groupTitle}>Team matches</Text>
       <StatRow label="Won" value={record.won ?? 0} tokens={themeTokens} />
       <StatRow label="Lost" value={record.lost ?? 0} tokens={themeTokens} />
       <StatRow label="Drawn" value={record.drawn ?? 0} tokens={themeTokens} />
     </View>
     <View>
       <Text accessibilityRole="header" style={groupTitle}>Player stats</Text>
-      <StatRow label="Matches selected" value={personal.matches ?? 0} tokens={themeTokens} />
-      {personal.playingTimeMatches > 0 ? <StatRow label={`Recorded playing time (${personal.playingTimeMatches} matches)`} value={`${personal.playingMinutes ?? 0} min`} tokens={themeTokens} /> : null}
-      <StatRow label="Goals" value={personal.goals ?? 0} tokens={themeTokens} />
-      <StatRow label="Assists" value={personal.assists ?? 0} tokens={themeTokens} />
-      <StatRow label="Player of the Match (POM)" value={personal.playerOfTheMatch ?? 0} tokens={themeTokens} />
+      <StatRow label="Matches selected" value={playerValue('matches')} tokens={themeTokens} />
+      {personal?.playingTimeMatches > 0 ? <StatRow label={`Recorded playing time (${personal.playingTimeMatches} matches)`} value={`${personal.playingMinutes ?? 0} min`} tokens={themeTokens} /> : null}
+      <StatRow label="Goals" value={playerValue('goals')} tokens={themeTokens} />
+      <StatRow label="Assists" value={playerValue('assists')} tokens={themeTokens} />
+      <StatRow label="Player of the Match (POM)" value={playerValue('playerOfTheMatch')} tokens={themeTokens} />
     </View>
   </View>
 }
