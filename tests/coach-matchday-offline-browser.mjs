@@ -31,7 +31,7 @@ const entry = `
   window.readJournal=()=>JSON.parse(localStorage.getItem('journal')||'null');
   const user={id:'user',activeTeamId:'team'},context={id:'context',clubId:'club',teamId:'team',role:'coach',roleRank:30,paymentAccess:{canMutate:true}};
   const contexts=[context];
-  window.navigations=[];
+  window.navigations=[];window.lineupRequests=0;window.resetRequests=0;
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
   if(window.formationRosterTest) {
     window.server={...window.server,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started'};
@@ -50,11 +50,17 @@ const entry = `
       matchDayTarget={target} onMatchDayViewed={id=>{lastFixture.current=id}} onMatchDayUnavailable={id=>{window.unavailableFixture=id;if(lastFixture.current===id)lastFixture.current=''}} onMatchDayTargetHandled={id=>setTarget(current=>current?.requestId===id?null:current)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}/></View>:<div>Home</div>;}
   createRoot(document.getElementById('root')).render(<App/>);
 `
-const implemented = new Set(['createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
+const implemented = new Set(['resetCoachMatchDayStart','createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
 const dataMock = `
   import {projectMatchDayCommand} from './apps/mobile-core/src/matchDayOutboxCore.js';
   export const createCoachMatchDayCommandId=()=>crypto.randomUUID();
   export const normalizeCoachMatchDay=value=>value;
+  export async function resetCoachMatchDayStart(_user, match) {
+    if (match.events.length) throw new Error('Match already has events')
+    window.resetRequests++;
+    window.server={...window.server,status:'scheduled',currentMatchPhase:'pre_match',timerStatus:'not_started',timerElapsedSeconds:0,timerStartedAt:null};
+    localStorage.setItem('server',JSON.stringify(window.server));return window.server;
+  }
   const requireSignal=()=>{if(!window.online){window.failedRefresh=(window.failedRefresh||0)+1;throw new Error('Waiting for a connection.');}};
   export async function getCoachMatchDayList(){requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return [window.server]}
   export async function getCoachMatchDayDetail(){window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.server}
@@ -114,6 +120,12 @@ const mocks = [
   [/coachFormationBoardData$/, `export const getCoachFormationBoardSummaries=async()=>[];export const getCoachFormationBoard=async()=>null;export const deleteCoachFormationBoard=async()=>{throw new Error('No saved boards in this fixture')}`],
   // Kit rendering and permissions have their own browser and database checks.
   [/ClubKitDisplay(?:\.js)?$/, 'export const ClubKitDisplay=()=>null;'],
+  [/coachMatchMinutesData$/, `
+    export async function readCoachMatchLineup(){window.lineupRequests++;return JSON.parse(localStorage.getItem('minutesLineup')||'null')}
+    export async function readCoachMatchLineupPlayers(){return [{id:'squad-a',name:'Squad Alex'},{id:'squad-b',name:'Squad Bailey'}]}
+    export async function saveCoachStartingLineup(user,match,ids){const lineup={player_ids:ids,submitted_at:'2026-12-07T14:00:00Z'};localStorage.setItem('minutesLineup',JSON.stringify(lineup));return lineup}
+    export async function readCoachReportMinutes(){return null}
+  `],
   [/coachSquadTemplateData$/, 'export const createCoachSquadTemplateStore=()=>async()=>[];'],
   [/coachMatchDayData(?:\.js)?$/, dataMock],
   [/coachPlayersData$/, `export async function getCoachPlayerList(){if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
@@ -188,7 +200,9 @@ try {
     assert.deepEqual(errors,[])
     console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
   }
-  if(process.argv.includes('--tab-resume-only')) {
+  if(process.argv.includes('--minutes-and-reset-only')) {
+    await page.goto('http://localhost:9876/')
+  } else if(process.argv.includes('--tab-resume-only')) {
     await verifyTabResume()
   } else {
   await mount()
@@ -670,6 +684,31 @@ try {
   console.log('PASS actual Coach Match Day screen and hooks: offline goal remains enabled, survives reload, syncs exactly once, and another goal syncs after leaving Match Day.')
   }
   }
-  if (process.argv.length === 2) await verifyTabResume()
+  }
+  if (process.argv.length === 2 || process.argv.includes('--minutes-and-reset-only')) {
+    await page.evaluate(() => {
+      localStorage.clear();
+      const now = new Date().toISOString();
+      localStorage.setItem('server',JSON.stringify({id:'fixture',clubId:'club',teamId:'team',teamName:'FP TEST',opponent:'Visitors',
+        status:'live',currentMatchPhase:'first_half',timerStatus:'running',timerStartedAt:now,updatedAt:now,
+        homeScore:0,awayScore:0,matchDate:'2099-09-19',hasPresentationState:true,events:[],squadDecisions:[]}));
+    });
+    await mount();
+    await page.getByRole('button',{name:'Reset match start',exact:true}).click();
+    await page.getByRole('button',{name:'Confirm',exact:true}).click();
+    await page.getByText('Match reset. Ready to start.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.resetRequests),1);
+    assert.equal(await page.evaluate(()=>window.lineupRequests),0);
+    await page.getByRole('button',{name:'More match options'}).click();
+    await page.getByRole('button',{name:'Match minutes',exact:true}).click();
+    await page.getByText('Submit a starting lineup to calculate match minutes.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Submit starting lineup',exact:true}).click();
+    await page.getByRole('checkbox',{name:'Squad Alex',exact:true}).click();
+    await page.getByRole('button',{name:'Save starting lineup',exact:true}).click();
+    await page.getByText('Starting lineup saved.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.lineupRequests),1);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('minutesLineup')).player_ids),['squad-a']);
+    console.log('PASS accidental match start resets to Ready and the lineup loads only when Match minutes opens.');
+    if (process.argv.length === 2) await verifyTabResume()
   }
 } finally {await browser.close()}

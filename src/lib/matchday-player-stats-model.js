@@ -77,6 +77,7 @@ export function buildMatchMinutes(match, lineup, players, now) {
 }
 
 export const matchMinutesMessages = {
+  offline: 'Reconnect to include verified playing time in the report.',
   'no-lineup': 'Submit a starting lineup to calculate match minutes.',
   'no-clock': 'Minutes are unavailable until match time is recorded.',
   'incomplete-events': 'Minutes are unavailable because a substitution or dismissal is missing a player or match minute.',

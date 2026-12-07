@@ -936,7 +936,7 @@ function CoachHome() {
     setNotice('')
     setCalendarTarget(resolved === 'calendar' && (navigationTarget?.eventId || navigationTarget?.sourceId) ? { ...navigationTarget, requestId: `${Date.now()}` } : null)
     setMatchDayTarget(resolved === 'matchday' && (navigationTarget?.fixtureId || navigationTarget?.intent === 'create-fixture' || navigationTarget?.fromMatchDayTab)
-      ? { fixtureId: normalizeText(navigationTarget.fixtureId), intent: ['edit-fixture', 'create-fixture'].includes(navigationTarget.intent) ? navigationTarget.intent : '', matchDate: normalizeText(navigationTarget.matchDate), returnCalendarTarget: navigationTarget.returnCalendarTarget, fromMatchDayTab: navigationTarget.fromMatchDayTab === true, requestId: `${Date.now()}:${normalizeText(navigationTarget.fixtureId)}` }
+      ? { fixtureId: normalizeText(navigationTarget.fixtureId), intent: ['edit-fixture', 'create-fixture', 'match-minutes'].includes(navigationTarget.intent) ? navigationTarget.intent : '', matchDate: normalizeText(navigationTarget.matchDate), returnCalendarTarget: navigationTarget.returnCalendarTarget, fromMatchDayTab: navigationTarget.fromMatchDayTab === true, requestId: `${Date.now()}:${normalizeText(navigationTarget.fixtureId)}` }
       : null)
     setActiveRoute(routeTarget.activeRoute)
     setMoreRoute(routeTarget.moreRoute)

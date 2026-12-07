@@ -191,6 +191,17 @@ try {
   await page.getByRole('tab', { name: 'Match minutes' }).click()
   await page.getByText('Submit a starting lineup to calculate match minutes.').waitFor()
   await page.getByRole('button', { name: 'Submit starting lineup' }).click()
+  for (const width of [390, 1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    const alexCheck = page.getByRole('checkbox', { name: 'Alex Player' })
+    const taylorCheck = page.getByRole('checkbox', { name: 'Taylor Player' })
+    const box = await alexCheck.boundingBox()
+    const row = await alexCheck.locator('..').boundingBox()
+    const name = await page.getByText('Alex Player', { exact: true }).boundingBox()
+    assert.ok(box && row && name && box.x - row.x < 12 && name.x - box.x < 45, 'Player and checkbox are aligned on the left')
+    assert.equal((await taylorCheck.boundingBox()).x, box.x, 'Checkboxes share a dedicated column')
+  }
+  await page.screenshot({ path: `${output}/match-minutes-lineup-390.png` })
   await page.getByRole('checkbox', { name: 'Alex Player' }).check()
   await page.getByRole('button', { name: 'Save starting lineup' }).click()
   const alex = page.getByRole('row', { name: /Alex Player/ })

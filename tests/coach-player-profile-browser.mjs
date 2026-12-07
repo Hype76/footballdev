@@ -40,7 +40,7 @@ window.adultStatus='awaiting_acceptance';window.adultStatusChecks=0;
 const getCoachAdultPlayerLinkStatus=async()=>{window.adultStatusChecks++;return {state:window.adultStatus}};
 const getCoachPlayerList=async()=>players.map(p=>({...p}));window.saved=[];window.inviteCalls=[];let parentLinks=[];window.setParentLinks=links=>{parentLinks=links};const saveCoachPlayer=async(u,f,p)=>{window.saved.push(f);if(window.holdSave)await new Promise((resolve,reject)=>{window.resolveSave=resolve;window.rejectSave=()=>reject(new Error('Earlier save failed.'))});const saved={...(p||{id:'created-player',status:'active',clubId:u.clubId,teamId:u.activeTeamId}),...f,positions:f.positions?f.positions.split(','):[]};const i=players.findIndex(row=>row.id===saved.id);if(i>=0)players[i]=saved;else players.push(saved);return saved};const sendCoachParentInvite=async(u,id,c)=>{window.inviteCalls.push(c.email);if(window.failInviteEmail===c.email)throw new Error('Invite failed');parentLinks=[...parentLinks.filter(l=>l.email!==c.email),{id:'link-'+c.email,email:c.email,status:'pending',invite_sent_at:'2026-09-21'}];return{success:true}};const getCoachParentLinks=async()=>parentLinks;const revokeCoachParentAccess=async()=>{parentLinks=[]};
 window.requests=[];window.statsRequests=[];window.scrollRequests=0;window.pending={};
-const getCoachPlayerStats=async(_user,id)=>{window.statsRequests.push(id);if(window.statsError)throw Object.assign(new Error('Synthetic stats failure'),{status:window.statsError});if(window.holdStats)await new Promise(resolve=>window.releaseStats=resolve);return {season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,goals:3,assists:2}};
+const getCoachPlayerStats=async(_user,id)=>{window.statsRequests.push(id);if(window.statsError)throw Object.assign(new Error('Synthetic stats failure'),{status:window.statsError});if(window.holdStats)await new Promise(resolve=>window.releaseStats=resolve);return {season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,appearances:1,playingMinutes:45,playingTimeMatches:1,goals:3,assists:2,yellowCards:1,redCards:0,fixtures:[{id:'stats-fixture',opponent:'Stats opponent',date:'2026-09-15',starts:true,appeared:true,seconds:2700,goals:1,assists:0,yellowCards:1,redCards:0}]}};
 const getCoachPlayerDetail=async(user,id)=>{
  window.requests.push(id);
  if(window.hold===id)await new Promise(resolve=>window.pending[id]=resolve);
@@ -53,7 +53,7 @@ const user={id:'coach',clubId:'club',activeTeamId:'team',planKey:'large_club',pl
 function App(){const [mode,setMode]=useState('light'),[readOnly,setReadOnly]=useState(false),[quickAction,setQuickAction]=useState(null),[plan,setPlan]=useState('large_club'),[rank,setRank]=useState(30),[team,setTeam]=useState('team'),[account,setAccount]=useState('coach');window.role=value=>{user.roleRank=value;setRank(value)};window.team=value=>{user.activeTeamId=value;setTeam(value)};window.account=value=>{user.id=value;setAccount(value)};window.matchday=()=>{user.planKey='matchday';setPlan('matchday')};window.mode=setMode;window.readOnly=setReadOnly;window.quickAdd=()=>setQuickAction({intent:'create-player'});const handled=useCallback(()=>setQuickAction(null),[]);
  const context=useMemo(()=>({id:team,authorityId:account,clubId:'club',teamId:team,planKey:plan,matchdayPolicy:user.matchdayPolicy,planStatus:'active',roleRank:rank,paymentAccess:{canMutate:!readOnly}}),[readOnly,plan,rank,team,account]);
  const palette=createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens;
- return <View style={{minHeight:'100vh',backgroundColor:palette.background,padding:12}}><CoachPlayersScreen context={context} user={user} palette={palette} quickAction={quickAction} onQuickActionHandled={handled} onNavigate={()=>{}} onRequestScrollTop={()=>{window.scrollRequests++;window.scrollTo(0,0)}}/></View>;
+ return <View style={{minHeight:'100vh',backgroundColor:palette.background,padding:12}}><CoachPlayersScreen context={context} user={user} palette={palette} quickAction={quickAction} onQuickActionHandled={handled} onNavigate={(route,target)=>{window.statsNavigation={route,target}}} onRequestScrollTop={()=>{window.scrollRequests++;window.scrollTo(0,0)}}/></View>;
 }
 createRoot(document.getElementById('root')).render(<App/>);`
 const result = await build({stdin:{contents:entry,resolveDir:root,loader:'jsx'},bundle:true,write:false,jsx:'automatic',loader:{'.js':'jsx','.ttf':'dataurl'},platform:'browser',conditions:['browser'],mainFields:['browser','module','main'],nodePaths:[modules],resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.jsx','.js','.json'],alias:{react:path.join(modules,'react'),'react-dom':path.join(modules,'react-dom'),'react-native':path.join(modules,'react-native-web')},define:{'process.env.NODE_ENV':'"production"',__DEV__:'false',global:'globalThis'},banner:{js:'globalThis.process={env:{NODE_ENV:"production"}};'}})
@@ -88,6 +88,11 @@ try {
   await page.evaluate(()=>{window.holdStats=false;window.releaseStats()})
   await page.getByText('Season 26/27',{exact:true}).waitFor()
   await page.getByText('Matchday squad',{exact:true}).waitFor()
+  const fixtureStats = page.getByRole('button',{name:/Stats opponent/})
+  await fixtureStats.getByText('45 min',{exact:true}).waitFor()
+  await fixtureStats.click()
+  assert.deepEqual(await page.evaluate(()=>window.statsNavigation),{route:'matchday',target:{fixtureId:'stats-fixture',intent:'match-minutes'}})
+
   await page.getByRole('button',{name:'Show player details',exact:true}).click()
   await page.getByText('No Session history.',{exact:true}).waitFor()
   await page.getByRole('button',{name:'Show parent and player contacts',exact:true}).click()
@@ -105,7 +110,7 @@ try {
   await page.getByLabel('Saved development record',{exact:true}).waitFor({timeout:1000});const recordOpenMs=Date.now()-recordStarted;assert.ok(recordOpenMs<1000)
   assert.equal(await page.evaluate(()=>window.viewedEvaluationId),'evaluation-a-player-12')
   assert.equal(await page.evaluate(()=>window.requests.length),loadedRequests,'Already loaded saved records open without another network request')
-  for(const copy of ['FP TEST Saved Review A','Exact A response for player-12','Near post, Far post','0'])await page.getByText(copy,{exact:true}).waitFor()
+  for(const copy of ['FP TEST Saved Review A','Exact A response for player-12','Near post, Far post','0'])await page.getByLabel('Saved development record',{exact:true}).getByText(copy,{exact:true}).waitFor()
   await page.getByText('No',{exact:true}).waitFor()
   for(const hidden of ['Restricted private response','Malformed rank response','Unmatched snapshot response','Restricted manager score','Unknown hidden score'])assert.equal(await page.getByText(hidden,{exact:true}).count(),0)
   assert.equal(await page.getByLabel('Finishing',{exact:true}).count(),0,'Saved detail never mounts an editable draft')

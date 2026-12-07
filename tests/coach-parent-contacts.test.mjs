@@ -70,19 +70,27 @@ test('access revocation is scoped to player, club, team and parent link',async()
  const db=client([{data:row},{data:{id:'link'}}]);await(await parentApi(db)).revokeCoachParentAccess(user,'player','link')
  for(const [key,value]of [['player_id','player'],['club_id','club'],['team_id','team'],['id','link'],['link_type','parent']])assert.ok(db.calls[1].steps.some(s=>s[0]==='eq'&&s[1]===key&&s[2]===value))
 })
-test('match stats use exact counts, scoped completed squad selections, and preserve unknown scoring',async()=>{
- const db=client([{data:[]},{count:8,data:null}]);const api=await load('apps/mobile-core/src/coachPlayerStatsData.js',['getCoachPlayerStats'],{supabase:db,assertCoachOperationalRead:assertRead,getCurrentFootballSeasonDateRange:()=>getCurrentFootballSeasonDateRange(new Date('2027-01-02T12:00:00Z'))})
- const stats=await api.getCoachPlayerStats(user,'player');assert.equal(stats.matchdaySquad,8);assert.equal(stats.goals,null)
+test('Coach stats combine the scoped fixture breakdown with the existing seasonal POM count',async()=>{
+ const fixture={id:'fixture',selected:true,appeared:true,seconds:1800,goals:2,assists:1,yellowCards:1,redCards:0}
+ const db=client([{data:[{motm_votes:3}]}])
+ const api=await load('apps/mobile-core/src/coachPlayerStatsData.js',['getCoachPlayerStats'],{
+   supabase:db,assertCoachOperationalRead:assertRead,
+   getCurrentFootballSeasonDateRange:()=>getCurrentFootballSeasonDateRange(new Date('2027-01-02T12:00:00Z')),
+   readPlayerMatchStats:async(client, scope)=>{
+     assert.equal(client,db)
+     assert.deepEqual(scope,{clubId:'club',teamId:'team',playerId:'player'})
+     return {rows:[fixture]}
+   },
+ })
+ const stats=await api.getCoachPlayerStats(user,'player')
+ assert.equal(stats.matchdaySquad,1)
+ assert.equal(stats.goals,2)
+ assert.equal(stats.playingMinutes,30)
+ assert.equal(stats.playerOfTheMatch,3)
+ assert.deepEqual(stats.fixtures,[fixture])
  assert.deepEqual(stats.season,{startDate:'2026-07-01',endDate:'2027-06-30'})
  const scoring=db.calls.find(call=>call.rpc==='get_end_season_stats_range')
  assert.deepEqual(scoring?.args,{team_id_value:'team',start_date_value:'2026-07-01',end_date_value:'2027-06-30'})
- const steps=db.calls.find(c=>c.table==='match_day_player_squad_decisions').steps
- assert.ok(steps.some(s=>s[0]==='select'&&s[2]?.count==='exact'&&s[2]?.head===true))
- assert.ok(steps.some(s=>s[0]==='eq'&&s[1]==='status'&&s[2]==='selected'))
- assert.ok(steps.some(s=>s[0]==='eq'&&s[1]==='match_days.team_id'&&s[2]==='team'))
- assert.ok(steps.some(s=>s[0]==='or'&&s[1].includes('full_time')))
- assert.ok(steps.some(s=>s[0]==='gte'&&s[1]==='match_days.match_date'&&s[2]==='2026-07-01'))
- assert.ok(steps.some(s=>s[0]==='lte'&&s[1]==='match_days.match_date'&&s[2]==='2027-06-30'))
 })
 
 

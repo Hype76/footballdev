@@ -5,7 +5,7 @@ export function buildMatchDayNativeMessage({ device, notificationCopy, nativePay
     tag: notificationCopy.tag,
     threadId: notificationCopy.tag,
     priority: 'high',
-    ttl: 4 * 60 * 60,
+    ttl: notificationCopy.ttl ?? 4 * 60 * 60,
     title: nativePayload.title,
     body: device.detail_level === 'detailed' ? nativePayload.detailedBody : nativePayload.minimalBody,
     data: { ...nativePayload.data, parentLinkId: device.parent_link_id },
