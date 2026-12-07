@@ -121,7 +121,7 @@ const shellBundle = await build({
       const overrides={
         getParentInvitations:'async()=>window.mobileInvitations',getParentPortalMatchDays:'async()=>window.mobileMatches',
         getParentCalendarEvents:'async()=>window.mobileCalendar',
-        getLinkedParentPlayerStats:'async()=>window.mobileStats',
+        getLinkedParentPlayerStats:'async()=>{window.statsReads=(window.statsReads||0)+1;return window.mobileStats}',
         getParentPortalMatchDayPlayers:'async()=>[]',getParentChatRooms:'async()=>[{id:"adult-room",type:"team",teamId:"ladies",teamName:"Ladies",title:"Ladies Team Chat"}]',
         isParentInvitationActionable:'i=>i.canRespond===true',
         getInvitationResponseOptions:`()=>[{label:'Available',value:'available'},{label:'Unavailable',value:'unavailable'},{label:'Maybe',value:'maybe'}]`,
@@ -146,7 +146,7 @@ async function launchSharedShell(page) {
     window.mobileMatches=[{id:'fixture',teamId:'ladies',clubId:'cambourne',title:'Ladies league match',opponentName:'Visitors',teamName:'Ladies',status:'scheduled',matchDate:'2026-11-22',kickoffTime:'10:00',arrivalTime:'09:15',availabilityStatus:'no_response',squadDecisionState:'selected',confirmedTeam:[],events:[]}];
     window.mobileCalendar=[{id:'fixture',title:'Ladies league match',eventType:'match_day',startsAt:'2026-11-22T10:00:00Z'}];
     window.mobileMatches.push({...window.mobileMatches[0],id:'no-invite',title:'Fixture without an invitation',matchDate:'2026-11-29',squadDecisionState:'not_announced'});
-    window.mobileStats={matches:{won:3,lost:2,drawn:1},matchesByFixtureType:{cup:{won:1,lost:0,drawn:0},league:{won:2,lost:2,drawn:0},friendly:{won:0,lost:0,drawn:1}},personal:{goals:5}};
+    window.mobileStats={matches:{won:3,lost:2,drawn:1},matchesByFixtureType:{cup:{won:1,lost:0,drawn:0},league:{won:2,lost:2,drawn:0},friendly:{won:0,lost:0,drawn:1}},personal:{matches:6,goals:5,assists:4,playerOfTheMatch:1},personalByFixtureType:{cup:{matches:1,goals:2,assists:1,playerOfTheMatch:1,playingTimeMatches:1,playingMinutes:50},league:{matches:4,goals:3,assists:3},friendly:{matches:1,goals:0,assists:0}}};
     window.rpc=async(name,args)=>{window.calls.push([name,args]);return {data:{success:true}}};
   });
   await page.addScriptTag({content:shellBundle.outputFiles[0].text});
@@ -250,11 +250,21 @@ for (const [engine, device] of [[webkit, 'iPhone 13'], [chromium, 'Pixel 7']]) {
     assert.equal(await shell.getByText('Ladies | Parents and Team Coaches', { exact: true }).count(), 0)
     await moreTab.click()
     await shell.getByRole('button',{name:/^Player stats,/}).click()
-    await shell.getByRole('button',{name:'Team matches filter, All'}).click()
+    await shell.getByRole('button',{name:'Match category, All'}).click()
     await shell.getByRole('button',{name:'Cup',exact:true}).click()
-    await shell.getByRole('button',{name:'Team matches filter, Cup'}).waitFor()
+    await shell.getByRole('button',{name:'Match category, Cup'}).waitFor()
     assert.match(await shell.getByText('Won',{exact:true}).locator('..').innerText(), /Won\s+1/)
+    assert.match(await shell.getByText('Goals',{exact:true}).locator('..').innerText(), /Goals\s+2/)
+    assert.match(await shell.getByText('Assists',{exact:true}).locator('..').innerText(), /Assists\s+1/)
+    await shell.getByText('50 min',{exact:true}).waitFor()
+    await shell.getByRole('button',{name:'Match category, Cup'}).click()
+    await shell.getByRole('button',{name:'League',exact:true}).click()
+    assert.match(await shell.getByText('Matches selected',{exact:true}).locator('..').innerText(), /Matches selected\s+4/)
+    assert.match(await shell.getByText('Goals',{exact:true}).locator('..').innerText(), /Goals\s+3/)
+    await shell.getByRole('button',{name:'Match category, League'}).click()
+    await shell.getByRole('button',{name:'All',exact:true}).click()
     assert.match(await shell.getByText('Goals',{exact:true}).locator('..').innerText(), /Goals\s+5/)
+    assert.equal(await shell.evaluate(()=>window.statsReads),1,'Changing categories keeps the same stats response')
     await shell.getByRole('button',{name:'Back to More',exact:true}).click()
     await shell.getByRole('button',{name:'Settings, App and alerts',exact:true}).click()
     await shell.getByRole('heading',{name:'Settings',exact:true}).waitFor()

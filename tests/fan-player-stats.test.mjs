@@ -111,3 +111,33 @@ test('a recorded red card ends playing time, while a Coach dismissal does not', 
   ], player })
   assert.equal(unknown.personal.playingMinutes, null)
 })
+
+test('player categories filter selection, scoring, awards and seconds without changing All totals', () => {
+  const [cup, league, friendly, scheduled] = matches
+  const fixtures = [
+    { ...cup, fixture_type: ' Cup ', timer_elapsed_seconds: 31 },
+    { ...league, fixture_type: 'league', timer_elapsed_seconds: 31 },
+    { ...friendly, fixture_type: 'friendly', timer_elapsed_seconds: 42 },
+    { ...scheduled, fixture_type: 'cup', timer_elapsed_seconds: 7200 },
+    { ...cup, id: 'other-team', team_id: 'team-2', fixture_type: 'cup' },
+  ]
+  const stats = buildPlayerStats({
+    player, matches: fixtures,
+    selections: fixtures.map(match => ({ match_day_id: match.id, player_id: player.id, status: 'selected' })),
+    startingSquads: [cup, league].map(match => ({ match_day_id: match.id, player_ids: [player.id] })),
+    events: fixtures.map(match => ({
+      match_day_id: match.id, event_type: 'goal', team_side: 'club',
+      scorer_player_id: match.id === league.id ? 'another-player' : player.id,
+      assist_player_id: match.id === league.id ? player.id : null,
+      is_own_goal: match.id === friendly.id,
+    })),
+    polls: [{ id: cup.motm_poll_id, status: 'closed' }],
+    votes: [{ poll_id: cup.motm_poll_id, option_id: player.id }],
+  })
+  assert.deepEqual(stats.personal, { matches: 3, goals: 1, assists: 1, playerOfTheMatch: 1, playingMinutes: 1, playingTimeMatches: 2 })
+  assert.deepEqual(stats.personalByFixtureType, {
+    cup: { matches: 1, goals: 1, assists: 0, playerOfTheMatch: 1, playingMinutes: 1, playingTimeMatches: 1 },
+    league: { matches: 1, goals: 0, assists: 1, playerOfTheMatch: 0, playingMinutes: 1, playingTimeMatches: 1 },
+    friendly: { matches: 1, goals: 0, assists: 0, playerOfTheMatch: 0, playingMinutes: null, playingTimeMatches: 0 },
+  })
+})
