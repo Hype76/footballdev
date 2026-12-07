@@ -4,62 +4,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { hash, inventory, evaluateAudit } from '../scripts/security-verify-reviewed-backports.mjs'
 import { prepareWrites } from '../scripts/security-apply-reviewed-backports.mjs'
 
-const sourceRoot = fileURLToPath(new URL('../', import.meta.url))
-const record = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'security/reviewed-source-remediations.json')))
-const payload = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'security/patches/reviewed-source-manifest.json')))
-const require = createRequire(path.resolve('package.json'))
-const installed = path.resolve('node_modules/exceljs/node_modules/glob')
-const target = record.targets.find(item => item.name === 'glob')
-const library = payload.libraries.find(item => item.name === 'glob')
-const normalize = files => files.map(file => file.replaceAll('\\', '/')).sort()
-
-// Compile only isolated test modules. Bare dependencies use the actual installed
-// fixed tooling; no installed package is written or substituted in require.cache.
-function isolatedGlob(sources) {
-  const cache = new Map()
-  const packageRequire = createRequire(path.join(installed, 'package.json'))
-  const load = relative => {
-    if (cache.has(relative)) return cache.get(relative).exports
-    const module = { exports: {} }
-    cache.set(relative, module)
-    const localRequire = name => name.startsWith('./') ? load(name.slice(2)) : packageRequire(name)
-    const source = sources.get(relative) ?? fs.readFileSync(path.join(installed, relative), 'utf8')
-    new Function('require', 'module', 'exports', source)(localRequire, module, module.exports)
-    return module.exports
-  }
-  return load('glob.js')
-}
-
-const patched = new Map(library.files.map(file => [file.path, Buffer.from(file.contentBase64, 'base64').toString('utf8')]))
-const allJs = ['src/!alert.js', 'src/[bracket].js', 'src/index.js', 'src/index.test.js', 'src/keep.js', 'src/nested/player.js', 'src/équipe.js'].sort()
-const cases = [
-  ['literal', 'src/index.js', {}, ['src/index.js']],
-  ['globstar', 'src/**/*.js', { nodir: true }, allJs],
-  ['brace expansion', 'src/{index,keep}.js', {}, ['src/index.js', 'src/keep.js']],
-  ['extglob', 'src/@(index|keep).js', {}, ['src/index.js', 'src/keep.js']],
-  ['negative extglob', 'src/!(index|keep).js', { nodir: true }, ['src/!alert.js', 'src/[bracket].js', 'src/index.test.js', 'src/équipe.js']],
-  ['explicit dot', 'src/.*.js', {}, ['src/.hidden.js']],
-  ['dot option', 'src/**/*.js', { dot: true, nodir: true }, [...allJs, 'src/.hidden.js', 'src/.hidden-dir/coach.js', 'src/nested/.secret.js'].sort()],
-  ['dot extglob retains outer prefilter', 'src/@(.hidden|index).js', {}, ['src/index.js']],
-  ['ignore', 'src/**/*.js', { nodir: true, ignore: ['**/*.test.js', '**/nested/**'] }, allJs.filter(file => !file.endsWith('.test.js') && !file.includes('/nested/'))],
-  ['nodir', 'src/*', { nodir: true }, [...allJs.filter(file => !file.includes('/nested/')), 'src/notes.txt'].sort()],
-  ['include directories', 'src/*', {}, [...allJs.filter(file => !file.includes('/nested/')), 'src/notes.txt', 'src/nested', 'src/other'].sort()],
-  ['case insensitive', 'src/INDEX.JS', { nocase: true }, ['src/index.js']],
-  ['unicode', 'src/éq*.js', {}, ['src/équipe.js']],
-]
-
-function fixture() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'football-glob-contract-'))
-  for (const file of [...allJs, 'src/notes.txt', 'src/.hidden.js', 'src/.hidden-dir/coach.js', 'src/nested/.secret.js', 'src/other/player.ts']) {
-    fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true })
-    fs.writeFileSync(path.join(directory, file), 'synthetic fixture\n')
-  }
-  return directory
-}
+const record = JSON.parse(fs.readFileSync('security/reviewed-source-remediations.json'))
+const payload = JSON.parse(fs.readFileSync('security/patches/reviewed-source-manifest.json'))
+const targets = record.targets.filter(item => item.name === 'rimraf')
 
 function removeFixture(directory) {
   assert.equal(path.dirname(path.resolve(directory)), path.resolve(os.tmpdir()))
@@ -67,89 +17,105 @@ function removeFixture(directory) {
   fs.rmSync(directory, { recursive: true, force: true })
 }
 
-test('the retained glob7 tree and payload bytes match the reviewed preimage and postimage', () => {
-  assert.equal(require('minimatch/package.json').version, '11.0.10')
-  assert.equal(require(path.join(installed, 'package.json')).version, '7.2.3')
-  assert.ok([target.originalTreeSha256, target.patchedTreeSha256].includes(hash(Buffer.from(JSON.stringify(inventory(installed))))))
-  for (const file of library.files) {
-    assert.equal(hash(Buffer.from(file.contentBase64, 'base64')), file.patchedSha256)
-    assert.equal(Buffer.byteLength(patched.get(file.path)), file.patchedBytes)
-  }
-  const segment = new (require('minimatch').Minimatch)('*.js').set[0][0]
-  assert.equal(segment.pattern, '*.js')
-  assert.equal(segment instanceof RegExp, false)
-  assert.equal(segment[Symbol.match], undefined)
-  assert.equal(segment.test('index.js'), true)
-  assert.equal(segment.test('notes.txt'), false)
-})
+function treeHash(directory) {
+  return hash(Buffer.from(JSON.stringify(inventory(directory))))
+}
 
-test('unmodified glob7 fails and changing only the pattern field still gives incorrect matches', () => {
-  const directory = fixture()
-  try {
-    // Reconstruct the exact published preimage from the two reviewed changes.
-    const original = new Map([...patched].map(([file, source]) => [file, source.replace('var rawGlob = pn.pattern', 'var rawGlob = pn._glob').replace('m = !pn.test(e)', 'm = !e.match(pn)').replace('m = pn.test(e)', 'm = e.match(pn)')]))
-    for (const file of library.files) assert.equal(hash(Buffer.from(original.get(file.path))), file.originalSha256)
-    assert.throws(() => isolatedGlob(original).sync('src/*.js', { cwd: directory, nodir: true }), /charAt/)
-    const partial = new Map([...original].map(([file, source]) => [file, source.replace('var rawGlob = pn._glob', 'var rawGlob = pn.pattern')]))
-    assert.notDeepEqual(normalize(isolatedGlob(partial).sync('src/*.js', { cwd: directory, nodir: true })), allJs.filter(file => !file.includes('/nested/')))
-  } finally { removeFixture(directory) }
-})
+const fromScope = scope => createRequire(path.resolve(scope, 'package.json'))
 
-test('the exact compatibility payload preserves sync and callback matching across the fixture matrix', async () => {
-  const glob = isolatedGlob(patched), directory = fixture()
+for (const { scope } of targets) {
+  test(scope + ' retains exact rimraf callback and sync behaviour with the official glob', async () => {
+    const require = fromScope(scope)
+    const rimraf = require('rimraf')
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'football-glob-consumer-'))
+    try {
+      for (const base of ['async', 'sync']) {
+        const folder = path.join(directory, base)
+        fs.mkdirSync(folder)
+        for (const name of ['first.tmp', 'second.tmp', 'braces{literal}.tmp', 'keep.txt']) {
+          fs.writeFileSync(path.join(folder, name), 'synthetic consumer fixture\n')
+        }
+      }
+      const asyncFolder = path.join(directory, 'async')
+      const asyncPattern = path.join(asyncFolder, '{first,second}.tmp')
+      await new Promise((resolve, reject) => rimraf(asyncPattern, error => error ? reject(error) : resolve()))
+      assert.deepEqual(fs.readdirSync(asyncFolder).sort(), ['braces{literal}.tmp', 'keep.txt'])
+      await new Promise((resolve, reject) => rimraf(path.join(asyncFolder, 'braces{literal}.tmp'), error => error ? reject(error) : resolve()))
+      assert.deepEqual(fs.readdirSync(asyncFolder), ['keep.txt'])
+      const syncFolder = path.join(directory, 'sync')
+      rimraf.sync(path.join(syncFolder, '*.tmp'), { glob: { ignore: ['**/second.tmp'] } })
+      assert.deepEqual(fs.readdirSync(syncFolder).sort(), ['keep.txt', 'second.tmp'])
+    } finally { removeFixture(directory) }
+  })
+}
+
+test('Excel archive tools and mobile source discovery use the official sync API', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'football-glob-consumer-'))
   try {
-    assert.equal(typeof glob, 'function')
-    for (const [label, pattern, options, expected] of cases) {
-      assert.deepEqual(normalize(glob.sync(pattern, { cwd: directory, ...options })), [...expected].sort(), 'sync: ' + label)
-      const files = await new Promise((resolve, reject) => glob(pattern, { cwd: directory, ...options }, (error, value) => error ? reject(error) : resolve(value)))
-      assert.deepEqual(normalize(files), [...expected].sort(), 'callback: ' + label)
+    fs.writeFileSync(path.join(directory, 'included.js'), '')
+    fs.writeFileSync(path.join(directory, 'ignored.js'), '')
+    for (const location of ['node_modules/exceljs/node_modules/archiver-utils/file.js', 'node_modules/exceljs/node_modules/zip-stream/node_modules/archiver-utils/file.js']) {
+      const require = createRequire(path.resolve(location))
+      const file = require(path.resolve(location))
+      assert.equal(require('glob/package.json').version, '15.0.2')
+      assert.deepEqual(file.expand({ cwd: directory }, ['*.js', '!ignored.js']), ['included.js'])
     }
-    const instance = new glob.Glob('src/*.js', { cwd: directory, nodir: true })
-    const files = await new Promise((resolve, reject) => instance.on('error', reject).on('end', resolve))
-    assert.deepEqual(normalize(files), allJs.filter(file => !file.includes('/nested/')))
+    for (const scope of ['apps/parent-mobile', 'apps/coach-mobile']) {
+      const require = fromScope(scope)
+      for (const location of ['@react-native/codegen/package.json', 'react-native/package.json']) {
+        const consumer = createRequire(require.resolve(location))
+        assert.equal(consumer('glob/package.json').version, '15.0.2')
+        assert.deepEqual(consumer('glob').sync('*.js', { cwd: directory, ignore: 'ignored.js' }), ['included.js'])
+      }
+    }
   } finally { removeFixture(directory) }
 })
 
-test('all eight compatibility copies are prepared atomically and no partial, substituted or unsafe payload is accepted', () => {
+test('rimraf compatibility updates are exact, complete and idempotent', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'football-glob-writes-'))
   try {
-    const copies = record.targets.filter(item => item.name === 'glob').map((item, index) => {
+    const copies = targets.map((target, index) => {
+      const installed = path.resolve(target.scope, target.packagePath)
+      assert.equal(treeHash(installed), target.patchedTreeSha256)
       const dir = path.join(directory, String(index))
       fs.cpSync(installed, dir, { recursive: true })
-      // Restore only the exact original bytes inside isolated test copies.
-      for (const file of library.files) {
-        const source = patched.get(file.path).replace('var rawGlob = pn.pattern', 'var rawGlob = pn._glob').replace('m = !pn.test(e)', 'm = !e.match(pn)').replace('m = pn.test(e)', 'm = e.match(pn)')
-        assert.equal(hash(Buffer.from(source)), file.originalSha256)
-        fs.writeFileSync(path.join(dir, file.path), source)
-      }
-      const treeSha256 = hash(Buffer.from(JSON.stringify(inventory(dir))))
-      assert.equal(treeSha256, item.originalTreeSha256)
-      return { target: item, dir, treeSha256 }
+      const relative = path.join(dir, 'rimraf.js')
+      const original = fs.readFileSync(relative, 'utf8')
+        .replaceAll('glob.hasMagic(p, { magicalBraces: true, windowsPathsNoEscape: isWindows })', 'glob.hasMagic(p)')
+        .replace('    glob.glob(p, { ...options.glob, windowsPathsNoEscape: isWindows }).then(function (results) {\n      afterGlob(null, results)\n    }, afterGlob)', '    glob(p, options.glob, afterGlob)')
+        .replace('glob.sync(p, { ...options.glob, windowsPathsNoEscape: isWindows })', 'glob.sync(p, options.glob)')
+      fs.writeFileSync(relative, original)
+      const treeSha256 = treeHash(dir)
+      assert.equal(treeSha256, target.originalTreeSha256)
+      return { target, dir, treeSha256 }
     })
-    assert.equal(copies.length, 8)
+    assert.equal(copies.length, 3)
     const writes = prepareWrites(record, payload, copies)
-    assert.equal(writes.length, 16)
+    assert.equal(writes.length, 3)
     for (const mutate of [
-      value => value.libraries.find(item => item.name === 'glob').files.pop(),
-      value => { value.libraries.find(item => item.name === 'glob').files[0].contentBase64 = Buffer.from('substituted').toString('base64') },
-      value => { value.libraries.find(item => item.name === 'glob').files[0].path = '../glob.js' },
+      library => library.files.pop(),
+      library => { library.files[0].contentBase64 = Buffer.from('substituted').toString('base64') },
+      library => { library.files[0].path = '../rimraf.js' },
     ]) {
-      const altered = structuredClone(payload); mutate(altered)
+      const altered = structuredClone(payload)
+      mutate(altered.libraries.find(item => item.name === 'rimraf'))
       assert.throws(() => prepareWrites(record, altered, copies))
     }
-    assert.throws(() => prepareWrites(record, payload, copies.map(copy => ({ ...copy, target: { ...copy.target, patchedTreeSha256: '0'.repeat(64) } }))), /Prospective postimage/)
-    for (const copy of copies) assert.equal(hash(Buffer.from(JSON.stringify(inventory(copy.dir)))), copy.target.originalTreeSha256)
+    for (const copy of copies) assert.equal(treeHash(copy.dir), copy.target.originalTreeSha256)
     for (const item of writes) fs.writeFileSync(item.destination, item.content)
-    for (const copy of copies) assert.equal(hash(Buffer.from(JSON.stringify(inventory(copy.dir)))), copy.target.patchedTreeSha256)
-    const installedCopies = copies.map(copy => ({ ...copy, treeSha256: copy.target.patchedTreeSha256 }))
-    assert.deepEqual(prepareWrites(record, payload, installedCopies), [])
+    for (const copy of copies) assert.equal(treeHash(copy.dir), copy.target.patchedTreeSha256)
+    assert.deepEqual(prepareWrites(record, payload, copies.map(copy => ({ ...copy, treeSha256: copy.target.patchedTreeSha256 }))), [])
   } finally { removeFixture(directory) }
 })
 
-test('glob compatibility grants no acceptance for minimatch, glob or any new advisory', () => {
-  for (const name of ['glob', 'minimatch']) {
-    const audit = { auditReportVersion: 2, vulnerabilities: { [name]: { name, severity: 'moderate', via: [{ name, severity: 'moderate', url: 'https://github.com/advisories/' + (name === 'glob' ? 'GHSA-3g3m-2fjr-6pw4' : 'GHSA-g3hv-75wg-m249') }], nodes: ['node_modules/' + name] } }, metadata: { vulnerabilities: { info: 0, low: 0, moderate: 1, high: 0, critical: 0, total: 1 } } }
-    const result = evaluateAudit(audit, { packages: { ['node_modules/' + name]: { version: name === 'glob' ? '7.2.3' : '11.0.10' } } }, '.', record)
+test('the dependency migration grants no new advisory acceptance', () => {
+  for (const [name, version, advisory] of [
+    ['glob', '7.2.3', 'GHSA-c6wh-w8c3-cv3g'],
+    ['minimatch', '11.0.10', 'GHSA-g3hv-75wg-m249'],
+    ['rimraf', '2.7.1', 'GHSA-unknown-scope-test'],
+  ]) {
+    const audit = { auditReportVersion: 2, vulnerabilities: { [name]: { name, severity: 'moderate', via: [{ name, severity: 'moderate', url: 'https://github.com/advisories/' + advisory }], nodes: ['node_modules/' + name] } }, metadata: { vulnerabilities: { info: 0, low: 0, moderate: 1, high: 0, critical: 0, total: 1 } } }
+    const result = evaluateAudit(audit, { packages: { ['node_modules/' + name]: { version } } }, '.', record)
     assert.ok(result.failures.some(value => value.includes('Unaccepted advisory')))
     assert.deepEqual(result.acceptedSourceRemediations, [])
   }

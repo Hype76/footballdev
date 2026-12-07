@@ -38,10 +38,9 @@ function responses() {
   for (const version of Object.values(picomatch.versions)) {
     map.set('https://registry.npmjs.org/picomatch/' + version.version, { name: 'picomatch', version: version.version, dist: { integrity: version.registryIntegrity }, gitHead: version.gitHead })
   }
-  map.delete('https://registry.npmjs.org/glob/latest')
-  const glob = record.targets.find(target => target.name === 'glob')
-  map.set('https://registry.npmjs.org/glob/7.2.3', { name: 'glob', version: '7.2.3', dist: { integrity: glob.registryIntegrity }, gitHead: 'c3cd57ae128faa0e9190492acc743bb779ac4054' })
-  map.set('https://registry.npmjs.org/glob', { name: 'glob', versions: Object.fromEntries(record.glob7CompatibilityPublishedVersions.map(version => [version, {}])) })
+  for (const target of record.globConsumerCompatibility) {
+    map.set('https://registry.npmjs.org/rimraf/' + target.version, { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity }, gitHead: target.gitHead })
+  }
   for (const target of Object.values(record.compatibilityUpstream)) map.set('https://registry.npmjs.org/' + target.name + '/latest', { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity }, gitHead: target.gitHead })
   return map
 }
@@ -128,11 +127,9 @@ test('changed advisory, upstream patch, published version or registry integrity 
     ['https://registry.npmjs.org/tar/latest', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/deepmerge/latest', value => { value.version = '4.3.2' }],
     ['https://registry.npmjs.org/deepmerge/latest', value => { value.dist.integrity = 'substituted' }],
-    ['https://registry.npmjs.org/glob/7.2.3', value => { value.version = '7.2.2' }],
-    ['https://registry.npmjs.org/glob/7.2.3', value => { value.dist.integrity = 'substituted' }],
-    ['https://registry.npmjs.org/glob/7.2.3', value => { value.gitHead = '0'.repeat(40) }],
-    ['https://registry.npmjs.org/glob', value => { value.versions['7.2.4'] = {} }],
-    ['https://registry.npmjs.org/glob', value => { value.versions['8.1.1'] = {} }],
+    ['https://registry.npmjs.org/rimraf/2.7.1', value => { value.version = '2.7.2' }],
+    ['https://registry.npmjs.org/rimraf/3.0.2', value => { value.dist.integrity = 'substituted' }],
+    ['https://registry.npmjs.org/rimraf/3.0.2', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/glob/latest', value => { value.version = '15.0.1' }],
     ['https://registry.npmjs.org/glob/latest', value => { value.dist.integrity = 'substituted' }],
     ['https://registry.npmjs.org/glob/latest', value => { value.gitHead = '0'.repeat(40) }],

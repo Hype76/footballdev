@@ -43,5 +43,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   assert.equal(process.argv.length, 2, 'No check-skipping or scope arguments permitted')
   runRequiredCommands(process.cwd())
   await verifyMaintainedRelease(process.cwd())
-  console.log('Maintained source release gate passed: current advisories, published packages, eight existing source/security copies, eight glob7 compatibility copies and six unchanged fixed official tooling trees verified. No calendar approval renewal.')
+  console.log('Maintained source release gate passed: current advisories, published packages, the reviewed source and consumer copies, and six unchanged official tooling trees verified. No calendar approval renewal.')
 }

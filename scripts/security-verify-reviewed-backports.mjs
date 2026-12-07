@@ -26,7 +26,7 @@ const implementationFiles = [
   'security/maintained-source-policy.json', 'scripts/security-maintained-release-gate.mjs',
   'scripts/security-netlify-build.mjs', 'tests/security-maintained-source.test.mjs', 'tests/security-toml-upstream.test.mjs', 'netlify.toml',
   'tests/security-m3-governance.test.mjs',
-  'security/patches/glob-7.2.3-minimatch11.patch', 'tests/security-glob-compatibility.test.mjs',
+  'security/patches/rimraf-2.7.1-glob15.patch', 'security/patches/rimraf-3.0.2-glob15.patch', 'tests/security-glob-compatibility.test.mjs',
 ]
 const safe = (root, relative) => {
   assert.ok(relative && !relative.includes('\\') && !relative.split('/').includes('..') && !path.isAbsolute(relative), 'Unsafe relative path')
@@ -80,9 +80,9 @@ export function loadRecord(root) {
   const record = JSON.parse(fs.readFileSync(safe(root, 'security/reviewed-source-remediations.json')))
   verifyMaintainedAuthority(record)
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
-  assert.equal(record.adoptionProposalSha256, '4c5d602cfc0a3d2a3dcab2b6ccabc19a7b6ba6205188af145219bac923fbc64f', 'Maintained source policy identity changed')
+  assert.equal(record.adoptionProposalSha256, '651f31ee452643a830116730ef1ef2c8e7aa4f19338b75ee41f36b5e74e0a4b8', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
-  assert.equal(record.releasePreparationSha256, "3a841f568b9085aa1493443d55f05dd0755313c214c589a4a4a84a452b44bd29", 'Release preparation scope drift')
+  assert.equal(record.releasePreparationSha256, "b5a63736466ae81cef7ba24904c10f7aee3d32302fe7966533a9db7b9c1067c4", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
   assert.equal(record.releasePreparation.baseline, record.baseline, 'Release preparation baseline mismatch')
   verifyReleasePreparation(root, record.releasePreparation)
@@ -90,7 +90,7 @@ export function loadRecord(root) {
   assert.equal(hash(fs.readFileSync(safe(root, 'security/root-backport-proposal.json'))), record.rootOnlyProposalSha256, 'Retained root proposal drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.dependencyRemediation, null, 2) + '\n')), record.dependencyRemediationSha256, 'Dependency remediation pins drift')
   for (const [file, expected] of Object.entries(record.dependencyRemediation.changedSourceHashes)) assert.equal(textHash(fs.readFileSync(safe(root, file))), expected, 'Approved dependency/test source drift: ' + file)
-  assert.equal(record.targets.length, 27)
+  assert.equal(record.targets.length, 22)
   assert.deepEqual(Object.keys(record.implementationHashes).sort(), [...implementationFiles].sort(), 'Implementation allowlist changed')
   assert.deepEqual(record.targets.map(t => [t.scope, t.packagePath, t.name, t.version]), [
     ['.', 'node_modules/braces', 'braces', '3.0.3'],
@@ -101,14 +101,9 @@ export function loadRecord(root) {
     ['.', 'node_modules/deepmerge', 'deepmerge', '4.3.1'],
     ['apps/parent-mobile', 'node_modules/deepmerge', 'deepmerge', '4.3.1'],
     ['apps/coach-mobile', 'node_modules/deepmerge', 'deepmerge', '4.3.1'],
-    ['.', 'node_modules/exceljs/node_modules/glob', 'glob', '7.2.3'],
-    ['.', 'node_modules/rimraf/node_modules/glob', 'glob', '7.2.3'],
-    ['apps/parent-mobile', 'node_modules/@react-native/codegen/node_modules/glob', 'glob', '7.2.3'],
-    ['apps/parent-mobile', 'node_modules/react-native/node_modules/glob', 'glob', '7.2.3'],
-    ['apps/parent-mobile', 'node_modules/rimraf/node_modules/glob', 'glob', '7.2.3'],
-    ['apps/coach-mobile', 'node_modules/@react-native/codegen/node_modules/glob', 'glob', '7.2.3'],
-    ['apps/coach-mobile', 'node_modules/react-native/node_modules/glob', 'glob', '7.2.3'],
-    ['apps/coach-mobile', 'node_modules/rimraf/node_modules/glob', 'glob', '7.2.3'],
+    ['.', 'node_modules/rimraf', 'rimraf', '2.7.1'],
+    ['apps/parent-mobile', 'node_modules/rimraf', 'rimraf', '3.0.2'],
+    ['apps/coach-mobile', 'node_modules/rimraf', 'rimraf', '3.0.2'],
     ['.','node_modules/@rollup/pluginutils/node_modules/picomatch','picomatch','2.3.2'],
     ['.','node_modules/micromatch/node_modules/picomatch','picomatch','2.3.2'],
     ['.','node_modules/picomatch','picomatch','4.0.4'],
@@ -122,7 +117,10 @@ export function loadRecord(root) {
     ['apps/coach-mobile','node_modules/picomatch','picomatch','4.0.4'],
   ], 'Exact reviewed copy/version scope changed')
   assert.deepEqual(record.eligibleAdvisories, { braces: ['GHSA-vfj7-8cjw-p6xm'], 'node-forge': [], deepmerge: ['GHSA-gcqx-w48m-w2h4'], picomatch: ['GHSA-fc5q-39xc-vjpf'] })
+  const globPolicy = JSON.parse(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))).globCompatibility
+  assert.deepEqual(record.globConsumerCompatibility, globPolicy.consumers, 'Glob consumer identities changed')
   for (const t of record.targets) {
+    const rimraf = record.globConsumerCompatibility.find(item => item.name === t.name && item.version === t.version)
     const trees = t.name === 'picomatch'
       ? t.version === '2.3.2'
         ? ['a6dbe19a0f88505d86e7d142b0d55030ffdf9556a8b1cb7af6bfd6d424dcc55d', '1109dfe474c488ddcf1814da07bb0f16cd6c6ca825f1434069fa9ce00393a006']
@@ -131,14 +129,15 @@ export function loadRecord(root) {
       ? ['ac0f50ef3e9a557dccb4805fc6bb0c8bf9b9502783b7d5baed4c9c8c55cd91a4', 'b024f34af0a56743116dec3c1da981519a0744e9dffe0dd1d31fecc1c0a50c77']
       : t.name === 'deepmerge'
         ? ['7ebc2bd97fe2ba61dbece477cdffea35fe840069176cd501ef26f95104d0b8a7', '286d2a30d121c50de539f45ff69196a5c0aa949f262302c3cb511c370376a432']
-        : t.name === 'glob'
-          ? ['e5934ac4474d9971f8e2ebe25e8073122e5fa05a037ffe4ebbe8d6027a02976b', 'c88ad563cec6a84b835eda010386afcd6794ee6660db63b389150462cc218d5f']
+        : rimraf
+          ? [rimraf.originalTreeSha256, rimraf.patchedTreeSha256]
           : ['b92ebc38411ecbd2b62ef78814ca280b095e17bd0496547cf8b532321420d001', 'b92ebc38411ecbd2b62ef78814ca280b095e17bd0496547cf8b532321420d001']
     assert.deepEqual([t.originalTreeSha256, t.patchedTreeSha256], trees, 'Reviewed package-tree identities changed')
-    assert.equal(t.mode, t.name === 'node-forge' ? 'official-maintained' : t.name === 'glob' ? 'reviewed-compatibility' : 'reviewed-source', 'Package verification mode changed')
-    if (t.name === 'glob') {
-      assert.equal(t.registryIntegrity, 'sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==', 'Reviewed glob integrity changed')
-      assert.deepEqual(t.files.map(file => [file.path, file.originalBytes, file.patchedBytes]), [['glob.js', 19445, 19445], ['sync.js', 12020, 12020]], 'Both exact glob7 entrypoints must be corrected')
+    assert.equal(t.mode, t.name === 'node-forge' ? 'official-maintained' : rimraf ? 'reviewed-compatibility' : 'reviewed-source', 'Package verification mode changed')
+    if (rimraf) {
+      assert.equal(t.registryIntegrity, rimraf.registryIntegrity, 'Reviewed rimraf integrity changed')
+      assert.deepEqual(t.files, rimraf.files, 'Reviewed rimraf source files changed')
+      assert.deepEqual(t.files.map(file => file.path), ['rimraf.js'], 'Unexpected rimraf compatibility file')
     }
     if (t.name === 'deepmerge') {
       assert.equal(t.registryIntegrity, 'sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==', 'Reviewed deepmerge integrity changed')
@@ -153,7 +152,8 @@ export function loadRecord(root) {
     'patches/braces-3.0.3.patch': 'e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699',
     'patches/node-forge-1.4.0.patch': '2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4',
     'patches/deepmerge-4.3.1.patch': '6241e75cd0ebdeefbe93564d0f9a0da153bc6608add12970bd3c390910e7e4f4',
-    'patches/glob-7.2.3-minimatch11.patch': '0521132b1174bc849cb0c95ef463c84eead81a5b3ecd54369aba7eb1a86a7273',
+    'patches/rimraf-2.7.1-glob15.patch': '92bd306b65b71e36b4a07e7100f34d000c3504ab5cb9ce8afa9ba6a89631e947',
+    'patches/rimraf-3.0.2-glob15.patch': 'da00429140b5883199151902783e7204b13f1ce3f9db2edb97031ea337b56b12',
   }
   assert.deepEqual(Object.fromEntries(record.patches.map(p => [p.file, p.sha256])), expectedPatches)
   for (const p of record.patches) assert.equal(hash(fs.readFileSync(safe(root, 'security/' + p.file))), p.sha256, 'Patch bytes changed')
@@ -161,8 +161,7 @@ export function loadRecord(root) {
   assert.equal(hash(fs.readFileSync(payloadFile)), record.payloadSha256, 'Reviewed payload drift')
   const payload = JSON.parse(fs.readFileSync(payloadFile))
   assert.deepEqual(Object.keys(record.compatibilityUpstream).sort(), ['glob', 'minimatch'], 'Compatibility upstream scope changed')
-  assert.deepEqual(record.compatibilityUpstream, JSON.parse(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))).glob7Compatibility.upstreamLatest, 'Compatibility upstream differs from the pinned maintenance policy')
-  assert.deepEqual(record.glob7CompatibilityPublishedVersions, JSON.parse(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))).glob7Compatibility.publishedCompatibilityVersions, 'Compatibility publication inventory differs from the pinned maintenance policy')
+  assert.deepEqual(record.compatibilityUpstream, globPolicy.upstreamLatest, 'Compatibility upstream differs from the pinned maintenance policy')
   assert.deepEqual(record.officialCompatibilityDependencies.map(t => [t.scope, t.packagePath, t.name, t.version]), ['.', 'apps/parent-mobile', 'apps/coach-mobile'].flatMap(scope => [
     [scope, 'node_modules/minimatch', 'minimatch', '11.0.10'], [scope, 'node_modules/glob', 'glob', '15.0.2'],
   ]), 'Fixed official compatibility dependency scope changed')
@@ -215,7 +214,7 @@ function discover(root, scope) {
     const metadata = path.join(dir, 'package.json')
     if (fs.existsSync(metadata)) {
       const pkg = JSON.parse(fs.readFileSync(metadata))
-      if (['braces', 'node-forge', 'deepmerge', 'glob', 'minimatch', 'picomatch'].includes(pkg.name)) copies.push({ scope, packagePath: path.relative(path.resolve(root, scope), dir).replaceAll('\\', '/'), name: pkg.name, version: pkg.version })
+      if (['braces', 'node-forge', 'deepmerge', 'glob', 'minimatch', 'picomatch', 'rimraf'].includes(pkg.name)) copies.push({ scope, packagePath: path.relative(path.resolve(root, scope), dir).replaceAll('\\', '/'), name: pkg.name, version: pkg.version })
     }
     if (fs.existsSync(path.join(dir, 'node_modules'))) walk(relative + '/node_modules')
   }
@@ -322,25 +321,16 @@ export async function verifyUpstream(record, payload, request = fetch, root = pr
     assert.equal(current.merged, source.merged, 'Upstream merge changed; replacement review required')
     receipts.push({ type: 'pull-request', url: source.url, head: current.head.sha, state: current.state, merged: current.merged })
   }
-  const packages = [...new Map(record.targets.map(target => [target.name, target])).values()]
+  for (const target of record.globConsumerCompatibility) {
+    const current = await get('https://registry.npmjs.org/rimraf/' + target.version)
+    assert.equal(current.name, target.name, 'Glob consumer package identity changed')
+    assert.equal(current.version, target.version, 'Glob consumer version changed')
+    assert.equal(current.dist?.integrity, target.registryIntegrity, 'Glob consumer registry integrity changed')
+    assert.equal(current.gitHead, target.gitHead, 'Glob consumer source revision changed')
+    receipts.push({ type: 'registry-target', name: current.name, version: current.version, integrity: current.dist.integrity })
+  }
+  const packages = [...new Map(record.targets.filter(target => target.mode !== 'reviewed-compatibility').map(target => [target.name, target])).values()]
   for (const target of packages) {
-    // glob7 is retained only for its callback contract. It is not the latest
-    // release and receives no advisory acceptance. Verify its exact published
-    // metadata separately from the currently reviewed latest official release.
-    if (target.name === 'glob') {
-      const current = await get('https://registry.npmjs.org/glob/7.2.3')
-      assert.equal(current.name, 'glob', 'Compatibility target identity changed')
-      assert.equal(current.version, target.version, 'Compatibility target version changed')
-      assert.equal(current.dist?.integrity, target.registryIntegrity, 'Compatibility target registry integrity changed')
-      assert.equal(current.gitHead, 'c3cd57ae128faa0e9190492acc743bb779ac4054', 'Compatibility target source revision changed')
-      receipts.push({ type: 'registry-target', name: 'glob', version: current.version, integrity: current.dist.integrity, gitHead: current.gitHead })
-      const published = await get('https://registry.npmjs.org/glob')
-      assert.equal(published.name, 'glob', 'Compatibility publication identity changed')
-      const versions = Object.keys(published.versions).filter(version => /^[78]\./.test(version)).sort()
-      assert.deepEqual(versions, record.glob7CompatibilityPublishedVersions, 'Official callback-compatible glob branch publication changed; replacement review required')
-      receipts.push({ type: 'published-compatibility-branches', name: 'glob', versionsSha256: hash(Buffer.from(JSON.stringify(versions))) })
-      continue
-    }
     if (target.name === 'picomatch') {
       const repair = record.picomatchSourceRepair
       const current = await get('https://registry.npmjs.org/picomatch/latest')

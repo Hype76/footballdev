@@ -1,0 +1,18 @@
+diff --git a/rimraf.js b/rimraf.js
+index a90ad029..bf3a68e7 100644
+--- a/rimraf.js
++++ b/rimraf.js
+@@ -70 +70 @@ function rimraf (p, options, cb) {
+-  if (options.disableGlob || !glob.hasMagic(p))
++  if (options.disableGlob || !glob.hasMagic(p, { magicalBraces: true, windowsPathsNoEscape: isWindows }))
+@@ -77 +77,3 @@ function rimraf (p, options, cb) {
+-    glob(p, options.glob, afterGlob)
++    glob.glob(p, { ...options.glob, windowsPathsNoEscape: isWindows }).then(function (results) {
++      afterGlob(null, results)
++    }, afterGlob)
+@@ -281 +283 @@ function rimrafSync (p, options) {
+-  if (options.disableGlob || !glob.hasMagic(p)) {
++  if (options.disableGlob || !glob.hasMagic(p, { magicalBraces: true, windowsPathsNoEscape: isWindows })) {
+@@ -288 +290 @@ function rimrafSync (p, options) {
+-      results = glob.sync(p, options.glob)
++      results = glob.sync(p, { ...options.glob, windowsPathsNoEscape: isWindows })
