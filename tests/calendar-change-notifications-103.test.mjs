@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 import { PGlite } from '@electric-sql/pglite'
+import { canSendCalendarCancellationEmail, queueCalendarCancellationEmails } from '../netlify/functions/lib/_calendar-cancellation-email.js'
+import { classifyEmailFailure, getNextEmailRetryAt } from '../netlify/functions/lib/_email-retry-policy.js'
 
 const root = new URL('../', import.meta.url)
 const source = (path) => readFile(new URL(path, root), 'utf8')
@@ -209,4 +211,104 @@ test('confirmed fixture field changes can notify without a change to kick-off', 
   const legacy = { ...preparation.source_snapshot }
   for (const key of ['arrival_time', 'venue_address', 'pitch_type', 'carpool_enabled']) delete legacy[key]
   assert.equal((await check({...preparation, source_snapshot:legacy})).changed,false)
+})
+
+const preparation = { id: 'prep', club_id: 'club', actor_user_id: 'coach' }
+const event = {
+  id: 'event', team_id: 'team', event_type: 'training', parent_visible: true,
+  parent_audience: 'all_team_parents', cancelled_at: '2026-12-07T09:31:15Z',
+}
+const link = { id: 'link', email: 'Family@example.invalid', auth_user_id: 'parent', team_id: 'team' }
+const message = { link, payload: { from: 'Club <notify@example.invalid>', subject: 'Training cancelled', html: '<p>Training cancelled.</p>' } }
+
+async function makeQueue() {
+  const stored = new Map()
+  const client = {
+    from(table) {
+      assert.equal(table, 'scheduled_email_queue')
+      return { upsert(rows, options) {
+        assert.deepEqual(options, { onConflict: 'id', ignoreDuplicates: true })
+        return { async select(columns) {
+          assert.equal(columns, 'id')
+          const inserted = rows.filter(row => !stored.has(row.id))
+          for (const row of inserted) stored.set(row.id, row)
+          return { data: inserted.map(row => ({ id: row.id })), error: null }
+        } }
+      } }
+    },
+  }
+  await queueCalendarCancellationEmails(client, preparation, event, [message])
+  return { client, stored, row: [...stored.values()][0] }
+}
+
+test('calendar cancellation email is durably queued with one stable identity per address and cancellation', async () => {
+  const { client, stored, row } = await makeQueue()
+  assert.equal(row.status, 'scheduled')
+  assert.equal(row.retry_enabled, true)
+  assert.equal(row.legacy_review_required, false)
+  assert.deepEqual(row.payload.resendPayload.to, ['family@example.invalid'])
+  assert.equal(row.payload.calendarCancellation.cancelledAt, event.cancelled_at)
+
+  row.status = 'sent'
+  const sameAddress = { ...message, link: { ...link, email: 'family@EXAMPLE.INVALID', id: 'other-link' } }
+  assert.equal(await queueCalendarCancellationEmails(client, preparation, event, [sameAddress]), 0)
+  assert.equal(stored.size, 1)
+  assert.equal(row.status, 'sent')
+
+  await queueCalendarCancellationEmails(client, { ...preparation, id: 'later-prep' }, event, [message])
+  assert.equal(stored.size, 1)
+  await queueCalendarCancellationEmails(client, preparation, { ...event, cancelled_at: '2026-12-07T10:00:00Z' }, [message])
+  assert.equal(stored.size, 2)
+})
+
+function workerClient({ source = event, activeLink = link, channel = 'both', authorized = true, userStatus = 'active' } = {}) {
+  return {
+    from(table) {
+      const rows = {
+        calendar_events: source ? [source] : [],
+        parent_player_links: activeLink ? [activeLink] : [],
+        parent_communication_preferences: [{ auth_user_id: 'parent', communication_channel: channel }],
+        users: [{ status: userStatus }],
+      }
+      assert.ok(rows[table])
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: () => query,
+        maybeSingle: async () => ({ data: rows[table][0] || null }),
+        then: resolve => resolve({ data: rows[table] }),
+      }
+      return query
+    },
+    async rpc(name) {
+      assert.equal(name, 'get_authorized_notification_parent_links')
+      return { data: authorized ? [{ parent_link_id: link.id }] : [] }
+    },
+  }
+}
+
+test('worker delivers only to an eligible address for the same still-cancelled event', async () => {
+  const { row } = await makeQueue()
+  assert.equal(await canSendCalendarCancellationEmail(workerClient(), row), true)
+  for (const args of [
+    { source: { ...event, cancelled_at: null } },
+    { source: { ...event, cancelled_at: '2026-12-07T10:00:00Z' } },
+    { source: { ...event, parent_visible: false } },
+    { source: { ...event, team_id: 'other-team' } },
+    { activeLink: null },
+    { activeLink: { ...link, email: 'updated@example.invalid' } },
+    { channel: 'app' },
+    { authorized: false },
+    { userStatus: 'suspended' },
+  ]) {
+    assert.equal(await canSendCalendarCancellationEmail(workerClient(args), row), false)
+  }
+  const changed = structuredClone(row)
+  changed.payload.resendPayload.cc = 'other@example.invalid'
+  assert.equal(await canSendCalendarCancellationEmail(workerClient(), changed), false)
+})
+
+test('rate-limited deliveries can use the scheduled worker retry policy', () => {
+  assert.equal(classifyEmailFailure({ providerStatus: 429, code: 'rate_limit_exceeded' }).retryable, true)
+  assert.equal(getNextEmailRetryAt(1, Date.parse('2026-12-07T12:00:00Z')), '2026-12-07T12:01:00.000Z')
 })

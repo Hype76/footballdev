@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { canSendCalendarCancellationEmail } from './lib/_calendar-cancellation-email.js'
 import { prepareScheduledAvailabilityFollowUpRow } from './lib/_availability-follow-up.js'
 import process from 'node:process'
 import { authorizeProcessorRequest } from './lib/_processor-auth.js'
@@ -579,6 +581,12 @@ export async function sendScheduledEmail(row, { retryFailed = false } = {}) {
       return await retryProviderAcceptedParentAppNotification(lockedRow, workerInvocationId)
     }
 
+    const isCalendarCancellation = Boolean(lockedRow.payload?.calendarCancellation)
+    if (isCalendarCancellation && !await canSendCalendarCancellationEmail(supabaseAdmin, lockedRow)) {
+      await discardSkippedScheduledEmail(lockedRow, 'calendar_cancellation_no_longer_authorized')
+      return 'skipped'
+    }
+
     const scorerReminderValidation = await validateMatchDayScorerReminder(lockedRow)
     if (!scorerReminderValidation.valid) {
       await discardSkippedScheduledEmail(lockedRow, scorerReminderValidation.reason)
@@ -593,7 +601,8 @@ export async function sendScheduledEmail(row, { retryFailed = false } = {}) {
       activeTeamId: String(lockedRow.team_id ?? '').trim(),
       playerId: String(lockedRow.payload?.parentPortalInvite?.playerId ?? '').trim(),
     }
-    assertTrustedSystemPlanFeature(planProfile, 'parentEmails')
+    // Confirmed cancellation notices already use the Calendar audience and Parent Portal entitlement.
+    if (!isCalendarCancellation) assertTrustedSystemPlanFeature(planProfile, 'parentEmails')
     const followUpPreparation = await prepareScheduledAvailabilityFollowUpRow(lockedRow, supabaseAdmin)
     if (followUpPreparation.skipped) {
       await discardSkippedScheduledEmail(lockedRow, followUpPreparation.skipReason)
@@ -655,7 +664,8 @@ export async function sendScheduledEmail(row, { retryFailed = false } = {}) {
     if (isParentPortalInvite) {
       assertTrustedSystemPlanFeature(planProfile, 'parentInvitations')
     }
-    const communicationChannel = isParentPortalInvite
+    // The Calendar handler already sent the app notifications.
+    const communicationChannel = isParentPortalInvite || isCalendarCancellation
       ? 'email'
       : await resolveScheduledParentCommunicationChannel(
           supabaseAdmin,
@@ -1120,6 +1130,7 @@ export async function processScheduledEmails() {
     const elapsed = Date.now() - invocationStartedAt
     if (row.payload?.pendingDevelopmentPdf && elapsed > 12_000) break
     if (!row.payload?.pendingDevelopmentPdf && elapsed > (pdf.data?.length ? 6_000 : 18_000)) continue
+    if (row.payload?.calendarCancellation) await delay(250)
     const status = row.status === 'failed'
       ? await sendScheduledEmail(row, { retryFailed: true })
       : await sendScheduledEmail(row)

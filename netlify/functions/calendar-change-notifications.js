@@ -20,6 +20,7 @@ import { writeParentNotificationInbox } from './lib/_parent-notification-inbox.j
 import { sendPlayerResourceNotifications } from './lib/_player-resource-notifications.js'
 import { supabaseAdmin } from './lib/_supabase.js'
 import { getTrainingChangeParentLinkIds } from './lib/_training-change-recipients.js'
+import { queueCalendarCancellationEmails } from './lib/_calendar-cancellation-email.js'
 import { getCurrentCancellationRecipients } from './lib/_cancelled-change-recipients.js'
 
 const SOURCE_TYPES = new Set(['calendar', 'match-day', 'session', 'assessment-reminder'])
@@ -552,6 +553,35 @@ async function deliverPreparation(preparation, currentSource) {
     teamId: preparation.team_id || '',
     type: 'calendar_change',
   }
+  const emailTargets = [...new Map(emailLinks.map((link) => [normalizeText(link.email).toLowerCase(), link])).values()]
+  const buildEmailMessage = (link) => {
+    const parent = parentById.get(normalizeText(link.auth_user_id))
+    const player = relation(link.players)
+    const html = buildCalendarNotificationHtml({
+      action: changeAction,
+      clubLogoUrl: club.logo_url,
+      clubName: club.name,
+      changes: cancellationReason ? [`Reason: ${cancellationReason}`] : editReview?.changes.map((change) => change.detail) || [],
+      endsAt: presentation.endsAt,
+      eventTitle: presentation.title,
+      eventType: presentation.eventType,
+      location: presentation.location,
+      notes: presentation.notes,
+      parentName: parent?.display_name || parent?.name || 'Parent or guardian',
+      playerName: player?.player_name || 'your player',
+      portalUrl: preparation.source_type === 'match-day'
+        ? `${CALENDAR_NOTIFICATION_PARENT_PORTAL_URL.replace('section=calendar', 'section=matches')}${preparation.change_action === 'deleted' ? '' : `&matchDayId=${encodeURIComponent(preparation.source_id)}`}`
+        : `${CALENDAR_NOTIFICATION_PARENT_PORTAL_URL}${preparation.change_action === 'deleted' ? '' : `&eventId=${encodeURIComponent(preparation.source_id)}${changedResourceDate ? `&occurrenceDate=${encodeURIComponent(changedResourceDate)}` : ''}`}`,
+      startsAt: presentation.startsAt,
+      teamName: notificationTeamName || club.name,
+      themeAccent: club.theme_accent,
+    })
+    return { link, payload: { emailAppRole: 'parent', from: createFromAddress(club.name), html, subject: `${club.name}: ${copy.label}`, to: [link.email] } }
+  }
+  const queueCancellation = preparation.source_type === 'calendar' && changeAction === 'cancelled'
+  const emailQueued = queueCancellation
+    ? await queueCalendarCancellationEmails(supabaseAdmin, preparation, source, emailTargets.map(buildEmailMessage))
+    : 0
   const inbox = await writeParentNotificationInbox({ body: copy.body, client: supabaseAdmin, clubId: preparation.club_id, data: notificationData, intentType: 'calendar_update', parentLinks: appLinks, teamId: preparation.team_id, title })
   const playerDelivery = await sendPlayerResourceNotifications({ client: supabaseAdmin, preparation,
     source, parentLinkIds: eligibleLinks.map(link => link.id), teamName: notificationTeamName })
@@ -576,36 +606,15 @@ async function deliverPreparation(preparation, currentSource) {
   const webPayload = { badge: '/icons/favicon-48.png', body: copy.body, icon: '/icons/icon-192.png', tag: `calendar-change-${preparation.id}`, title, url: eventUrl }
   const webResults = configureWebPush() ? await Promise.all((subscriptions || []).map((subscription) => sendWebPush(subscription, webPayload))) : []
 
-  const emailTargets = [...new Map(emailLinks.map((link) => [normalizeText(link.email).toLowerCase(), link])).values()]
-  const emailResults = await Promise.allSettled(emailTargets.map(async (link) => {
-    const parent = parentById.get(normalizeText(link.auth_user_id))
-    const player = relation(link.players)
-    const html = buildCalendarNotificationHtml({
-      action: changeAction,
-      clubLogoUrl: club.logo_url,
-      clubName: club.name,
-      changes: cancellationReason ? [`Reason: ${cancellationReason}`] : editReview?.changes.map((change) => change.detail) || [],
-      endsAt: presentation.endsAt,
-      eventTitle: presentation.title,
-      eventType: presentation.eventType,
-      location: presentation.location,
-      notes: presentation.notes,
-      parentName: parent?.display_name || parent?.name || 'Parent or guardian',
-      playerName: player?.player_name || 'your player',
-      portalUrl: preparation.source_type === 'match-day'
-        ? `${CALENDAR_NOTIFICATION_PARENT_PORTAL_URL.replace('section=calendar', 'section=matches')}${preparation.change_action === 'deleted' ? '' : `&matchDayId=${encodeURIComponent(preparation.source_id)}`}`
-        : `${CALENDAR_NOTIFICATION_PARENT_PORTAL_URL}${preparation.change_action === 'deleted' ? '' : `&eventId=${encodeURIComponent(preparation.source_id)}${changedResourceDate ? `&occurrenceDate=${encodeURIComponent(changedResourceDate)}` : ''}`}`,
-      startsAt: presentation.startsAt,
-      teamName: notificationTeamName || club.name,
-      themeAccent: club.theme_accent,
-    })
-    return sendEmail({ emailAppRole: 'parent', from: createFromAddress(club.name), html, subject: `${club.name}: ${copy.label}`, to: [link.email] }, {
+  const emailResults = queueCancellation ? [] : await Promise.allSettled(emailTargets.map(async (link) =>
+    sendEmail(buildEmailMessage(link).payload, {
       context: { actorId: preparation.actor_user_id, clubId: preparation.club_id, emailType: 'calendar_change', targetEntityId: preparation.source_id, targetEntityType: preparation.source_type, teamId: preparation.team_id },
       idempotencyKey: `calendar-change/${preparation.id}/${link.id}`,
-    })
-  }))
+    }),
+  ))
   return {
     ...playerDelivery,
+    emailQueued,
     emailFailed: emailResults.filter((result) => result.status === 'rejected').length,
     emailSent: emailResults.filter((result) => result.status === 'fulfilled').length,
     inbox: inbox.inserted,
