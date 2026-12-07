@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../../lib/auth.js'
 import { getClubPlanGateUser } from '../../lib/domain/plan-gates.js'
 import { loadTeamBrandingDisplay } from '../../lib/team-branding-display.js'
+import { readCompletedMatchMinutes } from '../../lib/matchday-player-stats.js'
 import { supabase } from '../../lib/supabase-client.js'
 import {
   downloadCompletedReportCsv,
@@ -20,10 +21,13 @@ export function CompletedMatchReportExportActions({ audience = 'parent', match }
     setErrorMessage('')
     try {
       if (format === 'pdf') {
-        const planContext = await getClubPlanGateUser({ user, clubId: match.clubId || match.club_id })
+        const [planContext, matchMinutes] = await Promise.all([
+          getClubPlanGateUser({ user, clubId: match.clubId || match.club_id }),
+          audience === 'staff' ? readCompletedMatchMinutes(match) : null,
+        ])
         const accessContext = await loadTeamBrandingDisplay(supabase, { ...planContext,
           clubId: match.clubId || match.club_id, teamId: match.teamId || match.team_id })
-        await downloadCompletedReportPdf(match, { audience, accessContext })
+        await downloadCompletedReportPdf({ ...match, matchMinutes }, { audience, accessContext })
       }
       else downloadCompletedReportCsv(match, { audience })
     } catch (error) {

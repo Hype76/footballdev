@@ -17,6 +17,7 @@ test('player profile defaults safely and exposes every focused workspace route',
   assert.equal(normalizePlayerProfileSection('records'), 'records')
   assert.deepEqual(playerProfileSections.map((section) => section.key), [
     'overview',
+    'stats',
     'development',
     'details',
     'communication',

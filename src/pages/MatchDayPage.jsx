@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ConfirmModal } from '../components/ui/ConfirmModal.jsx'
 import { NoticeBanner } from '../components/ui/NoticeBanner.jsx'
+import { MatchMinutesPanel } from '../components/match-day/MatchMinutesPanel.jsx'
 import { CompletedMatchEventReport } from '../components/match-day/CompletedMatchEventReport.jsx'
 import { CompletedMatchReportExportActions } from '../components/match-day/CompletedMatchReportExportActions.jsx'
 import { MatchDayWakeLockControl } from '../components/match-day/MatchDayWakeLockControl.jsx'
@@ -5829,6 +5830,9 @@ function MatchDayCard({
           role="tabpanel"
           className="flex flex-col gap-4 bg-white px-4 py-4 sm:px-5"
         >
+          {workspaceSection === 'minutes' ? (
+            <MatchMinutesPanel key={match.id} match={match} now={now} canEdit={allowFixtureManagement} />
+          ) : null}
           {workspaceSection === 'overview' ? <div>
             <MatchDayReadinessPanel match={match} />
           </div> : null}

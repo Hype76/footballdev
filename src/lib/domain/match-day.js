@@ -234,6 +234,9 @@ function normalizeMatchDayEvent(row) {
       ? false
       : Boolean(recordedTeamSide),
     minute: row.minute ?? null,
+    scorerPlayerId: row.scorer_player_id ?? row.scorerPlayerId ?? '',
+    assistPlayerId: row.assist_player_id ?? row.assistPlayerId ?? '',
+    participantIdentityVersion: row.participant_identity_version ?? row.participantIdentityVersion ?? null,
     scorerName: normalizeText(row.scorer_name ?? row.scorerName),
     scorerInitials: normalizeText(row.scorer_initials ?? row.scorerInitials),
     scorerShirtNumber: normalizeText(row.scorer_shirt_number ?? row.scorerShirtNumber),

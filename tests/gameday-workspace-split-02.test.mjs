@@ -17,6 +17,7 @@ test('workspace sections normalize invalid and missing deep links safely', () =>
     'squad',
     'overview',
     'timeline',
+    'minutes',
     'transport',
   ])
   assert.equal(normalizeMatchDayWorkspaceSection('roles'), 'roles')
