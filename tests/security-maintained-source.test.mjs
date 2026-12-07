@@ -32,7 +32,7 @@ function responses() {
   for (const source of Object.values(record.sourceRevisions)) map.set(`https://api.github.com/repos/${source.repository}/pulls/${source.number}`, {
     head: { sha: source.headSha }, base: { sha: source.baseSha }, state: source.state, merged: source.merged,
   })
-  for (const target of record.targets) map.set('https://registry.npmjs.org/' + target.name + '/latest', { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity } })
+  for (const target of record.targets.filter(item => item.mode !== 'reviewed-compatibility')) map.set('https://registry.npmjs.org/' + target.name + '/latest', { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity } })
   const picomatch = record.picomatchSourceRepair
   map.set('https://registry.npmjs.org/picomatch/latest', { name: 'picomatch', version: picomatch.publishedLatest.version, dist: { integrity: picomatch.publishedLatest.registryIntegrity }, gitHead: picomatch.publishedLatest.gitHead })
   for (const version of Object.values(picomatch.versions)) {
@@ -96,7 +96,7 @@ test('every upstream verification makes fresh advisory, revision and published-p
     const result = await verifyUpstream(record, payload, request)
     assert.equal(result.receipts.length, map.size)
     assert.equal(result.receipts.filter(item => item.type === 'registry').length, 5)
-    assert.equal(result.receipts.filter(item => item.type === 'registry-target').length, 1)
+    assert.equal(result.receipts.filter(item => item.type === 'registry-target').length, 2)
   }
   assert.equal(seen.length, map.size * 2)
   for (const url of map.keys()) assert.equal(seen.filter(item => item === url).length, 2)
@@ -197,7 +197,7 @@ test('Netlify transport requires protected approval and bounded complete receipt
 })
 test('Netlify cannot build or deploy after provisioning or maintained verification fails', () => {
   const env = { NETLIFY: 'true', CONTEXT: 'production', COMMIT_REF: '1'.repeat(40), ...transport(Buffer.from('{"transportOnly":true}')) }
-  for (const failure of ['security:provision', 'scripts/security-maintained-release-gate.mjs']) {
+  for (const failure of ['ci', 'security:provision', 'scripts/security-maintained-release-gate.mjs']) {
     const calls = []
     assert.throws(() => runNetlifyBuild(process.cwd(), env, (command, args) => {
       calls.push(args)
@@ -222,4 +222,5 @@ test('mobile and Netlify release entry points require the maintained gate', () =
   const config = fs.readFileSync('netlify.toml', 'utf8')
   assert.equal((config.match(/command = "npx --yes --package=npm@11\.7\.0 -- node scripts\/security-netlify-build\.mjs"/g) || []).length, 3)
   assert.match(config, /NPM_VERSION = "11\.7\.0"/)
+  assert.match(config, /NPM_FLAGS = "--include=optional --ignore-scripts --no-save"/)
 })

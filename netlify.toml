@@ -7,7 +7,8 @@
   ENABLE_DEVELOPMENT_PDF = "false"
   NODE_VERSION = "22.17.0"
   NPM_VERSION = "11.7.0"
-  NPM_FLAGS = "--include=optional --ignore-scripts"
+  # Keep the lockfile intact during Netlify dependency setup. The build installs from it with npm ci.
+  NPM_FLAGS = "--include=optional --ignore-scripts --no-save"
   VITE_ENABLE_DEVELOPMENT_PDF = "false"
   VITE_PAYMENTS_DISABLED = "true"
 
