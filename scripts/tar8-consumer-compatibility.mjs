@@ -111,9 +111,9 @@ export async function verifyTar8CompatibilityUpstream(root, get) {
   const latestTar = await get('https://registry.npmjs.org/tar/latest')
   // Review the latest publication independently of the exact installed archive engine.
   assert.equal(latestTar.name, 'tar')
-  assert.equal(latestTar.version, '8.1.2', 'New official tar release requires fresh compatibility review')
-  assert.equal(latestTar.dist.integrity, 'sha512-yzdgDKPqRFlEYBtTJVP91hT2zyTwadRzAALlGccmGhNYucV2iJyShQLTdSAh/YY9efLmjNjkktsvAwhVg6Sifw==', 'Official tar latest artifact drift')
-  assert.equal(latestTar.gitHead, '1e78680fac299f98e2024bd6ee8e98143ca4b6d9', 'Official tar latest revision drift')
+  assert.equal(latestTar.version, '8.1.4', 'New official tar release requires fresh compatibility review')
+  assert.equal(latestTar.dist.integrity, 'sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==', 'Official tar latest artifact drift')
+  assert.equal(latestTar.gitHead, 'd24cffe7fe3d557125836d1cf328f76dd7d3e5f2', 'Official tar latest revision drift')
   receipts.push({ type: 'compatibility-latest', name: 'tar', version: latestTar.version, integrity: latestTar.dist.integrity })
   return receipts
 }

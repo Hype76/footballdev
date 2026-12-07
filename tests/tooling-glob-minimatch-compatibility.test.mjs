@@ -109,7 +109,7 @@ function applyApprovedXmlParserDelta(pkg, lock) {
 
 function applyApprovedRouterAndToolingPatches(pkg, lock, scope) {
   const artifacts = [
-    ['cross-spawn', '7.0.6', '7.1.0', '/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw=='],
+    ['cross-spawn', '7.0.6', '7.1.1', '5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA=='],
   ]
   if (scope === '.') {
     artifacts.push(
