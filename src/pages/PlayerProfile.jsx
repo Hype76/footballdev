@@ -9,6 +9,7 @@ import { PlayerMergeAssessments } from '../components/players/PlayerMergeAssessm
 import { PlayerOverview } from '../components/players/PlayerOverview.jsx'
 import { PlayerProfileActions } from '../components/players/PlayerProfileActions.jsx'
 import { PlayerProfileModals } from '../components/players/PlayerProfileModals.jsx'
+import { PlayerMatchStats } from '../components/players/PlayerMatchStats.jsx'
 import { PlayerProfileWorkspaceNav } from '../components/players/PlayerProfileWorkspaceNav.jsx'
 import { PlayerProgressionCharts } from '../components/players/PlayerProgressionCharts.jsx'
 import { EliteDevelopmentCharts } from '../components/players/EliteDevelopmentCharts.jsx'
@@ -165,17 +166,20 @@ function PlayerProfileWorkspace() {
   const routeTeamId = String(searchParams.get('teamId') ?? '').trim()
   const activeProfileSection = normalizePlayerProfileSection(searchParams.get('view'))
   const activeProfilePanel = normalizePlayerProfilePanel(activeProfileSection, searchParams.get('panel'))
+  const scopedRouteTeamId = getPlayerProfileTeamScope({ routeTeamId, user })
+  const canViewMatchStats = !isDemoAccount && canUseUiFeature(user, CAPABILITIES.matchDay, {
+    teamId: scopedRouteTeamId || user?.activeTeamId,
+  })
   const isSavedPlayerProfileRoute = isSavedPlayerProfileSource(profileSource)
   const shouldLoadSavedPlayerById = Boolean(routePlayerId && isSavedPlayerProfileRoute)
   useEffect(() => {
-    if (canViewDevelopment || activeProfileSection !== 'development') return
+    if ((activeProfileSection !== 'development' || canViewDevelopment) && (activeProfileSection !== 'stats' || canViewMatchStats)) return
     const nextParams = new URLSearchParams(searchParams)
     nextParams.delete('view')
     nextParams.delete('panel')
     setSearchParams(nextParams, { replace: true })
-  }, [activeProfileSection, canViewDevelopment, searchParams, setSearchParams])
+  }, [activeProfileSection, canViewDevelopment, canViewMatchStats, searchParams, setSearchParams])
   const activeTeamScope = user?.activeTeamId || user?.activeTeamName || 'all'
-  const scopedRouteTeamId = getPlayerProfileTeamScope({ routeTeamId, user })
   const expectedProfileSection = getExpectedPlayerProfileSection(profileSource)
   const cacheKey = user
     ? `player:${user.id}:${user.clubId || 'platform'}:${activeTeamScope}:${routePlayerName}:${profileSource || 'name'}:${routePlayerId || 'no-id'}:${scopedRouteTeamId || 'no-team'}`
@@ -2060,9 +2064,19 @@ function PlayerProfileWorkspace() {
         activePanel={activeProfilePanel}
         activeSection={activeProfileSection}
         canViewDevelopment={canViewDevelopment}
+        canViewMatchStats={canViewMatchStats}
         onPanelChange={handleProfilePanelChange}
         onSectionChange={handleProfileSectionChange}
       />
+
+      {canViewMatchStats && activeProfileSection === 'stats' ? (
+        <PlayerMatchStats
+          key={JSON.stringify([user.clubId, primaryPlayer?.teamId, primaryPlayer?.id])}
+          clubId={user.clubId}
+          playerId={primaryPlayer?.id}
+          teamId={primaryPlayer?.teamId}
+        />
+      ) : null}
 
       {activeProfileSection === 'overview' ? (
         <PlayerOverview

@@ -1115,6 +1115,50 @@ test('optional starting squad saves the pitch snapshot, rejects other teams and 
   await assert.rejects(rpc('public.submit_match_day_starting_squad($1,$2,$3)', [matchId, created.board.id, changed.board.current_version_id]), /starting_squad_match_already_started/)
 })
 
+test('staff can correct a completed lineup with version checks and strict team or fixture scope', async () => {
+  await resetActor()
+  await db.exec(`
+    alter table public.players add column archived_at timestamptz;
+    create function public.can_use_plan_feature(uuid, text) returns boolean language sql stable as $$ select true $$;
+    create table public.match_day_player_squad_decisions(match_day_id uuid, player_id uuid, status text);
+    create table public.match_day_events(match_day_id uuid, team_side text, event_type text, is_own_goal boolean, voided_at timestamptz, event_status text, scorer_player_id uuid, assist_player_id uuid);
+  `)
+  await db.exec(await readFile(new URL('../supabase/migrations/20261207131500_match_day_lineup_corrections.sql', import.meta.url), 'utf8'))
+  const matchId = '50000000-0000-4000-8000-000000000001'
+  const original = (await db.query('select player_ids, board_id, submitted_at::text from public.match_day_starting_squads where match_day_id=$1', [matchId])).rows[0]
+  await db.query("update public.match_days set timer_status='full_time',status='full_time' where id=$1", [matchId])
+
+  const save = (ids, revision = original.submitted_at) => rpc('public.save_match_day_starting_lineup($1,$2,$3)', [matchId, ids, revision])
+  for (const blocked of [IDS.parent, IDS.coachB, IDS.revokedCoach]) {
+    await setActor(blocked)
+    await assert.rejects(save([IDS.playerA1]), /starting_squad_match_forbidden/)
+    assert.equal((await db.query('select * from public.match_day_starting_squads')).rows.length, 0)
+  }
+
+  await setActor(IDS.coach)
+  await assert.rejects(save([IDS.playerB1]), /starting_squad_player_forbidden/)
+  await assert.rejects(save([IDS.playerA1, IDS.playerA1]), /starting_squad_selection_invalid/)
+  await assert.rejects(save([null]), /starting_squad_selection_invalid/)
+  const updated = (await save([IDS.playerA1])).rows[0].result
+  assert.deepEqual(updated.player_ids, [IDS.playerA1])
+  await assert.rejects(save([IDS.playerA2]), /starting_squad_lineup_changed/)
+  const corrected = (await save([IDS.playerA1, IDS.playerA2], updated.submitted_at)).rows[0].result
+  assert.deepEqual(corrected.player_ids, [IDS.playerA1, IDS.playerA2])
+
+  await resetActor()
+  const stored = (await db.query('select board_id,board_version_id from public.match_day_starting_squads where match_day_id=$1', [matchId])).rows[0]
+  assert.deepEqual(stored, { board_id: null, board_version_id: null })
+  const originalBoard = (await db.query('select current_version_id from public.formation_boards where id=$1', [original.board_id])).rows[0]
+  await setActor(IDS.coach)
+  await assert.rejects(rpc('public.submit_match_day_starting_squad($1,$2,$3)', [
+    matchId, original.board_id, originalBoard.current_version_id,
+  ]), /starting_squad_match_already_started/)
+  const finalLineup = (await db.query('select player_ids from public.match_day_starting_squads where match_day_id=$1', [matchId])).rows[0]
+  assert.deepEqual(finalLineup.player_ids, [IDS.playerA1, IDS.playerA2])
+  await resetActor()
+  await db.query("update public.match_days set timer_status='running',status='live' where id=$1", [matchId])
+})
+
 test('club shirts follow saved versions, duplicate and restore, exports and authorised Parent plans', async () => {
   await resetActor()
   const kitSchema = await readFile(new URL('../supabase/migrations/20260910103719_club_kit_artwork.sql', import.meta.url), 'utf8')

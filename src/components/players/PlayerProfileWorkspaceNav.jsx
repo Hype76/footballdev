@@ -1,13 +1,17 @@
 import { playerProfilePanels, playerProfileSections } from '../../lib/player-profile-workspace.js'
 
-export function PlayerProfileWorkspaceNav({ activePanel, activeSection, canViewDevelopment = true, onPanelChange, onSectionChange }) {
+export function PlayerProfileWorkspaceNav({ activePanel, activeSection, canViewDevelopment = true, canViewMatchStats = true, onPanelChange, onSectionChange }) {
   const panels = playerProfilePanels[activeSection] || []
+  const sections = playerProfileSections.filter(section => (
+    (section.key !== 'development' || canViewDevelopment) && (section.key !== 'stats' || canViewMatchStats)
+  ))
+  const desktopColumns = { 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-6' }
 
   return (
     <div className="space-y-3">
       <nav aria-label="Player profile sections" className="rounded-lg border border-[var(--border-color)] bg-[var(--panel-bg)] p-2 shadow-sm shadow-black/10">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-          {playerProfileSections.filter((section) => canViewDevelopment || section.key !== 'development').map((section) => {
+        <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${desktopColumns[sections.length]}`}>
+          {sections.map((section) => {
             const isActive = section.key === activeSection
             return (
               <button

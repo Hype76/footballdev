@@ -1,3 +1,4 @@
+import { matchMinutesMessages } from './matchday-player-stats-model.js'
 import { formatUkDate } from './date-format.js'
 import {
   buildCompletedMatchEventPresentation,
@@ -416,6 +417,7 @@ function buildPdfReportModel(match = {}, { audience = 'parent', branding } = {})
       { label: 'Substitutions', value: String(summary.activeSubstitutions.length) },
     ],
     sections,
+    matchMinutes: safeAudience === 'staff' ? match.matchMinutes : null,
     staffNotes: safeAudience === 'staff' ? getFinalReportNotes(match) : '',
   }
 }
@@ -835,6 +837,37 @@ function addPdfReportSection(layout, section) {
   layout.cursor += 8
 }
 
+function addPdfMatchMinutes(layout, minutes) {
+  const { rows, status } = minutes
+  if (status !== 'recorded' || !rows.length) {
+    addPdfReportSection(layout, {
+      title: 'Match minutes',
+      emptyLabel: matchMinutesMessages[status] || 'No players were recorded.',
+      items: [],
+    })
+    return
+  }
+
+  ensurePdfSpace(layout, 65)
+  addPdfSectionTitle(layout, 'Match minutes', rows.length)
+  for (const row of rows) {
+    const name = row.starts ? `${row.name} (starter)` : row.name
+    const lineCount = wrapText(name, 70).length
+    const rowHeight = 12 + lineCount * 12
+    if (ensurePdfSpace(layout, rowHeight)) addPdfSectionTitle(layout, 'Match minutes', rows.length, true)
+    addWrappedPdfText(layout.page, name, {
+      x: PDF_MARGIN + 8, top: layout.cursor + 6, width: 380, size: 10, lineHeight: 12, colour: '#101828',
+    })
+    addPdfText(layout.page, row.minutes === null ? 'Unavailable' : `${row.minutes} min`, {
+      x: PDF_PAGE_WIDTH - PDF_MARGIN - 95, top: layout.cursor + 6, width: 87,
+      align: 'right', size: 10, bold: true, colour: '#101828',
+    })
+    layout.cursor += rowHeight
+    addPdfRect(layout.page, { x: PDF_MARGIN, top: layout.cursor, width: PDF_PAGE_WIDTH - PDF_MARGIN * 2, height: 1, fill: '#d7e5dc' })
+  }
+  layout.cursor += 12
+}
+
 function addPdfCoachNotes(layout, notes) {
   if (!notes) return
   const noteLines = wrapText(notes, 78)
@@ -865,6 +898,7 @@ function buildPdfPages(model) {
   const layout = createPdfLayout(model.branding)
   addPdfScoreboard(layout, model)
   addPdfMetrics(layout, model.metrics)
+  if (model.matchMinutes) addPdfMatchMinutes(layout, model.matchMinutes)
   model.sections.forEach((section) => addPdfReportSection(layout, section))
   addPdfCoachNotes(layout, model.staffNotes)
   return layout.pages

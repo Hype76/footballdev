@@ -1,5 +1,6 @@
 export const playerProfileSections = [
   { key: 'overview', label: 'Overview', description: 'Scores and recent movement' },
+  { key: 'stats', label: 'Match stats', description: 'Season totals and match minutes' },
   { key: 'development', label: 'Development', description: 'Progression and specialist trends' },
   { key: 'details', label: 'Details', description: 'Player data and profile actions' },
   { key: 'communication', label: 'Communication', description: 'Resources and linked chat' },

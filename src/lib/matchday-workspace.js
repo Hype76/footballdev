@@ -3,6 +3,7 @@ export const MATCH_DAY_WORKSPACE_SECTIONS = [
   { id: 'squad', label: 'Players and availability' },
   { id: 'overview', label: 'Match details' },
   { id: 'timeline', label: 'Timeline and notes' },
+  { id: 'minutes', label: 'Match minutes' },
   { id: 'transport', label: 'Transport' },
 ]
 

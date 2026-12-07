@@ -9,6 +9,11 @@ await mkdir(output, { recursive: true })
 const entry = `
   import React from 'react';
   import { createRoot } from 'react-dom/client';
+  import { MemoryRouter } from 'react-router-dom';
+  import { MatchMinutesPanel } from '/src/components/match-day/MatchMinutesPanel.jsx';
+  import { MatchDayWorkspaceTabs } from '/src/components/match-day/MatchDayWorkspaceTabs.jsx';
+  import { PlayerMatchStats } from '/src/components/players/PlayerMatchStats.jsx';
+  import { PlayerProfileWorkspaceNav } from '/src/components/players/PlayerProfileWorkspaceNav.jsx';
   import { FinalMatchReportPanel, MatchTimelinePanel, SubstitutionCorrectionModal } from '/src/pages/MatchDayPage.jsx';
   import { AuthProvider } from '/src/lib/auth.js';
   import { normalizeMatchDay } from '/src/lib/domain/match-day.js';
@@ -39,6 +44,32 @@ const entry = `
     status:{tone,message:tone==='error'?'Report could not be saved.':'Final match report saved.'}
   })));
   window.renderReport();
+  window.renderMinutes = () => {
+    function FixtureWorkspace() {
+      const [section, setSection] = React.useState('timeline');
+      return React.createElement(React.Fragment, null,
+        React.createElement(MatchDayWorkspaceTabs, { activeSection: section, onChange: setSection }),
+        React.createElement('div', { id: 'game-day-workspace-' + section, role: 'tabpanel', style: { padding: 12 } },
+          section === 'minutes' && React.createElement(MatchMinutesPanel, {
+            match: { ...match, status: 'full_time', timerElapsedSeconds: 70 * 60, events: [
+              {eventType:'substitution', teamSide:'club', minute:25, scorerPlayerId:'player-a', assistPlayerId:'player-b'},
+              {eventType:'substitution', teamSide:'club', minute:55, scorerPlayerId:'player-b', assistPlayerId:'player-a'},
+            ] }, canEdit: true,
+          })));
+    }
+    root.render(React.createElement(FixtureWorkspace));
+  };
+  window.renderPlayerStats = () => {
+    function ProfileWorkspace() {
+      const [section, setSection] = React.useState('overview');
+      return React.createElement(React.Fragment, null,
+        React.createElement(PlayerProfileWorkspaceNav, { activeSection: section, onSectionChange: setSection }),
+        section === 'stats' && React.createElement(MemoryRouter, null, React.createElement(PlayerMatchStats, {
+          clubId: 'test-club', teamId: 'test-team', playerId: 'player-a',
+        })));
+    }
+    root.render(React.createElement(ProfileWorkspace));
+  };
   window.renderSubstitution = (allowed = true) => {
     function TimelineTest() {
       const substitution = match.events.find(event => event.id === 'sub');
@@ -122,8 +153,78 @@ try {
   await page.getByRole('button', {name:'Undo event'}).waitFor()
   await page.getByRole('button', {name:'Correct',exact:true}).waitFor({state:'detached'})
   assert.equal(await page.getByRole('button', {name:'Correct',exact:true}).count(), 0)
+  const players = [
+    { id: 'player-a', player_name: 'Alex Player' },
+    { id: 'player-b', player_name: 'Taylor Player' },
+    { id: 'player-c', player_name: 'Jamie Player' },
+  ]
+  let lineup = null
+  let lineupReads = 0
+  let saves = 0
+  await page.route('http://fixture.supabase.test/rest/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname.split('/').at(-1)
+    let data = []
+    if (path === 'players') data = players
+    if (path === 'match_days') data = [{ id: 'theme-fixture', status: 'full_time', opponent: 'Test Opponent',
+      match_date: '2026-09-05', timer_elapsed_seconds: 70 * 60 }]
+    if (path === 'match_day_events') data = [
+      { match_day_id:'theme-fixture', event_type:'substitution', team_side:'club', minute:25, scorer_player_id:'player-a', assist_player_id:'player-b' },
+      { match_day_id:'theme-fixture', event_type:'substitution', team_side:'club', minute:55, scorer_player_id:'player-b', assist_player_id:'player-a' },
+      { match_day_id:'theme-fixture', event_type:'goal', team_side:'club', minute:59, scorer_player_id:'player-a' },
+    ]
+    if (path === 'match_day_starting_squads') {
+      lineupReads += 1
+      data = lineup ? [lineup] : []
+    }
+    if (path === 'save_match_day_starting_lineup') {
+      const request = route.request().postDataJSON()
+      assert.equal(request.target_match_day_id, 'theme-fixture')
+      assert.equal(request.expected_submitted_at, lineup?.submitted_at ?? null)
+      saves += 1
+      lineup = { match_day_id: 'theme-fixture', player_ids: request.starting_player_ids, submitted_at: `2026-09-05T20:00:0${saves}Z` }
+      data = lineup
+    }
+    await route.fulfill({ json: data })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.renderMinutes())
+  await page.getByRole('tab', { name: 'Match minutes' }).click()
+  await page.getByText('Submit a starting lineup to calculate match minutes.').waitFor()
+  await page.getByRole('button', { name: 'Submit starting lineup' }).click()
+  await page.getByRole('checkbox', { name: 'Alex Player' }).check()
+  await page.getByRole('button', { name: 'Save starting lineup' }).click()
+  const alex = page.getByRole('row', { name: /Alex Player/ })
+  await alex.getByText('40', { exact: true }).waitFor()
+  const taylor = page.getByRole('row', { name: /Taylor Player/ })
+  await taylor.getByText('30', { exact: true }).waitFor()
+
+  await page.getByRole('button', { name: 'Edit starting lineup' }).click()
+  await page.getByRole('checkbox', { name: 'Jamie Player' }).check()
+  await page.getByRole('button', { name: 'Save starting lineup' }).click()
+  await page.getByRole('row', { name: /Jamie Player/ }).getByText('70', { exact: true }).waitFor()
+  assert.equal(saves, 2)
+  await page.screenshot({ path: `${output}/match-minutes-390.png` })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const readsBeforeProfile = lineupReads
+  await page.evaluate(() => window.renderPlayerStats())
+  await page.getByRole('button', { name: /Overview/ }).waitFor()
+  assert.equal(lineupReads, readsBeforeProfile)
+  await page.getByRole('button', { name: /Match stats/ }).click()
+  const profile = page.getByRole('region', { name: 'Player match stats' })
+  const fixture = profile.getByRole('row', { name: /Test Opponent/ })
+  await fixture.getByText('40', { exact: true }).waitFor()
+  assert.equal(await fixture.getByRole('link').getAttribute('href'), '/match-day?fixture=theme-fixture&section=minutes')
+  await fixture.getByText('1', { exact: true }).waitFor()
+  await page.mouse.move(1270, 870)
+  await page.screenshot({ path: `${output}/player-match-stats-1280.png` })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.screenshot({ path: `${output}/player-match-stats-390.png` })
   assert.deepEqual(errors, [])
   console.log('PASS: real Final Match Report and all five expanded sections meet 4.5:1 text contrast in light/dark themes at desktop/mobile widths, including notes, exports, errors and voided events.')
+  console.log('PASS: completed lineup submission and correction, rolling match minutes and selected player season stats at desktop and mobile widths.')
 } finally {
   await browser.close()
   await server.close()
