@@ -62,6 +62,7 @@ const ICONS = Object.freeze({
   'notification.status-on': 'notifications',
   'panel.formation': 'grid-view',
   'panel.live': 'sensors',
+  'panel.minutes': 'timer',
   'panel.overview': 'info-outline',
   'panel.report': 'description',
   'panel.shootout': 'gps-fixed',

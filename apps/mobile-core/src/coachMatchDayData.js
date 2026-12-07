@@ -480,6 +480,16 @@ export async function syncCoachMatchDayCommand(user, command, baseMatch) {
   return { ...normalizeCoachMatchDay({ ...mergeMatchDayCommandSnapshot(baseMatch, result), events }), isHydrated: baseMatch.isHydrated }
 }
 
+export async function resetCoachMatchDayStart(user, match) {
+  await prepareMutation(user, match)
+  await rpc('reset_coach_match_day_start', {
+    target_match_day_id: match.id,
+    target_team_id: user.activeTeamId,
+    expected_updated_at: match.updatedAt,
+  })
+  return getCoachMatchDayDetail(user, match.id)
+}
+
 export async function runCoachMatchDayTimerAction(user, match, action) {
   await prepareMutation(user, match)
   const value = normalize(action)

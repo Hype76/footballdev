@@ -1043,6 +1043,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const [evaluationDetailScope, setEvaluationDetailScope] = useState(null)
   const [profileSections, setProfileSections] = useState({ contacts: false, notes: false, stats: false, details: false })
   const [profileStats, setProfileStats] = useState(null)
+  const [statsFixtureLimit, setStatsFixtureLimit] = useState(8)
   const [error, setError] = useState('')
   const [cacheWarning, setCacheWarning] = useState('')
   const [form, setForm] = useState(null)
@@ -1067,6 +1068,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const playerPolicy = getCoachPlayerMutationPolicy({ context, player: detail?.player })
   const policy = stale || detailStale || detail?.partial ? { ...playerPolicy, canCreate: false, canEdit: false } : playerPolicy
   const statsPlayerId = detail?.player?.id
+  useEffect(() => { setStatsFixtureLimit(8) }, [statsPlayerId])
   const matchStats = profileStats && profileStats.playerId === statsPlayerId ? profileStats.value : null
   useEffect(() => {
     if (!profileSections.stats || !statsPlayerId || deniedDetails.current.has(`playerDetail:${statsPlayerId}`)) return undefined
@@ -1438,10 +1440,22 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
             {profileSections.stats ? <>
             {matchStats?.season ? <>
               <Text style={styles.meta}>{formatFootballSeasonLabel(matchStats.season)}</Text>
-              <View style={styles.filterRow}>
-                {[['Matchday squad', matchStats.matchdaySquad], ['Goals', matchStats.goals], ['Assists', matchStats.assists], ['POM', matchStats.playerOfTheMatch], ...(matchStats.playingTimeMatches ? [['Recorded playing time', `${matchStats.playingMinutes} min`]] : [])].map(([label, value]) => <View key={label} style={styles.profileStat}><Text style={styles.cardTitle}>{value ?? 'Not available'}</Text><Text style={styles.meta}>{label}</Text></View>)}
-              </View>
-              <Text style={styles.body}>Matchday squad counts completed matches where this player was selected. Goals and assists come from saved scoring records. Playing time appears for completed matches with a submitted starting squad and identified substitutions.</Text>
+              {[
+                ['Matchday squad', matchStats.matchdaySquad],
+                ...(matchStats.appearances == null ? [] : [['Recorded appearances', matchStats.appearances]]),
+                ['Recorded minutes', matchStats.playingMinutes],
+                ['Goals', matchStats.goals], ['Assists', matchStats.assists], ['POM', matchStats.playerOfTheMatch],
+                ...(matchStats.yellowCards == null ? [] : [['Yellow cards', matchStats.yellowCards], ['Red cards', matchStats.redCards]]),
+              ].map(([label, value]) => <View key={label} style={[styles.profileSectionButton, { paddingVertical: 6 }]}><Text style={styles.body}>{label}</Text><Text style={styles.profileSectionTitle}>{value ?? 'Unavailable'}</Text></View>)}
+              {matchStats.appearances > matchStats.playingTimeMatches ? <Text style={styles.meta}>Minutes available for {matchStats.playingTimeMatches} of {matchStats.appearances} recorded appearances.</Text> : null}
+              {matchStats.fixtures?.slice(0, statsFixtureLimit).map(fixture => <Pressable key={fixture.id} accessibilityRole="button"
+                accessibilityHint="Opens Match minutes" onPress={() => onNavigate('matchday', { fixtureId: fixture.id, intent: 'match-minutes' })}
+                style={[styles.profileSection, { paddingVertical: 8 }]}>
+                <View style={styles.profileSectionButton}><Text style={[styles.profileSectionTitle, { flex: 1 }]}>{fixture.opponent || 'Opponent'}</Text><Text style={styles.body}>{fixture.seconds === null ? 'Minutes unavailable' : `${Math.round(fixture.seconds / 60)} min`}</Text></View>
+                <Text style={styles.meta}>{fixture.date ? fixture.date.split('-').reverse().join(':') + ' | ' : ''}{fixture.starts ? 'Started' : fixture.appeared ? 'Played' : fixture.seconds === 0 ? 'Unused' : 'Appearance unconfirmed'}</Text>
+                <Text style={styles.meta}>Goals {fixture.goals} | Assists {fixture.assists} | Yellow {fixture.yellowCards} | Red {fixture.redCards}</Text>
+              </Pressable>)}
+              {matchStats.fixtures?.length > statsFixtureLimit ? <Pressable accessibilityRole="button" onPress={() => setStatsFixtureLimit(value => value + 8)} style={styles.profileSectionButton}><Text style={styles.profileSectionTitle}>Show more fixtures</Text></Pressable> : null}
             </> : <Text style={styles.body}>{profileStats?.error || (profileStats?.loading ? 'Loading match stats...' : 'No match stats available yet.')}</Text>}
             </> : null}
           </View>

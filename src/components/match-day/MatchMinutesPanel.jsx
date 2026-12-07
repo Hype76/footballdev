@@ -112,8 +112,9 @@ export function MatchMinutesPanel({ match, now, canEdit }) {
             <p className="py-1 text-sm" aria-live="polite">{draft.length} selected. Choose up to 11.</p>
             <div className="divide-y divide-[var(--border-color)]">
               {editorPlayers.map(player => (
-                <label key={player.id} className="flex min-h-11 items-center gap-3 px-1 text-sm">
+                <label key={player.id} className="grid min-h-11 grid-cols-[1.5rem_minmax(0,1fr)] items-center justify-items-start gap-2 px-1 text-left text-sm">
                   <input
+                    className="!m-0 !h-4 !w-4 !min-w-0 justify-self-start"
                     checked={draft.includes(player.id)}
                     disabled={!draft.includes(player.id) && draft.length >= 11}
                     onChange={event => {
@@ -122,7 +123,7 @@ export function MatchMinutesPanel({ match, now, canEdit }) {
                     }}
                     type="checkbox"
                   />
-                  {player.name || 'Player name unavailable'}
+                  <span className="min-w-0">{player.name || 'Player name unavailable'}</span>
                 </label>
               ))}
             </div>

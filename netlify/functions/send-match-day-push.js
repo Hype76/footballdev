@@ -294,7 +294,7 @@ async function revokeMobileDeviceTokens(deviceTokens) {
   }
 }
 
-async function sendToSubscription(subscription, payload) {
+async function sendToSubscription(subscription, payload, ttl = 14400) {
   try {
     await webpush.sendNotification(
       {
@@ -305,7 +305,7 @@ async function sendToSubscription(subscription, payload) {
         },
       },
       JSON.stringify(payload),
-      { timeout: 10000, urgency: 'high', TTL: 14400 },
+      { timeout: 10000, urgency: 'high', TTL: ttl },
     )
 
     return { sent: true }
@@ -470,10 +470,10 @@ export async function deliverMatchDayNotification({ match, type, eventId = '', n
       ? checkpoint
         ? (await deliverCheckpointedTargets(subscriptions, {
           channel: 'web', keyFor: subscription => subscription.id, checkpoint,
-          send: subscription => sendToSubscription(subscription, payload),
+          send: subscription => sendToSubscription(subscription, payload, notificationCopy.ttl),
           isComplete: result => result.sent || result.revoked,
         })).flatMap(entry => entry.status === 'rejected' ? [{ sent: false }] : entry.value ? [entry.value] : [])
-        : await Promise.all(subscriptions.map((subscription) => sendToSubscription(subscription, payload)))
+        : await Promise.all(subscriptions.map((subscription) => sendToSubscription(subscription, payload, notificationCopy.ttl)))
       : []
     const sent = results.filter((result) => result.sent).length
     const revoked = results.filter((result) => result.revoked).length
@@ -533,8 +533,8 @@ export async function deliverMatchDayNotification({ match, type, eventId = '', n
   const adultPlayers = await sendAdultPlayerShootoutNotifications({
     client: supabaseAdmin, match, notificationCopy, eventId, checkpoint,
   })
-  // The database queue retries this independently if the immediate update fails.
-  await deliverLiveMatchChange(match.id, {
+  // The database queue retries live changes independently if the immediate update fails.
+  if (notificationCopy.notificationType !== 'scorer_kickoff_reminder') await deliverLiveMatchChange(match.id, {
     client: supabaseAdmin,
     provider: {
       teamId: process.env.LIVE_ACTIVITY_APPLE_TEAM_ID,
