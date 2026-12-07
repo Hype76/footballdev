@@ -107,9 +107,20 @@ function applyApprovedXmlParserDelta(pkg, lock) {
   })
 }
 
+function removeLegacyGlobPackages(packages, scope) {
+  const common = ['node_modules/fs.realpath', 'node_modules/inflight', 'node_modules/path-is-absolute', 'node_modules/rimraf/node_modules/glob']
+  const additional = scope === '.'
+    ? ['node_modules/exceljs/node_modules/glob']
+    : ['node_modules/@react-native/codegen/node_modules/glob', 'node_modules/react-native/node_modules/glob', 'node_modules/once', 'node_modules/wrappy']
+  for (const file of [...common, ...additional]) {
+    assert.ok(packages[file], 'Expected removable glob dependency: ' + file)
+    delete packages[file]
+  }
+}
+
 function applyApprovedRouterAndToolingPatches(pkg, lock, scope) {
   const artifacts = [
-    ['cross-spawn', '7.0.6', '7.1.0', '/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw=='],
+    ['cross-spawn', '7.0.6', '7.1.1', '5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA=='],
   ]
   if (scope === '.') {
     artifacts.push(
@@ -240,7 +251,9 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     const { overrides: oldOverrides, ...oldPackage } = before
     const { overrides, ...newPackage } = current
     assert.deepEqual(newPackage, oldPackage, `${scope} direct dependencies and scripts match the exact mobile feature additions`)
-    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.10', 'glob@>=9.0.0 <=14.0.1': '15.0.0', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    delete oldOverrides['glob@>=9.0.0 <=14.0.1']
+    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.10', glob: '15.0.2', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    removeLegacyGlobPackages(previousLock.packages, scope)
     const oldLock = previousLock.packages
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
     for (const file of new Set([...Object.keys(oldLock), ...Object.keys(newLock)])) {
@@ -286,17 +299,19 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     }
     applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
     oldPackage.overrides.minimatch = '11.0.10'
-    oldPackage.overrides['glob@>=9.0.0 <=14.0.1'] = '15.0.0'
+    delete oldPackage.overrides['glob@>=9.0.0 <=14.0.1']
+    oldPackage.overrides.glob = '15.0.2'
     assert.deepEqual(newPackage, oldPackage)
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
     assert.ok(oldLock.packages['node_modules/path-scurry/node_modules/lru-cache'])
     delete oldLock.packages['node_modules/path-scurry/node_modules/lru-cache']
+    removeLegacyGlobPackages(oldLock.packages, scope)
     assert.deepEqual(Object.keys(newLock.packages).sort(), Object.keys(oldLock.packages).sort(), `${scope}: dependency set changed`)
     for (const [name, entry] of Object.entries(newLock.packages)) {
       if (!changedPackages.has(name)) assert.deepEqual(entry, oldLock.packages[name], `${scope}: unrelated dependency changed at ${name}`)
-      if (name.endsWith('/glob')) assert.ok(['7.2.3', '15.0.0'].includes(entry.version), `${scope}: affected glob version at ${name}`)
+      if (name.endsWith('/glob')) assert.equal(entry.version, '15.0.2', `${scope}: affected glob version at ${name}`)
     }
-    assert.equal(newLock.packages['node_modules/glob'].version, '15.0.0')
+    assert.equal(newLock.packages['node_modules/glob'].version, '15.0.2')
     assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.10')
     assert.equal(newLock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.0')
   }
@@ -317,19 +332,12 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
       const options = { cwd: fixture, nodir: true, ignore: ['**/*.test.js'] }
       for (const [relative, pkg] of modules) {
         const glob = require(path.resolve(root, scope, relative))
-        if (pkg.version === '7.2.3') {
-          assert.equal(typeof glob, 'function', 'Legacy callback consumers keep glob 7')
-          assert.deepEqual(normalize(glob.sync('src/**/*.js', options)), expectedFiles)
-          const files = await new Promise((resolve, reject) => glob('src/**/*.js', options, (error, result) => error ? reject(error) : resolve(result)))
-          assert.deepEqual(normalize(files), expectedFiles)
-        } else {
-          assert.equal(pkg.version, '15.0.0', 'Modern glob entrypoints must use the official fixed release')
-          assert.deepEqual(normalize(glob.globSync('src/**/*.js', options)), expectedFiles)
-          assert.deepEqual(normalize(await glob.glob('src/**/*.js', options)), expectedFiles)
-          const controller = new AbortController()
-          controller.abort(new Error('Fixture walk cancelled'))
-          await assert.rejects(glob.glob('src/**/*.js', { ...options, signal: controller.signal }), /cancelled/)
-        }
+        assert.equal(pkg.version, '15.0.2', 'All consumers must use the official fixed release')
+        assert.deepEqual(normalize(glob.globSync('src/**/*.js', options)), expectedFiles)
+        assert.deepEqual(normalize(await glob.glob('src/**/*.js', options)), expectedFiles)
+        const controller = new AbortController()
+        controller.abort(new Error('Fixture walk cancelled'))
+        await assert.rejects(glob.glob('src/**/*.js', { ...options, signal: controller.signal }), /cancelled/)
       }
       const minimatch = require('minimatch')
       assert.equal(require('minimatch/package.json').version, '11.0.10')
@@ -378,7 +386,7 @@ test('the installed ESLint flat-configuration dependency supports its public ESM
   assert.equal(config.isFileIgnored(path.join(root, 'src', 'index.js')), false)
 })
 
-test('glob 15.0.0 and minimatch 11.0.10 change only the reviewed entries in each lock graph', () => {
+test('glob 15.0.2 and minimatch 11.0.10 change only the reviewed entries in each lock graph', () => {
   const candidate = '10d0e739f0ae06fb4577cde6931e00f9b8a56ef8'
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
@@ -386,8 +394,8 @@ test('glob 15.0.0 and minimatch 11.0.10 change only the reviewed entries in each
     const after = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
     applyApprovedRouterAndToolingPatches(null, before, scope)
     const reviewed = after.packages['node_modules/glob']
-    assert.equal(reviewed.version, '15.0.0')
-    assert.equal(reviewed.integrity, 'sha512-tiRK5MxAsWTadBLU7T3r2hanLM785BdqH9cfQ9wSTQNU+yULR5gTNiHjB1jpp88qIbX1U+rdrCUXhNv9A2G91g==')
+    assert.equal(reviewed.version, '15.0.2')
+    assert.equal(reviewed.integrity, 'sha512-/1BMdVXr0J+N1dQKcx8Nj7gHaJxXNAGwlqzrXigELQiILxcVpA40s7UhFB42DBafzHnqOZTPJ955/Gf308xKjA==')
     assert.equal(before.packages['node_modules/glob'].version, '14.0.5')
     before.packages['node_modules/glob'] = reviewed
     const previousScurry = before.packages['node_modules/path-scurry']
@@ -417,6 +425,7 @@ test('glob 15.0.0 and minimatch 11.0.10 change only the reviewed entries in each
     }
     if (scope === 'apps/coach-mobile') applyApprovedCoachPdfCodecs(null, before)
     applyApprovedSecurityRefresh(null, before, scope)
+    removeLegacyGlobPackages(before.packages, scope)
     assert.deepEqual(after, before, `${scope}: only the exact qualified dependency changes are permitted`)
   }
 })

@@ -1,4 +1,4 @@
-import { expandCancelledParentSeries } from '../lib/parent-cancelled-series.js'
+import { expandInvitedParentCalendarSeries } from '../lib/parent-cancelled-series.js'
 import { VenueDirectionsLinks } from '../components/club-settings/VenueDirectionsLinks.jsx'
 import { FanIcon } from '../components/parent-portal/FanIcon.jsx'
 import { ClubKitDisplay } from '../components/club-settings/ClubKitDisplay.jsx'
@@ -2466,7 +2466,7 @@ function buildParentCalendarEvents({ childName = '', invitationEvents = [], matc
   )
   const sharedEventIds = new Set(sharedCalendarEvents.map((event) => String(event.id)))
 
-  const sharedEvents = expandCancelledParentSeries(sharedCalendarEvents)
+  const sharedEvents = expandInvitedParentCalendarSeries(sharedCalendarEvents)
     .map((event) => {
       const invitationGroup = invitationGroupsByEventId.get(String(event.id))
 
@@ -2488,7 +2488,9 @@ function buildParentCalendarEvents({ childName = '', invitationEvents = [], matc
         teamName: event.teamName || invitationGroup?.teamName || '',
         childId: invitationGroup?.childId || '',
         childName: invitationGroup?.childName || childName || 'Linked player',
-        invitations: invitationGroup?.invitations || [],
+        invitations: (invitationGroup?.invitations || []).filter(invitation =>
+          !event.occurrenceKey || invitation.invitationType !== 'training_attendance'
+          || toDateOnly(invitation.eventStart) === event.occurrenceKey),
         editable: false,
         data: event,
       }

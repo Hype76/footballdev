@@ -330,6 +330,8 @@ export function normalizeCoachCalendarEvent(row, sourceType = 'calendar_event') 
     notesPinned: row.notes_pinned === true || row.notesPinned === true,
     parentAudience: normalizeKey(row.parent_audience ?? row.parentAudience) || 'none',
     parentVisible: row.parent_visible === true || row.parentVisible === true,
+    pausedOccurrenceReasons: row.paused_occurrence_reasons ?? row.pausedOccurrenceReasons ?? {},
+    deletedOccurrenceDates: row.deleted_occurrence_dates ?? row.deletedOccurrenceDates ?? [],
     recurrenceFrequency: normalizeKey(row.recurrence_frequency ?? row.recurrenceFrequency) || 'none',
     recurrenceUntil: normalize(row.recurrence_until ?? row.recurrenceUntil),
     occurrenceDate: normalize(row.occurrence_date ?? row.occurrenceDate) || sourceCalendarDate || dateParts?.date || normalize(startsAt).slice(0, 10),
@@ -362,8 +364,9 @@ function expandCoachCalendarEventOccurrences(event, availabilityByEventId = {}, 
     recurrenceUntil: event.recurrenceUntil,
     ...recurrenceWindow,
   })
-  if (occurrenceDates.length === 0) return []
-  if (occurrenceDates.length === 1 && occurrenceDates[0] === event.calendarDate) {
+  const dates = occurrenceDates.filter(date => !event.deletedOccurrenceDates.includes(date) || event.pausedOccurrenceReasons[date])
+  if (dates.length === 0) return []
+  if (dates.length === 1 && dates[0] === event.calendarDate && !event.pausedOccurrenceReasons[event.calendarDate]) {
     return [Object.freeze({
       ...event,
       availabilitySummary: availabilityByEventId[`${event.sourceId}:${event.calendarDate}`] || availabilityByEventId[event.sourceId] || event.availabilitySummary,
@@ -374,7 +377,7 @@ function expandCoachCalendarEventOccurrences(event, availabilityByEventId = {}, 
   const startParts = londonParts(event.seriesStartsAt)
   const endParts = londonParts(event.seriesEndsAt)
   const crossesMidnight = Boolean(startParts?.date && endParts?.date && endParts.date > startParts.date)
-  return occurrenceDates.map((occurrenceDate) => {
+  return dates.map((occurrenceDate) => {
     let startsAt = event.startsAt
     let endsAt = event.endsAt
     try {
@@ -386,6 +389,8 @@ function expandCoachCalendarEventOccurrences(event, availabilityByEventId = {}, 
     }
     return Object.freeze({
       ...event,
+      ...(event.status !== 'cancelled' && event.pausedOccurrenceReasons[occurrenceDate]
+        ? { status: 'cancelled', pauseReason: event.pausedOccurrenceReasons[occurrenceDate] } : {}),
       availabilitySummary: availabilityByEventId[`${event.sourceId}:${occurrenceDate}`] || null,
       calendarDate: occurrenceDate,
       id: `${event.id}:${occurrenceDate}`,
@@ -524,6 +529,8 @@ export function getCoachCalendarMutationPolicy({ context, event = null } = {}) {
   return Object.freeze({
     canCreate: canMutate && Boolean(context?.teamId || context?.role === 'admin'),
     canEdit: canMutate && !['cancelled', 'deleted'].includes(event?.status) && (!inherited || context?.role === 'admin') && event?.sourceType !== 'match_day' && event?.sourceType !== 'assessment_session',
+    canRestore: canMutate && event?.sourceType === 'calendar_event' && event.status === 'cancelled'
+      && Boolean(event.cancelledAt) && !event.pauseReason && event.canEdit !== false && (!inherited || context?.role === 'admin'),
     communicationsMode: 'disabled_test_sink',
     onlineRequired: true,
   })

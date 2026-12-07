@@ -114,5 +114,55 @@ test('calendar cancellation RPCs preserve parent scope and include ongoing recur
     assert.equal((await db.query(invitedQuery)).rows.length, 0)
     await db.exec("update training_availability_request_players set player_id = '00000000-0000-0000-0000-000000000005'; select set_config('test.uid','00000000-0000-0000-0000-000000000099',false)")
     assert.equal((await db.query(invitedQuery)).rows.length, 0)
+    await db.exec(`
+      alter table calendar_events add column updated_at timestamptz default now(), add column updated_by uuid;
+      alter table calendar_event_invites add column team_id uuid;
+      alter table training_availability_requests add column sent_at timestamptz, add column send_at timestamptz default now(),
+        add column setting_id uuid, add column locked_at timestamptz;
+      alter table training_availability_request_players add column email_sent_at timestamptz;
+      create table event_player_occurrence_exclusions(calendar_event_id uuid, player_id uuid, club_id uuid, team_id uuid, scope text, effective_from_date date);
+      create function public.is_calendar_event_player_excluded_internal(uuid, uuid, date) returns boolean language sql as $$select false$$;
+      create table training_availability_processor_work(work_key text primary key, work_type text, club_id uuid, team_id uuid,
+        setting_id uuid, request_id uuid, due_at timestamptz, state text, revision int, claim_owner uuid, claimed_at timestamptz,
+        claim_expires_at timestamptz, completed_at timestamptz, last_error_code text);
+      create function public.get_own_coach_offline_resource(uuid,uuid,text,text) returns jsonb language sql as
+        $$select to_jsonb('recurrence_until,deleted_occurrence_dates,created_at,updated_at'::text)$$;
+      create function public.test_calendar_updated_at() returns trigger language plpgsql as $$
+      begin new.updated_at := now(); return new; end $$;
+      create trigger test_calendar_updated_at before update on calendar_events for each row execute function test_calendar_updated_at();
+      grant usage on schema auth, app_private to authenticated;
+      grant select, update on calendar_events to authenticated;
+      alter table calendar_events enable row level security;
+      create policy test_select on calendar_events for select to authenticated using (true);
+      create policy test_edit on calendar_events for update to authenticated using
+        (auth.uid() = '00000000-0000-0000-0000-000000000098');
+      update calendar_events set cancelled_at = null, starts_at = (current_date + 1)::timestamp + interval '18 hours',
+        recurrence_until = current_date + 22, deleted_occurrence_dates = '{}'::date[];
+      update training_availability_requests set status = 'pending', setting_id = '00000000-0000-0000-0000-000000000015';
+      update training_availability_request_players set status = 'pending';
+      insert into calendar_event_invites (calendar_event_id, club_id, team_id, parent_link_id, player_id, invite_status)
+        select id, club_id, team_id, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'active' from calendar_events;
+      update calendar_events set cancelled_at = now();
+    `)
+    const recovery = await readFile(new URL('../supabase/migrations/20261207105837_calendar_and_operational_recovery.sql', import.meta.url), 'utf8')
+    await db.exec(recovery.split('-- section: parent-contact')[0])
+    await db.exec('update calendar_events set cancelled_at = null, cancellation_reason = null')
+    assert.equal((await db.query('select status from training_availability_requests')).rows[0].status, 'pending')
+    assert.equal((await db.query('select status from training_availability_request_players')).rows[0].status, 'pending')
+    assert.equal((await db.query('select state from training_availability_processor_work')).rows[0].state, 'pending')
+
+    const activeSeries = "select * from get_parent_portal_calendar_series('00000000-0000-0000-0000-000000000001') as series"
+    assert.equal((await db.query(activeSeries)).rows.length, 0, 'A different signed-in account cannot read the series')
+    await db.exec("select set_config('test.uid','00000000-0000-0000-0000-000000000002',false); set role authenticated")
+    assert.equal((await db.query(activeSeries)).rows.length, 1, 'Invited Parent sees the series before the availability request sends')
+    const pause = "select paused_occurrence_reasons from pause_calendar_series('00000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000003', current_date + 1, current_date + 8, $1)"
+    await assert.rejects(db.query(pause, ['Pitch closed']), /repeat series/)
+    await db.exec("select set_config('test.uid','00000000-0000-0000-0000-000000000098',false)")
+    await assert.rejects(db.query(pause, [' ']), /date range and a reason/)
+    const paused = (await db.query(pause, ['  Pitch closed  '])).rows[0].paused_occurrence_reasons
+    assert.deepEqual(Object.values(paused), ['Pitch closed', 'Pitch closed'])
+    await db.exec('reset role')
+    assert.equal((await db.query('select status from training_availability_requests')).rows[0].status, 'cancelled')
+    assert.equal((await db.query('select invite_status from calendar_event_invites')).rows[0].invite_status, 'active')
   } finally { await db.close() }
 })

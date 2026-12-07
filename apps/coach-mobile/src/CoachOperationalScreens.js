@@ -32,6 +32,7 @@ import {
 } from '../../mobile-core/src/coachCalendarCore'
 import {
   cancelCoachCalendarEvent,
+  changeCoachCalendarSeriesState,
   commitCoachCalendarChangeNotification,
   deleteCoachCalendarEvent,
   getCoachCalendarResources,
@@ -355,6 +356,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
   const [selected, setSelected] = useState(null)
   const [cancellationReason, setCancellationReason] = useState('')
   const [cancellingEvent, setCancellingEvent] = useState(false)
+  const [pauseForm, setPauseForm] = useState(null)
   const [selectedDate, setSelectedDate] = useState('')
   const [focusedEventId, setFocusedEventId] = useState('')
   const handledTarget = useRef(null)
@@ -766,6 +768,24 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
     }
   }
 
+  const saveSeriesState = async (pause) => {
+    if (!selected || saving || stale || user.isOfflineProfile) return
+    setSaving(true)
+    setError('')
+    try {
+      await changeCoachCalendarSeriesState(user, selected, pause)
+      invalidateMobileResource(user, 'coach:calendar')
+      setSelected(null)
+      setPauseForm(null)
+      setSaveConfirmation(pause ? 'The selected dates have been paused.' : 'The original event is back on the Calendar.')
+      await load()
+    } catch (saveError) {
+      setError(message(saveError, 'Calendar event could not be changed.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (resourceEditor) {
     const options = resourceEditor.options.filter((resource) => (
       (resourceCategory === 'all' || String(resource.category || 'general').trim().toLowerCase() === resourceCategory)
@@ -954,11 +974,29 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
         <View key={formatUkDate(group.date, 'Date to be confirmed')} style={styles.stack}>
           <Text style={styles.label}>{formatUkDate(group.date)}</Text>
           {group.events.map((event) => (
-            <Pressable accessibilityRole="button" key={event.id} onPress={() => setSelected(selected?.id === event.id ? null : event)} style={styles.calendarEventRow}>
+            <Pressable accessibilityRole="button" key={event.id} onPress={() => { setPauseForm(null); setSelected(selected?.id === event.id ? null : event) }} style={styles.calendarEventRow}>
               {event.status === 'cancelled' && event.cancellationReason ? <Text style={styles.body}>Reason: {event.cancellationReason}</Text> : null}
-              {event.status === 'cancelled' ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}><MaterialIcons name="cancel" color={palette.danger} size={24} /><Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.danger }]}>CANCELLED</Text></View> : null}
+              {event.pauseReason ? <Text style={styles.body}>Reason: {event.pauseReason}</Text> : null}
+              {event.status === 'cancelled' ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}><MaterialIcons name="cancel" color={palette.danger} size={24} /><Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.danger }]}>{event.pauseReason ? 'PAUSED' : 'CANCELLED'}</Text></View> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><MaterialIcons accessibilityLabel={event.sourceType === 'match_day' || event.eventType === 'match' ? 'Match' : event.eventType === 'training' ? 'Training' : event.sourceType === 'assessment_session' || event.eventType === 'development' ? 'Development' : 'Calendar event'} name={event.sourceType === 'match_day' || event.eventType === 'match' ? 'sports-soccer' : event.eventType === 'training' ? 'fitness-center' : event.sourceType === 'assessment_session' || event.eventType === 'development' ? 'trending-up' : 'event'} size={26} color={palette.accentText} /><Text style={[styles.cardTitle, { flex: 1 }]}>{event.title}</Text></View>
               {selected?.id === event.id ? <PinnedEventNotes notes={event.notes} pinned={event.notesPinned} styles={styles} colors={palette} /> : null}
+              {selected?.id === event.id && !stale && !user.isOfflineProfile ? <>
+                {getCoachCalendarMutationPolicy({ context, event }).canRestore ? (
+                  <Button disabled={saving} label="Restore event" secondary styles={styles} onPress={() => Alert.alert(
+                    'Restore event?', 'Check for overlapping replacements before restoring the original event.',
+                    [{ text: 'Go back', style: 'cancel' }, { text: 'Restore event', onPress: () => void saveSeriesState() }],
+                  )} />
+                ) : null}
+                {['weekly', 'fortnightly', 'monthly'].includes(event.recurrenceFrequency) && event.canEdit !== false && event.sourceType === 'calendar_event' && getCoachCalendarMutationPolicy({ context, event }).canEdit ? (
+                  pauseForm ? <>
+                    <CoachDateTimeField displayUkDate label="Pause from" mode="date" outputFormat="iso" onChange={from => setPauseForm(current => ({ ...current, from }))} styles={styles} value={pauseForm.from} />
+                    <CoachDateTimeField displayUkDate label="Pause through" mode="date" outputFormat="iso" onChange={through => setPauseForm(current => ({ ...current, through }))} styles={styles} value={pauseForm.through} />
+                    <TextInput accessibilityLabel="Reason for pause" placeholder="Reason for pause" placeholderTextColor={palette.textMuted} maxLength={1000} onChangeText={reason => setPauseForm(current => ({ ...current, reason }))} style={styles.input} value={pauseForm.reason} />
+                    <Button label="Pause series" disabled={saving || !pauseForm.from || !pauseForm.through || pauseForm.through < pauseForm.from || !pauseForm.reason.trim()} onPress={() => void saveSeriesState(pauseForm)} styles={styles} />
+                    <Button label="Go back" disabled={saving} onPress={() => setPauseForm(null)} secondary styles={styles} />
+                  </> : <Button label="Pause repeat series" disabled={saving} onPress={() => setPauseForm({ from: event.occurrenceDate, through: event.occurrenceDate, reason: '' })} secondary styles={styles} />
+                ) : null}
+              </> : null}
               <Text style={styles.meta}>{formatCoachCalendarEventDateTime(event)} | {event.eventType} | {event.teamName || context.teamName || 'Club-wide'} | {event.status}</Text>
               {event.sourceType === 'match_day' ? <Text style={styles.meta}>{event.homeAway === 'away' ? 'Away' : 'Home'} fixture | {getMatchDayShirtChoiceLabel(event.shirtChoice)}</Text> : null}
               {event.dateTimeIssue === 'invalid_local_time' ? <Text style={styles.warningText}>Please update this event's time before editing it.</Text> : null}

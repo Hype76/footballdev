@@ -4,6 +4,7 @@ import { upcomingFanSchedule } from '../../../src/lib/fan-schedule.js'
 import { getMatchDayDisplayName } from '../../../src/lib/matchday-display.js'
 import { FAN_GAME_DAY_STATUSES, isFanGameDayMatch } from '../../../src/lib/fan-game-day.js'
 import { attachPlayerEventResources } from './_player-event-resources.js'
+import { buildOccurrences } from './_training-calendar.js'
 
 async function rows(query) {
   const { data, error } = await query
@@ -157,7 +158,7 @@ export async function loadFanSchedule(client, scope, now = new Date(), { feature
       ? rows(client.from('calendar_event_invites').select('calendar_event_id, assessment_session_id').eq('club_id', scope.fan.club_id).eq('player_id', scope.player.id).neq('invite_status', 'cancelled'))
       : [],
     canReadCalendarEvents
-      ? rows(client.from('calendar_events').select('id,title,starts_at,ends_at,location,event_type,parent_visible,parent_audience,team_id,recurrence_frequency,recurrence_until,deleted_occurrence_dates')
+      ? rows(client.from('calendar_events').select('id,title,starts_at,ends_at,location,event_type,parent_visible,parent_audience,team_id,recurrence_frequency,recurrence_until,deleted_occurrence_dates,paused_occurrence_reasons')
         .eq('club_id', scope.fan.club_id).is('cancelled_at', null))
       : [],
     trainingQuery ? rows(trainingQuery) : [],
@@ -175,7 +176,7 @@ export async function loadFanSchedule(client, scope, now = new Date(), { feature
   })
   const allowedEventIds = new Set(allowedEvents.map((event) => event.id))
   const invitedIds = new Set(invitations.map((row) => row.calendar_event_id).filter((id) => allowedEventIds.has(id)))
-  const schedule = buildFanScheduleEvents({ events: allowedEvents, invitedIds, occurrences, exclusions, parent: scope.parent, now, includePast })
+  const schedule = buildFanScheduleEvents({ events: allowedEvents, invitedIds, occurrences, exclusions, parent: scope.parent, now, includePast, showPauses: scope.state?.access_mode === 'player' })
   const assessmentIds = canAssessments ? [...new Set(invitations.map((row) => row.assessment_session_id).filter(Boolean))] : []
   if (assessmentIds.length) {
     const sessions = await rows(client.from('assessment_sessions').select('id,title,session_date,start_time,end_time,location,status').in('id', assessmentIds).eq('club_id', scope.fan.club_id).neq('status', 'cancelled'))
@@ -188,6 +189,7 @@ export async function loadFanSchedule(client, scope, now = new Date(), { feature
     return includeResources ? attachPlayerEventResources(client, scope, visible, { featureAllowed }) : visible
   }
   const visible = upcomingFanSchedule(schedule, now)
+  if (scope.state?.access_mode === 'player') visible.push(...schedule.filter(item => item.show_cancelled))
   return includeResources ? attachPlayerEventResources(client, scope, visible, { featureAllowed }) : visible
 }
 
@@ -214,7 +216,7 @@ export async function loadPlayerAttendance(client, scope, now = new Date(), { fe
   }))
 }
 
-export function buildFanScheduleEvents({ events, invitedIds, occurrences, exclusions, parent, now = new Date(), includePast = false }) {
+export function buildFanScheduleEvents({ events, invitedIds, occurrences, exclusions, parent, now = new Date(), includePast = false, showPauses = false }) {
   const today = getParentProductDateTimeParts(includePast ? new Date(now.getTime() - 90 * 86400000) : now).date
   const horizon = new Date(now.getTime() + 90 * 86400000).toISOString().slice(0, 10)
   const result = new Map()
@@ -225,17 +227,23 @@ export function buildFanScheduleEvents({ events, invitedIds, occurrences, exclus
     const shared = event.event_type !== 'training' && event.parent_visible === true && (event.parent_audience === 'all_club_parents' || (event.parent_audience === 'all_team_parents' && event.team_id === parent.team_id))
     const start = getParentProductDateTimeParts(event.starts_at)
     const end = getParentProductDateTimeParts(event.ends_at)
+    const recurrenceUntil = event.recurrence_until && event.recurrence_until < horizon ? event.recurrence_until : horizon
+    const dates = event.event_type === 'training'
+      ? buildOccurrences({ ...event, recurrence_until: recurrenceUntil, deleted_occurrence_dates: [] }).map(occurrence => occurrence.occurrenceDate)
+      : buildCoachCalendarOccurrenceDates({ date: start.date, recurrenceFrequency: event.recurrence_frequency, recurrenceUntil })
+    const actualDates = new Set(dates)
     if (direct || shared) {
-      const dates = buildCoachCalendarOccurrenceDates({ date: start.date, recurrenceFrequency: event.recurrence_frequency, recurrenceUntil: event.recurrence_until && event.recurrence_until < horizon ? event.recurrence_until : horizon })
       for (const date of dates) {
-        if (date < today || date > horizon || deletedDates.has(date) || excluded(event.id, date)) continue
+        const pauseReason = showPauses && event.paused_occurrence_reasons?.[date]
+        if (date < today || date > horizon || (deletedDates.has(date) && !pauseReason) || excluded(event.id, date)) continue
         const id = `${event.id}:${date}`
-        result.set(id, { id, title: event.title, date, time: start.time, end_time: end.time, location: event.location, event_type: event.event_type })
+        result.set(id, { id, title: event.title, date, time: start.time, end_time: end.time, location: event.location, event_type: event.event_type,
+          ...(pauseReason ? { status: 'cancelled', show_cancelled: true, cancellation_reason: pauseReason } : {}) })
       }
     }
     for (const occurrence of occurrences.filter((o) => o.calendar_event_id === event.id)) {
       const date = occurrence.occurrence_date
-      if (date < today || date > horizon || deletedDates.has(date) || excluded(event.id, date)) continue
+      if (!actualDates.has(date) || date < today || date > horizon || deletedDates.has(date) || excluded(event.id, date)) continue
       const id = `${event.id}:${date}`
       result.set(id, { id, title: event.title, starts_at: occurrence.occurrence_starts_at, ends_at: occurrence.occurrence_ends_at, location: event.location, event_type: event.event_type })
     }

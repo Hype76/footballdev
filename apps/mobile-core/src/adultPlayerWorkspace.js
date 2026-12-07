@@ -52,6 +52,7 @@ export function normalizeAdultCalendarDates(row) {
   return {
     ...row,
     id: occurrence?.[1] || row.id,
+    occurrenceKey: occurrence?.[2],
     starts_at: row.starts_at || (date && row.time ? `${date}T${row.time}` : date),
     ends_at: row.ends_at || (date && row.end_time ? `${date}T${row.end_time}` : ''),
   }

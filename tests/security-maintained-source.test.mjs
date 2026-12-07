@@ -21,8 +21,8 @@ function responses() {
     })
   }
   map.set('https://registry.npmjs.org/tar/latest', {
-    name: 'tar', version: '8.1.2', gitHead: '1e78680fac299f98e2024bd6ee8e98143ca4b6d9',
-    dist: { integrity: 'sha512-yzdgDKPqRFlEYBtTJVP91hT2zyTwadRzAALlGccmGhNYucV2iJyShQLTdSAh/YY9efLmjNjkktsvAwhVg6Sifw==' },
+    name: 'tar', version: '8.1.4', gitHead: 'd24cffe7fe3d557125836d1cf328f76dd7d3e5f2',
+    dist: { integrity: 'sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==' },
   })
   for (const snapshot of payload.advisories) map.set('https://api.github.com/advisories/' + snapshot.ghsaId, {
     ghsa_id: snapshot.ghsaId, cve_id: snapshot.cveId, severity: snapshot.severity,
@@ -32,16 +32,15 @@ function responses() {
   for (const source of Object.values(record.sourceRevisions)) map.set(`https://api.github.com/repos/${source.repository}/pulls/${source.number}`, {
     head: { sha: source.headSha }, base: { sha: source.baseSha }, state: source.state, merged: source.merged,
   })
-  for (const target of record.targets) map.set('https://registry.npmjs.org/' + target.name + '/latest', { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity } })
+  for (const target of record.targets.filter(item => item.mode !== 'reviewed-compatibility')) map.set('https://registry.npmjs.org/' + target.name + '/latest', { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity } })
   const picomatch = record.picomatchSourceRepair
   map.set('https://registry.npmjs.org/picomatch/latest', { name: 'picomatch', version: picomatch.publishedLatest.version, dist: { integrity: picomatch.publishedLatest.registryIntegrity }, gitHead: picomatch.publishedLatest.gitHead })
   for (const version of Object.values(picomatch.versions)) {
     map.set('https://registry.npmjs.org/picomatch/' + version.version, { name: 'picomatch', version: version.version, dist: { integrity: version.registryIntegrity }, gitHead: version.gitHead })
   }
-  map.delete('https://registry.npmjs.org/glob/latest')
-  const glob = record.targets.find(target => target.name === 'glob')
-  map.set('https://registry.npmjs.org/glob/7.2.3', { name: 'glob', version: '7.2.3', dist: { integrity: glob.registryIntegrity }, gitHead: 'c3cd57ae128faa0e9190492acc743bb779ac4054' })
-  map.set('https://registry.npmjs.org/glob', { name: 'glob', versions: Object.fromEntries(record.glob7CompatibilityPublishedVersions.map(version => [version, {}])) })
+  for (const target of record.globConsumerCompatibility) {
+    map.set('https://registry.npmjs.org/rimraf/' + target.version, { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity }, gitHead: target.gitHead })
+  }
   for (const target of Object.values(record.compatibilityUpstream)) map.set('https://registry.npmjs.org/' + target.name + '/latest', { name: target.name, version: target.version, dist: { integrity: target.registryIntegrity }, gitHead: target.gitHead })
   return map
 }
@@ -97,7 +96,7 @@ test('every upstream verification makes fresh advisory, revision and published-p
     const result = await verifyUpstream(record, payload, request)
     assert.equal(result.receipts.length, map.size)
     assert.equal(result.receipts.filter(item => item.type === 'registry').length, 5)
-    assert.equal(result.receipts.filter(item => item.type === 'registry-target').length, 1)
+    assert.equal(result.receipts.filter(item => item.type === 'registry-target').length, 2)
   }
   assert.equal(seen.length, map.size * 2)
   for (const url of map.keys()) assert.equal(seen.filter(item => item === url).length, 2)
@@ -128,11 +127,9 @@ test('changed advisory, upstream patch, published version or registry integrity 
     ['https://registry.npmjs.org/tar/latest', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/deepmerge/latest', value => { value.version = '4.3.2' }],
     ['https://registry.npmjs.org/deepmerge/latest', value => { value.dist.integrity = 'substituted' }],
-    ['https://registry.npmjs.org/glob/7.2.3', value => { value.version = '7.2.2' }],
-    ['https://registry.npmjs.org/glob/7.2.3', value => { value.dist.integrity = 'substituted' }],
-    ['https://registry.npmjs.org/glob/7.2.3', value => { value.gitHead = '0'.repeat(40) }],
-    ['https://registry.npmjs.org/glob', value => { value.versions['7.2.4'] = {} }],
-    ['https://registry.npmjs.org/glob', value => { value.versions['8.1.1'] = {} }],
+    ['https://registry.npmjs.org/rimraf/2.7.1', value => { value.version = '2.7.2' }],
+    ['https://registry.npmjs.org/rimraf/3.0.2', value => { value.dist.integrity = 'substituted' }],
+    ['https://registry.npmjs.org/rimraf/3.0.2', value => { value.gitHead = '0'.repeat(40) }],
     ['https://registry.npmjs.org/glob/latest', value => { value.version = '15.0.1' }],
     ['https://registry.npmjs.org/glob/latest', value => { value.dist.integrity = 'substituted' }],
     ['https://registry.npmjs.org/glob/latest', value => { value.gitHead = '0'.repeat(40) }],
@@ -200,7 +197,7 @@ test('Netlify transport requires protected approval and bounded complete receipt
 })
 test('Netlify cannot build or deploy after provisioning or maintained verification fails', () => {
   const env = { NETLIFY: 'true', CONTEXT: 'production', COMMIT_REF: '1'.repeat(40), ...transport(Buffer.from('{"transportOnly":true}')) }
-  for (const failure of ['security:provision', 'scripts/security-maintained-release-gate.mjs']) {
+  for (const failure of ['ci', 'security:provision', 'scripts/security-maintained-release-gate.mjs']) {
     const calls = []
     assert.throws(() => runNetlifyBuild(process.cwd(), env, (command, args) => {
       calls.push(args)
@@ -225,4 +222,5 @@ test('mobile and Netlify release entry points require the maintained gate', () =
   const config = fs.readFileSync('netlify.toml', 'utf8')
   assert.equal((config.match(/command = "npx --yes --package=npm@11\.7\.0 -- node scripts\/security-netlify-build\.mjs"/g) || []).length, 3)
   assert.match(config, /NPM_VERSION = "11\.7\.0"/)
+  assert.match(config, /NPM_FLAGS = "--include=optional --ignore-scripts --no-save"/)
 })

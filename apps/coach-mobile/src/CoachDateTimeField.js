@@ -1,6 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { useMemo, useState } from 'react'
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { formatUkDate } from '../../../src/lib/date-format.js'
 import { normalizeFixtureTime } from '../../mobile-core/src/fixtureTime.js'
 
 function normalize(value) {
@@ -41,6 +42,7 @@ function formatTimeValue(date) {
 }
 
 export function CoachDateTimeField({
+  displayUkDate = false,
   label,
   minimumDate,
   mode = 'date',
@@ -72,12 +74,13 @@ export function CoachDateTimeField({
     )
   }
 
+  const pickerLabel = displayUkDate && mode === 'date' ? formatUkDate(displayValue, '') : displayValue
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <Pressable
         accessibilityHint={`Opens the native ${mode} picker`}
-        accessibilityLabel={`${label}, ${displayValue || 'not selected'}`}
+        accessibilityLabel={`${label}, ${pickerLabel || 'not selected'}`}
         accessibilityRole="button"
         onPress={() => {
           Keyboard.dismiss()
@@ -86,7 +89,7 @@ export function CoachDateTimeField({
         }}
         style={({ pressed }) => [styles.input, { justifyContent: 'center' }, pressed && { opacity: 0.75 }]}
       >
-        <Text style={styles.inputText}>{displayValue || `Choose ${mode}`}</Text>
+        <Text style={styles.inputText}>{pickerLabel || `Choose ${mode}`}</Text>
       </Pressable>
       {showPicker ? (
         <View style={styles.pickerPanel}>

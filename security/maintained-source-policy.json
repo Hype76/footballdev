@@ -8,16 +8,16 @@
     "proposalSha256": "95f1b5c782335dea22aee6223bbf1426cfe5f2e281dc30e5076f4c7ad0177a91",
     "calendarQualificationExpiry": "2026-10-19T22:59:59Z"
   },
-  "scope": "Three exact source-fixed braces3.0.3 copies, three exact locally corrected deepmerge4.3.1 copies and two unchanged official node-forge1.4.4 copies. Complete package trees, registry integrity, locks and native inputs remain verified. No generic advisory exceptions. Eight exact glob7.2.3 compatibility copies retain callback consumers with official minimatch11.0.4; six official minimatch/glob package trees remain byte-identical to registry artifacts. No new advisory acceptance. Eleven exact picomatch copies receive the separately reviewed repeated-extglob source repair approved by Steve on 17 November 2026. Only GHSA-fc5q-39xc-vjpf at those exact source-fixed copies can be covered.",
+  "scope": "Three exact source-fixed braces3.0.3 copies, three exact locally corrected deepmerge4.3.1 copies and two unchanged official node-forge1.4.4 copies. Complete package trees, registry integrity, locks and native inputs remain verified. No generic advisory exceptions. Three exact rimraf consumer compatibility patches preserve callbacks with the fixed official glob. Six official minimatch and glob package trees remain byte-identical to registry artifacts. No new advisory acceptance. Eleven exact picomatch copies receive the separately reviewed repeated-extglob source repair approved by Steve on 17 November 2026. Only GHSA-fc5q-39xc-vjpf at those exact source-fixed copies can be covered.",
   "controls": [
     "Independent external receipt SHA256 binds exact clean HEAD, record, policy, implementation, native and release preparation identities.",
-    "Every release checks full installed package trees, all sixteen source/security copies and six unchanged official tooling copies, exact registry preimages/postimages, locks and native inputs. Official-maintained copies must remain byte-identical to the reviewed registry tree and receive no local source writes.",
+    "Every release checks full installed package trees, all twenty-two reviewed source and compatibility copies and six unchanged official tooling copies, exact registry preimages/postimages, locks and native inputs. Official-maintained copies must remain byte-identical to the reviewed registry tree and receive no local source writes.",
     "Every release fetches official advisory meaning, exact upstream revision/status and latest published package version/integrity without cached acceptance. Lookup failures block release.",
     "Full raw audits remain visible. Only the pinned braces and deepmerge GHSA roots can be covered by their exact proven source corrections. Official node-forge has no advisory acceptance. Any new or uncovered advisory blocks release. The newly approved picomatch root is covered only after independent exact-source, complete-copy, bounded runtime and consumer compatibility verification.",
     "Runtime, provisioning, source/receipt and invalidation regressions must pass on every mobile release and Netlify build, before publication.",
     "Official published version changes, patch revisions/status, advisory meaning, source/native identity or maintenance-policy changes require fresh review and compatibility checks.",
     "There is no calendar renewal. A passing maintained-fix verification is required for each release; historical temporary approval cannot authorise this mode.",
-    "All eight glob7 compatibility copies and all six fixed official glob/minimatch dependency trees are verified in every release. Compatibility corrections accept no advisory roots."
+    "All three rimraf compatibility copies and all six fixed official glob/minimatch dependency trees are verified in every release. Compatibility corrections accept no advisory roots."
   ],
   "preservedPayloadSha256": "829c5002c6462e3b47df82812a6e2538895146c6946628ceb34f81265b353f34",
   "preservedPatchIdentities": [
@@ -121,7 +121,7 @@
     "The three braces copies remain locally maintained source fixes. The two node-forge copies use the compatible official1.4.4 release without source patches; full registry audits remain mandatory.",
     "Fix ownership and future security maintenance remain necessary. New security evidence can still block releases.",
     "No app feature, publisher path, production data, store binary or handset-acceptance change is approved by this policy.",
-    "Eight glob7.2.3 copies carry a local compatibility correction for the fixed official minimatch11 Matcher API. This is not an official glob7 release or an advisory waiver."
+    "Official glob 15 replaces the old glob 7 package. The three existing rimraf consumers retain their callback and sync entry points through exact reviewed source changes."
   ],
   "securityRequalification": {
     "authorisedOn": "2026-10-23",
@@ -171,88 +171,6 @@
     "officialPatchedReleaseAvailable": false,
     "auditException": false,
     "independentExactSourceAcceptanceRequired": true
-  },
-  "glob7Compatibility": {
-    "purpose": "Use Matcher.pattern and Matcher.test in both glob7 entrypoints while preserving the existing dot and negation branches.",
-    "targets": [
-      {
-        "scope": ".",
-        "packagePath": "node_modules/exceljs/node_modules/glob"
-      },
-      {
-        "scope": ".",
-        "packagePath": "node_modules/rimraf/node_modules/glob"
-      },
-      {
-        "scope": "apps/parent-mobile",
-        "packagePath": "node_modules/@react-native/codegen/node_modules/glob"
-      },
-      {
-        "scope": "apps/parent-mobile",
-        "packagePath": "node_modules/react-native/node_modules/glob"
-      },
-      {
-        "scope": "apps/parent-mobile",
-        "packagePath": "node_modules/rimraf/node_modules/glob"
-      },
-      {
-        "scope": "apps/coach-mobile",
-        "packagePath": "node_modules/@react-native/codegen/node_modules/glob"
-      },
-      {
-        "scope": "apps/coach-mobile",
-        "packagePath": "node_modules/react-native/node_modules/glob"
-      },
-      {
-        "scope": "apps/coach-mobile",
-        "packagePath": "node_modules/rimraf/node_modules/glob"
-      }
-    ],
-    "registryVersion": "7.2.3",
-    "registryIntegrity": "sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==",
-    "originalTreeSha256": "e5934ac4474d9971f8e2ebe25e8073122e5fa05a037ffe4ebbe8d6027a02976b",
-    "patchedTreeSha256": "c88ad563cec6a84b835eda010386afcd6794ee6660db63b389150462cc218d5f",
-    "patchSha256": "0521132b1174bc849cb0c95ef463c84eead81a5b3ecd54369aba7eb1a86a7273",
-    "upstreamLatest": {
-      "glob": {
-        "name": "glob",
-        "version": "15.0.0",
-        "registryIntegrity": "sha512-tiRK5MxAsWTadBLU7T3r2hanLM785BdqH9cfQ9wSTQNU+yULR5gTNiHjB1jpp88qIbX1U+rdrCUXhNv9A2G91g==",
-        "gitHead": "a26e6ed33aa50dcd18e13824784d833f89ea2953"
-      },
-      "minimatch": {
-        "name": "minimatch",
-        "version": "11.0.10",
-        "registryIntegrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
-        "gitHead": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6"
-      }
-    },
-    "advisoryAcceptanceAllowed": false,
-    "independentExactSourceAcceptanceRequired": true,
-    "maintenance": "Every release freshly verifies both target glob7 registry metadata and the exact reviewed latest glob/minimatch versions, integrities and git revisions. Any upstream change blocks until reviewed. Any new glob7 or glob8 publication also blocks until compatibility replacement is reviewed.",
-    "publishedCompatibilityVersions": [
-      "7.0.0",
-      "7.0.1",
-      "7.0.3",
-      "7.0.4",
-      "7.0.5",
-      "7.0.6",
-      "7.1.0",
-      "7.1.1",
-      "7.1.2",
-      "7.1.3",
-      "7.1.4",
-      "7.1.5",
-      "7.1.6",
-      "7.1.7",
-      "7.2.0",
-      "7.2.2",
-      "7.2.3",
-      "8.0.1",
-      "8.0.2",
-      "8.0.3",
-      "8.1.0"
-    ]
   },
   "officialForgeSecurityUpdate": {
     "qualifiedOn": "2026-11-04",
@@ -336,5 +254,60 @@
     "sourceWritesAllowed": false,
     "advisoryAcceptanceAllowed": false,
     "reason": "Official JavaScript security patch with no native dependency or runtime changes."
+  },
+  "globCompatibility": {
+    "purpose": "Use the fixed official glob implementation throughout all three dependency graphs while preserving rimraf callback and sync entry points.",
+    "upstreamLatest": {
+      "glob": {
+        "name": "glob",
+        "version": "15.0.2",
+        "registryIntegrity": "sha512-/1BMdVXr0J+N1dQKcx8Nj7gHaJxXNAGwlqzrXigELQiILxcVpA40s7UhFB42DBafzHnqOZTPJ955/Gf308xKjA==",
+        "gitHead": "cf9b1de4584126b01cfc1514974e787c8e9cf3c5"
+      },
+      "minimatch": {
+        "name": "minimatch",
+        "version": "11.0.10",
+        "registryIntegrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
+        "gitHead": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6"
+      }
+    },
+    "consumers": [
+      {
+        "name": "rimraf",
+        "version": "2.7.1",
+        "gitHead": "bb572746b8791d886f25913dd57d2859b4246ef3",
+        "registryIntegrity": "sha512-uWjbaKIK3T1OSVptzX7Nl6PvQ3qAGtKEtVRjRuazjfL3Bx5eI409VZSqgND+4UNnmzLVdPj9FqFJNPqBZFve4w==",
+        "originalTreeSha256": "69ab910e6ebb6dff9fbf7ae19dc2bc802982825e30d5daec7b0825b01d54e81c",
+        "patchedTreeSha256": "b95bb30a9b4cb678f1277a20252b7829d97e0e1edecd77837d65281753f30222",
+        "files": [
+          {
+            "path": "rimraf.js",
+            "originalSha256": "39b8a308a9d3fecc1b80fb0284b1c9574cc2d9a9a02b18f0961e323d1d5cb72c",
+            "patchedSha256": "03cf7211066cb6dc51e1afcdabb2886286bda3485a6c18bd429c5de3eb1346c7",
+            "originalBytes": 9225,
+            "patchedBytes": 9490
+          }
+        ]
+      },
+      {
+        "name": "rimraf",
+        "version": "3.0.2",
+        "gitHead": "8c10fb8d685d5cc35708e0ffc4dac9ec5dd5b444",
+        "registryIntegrity": "sha512-JZkJMZkAGFFPP2YqXZXPbMlMBgsxzE8ILs4lMIX/2o0L9UBw9O/Y3o6wFw/i9YLapcUJWwqbi3kdxIPdC62TIA==",
+        "originalTreeSha256": "a12716d3f4adf2a19ed15869f506afff40756d2fabb367cb722397d4c4a46aec",
+        "patchedTreeSha256": "016fb6fb5864210f747b60d2c4409b76bf5ad7b8ffd0bbc5ba021bd37c45a3ad",
+        "files": [
+          {
+            "path": "rimraf.js",
+            "originalSha256": "c9db3ffef2ac43cd93b4284147cdd4bfb264eec0ad1a3e69109bc0371b128ee7",
+            "patchedSha256": "2d7cfe68c434b1c84d765afe4790ac7407b131238e72b3dc3548c6810a7bd334",
+            "originalBytes": 8866,
+            "patchedBytes": 9131
+          }
+        ]
+      }
+    ],
+    "advisoryAcceptanceAllowed": false,
+    "independentExactSourceAcceptanceRequired": true
   }
 }

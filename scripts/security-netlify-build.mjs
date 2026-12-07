@@ -31,6 +31,7 @@ export function runNetlifyBuild(root, env = process.env, run = execFileSync) {
   run('git', ['fetch', '--no-tags', 'origin', '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd'], { ...options, stdio: 'inherit' })
   const buildEnv = { ...env, FOOTBALL_REVIEW_RECEIPT_BASE64: bytes.toString('base64') }
   const buildOptions = { cwd: root, env: buildEnv, stdio: 'inherit', shell: process.platform === 'win32' }
+  run('npm', ['ci', '--include=optional', '--ignore-scripts', '--no-audit', '--no-fund'], buildOptions)
   run('npm', ['run', 'security:provision', '--', '--install-mobile'], buildOptions)
   run(process.execPath, ['scripts/security-maintained-release-gate.mjs'], { ...buildOptions, shell: false })
   run('npm', ['run', 'build:live'], buildOptions)

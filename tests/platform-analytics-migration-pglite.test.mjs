@@ -43,6 +43,10 @@ const workspaceRollupPerformanceMigration = await readFile(
   new URL('../supabase/migrations/20260824112045_platform_analytics_workspace_rollup_performance.sql', import.meta.url),
   'utf8',
 )
+const recoveryMigration = await readFile(
+  new URL('../supabase/migrations/20261207105837_calendar_and_operational_recovery.sql', import.meta.url),
+  'utf8',
+)
 
 const IDS = Object.freeze({
   club: '10000000-0000-4000-8000-000000000001',
@@ -173,6 +177,7 @@ async function createDatabase() {
   // not need to be replayed against the corrected source in this fresh schema.
   await db.exec(metricAuthorityIntegrityMigration)
   await db.exec(workspaceRollupPerformanceMigration)
+  await db.exec(recoveryMigration.split('-- section: platform-analytics')[1])
   return db
 }
 
