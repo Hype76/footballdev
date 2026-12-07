@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { buildMatchMinutes, matchMinutesMessages, matchLineupParticipants, needsLegacyMatchParticipants } from '../../../src/lib/matchday-player-stats-model.js'
+import { buildMatchMinutes, describeMatchMinutesIssue, matchLineupParticipants, needsLegacyMatchParticipants } from '../../../src/lib/matchday-player-stats-model.js'
 import { readCoachMatchLineup, readCoachMatchLineupPlayers, saveCoachStartingLineup } from '../../mobile-core/src/coachMatchMinutesData'
 
 export function CoachMatchMinutesPanel({ match, players, user, canEdit, offline, buttonComponent, styles, palette }) {
@@ -72,6 +72,7 @@ export function CoachMatchMinutesPanel({ match, players, user, canEdit, offline,
     return () => clearInterval(timer)
   }, [lineup, match.timerStatus, offline])
   const report = useMemo(() => buildMatchMinutes(match, lineup, roster, Math.max(now, Date.now())), [lineup, match, roster, now])
+  const hasMinutes = report.status === 'recorded'
   const hasEdit = canEdit && !offline && !['cancelled', 'postponed'].includes(match.status)
   const onAction = async (type, work) => {
     if (operation.current || !hasEdit) return
@@ -132,7 +133,7 @@ export function CoachMatchMinutesPanel({ match, players, user, canEdit, offline,
         {error ? <Button compact secondary disabled={Boolean(stage) || offline} label="Reload lineup" onPress={reload} styles={styles} /> : null}
       </View>
     </> : !loading && (lineup || !error) ? <>
-      {!offline || lineup ? <Text style={styles.body}>{report.status === 'recorded' ? (report.completed ? 'Player minutes' : 'Minutes so far') : matchMinutesMessages[report.status]}</Text> : null}
+      {!offline || lineup ? <Text accessibilityLiveRegion="polite" style={styles.body}>{hasMinutes ? (report.completed ? 'Player minutes' : 'Minutes so far') : describeMatchMinutesIssue(report)}</Text> : null}
       {hasEdit ? <Button compact secondary disabled={Boolean(stage)} label={stage === 'edit' ? 'Loading players...' : lineup ? 'Edit starting lineup' : 'Submit starting lineup'}
         onPress={() => void onAction('edit', () => readCoachMatchLineupPlayers(user, match, lineup, { includeTeam: true }))} styles={styles} /> : null}
       {lineup ? report.rows.map(player => <View key={player.id} style={row}>
@@ -140,7 +141,7 @@ export function CoachMatchMinutesPanel({ match, players, user, canEdit, offline,
           <Text style={styles.body}>{player.name}</Text>
           {player.starts ? <Text style={styles.meta}>Started</Text> : null}
         </View>
-        <Text style={styles.fieldLabel}>{player.minutes === null ? 'Unavailable' : `${player.minutes} min`}</Text>
+        {hasMinutes ? <Text style={styles.fieldLabel}>{player.minutes === null ? 'Playing time not recorded' : `${player.minutes} min`}</Text> : null}
       </View>) : null}
     </> : null}
   </View>

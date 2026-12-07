@@ -709,6 +709,21 @@ try {
     assert.equal(await page.evaluate(()=>window.lineupRequests),1);
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('minutesLineup')).player_ids),['squad-a']);
     console.log('PASS accidental match start resets to Ready and the lineup loads only when Match minutes opens.');
+    await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('server'));
+      localStorage.setItem('server', JSON.stringify({
+        ...saved, status: 'full_time', concludedAt: '2026-12-07T15:00:00Z', timerElapsedSeconds: 4500,
+        events: [{ id: 'sub-43', eventType: 'substitution', teamSide: 'club', minute: 43,
+          scorerPlayerId: 'squad-b', assistPlayerId: 'squad-a' }],
+      }));
+      localStorage.setItem('minutesLineup', JSON.stringify({ player_ids: ['squad-a', 'squad-b'] }));
+    });
+    await mount();
+    await page.getByRole('button',{name:'More match options'}).click();
+    await page.getByRole('button',{name:'Match minutes',exact:true}).click();
+    await page.getByText('At 43 min, Squad Alex was recorded as coming on but was already on the pitch. Check the starting lineup and substitutions.',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Unavailable',{exact:true}).count(),0);
+    console.log('PASS Coach displays a specific Match minutes reason once, beside the lineup action.');
     if (process.argv.length === 2) await verifyTabResume()
   }
 } finally {await browser.close()}

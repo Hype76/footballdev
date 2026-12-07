@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildMatchMinutes, buildPlayerMatchStatsRows } from '../src/lib/matchday-player-stats-model.js'
+import { buildMatchMinutes, buildPlayerMatchStatsRows, describeMatchMinutesIssue } from '../src/lib/matchday-player-stats-model.js'
 import { buildCompletedReportPdf } from '../src/lib/matchday-report-export.js'
 
 const roster = [{ id: 'a', name: 'Player Alpha' }, { id: 'b', name: 'Player Bravo' }, { id: 'c', name: 'Player Charlie' }]
@@ -32,6 +32,24 @@ test('a historical lineup correction recalculates time or flags a conflict', () 
   assert.equal(buildMatchMinutes(match, { player_ids: ['b'] }, roster).status, 'lineup-conflict')
   assert.deepEqual(mins(buildMatchMinutes(match, { player_ids: ['a', 'c'] }, roster)),
     [['a', 45, true], ['b', 25, false], ['c', 70, true]])
+})
+
+test('match minutes explain the first substitution conflict and distinguish missing event details', () => {
+  const repeatEntry = buildMatchMinutes({ ...fixture, events: [
+    substitution(21, 'a', 'd'),
+    substitution(41, 'b', 'a'),
+    substitution(43, 'd', 'a'),
+  ] }, { player_ids: ['a', 'b'] }, roster)
+  assert.equal(repeatEntry.status, 'lineup-conflict')
+  assert.equal(describeMatchMinutesIssue(repeatEntry),
+    'At 43 min, Player Alpha was recorded as coming on but was already on the pitch. Check the starting lineup and substitutions.')
+  assert.ok(repeatEntry.rows.every(row => row.minutes === null))
+
+  const missingMinute = buildMatchMinutes({ ...fixture, events: [substitution(null, 'a', 'b')] }, lineup, roster)
+  assert.equal(describeMatchMinutesIssue(missingMinute), 'A recorded substitution is missing its match minute.')
+
+  const missingPlayer = buildMatchMinutes({ ...fixture, events: [substitution(18, 'a', null)] }, lineup, roster)
+  assert.equal(describeMatchMinutesIssue(missingPlayer), 'At 18 min, a recorded substitution is missing a player. Check the match timeline.')
 })
 
 test('legacy substitution names resolve only when unique and modern explicit unlinked identities stay unavailable', () => {
