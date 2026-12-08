@@ -8,6 +8,7 @@ import { buildCoachChatSummary, countPendingCoachAvailability, preserveCoachAvai
 import { mergeUnfinishedDevelopmentDrafts } from '../apps/mobile-core/src/developmentOfflineCore.js'
 import { normalizeCoachInvite } from '../apps/mobile-core/src/coachPhase31ECore.js'
 import { createParentHomePreferences } from '../apps/parent-mobile/src/parentHomePreferencesCore.js'
+import { createCoachHomeTrace } from '../apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js'
 
 const source = await readFile(new URL('../apps/coach-mobile/App.js', import.meta.url), 'utf8')
 const ast = parse(source, { sourceType: 'module', plugins: ['jsx'] })
@@ -35,7 +36,7 @@ function harness(initial = { pendingAvailability: 107, unreadChat: 2, errors: ['
     HOME_REFRESH_MIN_INTERVAL_MS: 180000,
     selectedMobileUser: { id: 'coach', clubId: 'club', activeTeamId: 'team' },
     requestIdRef: { current: 1 }, chatRefreshIdRef: { current: 0 }, availabilityRefreshIdRef: { current: 0 },
-    homePrimaryRequestRef: { current: null }, mobileResourceKey,
+    homePrimaryRequestRef: { current: null }, homeTraceRef: { current: null }, createCoachHomeTrace, mobileResourceKey,
     developmentRefreshIdRef: { current: 0 }, homeStateRef: { current: state },
     homeDeniedScopeRef: { current: false }, contextAuthorityReadyRef: { current: true },
     readCoachDevelopmentDrafts: async () => ({}), mergeUnfinishedDevelopmentDrafts, preserveCoachDevelopmentSummary,
@@ -97,6 +98,123 @@ test('Coach Home live result does not wait for a slow phone read and ignores its
   disk.resolve({ cache: { resources: { home: { nextMatch: { id: 'old' } } } }, developmentDrafts: {} })
   await Promise.resolve()
   assert.equal(h.state().nextMatch.id, 'live')
+})
+
+test('Coach Home cold timing keeps one trace when the saved profile changes to a live profile', async () => {
+  const h = harness({ loading: true, errors: [] })
+  const samples = []
+  h.dependencies.recordCoachPerformanceSample = sample => samples.push(sample)
+  h.dependencies.selectedMobileUser.isOfflineProfile = true
+  h.dependencies.readCoachStartupHome = async () => ({ nextMatch: { id: 'saved' }, developmentRecords: 0 })
+  let fullCacheReads = 0
+  h.dependencies.readCoachHomeOfflineView = async () => { fullCacheReads++; return null }
+  await h.load()()
+  const offlineTrace = h.dependencies.homeTraceRef.current
+  assert.ok(offlineTrace)
+  assert.equal(h.state().nextMatch.id, 'saved')
+  assert.equal(fullCacheReads, 0)
+
+  h.dependencies.selectedMobileUser.isOfflineProfile = false
+  h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = async (_user, _progress, _timing, observe) => {
+    await observe('matchRequest', async () => ({ data: [] }))
+    return { nextMatch: { id: 'fresh' }, sourceStates: { matches: 'ready' }, errors: [] }
+  }
+  await h.load()()
+  assert.equal(h.dependencies.homeTraceRef.current, offlineTrace)
+  assert.equal(h.state().nextMatch.id, 'fresh')
+  const stages = samples.filter(sample => sample.name.startsWith('home.phase.'))
+  assert.ok(stages.some(sample => sample.name === 'home.phase.savedHomeCompact'))
+  assert.ok(stages.some(sample => sample.name === 'home.phase.matchRequest'))
+  assert.equal(new Set(stages.map(sample => sample.runId)).size, 1)
+})
+
+test('An offline Home snapshot miss still reads the full authorised fallback', async () => {
+  const h = harness({ loading: true, errors: [] })
+  h.dependencies.selectedMobileUser.isOfflineProfile = true
+  h.dependencies.readCoachStartupHome = async () => null
+  let reads = 0
+  h.dependencies.readCoachHomeOfflineView = async () => {
+    reads++
+    return { cache: { resources: { home: { nextMatch: { id: 'legacy-saved' } } } } }
+  }
+  await h.load()()
+  assert.equal(reads, 1)
+  assert.equal(h.state().nextMatch.id, 'legacy-saved')
+})
+
+test('offline saved Home paints first, then recovers committed drafts only for the current allowed scope', async () => {
+  for (const deniedBeforeFrame of [false, true]) {
+    const h = harness({ loading: true, errors: [] })
+    const work = []
+    let draftReads = 0
+    h.dependencies.selectedMobileUser.isOfflineProfile = true
+    h.dependencies.readCoachStartupHome = async () => ({ nextMatch: { id: 'saved' }, developmentRecords: 0 })
+    h.dependencies.InteractionManager = { runAfterInteractions: callback => work.push(callback) }
+    h.dependencies.requestAnimationFrame = callback => work.push(callback)
+    h.dependencies.readCoachDevelopmentDrafts = async () => {
+      draftReads++
+      return { draft: { id: 'saved-draft', playerId: 'demo', formId: 'form', status: 'pending' } }
+    }
+    await h.load()()
+    assert.equal(h.state().nextMatch.id, 'saved')
+    assert.equal(draftReads, 0)
+    assert.equal(h.state().developmentRecords, 0)
+    if (deniedBeforeFrame) h.dependencies.homeDeniedScopeRef.current = true
+    while (work.length) work.shift()()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(draftReads, deniedBeforeFrame ? 0 : 1)
+    assert.equal(h.state().developmentRecords, deniedBeforeFrame ? 0 : 1)
+  }
+})
+
+test('Coach Home traces the first online reads even when saved content is already ready', async () => {
+  const h = harness({ hasSnapshot: true, savedAt: '2026-12-08T12:00:00.000Z', errors: [] })
+  const samples = []
+  h.dependencies.recordCoachPerformanceSample = sample => samples.push(sample)
+  h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = async (_user, _progress, _timing, observe) => {
+    await observe('matchRequest', async () => ({ data: [] }))
+    return { sourceStates: { matches: 'ready' }, errors: [] }
+  }
+  await h.load()()
+  assert.ok(samples.some(sample => sample.name === 'home.phase.matchRequest'))
+})
+
+test('the first online refresh defers committed drafts until the primary Home results are ready', async () => {
+  const h = harness({ hasSnapshot: true, savedAt: '2026-12-08T12:00:00.000Z', errors: [] })
+  const primary = deferred()
+  const attentionStarted = deferred()
+  let draftReads = 0
+  h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = () => primary.promise
+  h.dependencies.readCoachDevelopmentDrafts = async () => { draftReads++; return {} }
+  h.dependencies.getCoachPhase31GAttentionSnapshot = async (_user, options) => {
+    attentionStarted.resolve()
+    await options.readLocalDevelopmentDrafts()
+    return { errors: [] }
+  }
+  const loading = h.load()()
+  await attentionStarted.promise
+  assert.equal(draftReads, 0)
+  primary.resolve({ sourceStates: { matches: 'ready' }, errors: [] })
+  await loading
+  assert.equal(draftReads, 1)
+})
+
+test('an earlier manual Home timing is kept separate from the first automatic online trace', async () => {
+  const h = harness({ loading: true, errors: [] })
+  const samples = []
+  h.dependencies.recordCoachPerformanceSample = sample => samples.push(sample)
+  h.dependencies.selectedMobileUser.isOfflineProfile = true
+  await h.load()({ diagnostics: true, diagnosticRunId: 'manual-test' })
+  const manual = h.dependencies.homeTraceRef.current
+  assert.equal(manual.automatic, false)
+  h.dependencies.selectedMobileUser.isOfflineProfile = false
+  h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = async (_user, _progress, _timing, observe) => {
+    await observe('matchRequest', async () => ({ data: [] }))
+    return { errors: [] }
+  }
+  await h.load()()
+  assert.notEqual(h.dependencies.homeTraceRef.current, manual)
+  assert.equal(samples.find(sample => sample.name === 'home.phase.matchRequest').source, 'automatic')
 })
 
 test('cold Coach Home publishes its first usable primary row before starting attention reads', async () => {
@@ -240,9 +358,9 @@ test('Coach Home primary reports pending, ready and denied sources and preserves
   const end = data.indexOf('export async function getCoachPhase31GAttentionSnapshot(', start)
   const body = data.slice(start, end).replace('export async function', 'async function')
   const matches = deferred(), sessions = deferred(), calendar = deferred(), progress = []
-  const create = new Function('getCoachMatchDays', 'getCoachSessions', 'getCoachCalendarResources', 'withMobileAsyncTimeout', 'isMobileRouteAllowed', 'buildCoachHomeOperationalSnapshot', 'sourceError', `${body}; return getCoachPhase31GPrimaryHomeSnapshot`)
+  const create = new Function('getCoachMatchDays', 'getCoachSessions', 'getCoachCalendarResources', 'withMobileAsyncTimeout', 'isMobileRouteAllowed', 'buildCoachHomeOperationalSnapshot', 'sourceError', 'createCoachHomeReadClient', `${body}; return getCoachPhase31GPrimaryHomeSnapshot`)
   const sourceError = (name, result) => result.status === 'rejected' ? `${name}:${result.reason.message}` : ''
-  const load = create(() => matches.promise, () => sessions.promise, () => calendar.promise, fn => fn(), () => true, value => ({ ...value }), sourceError)
+  const load = create(() => matches.promise, () => sessions.promise, () => calendar.promise, fn => fn(), () => true, value => ({ ...value }), sourceError, () => ({}))
   const request = load({}, value => progress.push(value))
   matches.resolve([])
   await new Promise(resolve => setImmediate(resolve))
@@ -251,11 +369,11 @@ test('Coach Home primary reports pending, ready and denied sources and preserves
   const result = await request
   assert.deepEqual(result.sourceStates, { matches: 'ready', sessions: 'ready', calendar: 'ready' })
   const denied = Object.assign(new Error('access refused'), { code: '42501' })
-  const fail = create(async () => { throw new Error('network') }, async () => { throw denied }, async () => { throw new Error('network') }, fn => fn(), () => true, value => value, sourceError)
+  const fail = create(async () => { throw new Error('network') }, async () => { throw denied }, async () => { throw new Error('network') }, fn => fn(), () => true, value => value, sourceError, () => ({}))
   await assert.rejects(fail({}, value => progress.push(value)), error => error === denied)
   assert.equal(progress.at(-1).sourceStates.sessions, 'denied')
   const forbidden = Object.assign(new Error('restricted'), { status: 403 })
-  const fail403 = create(async () => { throw new Error('network') }, async () => { throw forbidden }, async () => { throw new Error('network') }, fn => fn(), () => true, value => value, sourceError)
+  const fail403 = create(async () => { throw new Error('network') }, async () => { throw forbidden }, async () => { throw new Error('network') }, fn => fn(), () => true, value => value, sourceError, () => ({}))
   await assert.rejects(fail403({}, value => progress.push(value)), error => error === forbidden)
   assert.equal(progress.at(-1).sourceStates.sessions, 'denied')
 })
