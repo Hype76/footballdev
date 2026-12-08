@@ -138,7 +138,8 @@ window.beginDrag=${dragSource};
 window.beginTouch=${touchSource};
 ${resetLifecycle}
 ${viewportSource}
-const coachRoute=<CoachRoute onRequestScrollTop={scrollContentToTop} onNotificationSettingsFocus={focusNotificationSettings}/>;
+const routeContent=<CoachRoute onRequestScrollTop={scrollContentToTop} onNotificationSettingsFocus={focusNotificationSettings}/>;
+const coachRoute=activeRoute==='matchday'?renderContentViewport(routeContent,{viewportKey:'fixtures'}):routeContent;
 return <MobileActivityProvider active={isRefreshing}><SavedInvitesStatus stale={isMatchInvitesRoute && showSavedInvites}/><View style={[styles.appShell,{height}]}>${shellSource}</View></MobileActivityProvider>;
 }
 function SavedInvitesStatus({stale}){useMobileOffline(stale);return null;}

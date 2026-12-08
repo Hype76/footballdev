@@ -236,6 +236,7 @@ try {
     await page.goto('http://localhost:9876/')
     await page.evaluate(()=>{window.fixtureScrollTest=true})
     await page.addScriptTag({content:result.outputFiles[0].text})
+    await page.waitForFunction(()=>typeof window.openMatchDayTab==='function')
     const scroll = page.getByTestId('fixture-scroll')
     const back = page.getByRole('button',{name:'Back to fixtures',exact:true})
     const watchFirstDetail = () => page.evaluate(() => {
