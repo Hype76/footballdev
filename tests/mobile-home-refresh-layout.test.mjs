@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { isMatchdayPlan, isMobileRouteAllowed } from '../apps/mobile-core/src/matchdayPolicyCore.js'
+import { createMobileResourceCache, mobileResourceKey } from '../apps/mobile-core/src/mobileResourceCache.js'
 import { parse } from '@babel/parser'
 import { buildCoachChatSummary, countPendingCoachAvailability, preserveCoachAvailabilitySummary, preserveCoachChatSummary, preserveCoachDevelopmentSummary, updateCoachHomeSourceState } from '../apps/mobile-core/src/coachPhase31GCore.js'
 import { mergeUnfinishedDevelopmentDrafts } from '../apps/mobile-core/src/developmentOfflineCore.js'
@@ -34,6 +35,7 @@ function harness(initial = { pendingAvailability: 107, unreadChat: 2, errors: ['
     HOME_REFRESH_MIN_INTERVAL_MS: 180000,
     selectedMobileUser: { id: 'coach', clubId: 'club', activeTeamId: 'team' },
     requestIdRef: { current: 1 }, chatRefreshIdRef: { current: 0 }, availabilityRefreshIdRef: { current: 0 },
+    homePrimaryRequestRef: { current: null }, mobileResourceKey,
     developmentRefreshIdRef: { current: 0 }, homeStateRef: { current: state },
     homeDeniedScopeRef: { current: false }, contextAuthorityReadyRef: { current: true },
     readCoachDevelopmentDrafts: async () => ({}), mergeUnfinishedDevelopmentDrafts, preserveCoachDevelopmentSummary,
@@ -95,6 +97,53 @@ test('Coach Home live result does not wait for a slow phone read and ignores its
   disk.resolve({ cache: { resources: { home: { nextMatch: { id: 'old' } } } }, developmentDrafts: {} })
   await Promise.resolve()
   assert.equal(h.state().nextMatch.id, 'live')
+})
+
+test('cold Coach Home publishes its first usable primary row before starting attention reads', async () => {
+  const h = harness({ loading: true, errors: [] })
+  const primary = deferred(), attentionStarted = deferred()
+  let publishPrimary
+  let reads = 0
+  h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = (_user, publish) => {
+    publishPrimary = publish
+    return primary.promise
+  }
+  h.dependencies.getCoachPhase31GAttentionSnapshot = async () => {
+    reads++
+    attentionStarted.resolve(h.state().nextCalendar?.id)
+    return { errors: [] }
+  }
+  const loading = h.load()()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(reads, 0)
+  const calendar = { nextCalendar: { id: 'next-training' }, sourceStates: { calendar: 'ready', matches: 'pending' } }
+  publishPrimary(calendar)
+  assert.equal(await attentionStarted.promise, 'next-training')
+  primary.resolve(calendar)
+  await loading
+})
+
+test('duplicate automatic Coach Home loads retain the first request and its progress', async () => {
+  const h = harness({ loading: true, errors: [] })
+  const cache = createMobileResourceCache()
+  h.dependencies.readMobileResource = (_user, key, loader, options) => cache.read(key, loader, options)
+  const primary = deferred()
+  let publishPrimary
+  let reads = 0
+  h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = (_user, publish) => {
+    reads++
+    publishPrimary = publish
+    return primary.promise
+  }
+  const loading = h.load()()
+  const duplicate = h.load()()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(reads, 1)
+  const calendar = { nextCalendar: { id: 'first-calendar-item' }, sourceStates: { calendar: 'ready', matches: 'pending' } }
+  publishPrimary(calendar)
+  assert.equal(h.state().nextCalendar?.id, 'first-calendar-item')
+  primary.resolve(calendar)
+  await Promise.all([loading, duplicate])
 })
 
 test('Coach Home retains a live source denial when either saved view arrives later', async () => {
@@ -338,20 +387,22 @@ test('late preference read never overrides a newer choice and failed writes can 
 
 test('compact saved Home appears before a slow account cache read and clears on denial', async () => {
   const h = harness({ loading: true, savedAt: '', error: '', errors: [] })
-  const disk = deferred()
+  let accountReads = 0
   let rejectNetwork
   const network = new Promise((_resolve, reject) => { rejectNetwork = reject })
-  h.dependencies.readCoachHomeOfflineView = () => disk.promise
+  h.dependencies.readCoachHomeOfflineView = async () => {
+    accountReads++
+    return { cache: { resources: { home: { nextMatch: { id: 'stale' } } } }, developmentDrafts: {} }
+  }
   h.dependencies.readCoachStartupHome = async () => ({ savedAt: '2026-11-23', nextMatch: { id: 'saved' } })
   h.dependencies.getCoachPhase31GPrimaryHomeSnapshot = () => network
   const loading = h.load()()
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(h.state().nextMatch.id, 'saved')
   assert.equal(h.state().stale, true)
+  assert.equal(accountReads, 0)
   rejectNetwork(Object.assign(new Error('permission denied'), { code: '42501' }))
   await loading
   assert.equal(h.state().nextMatch, undefined)
-  disk.resolve({ cache: { resources: { home: { nextMatch: { id: 'stale' } } } }, developmentDrafts: {} })
-  await Promise.resolve()
-  assert.equal(h.state().nextMatch, undefined)
+  assert.equal(accountReads, 0)
 })

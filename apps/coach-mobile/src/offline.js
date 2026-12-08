@@ -482,7 +482,7 @@ export async function readCoachStartupHome(userId, context) {
   guard()
   const { document } = await startupHomeStore.read(userId)
   guard()
-  const saved = document?.startupHome
+  const saved = document?.startupHomes?.[context.id] || document?.startupHome
   return !revokedStartupProfiles.has(userId) && !peekCoachWorkspaceDenied(userId, context.clubId) && saved?.contextId === context.id
     && saved.authority === startupHomeAuthority(context) ? saved.home : null
 }
@@ -493,21 +493,28 @@ export async function saveCoachStartupHome(userId, context, home) {
   await startupHomeStore.update(userId, document => {
     guard()
     if (revokedStartupProfiles.has(userId)) return document
-    const current = document?.startupHome
+    const legacy = document?.startupHome
+    const current = document?.startupHomes?.[context.id] || legacy
     const authority = startupHomeAuthority(context)
     if (!home) {
       if (current?.contextId !== context.id || current.authority !== authority) return document
-      const next = { ...document }
-      delete next.startupHome
+      const next = { ...document, startupHomes: { ...document.startupHomes } }
+      delete next.startupHomes[context.id]
+      if (legacy?.contextId === context.id) delete next.startupHome
       return next
     }
     const visible = Object.fromEntries(startupHomeFields.filter(key => Object.hasOwn(home, key)).map(key => [key, home[key]]))
     const previous = Object.fromEntries(startupHomeFields.filter(key => Object.hasOwn(current?.home || {}, key)).map(key => [key, current.home[key]]))
     if (current?.contextId === context.id && current.authority === authority && JSON.stringify(previous) === JSON.stringify(visible)) return document
-    return {
+    const next = {
       ...(document || createCoachOfflineDocument({ userScope: userId })),
-      startupHome: { contextId: context.id, authority, home: { ...visible, savedAt: home.savedAt } },
+      startupHomes: {
+        ...document?.startupHomes,
+        [context.id]: { contextId: context.id, authority, home: { ...visible, savedAt: home.savedAt } },
+      },
     }
+    if (legacy?.contextId === context.id) delete next.startupHome
+    return next
   })
 }
 
