@@ -31,25 +31,27 @@ assert.ok(scroller, 'Coach uses the stable native scroll container')
 const scrollKey = scroller.openingElement.attributes.find(a => a.name?.name === 'key')
 assert.ok(scrollKey, 'Each page owns its native scroll view')
 const scrollKeySource = source.slice(scrollKey.value.expression.start, scrollKey.value.expression.end)
-assert.equal(scrollKeySource, 'scrollBounds.pageKey', 'The native page and bounds controller share one identity')
+assert.equal(scrollKeySource, "viewportKey ? scrollBounds.pageKey + '/' + viewportKey : scrollBounds.pageKey", 'A Match Day viewport gets its own native scroll position inside the route scope')
 const pageKeyNode = home.body.body.find(n => n.type === 'VariableDeclaration' && n.declarations[0].id.name === 'scrollPageKey')
 const pageKeySource = source.slice(pageKeyNode.start, pageKeyNode.end)
 for (const scope of ['user?.id', 'activeContext?.id', 'activeRoute', 'moreRoute']) assert.ok(pageKeySource.includes(scope), 'The native page identity includes '+scope)
 assert.equal(new Function('user','activeContext','activeRoute','moreRoute',pageKeySource+';return scrollPageKey')(null,null,'home',''),'::home:','Profile loading or removal cannot crash the scroll lifecycle')
 const header = elements.find(n => n.openingElement.name.name === 'CoachHeader')
-assert.ok(header.start > shell.start && header.end < scroller.start, 'The fixed Coach header stays outside the native scrolling content')
+assert.ok(header.start > shell.start && header.end < shell.end && header.start > scroller.end, 'The fixed Coach header stays outside the native scrolling content')
 const dragAttribute = scroller.openingElement.attributes.find(a => a.name?.name === 'onScrollBeginDrag')
 assert.ok(dragAttribute, 'Coach dismisses the focused field at the start of a drag')
 const dragSource = source.slice(dragAttribute.value.expression.start, dragAttribute.value.expression.end)
 const touchAttribute = scroller.openingElement.attributes.find(a => a.name?.name === 'onTouchStart')
 const touchSource = source.slice(touchAttribute.value.expression.start, touchAttribute.value.expression.end)
 let shellSource = source.slice(shell.start, shell.end)
-for (const node of elements.filter(n => ['CoachRoute', 'CoachQuickActions'].includes(n.openingElement.name.name)).sort((a, b) => b.start - a.start)) {
-  shellSource = shellSource.slice(0, node.start - shell.start) + (node.openingElement.name.name === 'CoachRoute' ? '<CoachRoute onRequestScrollTop={scrollContentToTop} onNotificationSettingsFocus={focusNotificationSettings}/>' : '<View/>') + shellSource.slice(node.end - shell.start)
+for (const node of elements.filter(n => n.openingElement.name.name === 'CoachQuickActions' && n.start > shell.start && n.end < shell.end)) {
+  shellSource = shellSource.slice(0, node.start - shell.start) + '<View/>' + shellSource.slice(node.end - shell.start)
 }
+const viewportNode = home.body.body.find(n => n.type === 'VariableDeclaration' && n.declarations[0].id.name === 'renderContentViewport')
+const viewportSource = source.slice(viewportNode.start, viewportNode.end)
 const names = ['CoachHeader', 'ContextOptionBadge', 'ContextSwitcher', 'PrimaryNavigation', 'ScreenIntro', 'SecondaryAction', 'MoreScreen', 'createCoachStyles']
 const selected = names.map(name => { const n = nodes.find(n => n.type === 'FunctionDeclaration' && n.id.name === name); return source.slice(n.start, n.end) }).join('\n').replaceAll("require('./assets/football-player-logo.png')", "require('./apps/coach-mobile/assets/football-player-logo.png')")
-const callbacks = ['scrollContentToTop', 'restoreContentScrollPosition', 'focusNotificationSettings'].map(name => {
+const callbacks = ['scrollContentToTop', 'bindContentScroll', 'restoreContentScrollPosition', 'focusNotificationSettings'].map(name => {
   const declaration = home.body.body.find(n => n.type === 'VariableDeclaration' && n.declarations[0].id.name === name)
   return source.slice(declaration.start, declaration.end)
 }).join('\n')
@@ -135,6 +137,8 @@ window.nativeScrollRef=()=>contentScrollRef.current;
 window.beginDrag=${dragSource};
 window.beginTouch=${touchSource};
 ${resetLifecycle}
+${viewportSource}
+const coachRoute=<CoachRoute onRequestScrollTop={scrollContentToTop} onNotificationSettingsFocus={focusNotificationSettings}/>;
 return <MobileActivityProvider active={isRefreshing}><SavedInvitesStatus stale={isMatchInvitesRoute && showSavedInvites}/><View style={[styles.appShell,{height}]}>${shellSource}</View></MobileActivityProvider>;
 }
 function SavedInvitesStatus({stale}){useMobileOffline(stale);return null;}

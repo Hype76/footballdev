@@ -20,7 +20,7 @@ import { CoachMatchMinutesPanel } from './CoachMatchMinutesPanel'
 import { readCoachReportMinutes } from '../../mobile-core/src/coachMatchMinutesData'
 import { exportCoachMatchReportPdf, supportsCoachMatchReportPdf } from './coachMatchReportPdf'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { activateKeepAwakeAsync, deactivateKeepAwake, isAvailableAsync } from 'expo-keep-awake'
 import { AppState, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { buildCompletedMatchEventPresentation, buildCompletedShootoutKickPresentation, compareCompletedMatchEventsChronologically } from '../../../src/lib/matchday-final-report.js'
@@ -125,7 +125,6 @@ function createStyles(palette) {
     actionText: { color: palette.accentForeground, fontSize: 14, fontWeight: '900', textAlign: 'center' },
     body: { color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
     card: { borderBottomColor: palette.border, borderBottomWidth: 1, gap: 9, paddingVertical: 12 },
-    hiddenFixtureList: { display: 'none' },
     cardTitle: { color: palette.textPrimary, fontSize: 17, fontWeight: '900' },
     detailRow: { alignItems: 'center', flexDirection: 'row', gap: 10 },
     detailText: { flex: 1, color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
@@ -879,7 +878,7 @@ function isMatchDayAccessDenied(error) {
   return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
-function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled, onMatchDayViewed, onMatchDayUnavailable, onNavigate, onQuickActionHandled, onRequestScrollTo, onRequestScrollTop, onTabActionReady, onTabData, palette, quickAction, user }) {
+function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition, onMatchDayTargetHandled, onMatchDayViewed, onMatchDayUnavailable, onNavigate, onQuickActionHandled, onRequestScrollTo, onRequestScrollTop, onRestoreScrollPosition, onTabActionReady, onTabData, palette, quickAction, renderMatchDayViewport, user }) {
   const templateStore = useMemo(() => createCoachSquadTemplateStore(user), [user])
   const styles = useMemo(() => createStyles(palette), [palette])
   const [busy, setBusy] = useState(false)
@@ -898,7 +897,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const [refreshing, setRefreshing] = useState(false)
   const [serverMatch, setMatch] = useState(null)
   const [matches, setMatches] = useState([])
-  const [hasShownFixtureList, setHasShownFixtureList] = useState(false)
   const [olderMatchOffset, setOlderMatchOffset] = useState(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const matchListGeneration = useRef(0)
@@ -924,10 +922,15 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const pendingCount = accessDenied ? 0 : outbox.journal?.pending?.length || 0
   const match = accessDenied ? null : selectCoachMatchDayDisplayMatch(serverMatch, outbox.projected, pendingCount)
   const showFixtureList = !fixtureFormOpen && !match
-  const keepFixtureList = hasShownFixtureList && matches.length <= COACH_MATCH_DAY_PAGE_SIZE
-  useEffect(() => {
-    if (showFixtureList && matches.length) setHasShownFixtureList(true)
-  }, [matches.length, showFixtureList])
+  const listOffsetBeforeOpening = useRef(0)
+  const [listReturn, setListReturn] = useState(null)
+  const restoredListReturn = useRef(null)
+  useLayoutEffect(() => {
+    if (!showFixtureList || !listReturn || restoredListReturn.current === listReturn) return
+    restoredListReturn.current = listReturn
+    // Retry once the list has committed, in case native layout clamped the initial offset.
+    if (listReturn.offset > 0) onRestoreScrollPosition?.(listReturn.offset)
+  }, [listReturn, onRestoreScrollPosition, showFixtureList])
   useEffect(() => {
     if (canStartFixture && !createFixtureDisabled && !match && !fixtureFormOpen) onTabActionReady?.()
   }, [canStartFixture, createFixtureDisabled, fixtureFormOpen, match, onTabActionReady])
@@ -1334,6 +1337,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }, [accessDenied, fixtureStale, load, match?.id, panel, reconciling, refreshLiveFixture, selectedMatchIsLive, user.isOfflineProfile])
 
   const open = useCallback(async (summary) => {
+    listOffsetBeforeOpening.current = onCaptureScrollPosition?.() || 0
     setFixtureEditFeedback(null)
     const request = ++openRequest.current
     openingDetail.current = { request, matchId: summary.id }
@@ -1411,7 +1415,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       if (openingDetail.current?.request === request) openingDetail.current = null
       if (isCurrent()) setBusy(false)
     }
-  }, [cache, clearDenied, context, matches, players, user])
+  }, [cache, clearDenied, context, matches, onCaptureScrollPosition, players, user])
   const replace = async (operation, verify) => {
     let reconciliationPending = false
     reconciliationPendingRef.current = false
@@ -1677,6 +1681,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       setNotice('Save or discard your squad selections before leaving this fixture.')
       return
     }
+    setListReturn({ offset: listOffsetBeforeOpening.current })
     selectedMatchId.current = ''
     matchRef.current = null
     setMatch(null)
@@ -1769,7 +1774,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const focusedLiveMode = Boolean(match && !fixtureFormOpen && panel === 'live')
   const editFeedback = !fixtureFormOpen && match?.id === fixtureEditFeedback?.fixtureId ? fixtureEditFeedback?.message : ''
 
-  return <View style={styles.stack}>
+  const content = <View style={styles.stack}>
     {!match && !fixtureFormOpen ? <><Text accessibilityRole="header" style={styles.title}>Game Day</Text><Text style={styles.body}>Manage fixtures, squads and live match updates.</Text></> : null}
     {!match && !fixtureFormOpen && Number(context.roleRank || 0) >= 20 ? <Button compact disabled={createFixtureDisabled} iconKey="match.create" label="Create match" onPress={() => { setFixtureFormMatch(null); setFixtureFormDate(''); setFixtureFormOpen(true); setError(''); setNotice(''); onRequestScrollTop?.() }} styles={styles} /> : null}
     {fixtureFormOpen ? <>
@@ -1805,9 +1810,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         onPress={() => { setPanel(match.status === 'full_time' ? 'report' : 'live'); onRequestScrollTop?.() }} secondary styles={styles} />
     </View> : null}
     {selectedMatchIsLive && serverMatch && !fixtureFormOpen ? <LiveMatchFollowAction role="coach" matchId={serverMatch.id} textStyle={styles.body} /> : null}
-    {showFixtureList || keepFixtureList ? <View accessibilityElementsHidden={!showFixtureList} importantForAccessibility={showFixtureList ? 'auto' : 'no-hide-descendants'} style={showFixtureList ? undefined : styles.hiddenFixtureList}>
-      <MatchList clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} filter={visibleFilter} loadingOlder={loadingOlder} matches={matches} onLoadOlder={olderMatchOffset !== null && !refreshing && !stale && !user.isOfflineProfile ? loadOlderMatches : null} onOpen={open} setFilter={(nextFilter) => { setFilter(nextFilter); setFilterChosen(true) }} styles={styles} />
-    </View> : null}
+    {showFixtureList ? <MatchList clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} filter={visibleFilter} loadingOlder={loadingOlder} matches={matches} onLoadOlder={olderMatchOffset !== null && !refreshing && !stale && !user.isOfflineProfile ? loadOlderMatches : null} onOpen={open} setFilter={(nextFilter) => { setFilter(nextFilter); setFilterChosen(true) }} styles={styles} /> : null}
     {match && !fixtureFormOpen ? <>{!focusedLiveMode ? <><View style={styles.row}><Button compact iconKey="action.back" label="Back to fixtures" onPress={closeFixture} secondary styles={styles} />{canEditCoachFixture({ context, fixture: serverMatch, stale: fixtureChangesBlocked }) ? <Button compact disabled={busy} iconKey="action.edit" label="Edit fixture" onPress={() => { setFixtureFormMatch(serverMatch); setFixtureFormOpen(true); setError(''); setNotice(''); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
       </View><FixtureHero clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} match={match} styles={styles} /><FixtureNavigation key={match.id} panel={panel} deleteDisabled={busy} onDelete={canDeleteCurrentFixture ? prepareFixtureDeletion : undefined} onChange={openFixturePanel} styles={styles} /></> : null}
       {reportMatch.status === 'full_time' && !reportMatch.concludedAt && panel === 'overview' ? <View style={styles.stack}><Text style={styles.cardTitle}>Ready for coach review</Text><Text style={styles.body}>Full time has been recorded. Review the result and conclude this match.</Text><Button disabled={busy || reconciling} label="Review and conclude" onPress={() => { setPanel('report'); onRequestScrollTop?.() }} styles={styles} /></View> : null}
@@ -1868,4 +1871,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     </> : null}
     <Modal animationType="fade" onRequestClose={() => setPending(null)} transparent visible={Boolean(pending)}><View accessibilityViewIsModal style={styles.modalScreen}><Pressable accessibilityLabel="Cancel Match Day change" onPress={() => setPending(null)} style={styles.modalBackdrop} /><View accessibilityLiveRegion="assertive" style={styles.modalCard}><Text style={styles.cardTitle}>{pending?.kind === 'delete-fixture' ? 'Delete this match?' : pending?.kind === 'reset-start' ? 'Reset match start?' : pending?.kind === 'start-match' ? 'Start this match?' : 'Confirm this change'}</Text><Text style={styles.body}>{pending?.kind === 'start-match' ? `This starts the match clock for ${getCoachMatchDayPresentation(match).displayName} and makes Match Day live.` : pending?.label}</Text>{pending?.kind !== 'delete-fixture' ? <Text style={styles.meta}>{pending?.kind === 'start-match' ? 'Only start when both teams are ready for kick-off.' : 'Match actions save on this device and sync when connected. Other changes need an online connection.'}</Text> : null}<Button danger={pending?.kind === 'delete-fixture'} disabled={busy || reconciling} label={pending?.kind === 'delete-fixture' ? 'Delete match' : pending?.kind === 'start-match' ? 'Start match' : 'Confirm'} onPress={confirm} styles={styles} /><Button label="Cancel" onPress={() => setPending(null)} secondary styles={styles} /></View></View></Modal>
   </View>
+  return renderMatchDayViewport ? renderMatchDayViewport(content, {
+    viewportKey: match?.id ? 'fixture:' + match.id : 'fixtures',
+    initialOffset: match ? 0 : listReturn?.offset || 0,
+  }) : content
 }
