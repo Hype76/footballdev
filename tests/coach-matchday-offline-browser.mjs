@@ -49,7 +49,7 @@ const entry = `
     const lastFixture=React.useRef('');
     const tabPress=React.useRef(0);
     const viewport=React.useRef(null);
-    const renderViewport=(children,{viewportKey,initialOffset})=><ScrollView key={viewportKey} ref={viewport} testID="fixture-scroll" contentOffset={initialOffset?{x:0,y:initialOffset}:undefined} style={{height:640}}>{children}</ScrollView>;
+    const renderViewport=(children,{viewportKey,initialOffset})=><ScrollView key={viewportKey} ref={viewport} testID="fixture-scroll" onLayout={()=>{if(initialOffset)viewport.current?.scrollTo({y:initialOffset,animated:false})}} style={{height:640}}>{children}</ScrollView>;
     const openFromHome=id=>{setTarget({fixtureId:id,requestId:'home-'+(++tabPress.current)});setShow(true)};
     window.openMatchDayTab=()=>{setTarget({fromMatchDayTab:true,fixtureId:lastFixture.current,requestId:'tab-'+(++tabPress.current)});setShow(true)};
     window.openFromHome=openFromHome;

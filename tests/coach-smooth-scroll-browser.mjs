@@ -59,7 +59,7 @@ const boundsNode = home.body.body.find(n => n.type === 'VariableDeclaration' && 
 const boundsSource = source.slice(boundsNode.start, boundsNode.end).replace('contentScrollRef.current?.scrollTo(options)', '{window.corrections.push(options);contentScrollRef.current?.scrollTo(options)}')
 const boundsLifecycleNode = home.body.body.find(n => n.type === 'ExpressionStatement' && n.expression.callee?.name === 'useLayoutEffect' && source.slice(n.start, n.end).includes('scrollBounds.dispose()'))
 const boundsLifecycle = source.slice(boundsLifecycleNode.start, boundsLifecycleNode.end)
-const measuredPage = elements.find(n => n.openingElement.attributes.some(a => a.name?.name === 'onLayout' && a.value?.expression?.object?.name === 'scrollBounds' && a.value.expression.property?.name === 'onPageLayout'))
+const measuredPage = elements.find(n => n.openingElement.attributes.some(a => a.name?.name === 'onLayout' && source.slice(a.start, a.end).includes('scrollBounds.onPageLayout(event)')))
 assert.ok(measuredPage && measuredPage.start > scroller.start && measuredPage.end < scroller.end, 'Actual page content is measured inside its native scroller')
 const resetEffect = home.body.body.find(node => node.type === 'ExpressionStatement' && node.expression.callee?.name === 'useEffect'
   && source.slice(node.start, node.end).includes('scrollContentToTop()') && source.slice(node.start, node.end).includes('pendingScrollRestoreRef'))
