@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'esbuild'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 
 const rootDir = process.cwd()
 const modules = path.join(rootDir, 'apps/coach-mobile/node_modules')
 const dataSource = await readFile('apps/mobile-core/src/coachMatchDayData.js', 'utf8')
 const names = [...dataSource.matchAll(/export (?:async )?function (\w+)/g)].map(match => match[1])
 const entry = `
-  import React from 'react'; import {createRoot} from 'react-dom/client'; import {View,Alert} from 'react-native';
+  import React from 'react'; import {createRoot} from 'react-dom/client'; import {View,Alert,ScrollView} from 'react-native';
   const originalAlert=Alert.alert;window.squadConfirmation=null;
   Alert.alert=(title,message,buttons,...rest)=>{if(title==='Send squad notifications'){window.squadConfirmation={message,send:buttons.find(button=>button.text==='Send')?.onPress};return}return originalAlert?.(title,message,buttons,...rest)};
   import {CoachMatchDayScreen} from './apps/coach-mobile/src/CoachMatchDayScreen.js';
@@ -20,6 +20,9 @@ const entry = `
     homeAway:'away',homeScore:0,awayScore:0,matchDurationMinutes:70,clockMode:'fixed',events:[],squadDecisions:[],isToday:true,hasPresentationState:true,
     eventParticipants:[{id:'scorer-1',teamId:'team',playerName:'FP TEST'},{id:'scorer-2',teamId:'team',playerName:'FP TEST Second'}]};
   window.server=JSON.parse(localStorage.getItem('server')||JSON.stringify(base));
+  if(window.fixtureScrollTest) {
+    window.scrollFixtures=Array.from({length:18},(_,index)=>({...base,id:'fixture-'+index,teamName:'U17 Performance Lab',opponent:'Lab opponent '+index,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started',matchDate:'2099-09-'+String(index+10),isToday:false}));
+  }
   if(window.volunteerRefreshTest) {
     window.server={...window.server,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started',
       eligibleParents:[{parentLinkId:'eligible-parent',recipientName:'Parent Example',playerName:'Sample Player'}]};
@@ -42,13 +45,18 @@ const entry = `
     }}));
     localStorage.setItem('journal',JSON.stringify({baseMatch:window.server,pending:[],verifiedAt:new Date().toISOString()}));
   }
-  function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(true);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
+  function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(!window.fixtureScrollTest);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest||window.fixtureScrollTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
     const lastFixture=React.useRef('');
     const tabPress=React.useRef(0);
+    const viewport=React.useRef(null);
+    const renderViewport=(children,{viewportKey,initialOffset})=><ScrollView key={viewportKey} ref={viewport} testID="fixture-scroll" onLayout={()=>{if(initialOffset)viewport.current?.scrollTo({y:initialOffset,animated:false})}} style={{height:640}}>{children}</ScrollView>;
+    const openFromHome=id=>{setTarget({fixtureId:id,requestId:'home-'+(++tabPress.current)});setShow(true)};
     window.openMatchDayTab=()=>{setTarget({fromMatchDayTab:true,fixtureId:lastFixture.current,requestId:'tab-'+(++tabPress.current)});setShow(true)};
+    window.openFromHome=openFromHome;
     useCoachMatchDayBackgroundSync({user,contexts,enabled:!show});
     return show?<View style={{padding:16,backgroundColor:createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens.background,minHeight:'100vh'}}><CoachMatchDayScreen user={user} context={context} palette={createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens}
-      matchDayTarget={target} onMatchDayViewed={id=>{lastFixture.current=id}} onMatchDayUnavailable={id=>{window.unavailableFixture=id;if(lastFixture.current===id)lastFixture.current=''}} onMatchDayTargetHandled={id=>setTarget(current=>current?.requestId===id?null:current)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}/></View>:<div>Home</div>;}
+      matchDayTarget={target} onMatchDayViewed={id=>{lastFixture.current=id}} onMatchDayUnavailable={id=>{window.unavailableFixture=id;if(lastFixture.current===id)lastFixture.current=''}} onMatchDayTargetHandled={id=>setTarget(current=>current?.requestId===id?null:current)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}
+      renderMatchDayViewport={window.fixtureScrollTest ? renderViewport : undefined} onCaptureScrollPosition={()=>viewport.current?.getScrollableNode()?.scrollTop||0}/></View>:<div>Home</div>;}
   createRoot(document.getElementById('root')).render(<App/>);
 `
 const implemented = new Set(['resetCoachMatchDayStart','createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
@@ -63,8 +71,8 @@ const dataMock = `
     localStorage.setItem('server',JSON.stringify(window.server));return window.server;
   }
   const requireSignal=()=>{if(!window.online){window.failedRefresh=(window.failedRefresh||0)+1;throw new Error('Waiting for a connection.');}};
-  export async function getCoachMatchDayList(){window.matchDayReads.list++;requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return [window.server]}
-  export async function getCoachMatchDayDetail(){window.matchDayReads.detail++;window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.server}
+  export async function getCoachMatchDayList(){window.matchDayReads.list++;requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return window.scrollFixtures||[window.server]}
+  export async function getCoachMatchDayDetail(_user,id){window.matchDayReads.detail++;window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.scrollFixtures?.find(fixture=>fixture.id===id)||window.server}
   export async function selectCoachMatchDayVolunteer(user,match,parent,role,selected) {
     requireSignal()
     window.volunteerSelection={fixture:match.id,parent:parent.directParentLinkId,role,selected}
@@ -155,7 +163,7 @@ const result = await build({ stdin: { contents: entry, resolveDir: rootDir, load
     for(const [index,[filter]] of mocks.entries()) builder.onResolve({filter},()=>({path:String(index),namespace:'mock'}));
     builder.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[Number(args.path)][1],loader:'jsx',resolveDir:rootDir}));
   }}] })
-const browser = await chromium.launch({headless:true})
+const browser = await (process.argv.includes('--fixture-scroll-webkit') ? webkit : chromium).launch({headless:true})
 function interceptLiveFixturePolls(calendarEditOnly = false) {
   if (calendarEditOnly && !localStorage.getItem('entryTarget')?.includes('edit-fixture')) return
   const start = window.setInterval.bind(window)
@@ -199,14 +207,14 @@ try {
     await row.waitFor()
     assert.equal(await upcoming.getAttribute('aria-selected'),'true')
     assert.equal(await back.count(),0,'A previous session snapshot must not open by itself')
-    await row.evaluate(element => { window.fixtureListRow = element })
+    const listRequests = await page.evaluate(() => window.matchDayReads.list)
     await row.click()
     await back.waitFor()
-    assert.equal(await row.isVisible(),false,'The retained list stays hidden while viewing a fixture')
+    assert.equal(await row.isVisible(),false,'The fixture list stays hidden while viewing a fixture')
     assert.equal(await upcoming.count(),0,'The fixture list controls are hidden from accessibility navigation')
     await back.click()
     await row.waitFor()
-    assert.equal(await row.evaluate(element => element === window.fixtureListRow),true,'Returning to fixtures reuses the rendered rows')
+    assert.equal(await page.evaluate(() => window.matchDayReads.list),listRequests,'Returning to fixtures reuses the loaded list')
     await page.evaluate(()=>window.openMatchDayTab())
     await back.waitFor()
     await page.evaluate(()=>window.leaveMatch())
@@ -223,7 +231,48 @@ try {
     assert.deepEqual(errors,[])
     console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
   }
-  if(process.argv.includes('--live-refresh-budget')) {
+  const verifyFixtureScroll = async () => {
+    await page.goto('http://localhost:9876/')
+    await page.evaluate(()=>{window.fixtureScrollTest=true})
+    await page.addScriptTag({content:result.outputFiles[0].text})
+    await page.waitForFunction(()=>typeof window.openMatchDayTab==='function')
+    const scroll = page.getByTestId('fixture-scroll')
+    const back = page.getByRole('button',{name:'Back to fixtures',exact:true})
+    const watchFirstDetail = () => page.evaluate(() => {
+      window.firstDetailOffset = null
+      const observer = new MutationObserver(() => {
+        const viewport = document.querySelector('[data-testid="fixture-scroll"]')
+        if (!viewport?.textContent.includes('Back to fixtures')) return
+        window.firstDetailOffset = viewport.scrollTop
+        observer.disconnect()
+      })
+      observer.observe(document.getElementById('root'), {childList:true,subtree:true})
+    })
+    await page.evaluate(()=>window.openMatchDayTab())
+    const laterRow = page.getByLabel('Lab opponent 12 versus U17 Performance Lab')
+    await laterRow.scrollIntoViewIfNeeded()
+    const offset = await scroll.evaluate(node=>node.scrollTop)
+    assert.ok(offset > 300, 'The fixture list must actually be scrolled before opening a match')
+    const reads = await page.evaluate(()=>window.matchDayReads.list)
+    await watchFirstDetail()
+    await laterRow.click()
+    await back.waitFor()
+    assert.equal(await page.evaluate(()=>window.firstDetailOffset),0,'First visible fixture frame starts at the top')
+    await back.click()
+    await page.waitForFunction(y=>Math.abs(document.querySelector('[data-testid="fixture-scroll"]').scrollTop-y)<2,offset)
+    assert.equal(await page.evaluate(()=>window.matchDayReads.list),reads,'Returning preserves the list data')
+    await page.evaluate(()=>window.leaveMatch())
+    await page.getByText('Home',{exact:true}).waitFor()
+    await watchFirstDetail()
+    await page.evaluate(()=>window.openFromHome('fixture-3'))
+    await back.waitFor()
+    assert.equal(await page.evaluate(()=>window.firstDetailOffset),0,'Home fixture opens at the top on its first frame')
+    assert.deepEqual(errors,[])
+    console.log('PASS U17 Performance Lab fixture scroll from Home and Match Day, including list restoration.')
+  }
+  if(process.argv.includes('--fixture-scroll-only') || process.argv.includes('--fixture-scroll-webkit')) {
+    await verifyFixtureScroll()
+  } else if(process.argv.includes('--live-refresh-budget')) {
     await page.addInitScript(interceptLiveFixturePolls)
     await mount()
     await page.waitForFunction(() => {
@@ -788,6 +837,9 @@ try {
     await page.getByText('At 43 min, Squad Alex was recorded as coming on but was already on the pitch. Check the starting lineup and substitutions.',{exact:true}).waitFor();
     assert.equal(await page.getByText('Unavailable',{exact:true}).count(),0);
     console.log('PASS Coach displays a specific Match minutes reason once, beside the lineup action.');
-    if (process.argv.length === 2) await verifyTabResume()
+    if (process.argv.length === 2) {
+      await verifyTabResume()
+      await verifyFixtureScroll()
+    }
   }
 } finally {await browser.close()}

@@ -380,6 +380,13 @@ function CoachHome() {
     })
   }, [scrollBounds])
 
+  const bindContentScroll = useCallback((node) => {
+    if (pendingScrollRestoreRef.current !== null) cancelAnimationFrame(pendingScrollRestoreRef.current)
+    pendingScrollRestoreRef.current = null
+    contentScrollRef.current = node
+    if (node) scrollBounds.resetPage()
+  }, [scrollBounds])
+
   const restoreContentScrollPosition = useCallback((position) => {
     if (!scrollBounds.isActive()) return
     const y = Math.max(0, Number(position) || 0)
@@ -1563,6 +1570,137 @@ function CoachHome() {
     </CoachThemeContext.Provider>
   }
 
+  // Match Day keeps its controller mounted while the list and fixture each
+  // get a fresh native scroll view. Other routes use the same page shell.
+  const renderContentViewport = (content, { viewportKey = '', initialOffset = 0 } = {}) => (
+    <ScrollView
+      key={viewportKey ? scrollBounds.pageKey + '/' + viewportKey : scrollBounds.pageKey}
+      {...scrollBounds.handlers}
+      onLayout={event => { scrollBounds.handlers.onLayout(event); scrollBounds.restorePageOffset(initialOffset); keyboardViewport.ensureFocusedField() }}
+      onContentSizeChange={(width, height) => { scrollBounds.handlers.onContentSizeChange(width, height); keyboardViewport.ensureFocusedField() }}
+      testID="coach-content-scroll"
+      style={{ flex: 1, minHeight: 0 }}
+      contentContainerStyle={{ flexGrow: 1 }}
+      scrollEnabled={contentScrollable || activeRoute === 'home'}
+      contentOffset={initialOffset > 0 ? { x: 0, y: initialOffset } : undefined}
+      automaticallyAdjustContentInsets={false}
+      contentInset={{ top: 0, bottom: 0, left: 0, right: 0 }}
+      scrollIndicatorInsets={{ top: 0, bottom: 0 }}
+      automaticallyAdjustKeyboardInsets={false}
+      alwaysBounceVertical={false}
+      bounces={false}
+      contentInsetAdjustmentBehavior="never"
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      keyboardShouldPersistTaps="handled"
+      onTouchStart={(event) => {
+        if (pendingScrollRestoreRef.current !== null) cancelAnimationFrame(pendingScrollRestoreRef.current)
+        pendingScrollRestoreRef.current = null
+        scrollBounds.handlers.onTouchStart(event)
+      }}
+      onScrollBeginDrag={(event) => {
+        if (pendingScrollRestoreRef.current !== null) cancelAnimationFrame(pendingScrollRestoreRef.current)
+        pendingScrollRestoreRef.current = null
+        scrollBounds.handlers.onScrollBeginDrag(event)
+        Keyboard.dismiss()
+      }}
+      overScrollMode="never"
+      scrollEventThrottle={16}
+      scrollToOverflowEnabled={false}
+      refreshControl={(
+        activeRoute === 'home' ? (
+        <RefreshControl
+          colors={['transparent']}
+          progressBackgroundColor="transparent"
+          onRefresh={() => loadHome({ refresh: true })}
+          refreshing={isRefreshing}
+          tintColor="transparent"
+        />
+        ) : undefined
+      )}
+      ref={bindContentScroll}
+    >
+      <View collapsable={false} onLayout={event => { scrollBounds.onPageLayout(event); scrollBounds.restorePageOffset(initialOffset) }} testID="coach-page-content">
+      <CoachTeamBrandingSetup
+        context={activeContext} user={selectedMobileUser} apiBaseUrl={config.apiBaseUrl}
+        palette={palette} prompt={activeRoute === 'home'} refreshUserProfile={refreshUserProfile}
+        visible={activeRoute === 'home' || (activeRoute === 'more' && moreRoute === 'settings')}
+      />
+      {!isMatchInvitesRoute ? <View testID="coach-scroll-header">
+        <ContextSwitcher
+          user={selectedMobileUser}
+          contexts={contextResolution.contexts}
+          onInteraction={markCoachInteraction}
+          onSelect={selectContext}
+          selectedContextId={activeContext.id}
+          switching={isSwitchingContext}
+        />
+      </View> : null}
+      <View onLayout={(event) => { contentOriginRef.current = event.nativeEvent.layout.y; currentTabTiming?.screen() }} style={[styles.content, isMatchInvitesRoute && { paddingHorizontal: 8, paddingTop: 4 }]}>
+      <CoachKeyboardFocusContext.Provider value={keyboardViewport.ensureFocusedField}>
+      {content}
+      </CoachKeyboardFocusContext.Provider>
+      </View>
+      </View>
+    </ScrollView>
+  )
+
+  const coachRoute = (
+    <CoachRoute
+      activeRoute={activeRoute}
+      renderMatchDayViewport={activeRoute === 'matchday' ? renderContentViewport : undefined}
+      appBadgeEnabled={appBadgeEnabled}
+      biometricAvailable={biometricAvailable}
+      biometricMessage={biometricMessage}
+      biometricEnabled={biometricEnabled}
+      biometricStateStatus={biometricStateStatus}
+      context={activeContext}
+      contexts={contextResolution.contexts}
+      chatNotificationTarget={chatNotificationTarget}
+      homeState={homeState}
+      homeSectionRetries={homeSectionRetries}
+      isRegisteringPush={isRegisteringPush}
+      isUpdatingBiometrics={isUpdatingBiometrics}
+      lastUpdatedAt={lastUpdatedAt}
+      calendarTarget={calendarTarget}
+      matchDayTarget={matchDayTarget}
+      moreRoute={moreRoute}
+      navigation={navigation}
+      notificationState={notificationState}
+      notificationStateStatus={notificationStateStatus}
+      notificationSettingsFocusRequest={notificationSettingsFocusRequest}
+      onRefreshBiometricState={() => refreshBiometricState().catch(() => {})}
+      onRefreshNotificationState={() => refreshNotificationRegistration({ force: true, showLoading: true })}
+      onChatNotificationTargetHandled={handleChatNotificationTargetHandled}
+      onFormationBack={closeFormationWorkspace}
+      onMatchDayTargetHandled={handleMatchDayTargetHandled}
+      onMatchDayViewed={rememberMatchDayFixture}
+      onMatchDayUnavailable={forgetMatchDayFixture}
+      onNavigate={navigate}
+      onOpenNotification={openCoachTarget}
+      onNotificationModeChange={updateNotificationMode}
+      onNotificationSettingsFocus={focusNotificationSettings}
+      onQuickActionHandled={handleQuickActionHandled}
+      onRequestScrollTo={focusContentSection}
+      onRequestScrollTop={scrollContentToTop}
+      onCaptureScrollPosition={scrollBounds.getOffset}
+      onRestoreScrollPosition={restoreContentScrollPosition}
+      onSelectContext={selectContext}
+      onSelectMore={navigate}
+      onSignOut={signOutWithPendingCheck}
+      onTabData={currentTabTiming?.data}
+      onTabActionReady={currentTabTiming?.actionReady}
+      onToggleBiometrics={toggleBiometrics}
+      onToggleAppBadge={toggleAppBadgeEnabled}
+      onToggleTheme={toggleTheme}
+      reloadHome={loadHome}
+      connectionOffline={offline}
+      quickAction={quickActionRequest}
+      quickActionVisibility={quickActionVisibility}
+      themeMode={themePreference}
+      user={selectedMobileUser}
+    />
+  )
+
   return (
     <MobileActivityProvider key={`${user.id}:${activeContext.id}`} active={isRefreshing || homeState.loading} offline={offline}>
     <CoachThemeContext.Provider value={themeContext}>
@@ -1582,126 +1720,7 @@ function CoachHome() {
           ) : null}
           {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
           {!isMatchInvitesRoute ? <CoachHeader context={activeContext} connectionOffline={offline} notificationState={notificationState} notificationStateStatus={notificationStateStatus} onOpenNotificationSettings={openNotificationSettings} user={selectedMobileUser} /> : <View style={{ height: 36, alignItems: 'flex-end', paddingRight: 16 }}><MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={offline} styles={styles} /></View>}
-          <ScrollView
-            key={scrollBounds.pageKey}
-            {...scrollBounds.handlers}
-            onLayout={event => { scrollBounds.handlers.onLayout(event); keyboardViewport.ensureFocusedField() }}
-            onContentSizeChange={(width, height) => { scrollBounds.handlers.onContentSizeChange(width, height); keyboardViewport.ensureFocusedField() }}
-            testID="coach-content-scroll"
-            style={{ flex: 1, minHeight: 0 }}
-            contentContainerStyle={{ flexGrow: 1 }}
-            scrollEnabled={contentScrollable || activeRoute === 'home'}
-            automaticallyAdjustContentInsets={false}
-            contentInset={{ top: 0, bottom: 0, left: 0, right: 0 }}
-            scrollIndicatorInsets={{ top: 0, bottom: 0 }}
-            automaticallyAdjustKeyboardInsets={false}
-            alwaysBounceVertical={false}
-            bounces={false}
-            contentInsetAdjustmentBehavior="never"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            keyboardShouldPersistTaps="handled"
-            onTouchStart={(event) => {
-              if (pendingScrollRestoreRef.current !== null) cancelAnimationFrame(pendingScrollRestoreRef.current)
-              pendingScrollRestoreRef.current = null
-              scrollBounds.handlers.onTouchStart(event)
-            }}
-            onScrollBeginDrag={(event) => {
-              if (pendingScrollRestoreRef.current !== null) cancelAnimationFrame(pendingScrollRestoreRef.current)
-              pendingScrollRestoreRef.current = null
-              scrollBounds.handlers.onScrollBeginDrag(event)
-              Keyboard.dismiss()
-            }}
-            overScrollMode="never"
-            scrollEventThrottle={16}
-            scrollToOverflowEnabled={false}
-            refreshControl={(
-              activeRoute === 'home' ? (
-              <RefreshControl
-                colors={['transparent']}
-                progressBackgroundColor="transparent"
-                onRefresh={() => loadHome({ refresh: true })}
-                refreshing={isRefreshing}
-                tintColor="transparent"
-              />
-              ) : undefined
-            )}
-            ref={contentScrollRef}
-          >
-            <View collapsable={false} onLayout={scrollBounds.onPageLayout} testID="coach-page-content">
-            <CoachTeamBrandingSetup
-              context={activeContext} user={selectedMobileUser} apiBaseUrl={config.apiBaseUrl}
-              palette={palette} prompt={activeRoute === 'home'} refreshUserProfile={refreshUserProfile}
-              visible={activeRoute === 'home' || (activeRoute === 'more' && moreRoute === 'settings')}
-            />
-            {!isMatchInvitesRoute ? <View testID="coach-scroll-header">
-              <ContextSwitcher
-                user={selectedMobileUser}
-                contexts={contextResolution.contexts}
-                onInteraction={markCoachInteraction}
-                onSelect={selectContext}
-                selectedContextId={activeContext.id}
-                switching={isSwitchingContext}
-              />
-            </View> : null}
-            <View onLayout={(event) => { contentOriginRef.current = event.nativeEvent.layout.y; currentTabTiming?.screen() }} style={[styles.content, isMatchInvitesRoute && { paddingHorizontal: 8, paddingTop: 4 }]}>
-            <CoachKeyboardFocusContext.Provider value={keyboardViewport.ensureFocusedField}>
-            <CoachRoute
-              activeRoute={activeRoute}
-              appBadgeEnabled={appBadgeEnabled}
-              biometricAvailable={biometricAvailable}
-              biometricMessage={biometricMessage}
-              biometricEnabled={biometricEnabled}
-              biometricStateStatus={biometricStateStatus}
-              context={activeContext}
-              contexts={contextResolution.contexts}
-              chatNotificationTarget={chatNotificationTarget}
-              homeState={homeState}
-              homeSectionRetries={homeSectionRetries}
-              isRegisteringPush={isRegisteringPush}
-              isUpdatingBiometrics={isUpdatingBiometrics}
-              lastUpdatedAt={lastUpdatedAt}
-              calendarTarget={calendarTarget}
-              matchDayTarget={matchDayTarget}
-              moreRoute={moreRoute}
-              navigation={navigation}
-              notificationState={notificationState}
-              notificationStateStatus={notificationStateStatus}
-              notificationSettingsFocusRequest={notificationSettingsFocusRequest}
-              onRefreshBiometricState={() => refreshBiometricState().catch(() => {})}
-              onRefreshNotificationState={() => refreshNotificationRegistration({ force: true, showLoading: true })}
-              onChatNotificationTargetHandled={handleChatNotificationTargetHandled}
-              onFormationBack={closeFormationWorkspace}
-              onMatchDayTargetHandled={handleMatchDayTargetHandled}
-              onMatchDayViewed={rememberMatchDayFixture}
-              onMatchDayUnavailable={forgetMatchDayFixture}
-              onNavigate={navigate}
-              onOpenNotification={openCoachTarget}
-              onNotificationModeChange={updateNotificationMode}
-              onNotificationSettingsFocus={focusNotificationSettings}
-              onQuickActionHandled={handleQuickActionHandled}
-              onRequestScrollTo={focusContentSection}
-              onRequestScrollTop={scrollContentToTop}
-              onCaptureScrollPosition={scrollBounds.getOffset}
-              onRestoreScrollPosition={restoreContentScrollPosition}
-              onSelectContext={selectContext}
-              onSelectMore={navigate}
-              onSignOut={signOutWithPendingCheck}
-              onTabData={currentTabTiming?.data}
-              onTabActionReady={currentTabTiming?.actionReady}
-              onToggleBiometrics={toggleBiometrics}
-              onToggleAppBadge={toggleAppBadgeEnabled}
-              onToggleTheme={toggleTheme}
-              reloadHome={loadHome}
-              connectionOffline={offline}
-              quickAction={quickActionRequest}
-              quickActionVisibility={quickActionVisibility}
-              themeMode={themePreference}
-              user={selectedMobileUser}
-            />
-            </CoachKeyboardFocusContext.Provider>
-            </View>
-            </View>
-          </ScrollView>
+          {activeRoute === 'matchday' ? coachRoute : renderContentViewport(coachRoute)}
           {!keyboardVisible ? <PrimaryNavigation activeRoute={activeRoute} bottomInset={safeAreaInsets.bottom} navigation={navigation.primary} onNavigate={navigateFromTab} platform={Platform.OS} /> : null}
           {!keyboardVisible && quickActionVisibility.ready && quickActionVisibility.enabled && !(activeRoute === 'more' && ['invites', 'feedback', 'bug'].includes(moreRoute)) ? <CoachQuickActions actions={quickActions} bottomInset={safeAreaInsets.bottom} onAction={launchQuickAction} palette={palette} userId={user.id} /> : null}
         </KeyboardAvoidingView>
