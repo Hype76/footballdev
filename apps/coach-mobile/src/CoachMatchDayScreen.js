@@ -879,6 +879,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const [filterChosen, setFilterChosen] = useState(Boolean(matchDayTarget?.fixtureId || matchDayTarget?.fromMatchDayTab))
   const [fixtureFormOpen, setFixtureFormOpen] = useState(false)
   const [fixtureFormMatch, setFixtureFormMatch] = useState(null)
+  const [fixtureEditFeedback, setFixtureEditFeedback] = useState(null)
   const [fixtureFormDate, setFixtureFormDate] = useState('')
   const [fixtureReturnTarget, setFixtureReturnTarget] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -1188,6 +1189,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     const currentContext = contextRef.current
     if (!current?.id || selectedMatchId.current !== current.id || loadInFlight.current
       || busyRef.current || openingDetail.current || currentUser.isOfflineProfile || appState.current !== 'active') return
+    const target = targetRef.current.target
+    if (target?.intent === 'edit-fixture' && target.fixtureId === current.id) return
     if (playersStaleRef.current) { void load(); return }
 
     const authority = currentUser.getCoachAuthorityGeneration?.()
@@ -1258,6 +1261,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       if (loadInFlight.current) return
       if (serverMatch?.id !== requestedFixtureId) return
       if (canEditCoachFixture({ context, fixture: serverMatch, stale: stale || user.isOfflineProfile || reconciling })) {
+        setFixtureEditFeedback(null)
         setFixtureFormMatch(serverMatch)
         setFixtureFormOpen(true)
         setFixtureReturnTarget(matchDayTarget.returnCalendarTarget || null)
@@ -1265,7 +1269,10 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         setNotice('')
         onRequestScrollTop?.()
       } else {
-        setError(stale ? 'Reconnect and refresh before editing this fixture.' : 'This fixture cannot be edited in the current Team context or match state.')
+        setFixtureEditFeedback({
+          fixtureId: requestedFixtureId,
+          message: stale ? 'Reconnect and refresh before editing this fixture.' : 'This fixture cannot be edited in the current Team context or match state.',
+        })
       }
     }
     if (matchDayTarget?.intent === 'match-minutes') setPanel('minutes')
@@ -1311,6 +1318,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }, [accessDenied, fixtureStale, load, match?.id, panel, reconciling, refreshLiveFixture, selectedMatchIsLive, user.isOfflineProfile])
 
   const open = async (summary) => {
+    setFixtureEditFeedback(null)
     const request = ++openRequest.current
     openingDetail.current = { request, matchId: summary.id }
     const previouslyUnavailable = unavailableResume.current === summary.id
@@ -1647,6 +1655,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }
 
   const closeFixture = () => {
+    setFixtureEditFeedback(null)
     if (pendingSquadCount) {
       setPanel('squad')
       setNotice('Save or discard your squad selections before leaving this fixture.')
@@ -1742,6 +1751,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }
 
   const focusedLiveMode = Boolean(match && !fixtureFormOpen && panel === 'live')
+  const editFeedback = !fixtureFormOpen && match?.id === fixtureEditFeedback?.fixtureId ? fixtureEditFeedback?.message : ''
 
   return <View style={styles.stack}>
     {!match && !fixtureFormOpen ? <><Text accessibilityRole="header" style={styles.title}>Game Day</Text><Text style={styles.body}>Manage fixtures, squads and live match updates.</Text></> : null}
@@ -1751,6 +1761,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       <CoachFixtureForm key={fixtureFormMatch?.id || fixtureFormDate || 'new'} changesBlocked={fixtureChangesBlocked || (!fixtureFormMatch && !canStartFixture)} defaultMatchDate={fixtureFormDate} match={fixtureFormMatch} matches={matches} onCancel={cancelFixtureEdit} onCancelled={handleFixtureCancelled} onCreated={handleFixtureCreated} onRequestScrollTo={onRequestScrollTo} onUpdated={handleFixtureUpdated} players={players} styles={styles} user={user} />
     </> : null}
     {loading ? <MobileLoadingStatus message="Loading Match Day" /> : null}
+    {editFeedback ? <View accessibilityLiveRegion="polite" style={styles.warning}><Text style={styles.dangerText}>{editFeedback}</Text></View> : null}
     {reconciling && !activity ? <View accessibilityLiveRegion="assertive" style={styles.warning}><BrandLoader /><Text style={styles.cardTitle}>Reconciling the last action</Text><Text style={styles.body}>The current fixture remains visible, but changes are blocked until the server result is known.</Text></View> : null}
     {notice && !activity ? <View accessibilityLiveRegion="polite" style={styles.card}><Text style={styles.body}>{notice}</Text></View> : null}
     {activity ? <MobileFailureNotice scopeKey={`${user.id}:${context.id}:${match?.id || ''}`} message={error || (/unavailable|could not|failed|too long/i.test(notice) ? notice : '') || (reconciling ? 'The last action is still being checked. Your fixture remains visible; refresh before making more changes.' : '')} onRetry={load} /> : null}

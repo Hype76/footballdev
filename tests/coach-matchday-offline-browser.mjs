@@ -156,6 +156,20 @@ const result = await build({ stdin: { contents: entry, resolveDir: rootDir, load
     builder.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[Number(args.path)][1],loader:'jsx',resolveDir:rootDir}));
   }}] })
 const browser = await chromium.launch({headless:true})
+function interceptLiveFixturePolls(calendarEditOnly = false) {
+  if (calendarEditOnly && !localStorage.getItem('entryTarget')?.includes('edit-fixture')) return
+  const start = window.setInterval.bind(window)
+  const cancel = window.clearInterval.bind(window)
+  const polls = new Map()
+  window.setInterval = (callback, interval, ...args) => {
+    if (interval !== 15000) return start(callback, interval, ...args)
+    const timer = start(() => {}, interval)
+    polls.set(timer, () => callback(...args))
+    return timer
+  }
+  window.clearInterval = timer => { polls.delete(timer); cancel(timer) }
+  window.pollActiveMatch = () => [...polls.values()].forEach(poll => poll())
+}
 try {
   const page = await browser.newPage({viewport:{width:390,height:844}})
   if (process.argv.includes('--slow-cpu')) {
@@ -206,19 +220,7 @@ try {
     console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
   }
   if(process.argv.includes('--live-refresh-budget')) {
-    await page.addInitScript(() => {
-      const start = window.setInterval.bind(window)
-      const cancel = window.clearInterval.bind(window)
-      const polls = new Map()
-      window.setInterval = (callback, interval, ...args) => {
-        if (interval !== 15000) return start(callback, interval, ...args)
-        const timer = start(() => {}, interval)
-        polls.set(timer, () => callback(...args))
-        return timer
-      }
-      window.clearInterval = timer => { polls.delete(timer); cancel(timer) }
-      window.pollActiveMatch = () => [...polls.values()].forEach(poll => poll())
-    })
+    await page.addInitScript(interceptLiveFixturePolls)
     await mount()
     await page.waitForFunction(() => {
       const saved = JSON.parse(localStorage.getItem('resources') || 'null')
@@ -606,9 +608,17 @@ try {
     localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[fixture],matchDayDetail:fixture,matchDayPlayers:[]}}));
     localStorage.setItem('server',JSON.stringify({...fixture,status:'live',timerStatus:'running'}));
   })
+  await page.addInitScript(interceptLiveFixturePolls, true)
   await mount()
-  await page.getByText('This fixture cannot be edited in the current Team context or match state.',{exact:true}).waitFor()
+  const editFeedback = page.getByText('This fixture cannot be edited in the current Team context or match state.',{exact:true})
+  await editFeedback.waitFor()
   assert.equal(await page.getByText('Editing fixture fixture',{exact:true}).count(),0,'A cached scheduled fixture must not open the editor after the server reports it live')
+  await page.evaluate(() => {
+    window.server = { ...window.server, homeScore: 3, updatedAt: new Date().toISOString() }
+    window.pollActiveMatch()
+  })
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('resources') || 'null')?.resources?.matchDayDetail?.homeScore === 3)
+  assert.equal(await editFeedback.isVisible(), true, 'A successful live poll must preserve feedback about the rejected edit')
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('server',JSON.stringify({id:'fixture',clubId:'club',clubName:'FP TEST Club',teamId:'team',teamName:'U14 JPL 26/27',opponent:'Visitors',homeAway:'away',status:'scheduled',timerStatus:'not_started',matchDate:'2099-09-19',kickoffTime:'10:45',arrivalTime:'10:00',fixtureType:'cup',venueName:'Bourne AGP 3G Fontwell Drive PE10 0YE (Pitch 1)',notes:'Please arrive at 10:00 or just before; we only have 45 mins to change and warm up.',clockMode:'fixed',matchDurationMinutes:70,events:[],squadDecisions:[]}));
