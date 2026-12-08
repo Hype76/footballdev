@@ -260,9 +260,9 @@
     "upstreamLatest": {
       "glob": {
         "name": "glob",
-        "version": "15.0.2",
-        "registryIntegrity": "sha512-/1BMdVXr0J+N1dQKcx8Nj7gHaJxXNAGwlqzrXigELQiILxcVpA40s7UhFB42DBafzHnqOZTPJ955/Gf308xKjA==",
-        "gitHead": "cf9b1de4584126b01cfc1514974e787c8e9cf3c5"
+        "version": "15.0.3",
+        "registryIntegrity": "sha512-jS0UFLp3y/7+mmgtCmiEx/MVMXZFkDZrXXBOKwRD12dDrFCH6LAu0m1Px+irJN2ZMkS6GDpl+SWNNbujFicajg==",
+        "gitHead": "3229d46c2ab882b425031ec04dc753e163e2e1fe"
       },
       "minimatch": {
         "name": "minimatch",
