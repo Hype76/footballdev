@@ -1257,8 +1257,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     if (!requestedFixtureId || loading || match?.id !== requestedFixtureId) return
     if (matchDayTarget?.fromMatchDayTab && loadInFlight.current) return
     if (matchDayTarget?.intent === 'edit-fixture') {
-      // Cached fixture details must not open an editor before the fresh read finishes.
-      if (loadInFlight.current) return
+      // Wait for the fresh result to render as well as for the request to finish.
+      if (refreshing || loadInFlight.current) return
       if (serverMatch?.id !== requestedFixtureId) return
       if (canEditCoachFixture({ context, fixture: serverMatch, stale: stale || user.isOfflineProfile || reconciling })) {
         setFixtureEditFeedback(null)
