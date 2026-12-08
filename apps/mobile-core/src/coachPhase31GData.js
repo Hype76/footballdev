@@ -5,6 +5,7 @@ import { buildCoachHomeOperationalSnapshot, mergeCoachHomeOperationalSnapshots }
 import { getCoachMatchDays, getCoachSessions } from './data'
 import { withMobileAsyncTimeout } from './http'
 import { isMobileRouteAllowed } from './matchdayPolicyCore.js'
+import { createCoachHomeReadClient } from './supabase'
 
 function sourceError(name, result) {
   if (result.status !== 'rejected') return ''
@@ -25,9 +26,11 @@ export function mergeCoachPhase31GHomeSnapshots(primary, attention) {
   return mergeCoachHomeOperationalSnapshots(primary, attention)
 }
 
-export async function getCoachPhase31GPrimaryHomeSnapshot(user, onProgress, onTiming) {
+export async function getCoachPhase31GPrimaryHomeSnapshot(user, onProgress, onTiming, observe) {
   const names = ['matches', 'sessions', 'calendar']
   const routes = ['matchday', 'sessions', 'calendar']
+  const allowed = routes.map(route => isMobileRouteAllowed(user, route, user?.matchdayPolicy))
+  const client = allowed.some(Boolean) ? createCoachHomeReadClient(user.id) : undefined
   const partial = {}
   const sourceStates = Object.fromEntries(names.map(name => [name, 'pending']))
   const publish = () => onProgress?.({ ...buildCoachHomeOperationalSnapshot(partial), sourceStates: { ...sourceStates } })
@@ -40,10 +43,10 @@ export async function getCoachPhase31GPrimaryHomeSnapshot(user, onProgress, onTi
     )
   }
   const results = await Promise.allSettled([
-    () => getCoachMatchDays(user),
-    () => getCoachSessions(user),
-    () => getCoachCalendarResources(user, { homeSummary: true, includeDetails: false }),
-  ].map((loader, index) => (isMobileRouteAllowed(user, routes[index], user?.matchdayPolicy) ? timed(names[index], loader) : Promise.resolve([])).then(value => {
+    () => getCoachMatchDays(user, observe, client),
+    () => getCoachSessions(user, observe, client),
+    () => getCoachCalendarResources(user, { homeSummary: true, includeDetails: false, observe, homeClient: client }),
+  ].map((loader, index) => (allowed[index] ? timed(names[index], loader) : Promise.resolve([])).then(value => {
     partial[names[index]] = value
     sourceStates[names[index]] = 'ready'
     publish()

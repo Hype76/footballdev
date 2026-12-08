@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { getMobileRuntimeConfig } from './config'
 import { createMobileSessionStorage, getMobileSupabaseAuthStorageKey } from './sessionStorage'
 import { createBoundedMobileFetch } from './mobileFetchCore'
+import { createCoachHomeAccessToken } from './coachHomeSession.js'
 
 const config = getMobileRuntimeConfig('shared')
 export const mobileSessionStorage = createMobileSessionStorage(config)
@@ -25,6 +26,14 @@ export const supabase = createClient(
     },
   },
 )
+
+export function createCoachHomeReadClient(userId) {
+  // Only concurrent Home summaries share the pending lookup.
+  return createClient(config.supabaseUrl, config.supabasePublishableKey, {
+    accessToken: createCoachHomeAccessToken(userId, () => supabase.auth.getSession()),
+    global: { fetch: createBoundedMobileFetch((...args) => fetch(...args)) },
+  })
+}
 
 export async function clearMobileSessionStorage() {
   await mobileSessionStorage.clearSessionStorage()

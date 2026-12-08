@@ -2,6 +2,11 @@
 // caller leaves the request running and can keep the auth session lock held.
 const MATCH_DAY_WRITE_RPCS = new Set(['apply_coach_match_day_command', 'apply_parent_match_day_command', 'start_match_day', 'set_match_day_timer_state', 'set_match_day_extended_state', 'save_coach_match_formation', 'save_coach_match_formation_v2'])
 export const MOBILE_PASSWORD_REQUEST_TIMEOUT_MS = 20000
+const fetchTimings = new WeakMap()
+
+export function observeMobileFetch(signal, timing) {
+  fetchTimings.set(signal, timing)
+}
 
 function isPasswordSignIn(url, options) {
   return String(options.method || 'GET').toUpperCase() === 'POST'
@@ -54,12 +59,14 @@ export function createBoundedMobileFetch(fetcher, timeoutMs = 8000) {
   return async (url, options = {}) => {
     const controller = new AbortController()
     const externalSignal = options.signal
+    const timing = externalSignal ? fetchTimings.get(externalSignal) : undefined
     const cancel = () => controller.abort()
     if (externalSignal?.aborted) cancel()
     externalSignal?.addEventListener('abort', cancel, { once: true })
     const timer = setTimeout(cancel, getMobileRequestTimeout(url, options, timeoutMs))
     try {
       try {
+        timing?.start()
         return await fetcher(url, { ...options, signal: controller.signal })
       } catch (error) {
         const transportFailure = /network request failed|failed to fetch|networkerror/i.test(String(error?.message || ''))
@@ -77,6 +84,7 @@ export function createBoundedMobileFetch(fetcher, timeoutMs = 8000) {
       }
       throw error
     } finally {
+      timing?.finish()
       clearTimeout(timer)
       externalSignal?.removeEventListener('abort', cancel)
     }

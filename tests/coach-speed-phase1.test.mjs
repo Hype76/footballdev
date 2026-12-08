@@ -1,12 +1,116 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { COACH_PERFORMANCE_STORAGE_KEY, createCoachPerformanceDiagnostics, createCoachStartupTiming, createCoachTabTiming } from '../apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js'
+import { COACH_PERFORMANCE_STORAGE_KEY, createCoachHomeTrace, createCoachPerformanceDiagnostics, createCoachStartupTiming, createCoachTabTiming } from '../apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js'
 import { createMobileResourceCache } from '../apps/mobile-core/src/mobileResourceCache.js'
 import { readAllPages } from '../apps/mobile-core/src/coachAvailabilityData.js'
 import { buildCoachCalendarEvents } from '../apps/mobile-core/src/coachCalendarCore.js'
 import { normalizeCoachInvite } from '../apps/mobile-core/src/coachPhase31ECore.js'
 import { buildCoachHomeOperationalSnapshot, countPendingCoachAvailability } from '../apps/mobile-core/src/coachPhase31GCore.js'
+import { createBoundedMobileFetch } from '../apps/mobile-core/src/mobileFetchCore.js'
+import { createCoachHomeAccessToken } from '../apps/mobile-core/src/coachHomeSession.js'
+
+test('overlapping Home reads share one session lookup and later requests check again', async () => {
+  let checks = 0
+  const accessToken = createCoachHomeAccessToken('coach', async () => ({
+    data: { session: { user: { id: 'coach' }, access_token: `token-${++checks}` } },
+  }))
+  assert.equal(checks, 1, 'the first session check starts before the Home requests')
+  const overview = await Promise.all(Array.from({ length: 4 }, () => accessToken()))
+  assert.deepEqual(overview, ['token-1', 'token-1', 'token-1', 'token-1'])
+  assert.equal(await accessToken(), 'token-2')
+})
+
+test('Home shares a failed check and checks the current account again on retry', async () => {
+  let checks = 0
+  const failure = new Error('Connection lost')
+  const accessToken = createCoachHomeAccessToken('coach', async () => {
+    checks += 1
+    if (checks === 1) return { error: failure }
+    if (checks === 2) return { data: { session: null } }
+    if (checks === 3) return { data: { session: { user: { id: 'other-coach' }, access_token: 'other-token' } } }
+    return { data: { session: { user: { id: 'coach' }, access_token: 'new-token' } } }
+  })
+  const concurrent = await Promise.allSettled([accessToken(), accessToken()])
+  assert.deepEqual(concurrent, [{ status: 'rejected', reason: failure }, { status: 'rejected', reason: failure }])
+  assert.equal(checks, 1)
+  await assert.rejects(accessToken(), /Coach sign-in changed/)
+  await assert.rejects(accessToken(), /Coach sign-in changed/)
+  assert.equal(await accessToken(), 'new-token')
+})
+
+test('Coach Home trace separates request timing, saved misses and the first display frame', async () => {
+  let time = 100
+  const samples = []
+  const trace = createCoachHomeTrace({ runId: 'home-test', source: 'automatic', now: () => time, record: sample => samples.push(sample) })
+  const match = trace.observe('matchRequest', async () => {
+    time = 120
+    return { data: ['Demo fixture'] }
+  })
+  const saved = trace.observe('savedHomeCompact', async () => null, () => 'miss')
+  time = 160
+  await Promise.all([match, saved])
+  trace.ready('matchVisible', 'matchRequest')
+  trace.ready('sessionVisible', 'sessionRequest')
+  const display = trace.takeDisplayMeasurements()
+  time = 180
+  display()
+  trace.ready('matchVisible', 'matchRequest')
+  assert.equal(trace.takeDisplayMeasurements(), null)
+  await assert.rejects(trace.observe('savedHomeFallback', () => { throw new Error('Unreadable snapshot') }), /Unreadable snapshot/)
+  assert.deepEqual(samples.map(({ name, offsetMs, durationMs, status }) => [name, offsetMs, durationMs, status]), [
+    ['home.phase.matchRequest', 0, 60, 'success'],
+    ['home.phase.savedHomeCompact', 20, 40, 'miss'],
+    ['home.phase.matchVisible', 0, 80, 'success'],
+    ['home.phase.savedHomeFallback', 80, 0, 'error'],
+  ])
+  assert.ok(samples.every(sample => sample.runId === 'home-test'))
+})
+
+test('Coach Home trace measures time before fetch, inside fetch and waiting for display independently', async () => {
+  let time = 0
+  const samples = []
+  const trace = createCoachHomeTrace({ runId: 'demo-home', source: 'automatic', now: () => time, record: sample => samples.push(sample) })
+  const fetch = createBoundedMobileFetch(async (_url, options) => {
+    assert.equal(options.signal.aborted, false)
+    time = 450
+    return { ok: true }
+  })
+  await trace.observe('sessionRequest', async signal => {
+    assert.ok(signal)
+    time = 200
+    await fetch('https://example.test/rest/v1/assessment_sessions', { signal })
+    time = 500
+    return { data: [] }
+  })
+  trace.ready('sessionVisible', 'sessionRequest')
+  time = 535
+  trace.takeDisplayMeasurements()()
+  assert.deepEqual(samples.map(({ name, offsetMs, durationMs }) => [name, offsetMs, durationMs]), [
+    ['home.phase.sessionRequestTransport', 200, 250],
+    ['home.phase.sessionRequest', 0, 500],
+    ['home.phase.sessionVisible', 0, 535],
+  ])
+})
+
+test('Coach Home trace retains a live display measurement when the saved snapshot paints first', async () => {
+  let time = 0
+  const samples = []
+  const trace = createCoachHomeTrace({ runId: 'demo-home', source: 'automatic', now: () => time, record: sample => samples.push(sample) })
+  await trace.observe('matchRequest', async () => ({ data: [] }))
+  await trace.observe('savedHomeCompact', async () => ({ nextMatch: 'synthetic' }), () => 'saved')
+  trace.ready('matchVisible', 'matchRequest')
+  trace.ready('savedHomeVisible', 'savedHomeCompact')
+  time = 20
+  trace.takeDisplayMeasurements(key => key === 'savedHomeVisible')()
+  time = 45
+  trace.takeDisplayMeasurements(key => key === 'matchVisible')()
+  assert.deepEqual(samples.slice(-2).map(({ name, durationMs }) => [name, durationMs]), [
+    ['home.phase.savedHomeVisible', 20],
+    ['home.phase.matchVisible', 45],
+  ])
+  assert.equal(trace.takeDisplayMeasurements(), null)
+})
 
 test('Coach speed diagnostics retain only bounded local timing fields', async () => {
   let stored = JSON.stringify([{ id: 'stored', name: 'home.matches', durationMs: 700, at: '2026-10-19T12:00:00.000Z', status: 'success', source: 'automatic', secret: 'not retained' }])

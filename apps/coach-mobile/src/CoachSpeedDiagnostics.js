@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { channel, isEmbeddedLaunch, runtimeVersion, updateId } from 'expo-updates'
+import { formatUkDateTime } from '../../../src/lib/date-format.js'
 import { clearCoachPerformanceSamples, readCoachPerformanceSamples } from './coachPerformanceDiagnostics'
-import { COACH_STARTUP_DESTINATIONS, COACH_TIMED_TABS } from './coachPerformanceDiagnosticsCore'
+import { COACH_HOME_PHASES, COACH_STARTUP_DESTINATIONS, COACH_TIMED_TABS } from './coachPerformanceDiagnosticsCore'
 
 const LABELS = Object.freeze({
   home: 'Complete Home refresh',
@@ -13,7 +15,7 @@ const LABELS = Object.freeze({
   'home.polls': 'Poll summary',
   'home.invites': 'Availability summary',
 })
-const OUTCOMES = Object.freeze({ saved: 'Saved data', left: 'Left before this stage', error: 'Failed' })
+const OUTCOMES = Object.freeze({ saved: 'Saved data', left: 'Left before this stage', error: 'Failed', miss: 'No usable saved data' })
 const START_MARKERS = Object.freeze({ bundle: 'From app code start', runtime: 'From runtime start', foreground: 'From foreground activation' })
 
 let speedCheckSequence = 0
@@ -23,15 +25,17 @@ function formatDuration(value) {
   return duration < 1000 ? `${duration} ms` : `${(duration / 1000).toFixed(2)} s`
 }
 
-function TimingRows({ title, rows, styles }) {
+function TimingRows({ title, rows, styles, measuredAt }) {
   return <View>
     <Text accessibilityRole="header" style={styles.bodyText}>{title}</Text>
+    {measuredAt ? <Text style={styles.helperText}>{formatUkDateTime(measuredAt, '')}</Text> : null}
     {rows.map(([label, sample]) => {
       const outcome = START_MARKERS[sample?.source] || OUTCOMES[sample?.status]
       const value = !sample ? 'Awaiting sample' : sample.status === 'cached' ? 'Saved data only' : `${formatDuration(sample.durationMs)}${outcome ? ` · ${outcome}` : ''}`
+      const offset = Number.isFinite(sample?.offsetMs) ? ` · Started +${formatDuration(sample.offsetMs)}` : ''
       return <View key={label} style={styles.infoRow}>
         <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
+        <Text style={styles.infoValue}>{value}{offset}</Text>
       </View>
     })}
   </View>
@@ -58,6 +62,13 @@ export function CoachSpeedDiagnostics({ connectionOffline, reloadHome, styles })
     return new Map(samples.filter(sample => sample.runId === latestHomeRun).reverse().map(sample => [sample.name, sample]))
   }, [latest, latestHomeRun, samples])
   const startup = samples.find(sample => sample.name.startsWith('startup.') && sample.name !== 'startup.workspace')
+  const traceSections = ['automatic', 'manual'].flatMap(source => {
+    const recent = samples.find(sample => sample.name.startsWith('home.phase.') && sample.source === source)
+    if (!recent) return []
+    const run = new Map(samples.filter(sample => sample.runId === recent.runId).map(sample => [sample.name, sample]))
+    const rows = Object.entries(COACH_HOME_PHASES).map(([key, label]) => [label, run.get(`home.phase.${key}`)])
+    return [{ source, rows, measuredAt: recent.at }]
+  })
   const tapRows = (stage) => Object.entries(COACH_TIMED_TABS)
     .filter(([route]) => stage === 'screen' || route !== 'more')
     .map(([route, label]) => [label, latest.get(`tab.${route}.${stage}`)])
@@ -84,7 +95,14 @@ export function CoachSpeedDiagnostics({ connectionOffline, reloadHome, styles })
   }
   return <View style={{ gap: 10, paddingVertical: 4 }}>
     <Text style={styles.bodyText}>Fully close and reopen Coach to measure startup. Tab layout can appear before results or actions are ready. On devices without a native launch marker the opening measurement starts when app code begins. Results stay on this phone.</Text>
-    <TimingRows title="App startup to content" rows={[[COACH_STARTUP_DESTINATIONS[startup?.name.slice('startup.'.length)] || 'Coach Home', startup]]} styles={styles} />
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>Running update</Text>
+      <Text selectable style={[styles.infoValue, { flexShrink: 1 }]}>{isEmbeddedLaunch ? 'Installed app bundle' : updateId || 'Unavailable'}</Text>
+    </View>
+    {isEmbeddedLaunch && updateId ? <Text selectable style={styles.helperText}>{updateId}</Text> : null}
+    {runtimeVersion || channel ? <Text style={styles.helperText}>{[runtimeVersion && `Runtime ${runtimeVersion}`, channel && `Channel ${channel}`].filter(Boolean).join(' · ')}</Text> : null}
+    <TimingRows title="App startup to content" rows={[[COACH_STARTUP_DESTINATIONS[startup?.name.slice('startup.'.length)] || 'Coach Home', startup]]} styles={styles} measuredAt={startup?.at} />
+    {traceSections.map(({ source, rows, measuredAt }) => <TimingRows key={source} title={source === 'manual' ? 'Home speed check stages' : 'Home opening stages'} rows={rows} styles={styles} measuredAt={measuredAt} />)}
     <TimingRows title="Tap to tab layout" rows={tapRows('screen')} styles={styles} />
     <TimingRows title="Tap to first data" rows={tapRows('first')} styles={styles} />
     <TimingRows title="Tap to fresh data" rows={tapRows('fresh')} styles={styles} />

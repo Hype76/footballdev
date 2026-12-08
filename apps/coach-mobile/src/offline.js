@@ -475,12 +475,25 @@ export async function inspectCoachOfflineState(userId) {
 
 // The startup view contains only Home rows and counts. The full account
 // cache and its durable journals remain the source of saved team detail.
+const pendingStartupHomeReads = new Map()
 export async function readCoachStartupHome(userId, context) {
   const guard = captureCoachOfflineAccount(userId)
   guard()
-  if (revokedStartupProfiles.has(userId) || await readStartupRevocation(userId) || await isCoachWorkspaceDenied(userId, context.clubId)) return null
+  if (revokedStartupProfiles.has(userId)) return null
+  const [revoked, denied] = await Promise.all([
+    readStartupRevocation(userId),
+    isCoachWorkspaceDenied(userId, context.clubId),
+  ])
   guard()
-  const { document } = await startupHomeStore.read(userId)
+  if (revoked || denied || revokedStartupProfiles.has(userId) || peekCoachWorkspaceDenied(userId, context.clubId)) return null
+  let pending = pendingStartupHomeReads.get(userId)
+  if (!pending) {
+    pending = startupHomeStore.read(userId)
+    pendingStartupHomeReads.set(userId, pending)
+    const clear = () => { if (pendingStartupHomeReads.get(userId) === pending) pendingStartupHomeReads.delete(userId) }
+    void pending.then(clear, clear)
+  }
+  const { document } = await pending
   guard()
   const saved = document?.startupHomes?.[context.id] || document?.startupHome
   return !revokedStartupProfiles.has(userId) && !peekCoachWorkspaceDenied(userId, context.clubId) && saved?.contextId === context.id

@@ -125,10 +125,16 @@ test('Home only loads displayed primary sources and tolerates one unavailable so
   const source = readFileSync(new URL('../apps/mobile-core/src/coachPhase31GData.js', import.meta.url), 'utf8')
   const nodes = parse(source, { sourceType: 'module' }).program.body.map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node)
   const body = ['sourceError', 'getCoachPhase31GPrimaryHomeSnapshot'].map(name => { const node = nodes.find(node => node?.id?.name === name); return source.slice(node.start, node.end) }).join('\n')
-  const load = new Function('getCoachMatchDays', 'getCoachSessions', 'getCoachCalendarResources', 'withMobileAsyncTimeout', 'buildCoachHomeOperationalSnapshot', 'isMobileRouteAllowed', `${body}; return getCoachPhase31GPrimaryHomeSnapshot`)(
-    async () => { throw new Error('Unavailable') }, async () => [], async () => [{ id: 'training' }], loader => loader(), input => input, isMobileRouteAllowed,
+  const client = {}
+  let created = 0
+  const load = new Function('getCoachMatchDays', 'getCoachSessions', 'getCoachCalendarResources', 'withMobileAsyncTimeout', 'buildCoachHomeOperationalSnapshot', 'isMobileRouteAllowed', 'createCoachHomeReadClient', `${body}; return getCoachPhase31GPrimaryHomeSnapshot`)(
+    async (_user, _observe, db) => { assert.equal(db, client); throw new Error('Unavailable') },
+    async (_user, _observe, db) => { assert.equal(db, client); return [] },
+    async (_user, options) => { assert.equal(options.homeClient, client); return [{ id: 'training' }] },
+    loader => loader(), input => input, isMobileRouteAllowed, userId => { assert.equal(userId, 'coach'); created++; return client },
   )
-  const result = await load({})
+  const result = await load({ id: 'coach' })
+  assert.equal(created, 1)
   assert.equal(result.calendar[0].id, 'training')
   assert.deepEqual(result.errors, ['matches:Unavailable'])
   assert.equal('summary' in result, false)
@@ -145,6 +151,7 @@ test('Matchday Home does not request disabled sources and respects changed flags
   const loader = name => async () => { calls.push(name); return [] }
   const dependencies = {
     isMobileRouteAllowed, withMobileAsyncTimeout: load => Promise.resolve().then(load),
+    createCoachHomeReadClient: () => ({}),
     buildCoachHomeOperationalSnapshot: input => input,
     readMobileResource: (_user, _key, load) => load(),
     getCoachMatchDays: loader('matchday'), getCoachSessions: loader('sessions'), getCoachCalendarResources: loader('calendar'),

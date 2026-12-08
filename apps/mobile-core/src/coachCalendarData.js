@@ -109,13 +109,13 @@ async function getInvolvedPlayerIdsByEventId(user, eventIds) {
   return byEventId
 }
 
-export async function getCoachCalendarResources(user, { homeSummary = false, includeDetails = true } = {}) {
+export async function getCoachCalendarResources(user, { homeSummary = false, includeDetails = true, observe, homeClient = supabase } = {}) {
   assertCoachOperationalRead(user)
   if (homeSummary) {
     const now = new Date()
     const earliest = new Date(now.getTime() - 12 * 60 * 60 * 1000).toISOString()
     const recurringFromDate = getDateInTimeZone(new Date(now.getTime() - 24 * 60 * 60 * 1000))
-    const createHomeQuery = () => scopeCoachQuery(supabase
+    const createHomeQuery = () => scopeCoachQuery(homeClient
       .from('calendar_events')
       .select('id,team_id,title,event_type,starts_at,ends_at,location,cancelled_at,cancellation_reason,parent_audience,recurrence_frequency,recurrence_until,deleted_occurrence_dates,paused_occurrence_reasons,updated_at')
       .eq('club_id', user.clubId)
@@ -124,12 +124,13 @@ export async function getCoachCalendarResources(user, { homeSummary = false, inc
       .gte('starts_at', earliest)
       .order('starts_at', { ascending: true })
       .limit(20)
-    const [upcomingResult, recurringRows] = await Promise.all([
-      upcomingQuery,
-      readAllPages(() => createHomeQuery()
+    const readRecurring = signal => readAllPages(() => createHomeQuery()
         .neq('recurrence_frequency', 'none')
         .gte('recurrence_until', recurringFromDate)
-        .lt('starts_at', earliest)),
+        .lt('starts_at', earliest), { signal })
+    const [upcomingResult, recurringRows] = await Promise.all([
+      observe ? observe('calendarRequest', signal => upcomingQuery.abortSignal(signal)) : upcomingQuery,
+      observe ? observe('recurringCalendarRequest', readRecurring) : readRecurring(),
     ])
     if (upcomingResult.error) throw upcomingResult.error
     const rows = [...new Map([...(upcomingResult.data || []), ...recurringRows].map(row => [row.id, row])).values()]

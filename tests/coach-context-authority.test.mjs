@@ -251,11 +251,56 @@ test('a denial during compact snapshot storage read discards the result', async 
  const body = source.slice(source.indexOf('export async function readCoachStartupHome'), source.indexOf('export async function saveCoachStartupHome')).replace('export ', '')
  const pending = deferred(), entered = deferred()
  let denied = false
- const read = new Function('captureCoachOfflineAccount', 'revokedStartupProfiles', 'readStartupRevocation', 'isCoachWorkspaceDenied', 'startupHomeStore', 'peekCoachWorkspaceDenied', 'startupHomeAuthority', body + '; return readCoachStartupHome')(
-   () => () => {}, new Set(), async () => false, async () => denied, { read: () => { entered.resolve(); return pending.promise } }, () => denied, () => 'authority')
+ let reads = 0
+ const read = new Function('captureCoachOfflineAccount', 'revokedStartupProfiles', 'readStartupRevocation', 'isCoachWorkspaceDenied', 'startupHomeStore', 'peekCoachWorkspaceDenied', 'startupHomeAuthority', 'pendingStartupHomeReads', body + '; return readCoachStartupHome')(
+   () => () => {}, new Set(), async () => false, async () => denied,
+   { read: () => { reads += 1; entered.resolve(); return pending.promise } }, () => denied, () => 'authority', new Map())
  const result = read(user.id, context)
+ const concurrent = read(user.id, context)
  await entered.promise
+ await new Promise(resolve => setImmediate(resolve))
+ assert.equal(reads, 1)
  denied = true
  pending.resolve({ document: { startupHome: { contextId: context.id, authority: 'authority', home: { nextMatch: 'private' } } } })
  assert.equal(await result, null)
+ assert.equal(await concurrent, null)
+})
+
+test('Coach mounts saved rows on the first offline Home render and discards a stale result', async () => {
+ const source = readFileSync('apps/coach-mobile/App.js', 'utf8')
+ const start = source.lastIndexOf('  useEffect(', source.indexOf('    const authorityScope ='))
+ const end = source.indexOf('\n  useEffect(', start + 1)
+ const run = new Function('dependencies', `with (dependencies) { ${source.slice(start, end)} }`)
+ for (const stale of [false, true]) {
+  const saved = deferred()
+  const ready = deferred()
+  const applied = []
+  let isCurrent = true
+  const profile = { ...user, isOfflineProfile: true, coachContexts: [context] }
+  run({
+   user: profile, contextResolution: { contexts: [context] },
+   useEffect: effect => effect(),
+   bootstrappedAuthorityRef: { current: null },
+   contextAuthorityReadyRef: { current: false },
+   setContextReady: () => {},
+   setStartupAuthorityPending: value => assert.equal(value, false),
+   resetContextDomainState: (_id, _context, home) => { if (home) applied.push(home) },
+   readCoachContextMarker: async () => ({ contextId: context.id }),
+   synchronizeContextAuthority: async () => ({ offline: true, isCurrent: () => isCurrent }),
+   readCoachStartupHome: () => saved.promise,
+   peekCoachWorkspaceDenied: () => false,
+   withMobileAsyncTimeout: read => read(),
+   setSelectedContextId: () => {},
+   setContextOwnerUserId: () => {},
+   completeContextAuthority: () => ready.resolve(),
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(applied, [])
+  isCurrent = !stale
+  const home = { nextMatch: { id: 'saved' } }
+  saved.resolve(home)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(applied, stale ? [] : [home])
+  if (!stale) await ready.promise
+ }
 })
