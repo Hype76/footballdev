@@ -239,7 +239,7 @@ test('workspace denial survives restart and clears only after current live verif
 
 test('saved startup renders a preview only and defers external links until workspace verification', () => {
  const source = readFileSync('apps/coach-mobile/App.js', 'utf8')
- const preview = source.slice(source.indexOf('  if (startupAuthorityPending) {'), source.indexOf('    <MobileActivityProvider key='))
+ const preview = source.slice(source.indexOf('  if (startupAuthorityPending) {'), source.indexOf('  const renderContentViewport ='))
  assert.match(preview, /Checking access to your saved workspace/)
  assert.doesNotMatch(preview, /<CoachRoute|<CoachNavigation|<CoachQuickActions/)
  assert.match(source, /if \(!pendingCoachLink \|\| !contextReady \|\| startupAuthorityPending \|\| !contextAuthorityReadyRef.current\) return/)

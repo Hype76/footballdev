@@ -232,7 +232,7 @@ try {
     assert.deepEqual(errors,[])
     console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
   }
-  if(process.argv.includes('--fixture-scroll-only') || process.argv.includes('--fixture-scroll-webkit')) {
+  const verifyFixtureScroll = async () => {
     await page.goto('http://localhost:9876/')
     await page.evaluate(()=>{window.fixtureScrollTest=true})
     await page.addScriptTag({content:result.outputFiles[0].text})
@@ -269,6 +269,9 @@ try {
     assert.equal(await page.evaluate(()=>window.firstDetailOffset),0,'Home fixture opens at the top on its first frame')
     assert.deepEqual(errors,[])
     console.log('PASS U17 Performance Lab fixture scroll from Home and Match Day, including list restoration.')
+  }
+  if(process.argv.includes('--fixture-scroll-only') || process.argv.includes('--fixture-scroll-webkit')) {
+    await verifyFixtureScroll()
   } else if(process.argv.includes('--live-refresh-budget')) {
     await page.addInitScript(interceptLiveFixturePolls)
     await mount()
@@ -834,6 +837,9 @@ try {
     await page.getByText('At 43 min, Squad Alex was recorded as coming on but was already on the pitch. Check the starting lineup and substitutions.',{exact:true}).waitFor();
     assert.equal(await page.getByText('Unavailable',{exact:true}).count(),0);
     console.log('PASS Coach displays a specific Match minutes reason once, beside the lineup action.');
-    if (process.argv.length === 2) await verifyTabResume()
+    if (process.argv.length === 2) {
+      await verifyTabResume()
+      await verifyFixtureScroll()
+    }
   }
 } finally {await browser.close()}
