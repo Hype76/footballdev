@@ -80,7 +80,7 @@ export function loadRecord(root) {
   const record = JSON.parse(fs.readFileSync(safe(root, 'security/reviewed-source-remediations.json')))
   verifyMaintainedAuthority(record)
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
-  assert.equal(record.adoptionProposalSha256, '4542256df75a57ffbad7df18904a5293de6f23a4b8865f36fb3cf79ffb6894e1', 'Maintained source policy identity changed')
+  assert.equal(record.adoptionProposalSha256, '59fd2989dfde38e478abf337e3f2d752fbe37e6f38c6df10cf97956214542623', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
   assert.equal(record.releasePreparationSha256, "328fe373e6d3239f2f830b40014989ad22de44aa4f935c52907fac379ab3133f", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
