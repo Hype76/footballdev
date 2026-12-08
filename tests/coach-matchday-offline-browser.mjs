@@ -32,6 +32,7 @@ const entry = `
   const user={id:'user',activeTeamId:'team'},context={id:'context',clubId:'club',teamId:'team',role:'coach',roleRank:30,paymentAccess:{canMutate:true}};
   const contexts=[context];
   window.navigations=[];window.lineupRequests=0;window.resetRequests=0;
+  window.matchDayReads={list:0,detail:0,players:0,offline:0};
   if(window.startListOnly)localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayPlayers:[],matchDayDetail:null}}));
   if(window.formationRosterTest) {
     window.server={...window.server,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started'};
@@ -62,8 +63,8 @@ const dataMock = `
     localStorage.setItem('server',JSON.stringify(window.server));return window.server;
   }
   const requireSignal=()=>{if(!window.online){window.failedRefresh=(window.failedRefresh||0)+1;throw new Error('Waiting for a connection.');}};
-  export async function getCoachMatchDayList(){requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return [window.server]}
-  export async function getCoachMatchDayDetail(){window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.server}
+  export async function getCoachMatchDayList(){window.matchDayReads.list++;requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return [window.server]}
+  export async function getCoachMatchDayDetail(){window.matchDayReads.detail++;window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.server}
   export async function selectCoachMatchDayVolunteer(user,match,parent,role,selected) {
     requireSignal()
     window.volunteerSelection={fixture:match.id,parent:parent.directParentLinkId,role,selected}
@@ -128,8 +129,8 @@ const mocks = [
   `],
   [/coachSquadTemplateData$/, 'export const createCoachSquadTemplateStore=()=>async()=>[];'],
   [/coachMatchDayData(?:\.js)?$/, dataMock],
-  [/coachPlayersData$/, `export async function getCoachPlayerList(){if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
-  [/\/offline$/, `export async function readCoachOfflineResources(){if(window.formationCachedDetailTest)await new Promise(resolve=>setTimeout(resolve,150));return JSON.parse(localStorage.getItem('resources')||'null')}
+  [/coachPlayersData$/, `export async function getCoachPlayerList(){window.matchDayReads.players++;if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
+  [/\/offline$/, `export async function readCoachOfflineResources(){window.matchDayReads.offline++;if(window.formationCachedDetailTest)await new Promise(resolve=>setTimeout(resolve,150));return JSON.parse(localStorage.getItem('resources')||'null')}
     export async function saveCoachOfflineResources(user,context,resources){localStorage.setItem('resources',JSON.stringify({resources}));}
     export async function readCoachMatchDayOutbox(){if(window.formationCachedDetailTest||window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
     export async function getPendingCoachMatchDays(){return window.readJournal()?.pending.length?[{contextId:'context',matchId:'fixture'}]:[]}
@@ -157,6 +158,10 @@ const result = await build({ stdin: { contents: entry, resolveDir: rootDir, load
 const browser = await chromium.launch({headless:true})
 try {
   const page = await browser.newPage({viewport:{width:390,height:844}})
+  if (process.argv.includes('--slow-cpu')) {
+    const cpu = await page.context().newCDPSession(page)
+    await cpu.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  }
   const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)})
   await page.route('http://localhost:9876/**',route=>route.fulfill({contentType:'text/html',body:'<html style="scrollbar-gutter:stable"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>'}))
   const formationCachedDetail = process.argv.includes('--formation-cached-detail-only')
@@ -200,7 +205,45 @@ try {
     assert.deepEqual(errors,[])
     console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
   }
-  if(process.argv.includes('--minutes-and-reset-only')) {
+  if(process.argv.includes('--live-refresh-budget')) {
+    await page.addInitScript(() => {
+      const start = window.setInterval.bind(window)
+      const cancel = window.clearInterval.bind(window)
+      const polls = new Map()
+      window.setInterval = (callback, interval, ...args) => {
+        if (interval !== 15000) return start(callback, interval, ...args)
+        const timer = start(() => {}, interval)
+        polls.set(timer, () => callback(...args))
+        return timer
+      }
+      window.clearInterval = timer => { polls.delete(timer); cancel(timer) }
+      window.pollActiveMatch = () => [...polls.values()].forEach(poll => poll())
+    })
+    await mount()
+    await page.waitForFunction(() => {
+      const saved = JSON.parse(localStorage.getItem('resources') || 'null')
+      return window.readJournal()?.baseMatch?.id === 'fixture' && saved?.resources?.matchDayDetail?.id === 'fixture'
+    })
+    const baseline = await page.evaluate(() => {
+      const reads = { ...window.matchDayReads }
+      window.server = { ...window.server, homeScore: 2, updatedAt: new Date().toISOString() }
+      window.pollActiveMatch()
+      return reads
+    })
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('resources') || 'null')?.resources?.matchDayDetail?.homeScore === 2)
+    const reads = await page.evaluate(() => ({ ...window.matchDayReads }))
+    const delta = Object.fromEntries(Object.keys(reads).map(key => [key, reads[key] - baseline[key]]))
+    console.log('Live fixture poll requests:', JSON.stringify(delta))
+    assert.deepEqual(delta, { list:0, detail:1, players:0, offline:0 })
+    await page.evaluate(() => {
+      window.detailFailure = true
+      window.detailFailureMessage = 'permission denied'
+      window.pollActiveMatch()
+    })
+    await page.getByRole('heading', { name: 'Game Day', exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Reset match start', exact: true }).count(), 0)
+    assert.deepEqual(errors, [])
+  } else if(process.argv.includes('--minutes-and-reset-only')) {
     await page.goto('http://localhost:9876/')
   } else if(process.argv.includes('--tab-resume-only')) {
     await verifyTabResume()
@@ -240,13 +283,15 @@ try {
     await page.evaluate(()=>window.finishPlayers())
     await save.click()
     await page.getByRole('button',{name:'Cancel new fixture',exact:true}).click()
-    await page.evaluate(()=>window.delayJournal=true)
+    await page.evaluate(()=>{window.delayJournal=true;window.detailDelay=true})
     await page.getByText(/Visitors/).first().click()
     await page.waitForFunction(()=>Boolean(window.finishJournal))
-    await page.waitForFunction(()=>window.detailStarted===true)
-    await page.evaluate(()=>window.finishJournal())
+    await page.waitForFunction(()=>Boolean(window.finishDetail))
+    await page.getByRole('button',{name:'Back to fixtures',exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Reset match start',exact:true}).count(),0)
+    await page.evaluate(()=>{window.finishJournal();window.finishDetail()})
     assert.deepEqual(errors,[])
-    console.log('PASS fixtures and draft creation are available before the roster, and detail starts before local storage finishes.')
+    console.log('PASS the read-only fixture appears before its detail or storage completes; draft creation also remains available before the roster.')
   } else if(process.argv.includes('--layout-only')) {
     await page.waitForFunction(()=>Boolean(window.finishList))
     const create=page.getByRole('button',{name:'Create match',exact:true})
@@ -640,8 +685,13 @@ try {
   }
   await page.evaluate(()=>{window.server={...window.server,status:'scheduled',timerStatus:'not_started',squadDecisions:[],squadNotificationContacts:['squad-a','squad-b'].map(playerId=>({playerId,canNotify:true,hasContact:true,emailRecipientCount:1}))};localStorage.clear();localStorage.setItem('server',JSON.stringify(window.server))})
   await mount()
+  const initialSquad = page.getByRole('button',{name:'Choose: Squad Alex',exact:true,includeHidden:true})
+  assert.equal(await initialSquad.count(),0,'Fixture overview must not render the hidden roster')
   await page.getByRole('button',{name:'Squad',exact:true}).click()
   await page.getByRole('button',{name:'Choose: Squad Alex',exact:true}).click()
+  await page.getByRole('button',{name:'Overview',exact:true}).click()
+  await page.getByRole('button',{name:'Squad',exact:true}).click()
+  await page.getByRole('button',{name:'Selected: Squad Alex',exact:true}).waitFor()
   await page.getByRole('button',{name:'Choose: Squad Bailey',exact:true}).click()
   await page.getByRole('button',{name:'Save and send notifications',exact:true}).click()
   await page.waitForFunction(()=>Boolean(window.squadConfirmation))

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { formationContentKey } from '../apps/mobile-core/src/coachFormationDraftCore.js'
 import { resolveCoachStaffContext } from '../apps/mobile-core/src/coachContextCore.js'
+import { setCoachOfflineResources } from '../apps/mobile-core/src/coachOfflineCore.js'
 import { resolveCoachBranding } from '../apps/coach-mobile/src/coachThemeCore.js'
 const mocks = {
   'expo': "const key=p=>'file:'+p.split('/').pop().replace(/\\.json(?=\\.pending$|$)/,'');\nconst nativePaths=new Map(),directories=new Set();const directoryKey=p=>p.replace(/\\/+$/,'');\nexport const requireOptionalNativeModule=()=>({documentDirectory:'file:///documents/',\n getInfoAsync:async p=>directories.has(directoryKey(p))?{exists:true,isDirectory:true,size:0}:{exists:globalThis.offlineCiphertext.has(key(p)),isDirectory:false,size:globalThis.offlineCiphertext.has(key(p))?new TextEncoder().encode(globalThis.offlineCiphertext.get(key(p))).byteLength:undefined},\n readDirectoryAsync:async p=>[...nativePaths.keys()].filter(path=>path.startsWith(directoryKey(p)+'/')&&globalThis.offlineCiphertext.has(key(path))).map(path=>path.slice(directoryKey(p).length+1)),\n makeDirectoryAsync:async p=>{directories.add(directoryKey(p))},readAsStringAsync:async p=>globalThis.offlineCiphertext.get(key(p)),\n writeAsStringAsync:async(p,v)=>{if(globalThis.offlineNativeFailure==='data-write')throw Error('Device storage unavailable');nativePaths.set(p,key(p));globalThis.offlineCiphertext.set(key(p),v)},\n deleteAsync:async p=>{nativePaths.delete(p);globalThis.offlineCiphertext.delete(key(p))},\n moveAsync:async({from,to})=>{const v=globalThis.offlineCiphertext.get(key(from));if(v===undefined)throw Error('Missing native file');nativePaths.delete(from);nativePaths.set(to,key(to));globalThis.offlineCiphertext.delete(key(from));globalThis.offlineCiphertext.set(key(to),v)}\n})",
@@ -21,6 +22,50 @@ await mkdir('output/feedback-tools',{recursive:true})
 const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
 await writeFile(file,bundle.outputFiles[0].text)
 const storage=await import(pathToFileURL(file))
+
+test('verified identical Match Day cache skips the account transaction without skipping fresh or wrong-scope values', async () => {
+  await storage.clearCoachOfflineState()
+  const account = 'fixtures-cache-coach'
+  const context = { id: 'fixtures-context', clubId: 'club', teamId: 'team', role: 'coach', authorityId: 'assignment', authoritySource: 'team_staff' }
+  const options = { skipUnchangedMatchDay: true }
+  const detail = { id: 'fixture', teamId: context.teamId, clubId: context.clubId, homeScore: 0 }
+  await storage.coachOfflineProfileStore.read(account)
+  await storage.coachOfflineProfileStore.write({ id: account, coachContexts: [context] })
+  await storage.saveCoachOfflineResources(account, context, { matchDayDetail: detail, matchDayList: [detail] }, options)
+  const update = storage.testEncryptedStore.update
+  let transactions = 0
+  storage.testEncryptedStore.update = (...args) => { transactions += 1; return update(...args) }
+  try {
+    await storage.saveCoachOfflineResources(account, context, { matchDayDetail: { ...detail }, matchDayList: [{ ...detail }] }, options)
+    assert.equal(transactions, 0)
+    await storage.saveCoachOfflineResources(account, context, { matchDayDetail: { ...detail, homeScore: 1 } }, options)
+    assert.equal(transactions, 1)
+    const saved = await storage.readCoachOfflineResources(account, context, ['matchDayDetail', 'matchDayList'])
+    assert.equal(saved.resources.matchDayDetail.homeScore, 1)
+    assert.deepEqual(saved.resources.matchDayList, [detail])
+    await assert.rejects(storage.saveCoachOfflineResources(account, { ...context, authorityId: 'other' }, { matchDayDetail: { ...detail, homeScore: 1 } }, options), /offline_context_scope_mismatch/)
+    assert.equal(transactions, 2)
+
+    let unblock
+    let started
+    const hold = new Promise(resolve => { unblock = resolve })
+    const entered = new Promise(resolve => { started = resolve })
+    const earlier = storage.testEncryptedStore.update(account, async document => {
+      started()
+      await hold
+      return setCoachOfflineResources(document, context, { matchDayDetail: { ...detail, homeScore: 2 } })
+    })
+    await entered
+    const later = storage.saveCoachOfflineResources(account, context, { matchDayDetail: { ...detail, homeScore: 1 } }, options)
+    unblock()
+    await Promise.all([earlier, later])
+    assert.equal(transactions, 4, 'An equal-looking save must follow an earlier queued change')
+    assert.equal((await storage.readCoachOfflineResources(account, context, ['matchDayDetail'])).resources.matchDayDetail.homeScore, 1)
+  } finally {
+    storage.testEncryptedStore.update = update
+    await storage.clearCoachOfflineState()
+  }
+})
 
 test('new runtime migrates an encrypted legacy profile and pending work without deleting the old copy', async () => {
   await storage.clearCoachOfflineState()

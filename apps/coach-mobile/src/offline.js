@@ -19,7 +19,7 @@ import { APPROVED_MOBILE_PRODUCTION, APPROVED_MOBILE_TEST } from '../../mobile-c
 import { createEncryptedOfflineStore } from '../../mobile-core/src/offlineStorageCore'
 import { mergeFormationPendingSaves } from './coachFormationSaveQueueCore'
 import { createCoachFormationDraftStore } from './coachFormationDraftStore'
-import { getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES } from '../../mobile-core/src/coachPhase31FCore'
+import { boundCoachOfflineResource, getCoachCacheByteLength, getCoachCacheFingerprint, COACH_PHASE_31F_MAX_CACHE_BYTES } from '../../mobile-core/src/coachPhase31FCore'
 import { developmentDraftKey, editLocalDevelopmentDraft } from '../../mobile-core/src/developmentOfflineCore'
 import { formationContentKey, updateFormationLocalDraft } from '../../mobile-core/src/coachFormationDraftCore'
 import { getScopedTeamBranding } from '../../../src/lib/team-branding-display.js'
@@ -95,7 +95,15 @@ const expectedRef = config.isProduction ? APPROVED_MOBILE_PRODUCTION.supabaseRef
 const underlyingStore = config.isUsable && projectRef === expectedRef
   ? createStore(config.isProduction ? 'live' : 'test', projectRef)
   : unavailableStore()
-const store = { ...underlyingStore }
+let pendingAccountUpdates = 0
+const store = {
+  ...underlyingStore,
+  async update(...args) {
+    pendingAccountUpdates += 1
+    try { return await underlyingStore.update(...args) }
+    finally { pendingAccountUpdates -= 1 }
+  },
+}
 function createCoachStartupProfileStore(environment, ref, record = 'profile', options = {}) {
   return createEncryptedOfflineStore({
     appRole: 'coach', cryptoProvider, environment, projectRef: ref,
@@ -630,7 +638,22 @@ export function createCoachOfflineResourceSaver(profile, context, options = {}) 
   }
 }
 
-export async function saveCoachOfflineResources(userId, contextId, resources) {
+function hasUnchangedCoachMatchDayCache(userId, context, resources) {
+  // An older write may still change this snapshot. Keep both saves in order.
+  if (pendingAccountUpdates) return false
+  const entries = Object.entries(resources)
+  return store.peekSnapshot?.(userId, document => {
+    if (!matchesOfflineContext(document, userId, context)) return false
+    const cache = getCoachOfflineResources(document, context)
+    return Boolean(cache && entries.every(([key, value]) =>
+      ['matchDayList', 'matchDayDetail', 'matchDayPlayers'].includes(key)
+      && cache.resourceMetadata[key]?.fingerprint === getCoachCacheFingerprint(boundCoachOfflineResource(key, value)),
+    ))
+  }, { requireIdle: true })
+}
+
+export async function saveCoachOfflineResources(userId, contextId, resources, { skipUnchangedMatchDay = false } = {}) {
+  if (skipUnchangedMatchDay && hasUnchangedCoachMatchDayCache(userId, contextId, resources)) return
   const formation = resources.formation
   if (!formation?.pendingSaveChanges) return saveCoachOfflineResourcesWithProfile(userId, contextId, resources)
 
