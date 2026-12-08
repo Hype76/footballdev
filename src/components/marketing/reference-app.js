@@ -77,10 +77,33 @@ if(demo){
  const clubhouse=demo.querySelector('.clubhouse-demo');
  const clubhouseGoal=clubhouse?.querySelector('[data-clubhouse-celebration]');
  const clubhouseReplay=clubhouse?.querySelector('[data-clubhouse-replay]');
- let clubhouseTimer,lastClubhouseGoal;
+ const clubhouseScore=clubhouse?.querySelector('[data-clubhouse-score]');
+ let clubhouseTimer,clubhouseLandingTimer,lastClubhouseGoal;
  function hideClubhouseGoal(){
   clearTimeout(clubhouseTimer);
-  if(clubhouseGoal)clubhouseGoal.hidden=true;
+  clearTimeout(clubhouseLandingTimer);
+  if(clubhouseGoal){
+   clubhouseGoal.hidden=true;
+   clubhouseGoal.classList.remove('is-landing');
+  }
+  clubhouseScore?.classList.remove('clubhouse-score-landed');
+ }
+ function landClubhouseGoal(){
+  if(reduced||!clubhouseGoal||!clubhouseScore){hideClubhouseGoal();return}
+  const card=clubhouseGoal.getBoundingClientRect(),score=clubhouseScore.getBoundingClientRect();
+  if(!card.width||!card.height||!score.width||!score.height){hideClubhouseGoal();return}
+  const dx=score.left+score.width/2-card.left-card.width/2;
+  const dy=score.top+score.height/2-card.top-card.height/2;
+  const scale=Math.min(score.width/card.width,score.height/card.height);
+  clubhouseGoal.style.setProperty('--goal-landing-x',`${dx}px`);
+  clubhouseGoal.style.setProperty('--goal-landing-y',`${dy}px`);
+  clubhouseGoal.style.setProperty('--goal-landing-scale',String(scale));
+  clubhouseGoal.classList.add('is-landing');
+  clubhouseLandingTimer=setTimeout(()=>{
+   hideClubhouseGoal();
+   void clubhouseScore.offsetWidth;
+   clubhouseScore.classList.add('clubhouse-score-landed');
+  },700);
  }
  function showClubhouseGoal(){
   if(!clubhouseGoal||!lastClubhouseGoal)return;
@@ -89,7 +112,7 @@ if(demo){
   clubhouseGoal.querySelector('[data-clubhouse-goal-score]').textContent=lastClubhouseGoal.score;
   void clubhouseGoal.offsetWidth;
   clubhouseGoal.hidden=false;
-  clubhouseTimer=setTimeout(hideClubhouseGoal,4500);
+  clubhouseTimer=setTimeout(landClubhouseGoal,reduced?4500:3400);
  }
  function celebrateClubhouse(detail){
   if(!clubhouseGoal)return;
@@ -98,7 +121,7 @@ if(demo){
   showClubhouseGoal();
  }
  clubhouseReplay?.addEventListener('click',showClubhouseGoal);
- function update(){if(clubhouse){clubhouse.querySelector('[data-clubhouse-score]').textContent=`${home} : ${away}`;clubhouse.querySelector('[data-clubhouse-minute]').textContent=phase==='finished'?'FT':phase==='half'?'HT':`${minute}′`;clubhouse.querySelector('[data-clubhouse-fixture]').dataset.fixtureState=phase==='finished'?'full':phase==='half'?'half':'live'}demo.querySelector('[data-score]').textContent=`${home} : ${away}`;demo.querySelector('[data-match-phase]').textContent=phase==='finished'?'Full-time':phase==='half'?'Half-time':`${phase==='first'?'First':'Second'} half · ${minute}′`;demo.querySelector('[data-half-label]').textContent=phase==='half'?'Second half':'Half-time';buttons.forEach(button=>button.disabled=phase==='finished'||(phase==='half'&&['goal','opposition'].includes(button.dataset.event))||(phase==='second'&&button.dataset.event==='half'))}
+ function update(){if(clubhouse){clubhouse.querySelector('[data-clubhouse-score]').textContent=`${home} : ${away}`;clubhouse.querySelector('[data-clubhouse-minute]').textContent=phase==='finished'?'FT':phase==='half'?'HT':`${minute}′`;clubhouse.querySelector('[data-clubhouse-fixture]').dataset.fixtureState=phase==='finished'?(home>away?'won':home<away?'lost':'drawn'):'live';clubhouse.querySelectorAll('[data-clubhouse-live-count]').forEach(el=>{el.textContent=phase==='finished'?'5':'6'})}demo.querySelector('[data-score]').textContent=`${home} : ${away}`;demo.querySelector('[data-match-phase]').textContent=phase==='finished'?'Full-time':phase==='half'?'Half-time':`${phase==='first'?'First':'Second'} half · ${minute}′`;demo.querySelector('[data-half-label]').textContent=phase==='half'?'Second half':'Half-time';buttons.forEach(button=>button.disabled=phase==='finished'||(phase==='half'&&['goal','opposition'].includes(button.dataset.event))||(phase==='second'&&button.dataset.event==='half'))}
  function closePicker(restore=true){picker.hidden=true;screen.inert=false;goal.setAttribute('aria-expanded','false');if(restore)goal.focus()}
  function notify(title,copy){
   const alert=document.createElement('div');alert.className='notification pop';const logo=document.createElement('img');logo.src='/marketing-v70/assets/fp-logo.webp';logo.alt='';const body=document.createElement('div'),heading=document.createElement('div');heading.className='notification-head';const brand=document.createElement('strong');brand.textContent='Football Player';const time=document.createElement('span');time.textContent='now';heading.append(brand,time);const text=document.createElement('p'),bold=document.createElement('b');bold.textContent=title;text.append(bold,document.createElement('br'),document.createTextNode(copy));body.append(heading,text);alert.append(logo,body);notifications.querySelector('.notification-placeholder')?.remove();notifications.prepend(alert);while(notifications.children.length>3)notifications.lastElementChild.remove();

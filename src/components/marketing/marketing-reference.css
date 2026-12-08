@@ -183,17 +183,17 @@
 .marketing-reference .clubhouse-feature figcaption{font-size:.875rem}
 .marketing-reference .clubhouse-tv{position:relative;container-type:inline-size;width:100%;overflow:hidden;border-radius:9px;background:#315467}
 .marketing-reference .clubhouse-tv img{width:100%;height:auto}
-.marketing-reference .clubhouse-scores{position:absolute;inset:34.05% 58.75% 25.1% 3.1%;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;padding:.32cqw .55cqw;color:#1a2e46;background:linear-gradient(155deg,#a3afbe,#a6b7c2 60%,#9eafbc);font:550 1.48cqw/1.08 Arial,sans-serif;transform:skewY(-.24deg);mask-image:linear-gradient(to right,transparent,#000 .95cqw,#000 calc(100% - .95cqw),transparent),linear-gradient(to bottom,transparent,#000 .63cqw,#000 calc(100% - .78cqw),transparent);mask-composite:intersect}
-.marketing-reference .clubhouse-scores>strong{font-size:1.66cqw;font-weight:750;padding:.65cqw .15cqw .44cqw}
+.marketing-reference .clubhouse-scores{position:absolute;inset:40.45% 60.76% 25.2% 3.3%;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;color:#263b43;background:#afc0c1;font:550 1.15cqw/1.12 Arial,sans-serif;transform:skewY(.03deg)}
+.marketing-reference .clubhouse-scores>strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .marketing-reference .clubhouse-scores ul{display:grid;grid-template-rows:repeat(8,minmax(0,1fr));list-style:none;margin:0;padding:0}
-.marketing-reference .clubhouse-scores li{display:grid;grid-template-columns:3.95cqw minmax(0,1fr) 4.9cqw minmax(0,1fr);align-items:center;gap:.4cqw;padding:0 .15cqw;background:#c4cbd5;line-height:1.07}
-.marketing-reference .clubhouse-scores li:nth-child(even){background:#afbec7}
+.marketing-reference .clubhouse-scores li{display:grid;grid-template-columns:6cqw minmax(0,1fr) 6.15cqw 11cqw;align-items:center;gap:.45cqw;padding:0 .4cqw;background:#b5c1be;line-height:1.07}
+.marketing-reference .clubhouse-scores li:nth-child(even){background:#c3cbd3}
 .marketing-reference .clubhouse-scores li>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .marketing-reference .clubhouse-scores li[data-fixture-state=live]>span:first-child{color:#164939;font-weight:700}
 .marketing-reference .clubhouse-scores li>strong{color:#253e58;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.marketing-reference .clubhouse-scores li[data-clubhouse-fixture]{background:#b1c2cf;font-weight:700}
-.marketing-reference .clubhouse-scores li[data-clubhouse-fixture]>strong{color:#e3ecf3;background:#2d5279;border-radius:.25cqw}
-.marketing-reference .clubhouse-celebration{position:absolute;inset:0;clip-path:polygon(2.6% 20.7%,97.1% 19.9%,97.55% 90.3%,2.1% 91.1%);display:flex;justify-content:center;align-items:center;flex-direction:column;gap:1.2cqw;padding:8% 5% 0;background:radial-gradient(ellipse at center,#2359bc,#07192e 74%);color:#fff;text-align:center}
+.marketing-reference .clubhouse-scores li[data-clubhouse-fixture]{background:#a9bdbe;font-weight:700}
+.marketing-reference .clubhouse-scores li[data-clubhouse-fixture]>strong{color:#ecf1fa;background:#203d70;border-radius:.18cqw}
+.marketing-reference .clubhouse-celebration{position:absolute;inset:0;clip-path:polygon(2.25% 20.1%,97.45% 20%,97.75% 91.3%,1.5% 90.85%);display:flex;justify-content:center;align-items:center;flex-direction:column;gap:1.2cqw;padding:8% 5% 0;background:radial-gradient(ellipse at center,#2359bc,#07192e 74%);color:#fff;text-align:center}
 .marketing-reference .clubhouse-celebration[hidden],.marketing-reference .clubhouse-replay[hidden]{display:none}
 .marketing-reference .clubhouse-celebration>b{font:800 15cqw/.95 Manrope,Arial,sans-serif;letter-spacing:-.06em;animation:clubhouse-goal-pulse 1.4s ease-in-out 3}
 .marketing-reference .clubhouse-celebration span{font-size:3.9cqw}.marketing-reference .clubhouse-celebration strong{font-size:4.5cqw}
@@ -204,3 +204,91 @@
 @media(min-width:1100px){.marketing-reference .match-demo:has(.clubhouse-demo) .demo-phone-pair{max-width:1220px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.68fr);gap:24px}.marketing-reference .clubhouse-demo{grid-column:auto}}
 @media(max-width:720px){.marketing-reference .clubhouse-feature-layout{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.marketing-reference .clubhouse-celebration>b{animation:none}}
+
+.marketing-reference .clubhouse-scores li>span:nth-child(2){text-align:right;padding-right:.26cqw}
+.marketing-reference .clubhouse-demo-live-count{position:absolute;left:35.91%;top:34.93%;width:3.25%;height:2.4%;display:grid;place-items:center;background:#a8bfba;color:#224f44;font:650 .92cqw/1 Arial,sans-serif}
+.marketing-reference .clubhouse-demo-fixture-count{position:absolute;left:9.83%;top:30.4%;width:8.6%;height:2.28%;display:grid;place-items:center;color:#304249;background:#aebfbe;font:550 1.01cqw/1 Arial,sans-serif;white-space:nowrap}
+
+/* Score colours match the clubhouse TV: blue in play, green won, red lost. */
+.marketing-reference .clubhouse-scores li[data-fixture-state] > strong{display:block;width:100%;padding:.15cqw 0;border-radius:.2cqw;background:#244b88;color:#fff}
+.marketing-reference .clubhouse-scores li[data-fixture-state=won] > strong{background:#226143;color:#fff}
+.marketing-reference .clubhouse-scores li[data-fixture-state=lost] > strong{background:#9e3038;color:#fff}
+.marketing-reference .clubhouse-scores li[data-fixture-state=drawn] > strong{background:#46576a;color:#fff}
+
+/* Use the photographed row grid rather than a separate scoreboard panel. */
+.marketing-reference .clubhouse-scores{inset:40.45% 60.76% 25.35% 3.26%;background:transparent;transform:none}
+.marketing-reference .clubhouse-scores ul{grid-template-rows:52fr 47fr 50fr 49fr 49fr 48fr 49fr 50fr}
+.marketing-reference .clubhouse-scores li[data-fixture-state]{
+ background:linear-gradient(90deg,transparent,var(--photo-left) 1.8%,var(--photo-middle) 24%,var(--photo-right) 97.8%,transparent);
+ padding-inline:.52cqw .55cqw;
+ column-gap:.4cqw;
+}
+.marketing-reference .clubhouse-scores li[data-clubhouse-fixture]{font-weight:650}
+.marketing-reference .clubhouse-scores li:nth-child(1){--photo-left:#a8b0bb;--photo-middle:#96a4ab;--photo-right:#95a8af}
+.marketing-reference .clubhouse-scores li:nth-child(2){--photo-left:#cbccd2;--photo-middle:#c1c0c7;--photo-right:#b0b8cc}
+.marketing-reference .clubhouse-scores li:nth-child(3){--photo-left:#bcbfbf;--photo-middle:#adb1b0;--photo-right:#96a9b0}
+.marketing-reference .clubhouse-scores li:nth-child(4){--photo-left:#cccbd0;--photo-middle:#c4c2c8;--photo-right:#afb7c9}
+.marketing-reference .clubhouse-scores li:nth-child(5){--photo-left:#b2b6b8;--photo-middle:#abb1ad;--photo-right:#92a6ac}
+.marketing-reference .clubhouse-scores li:nth-child(6){--photo-left:#cccbd0;--photo-middle:#bfbec3;--photo-right:#acb5c7}
+.marketing-reference .clubhouse-scores li:nth-child(7){--photo-left:#b7bcb8;--photo-middle:#a8b3ab;--photo-right:#7f9299}
+.marketing-reference .clubhouse-scores li:nth-child(8){--photo-left:#bec5c4;--photo-middle:#b4baba;--photo-right:#abb3c6}
+
+
+.marketing-reference .clubhouse-scores li[data-fixture-state] > strong{min-width:0;line-height:1.18;font-size:1.2cqw}
+.marketing-reference .clubhouse-scores li>span:nth-child(2){padding-right:.14cqw}
+.marketing-reference .clubhouse-scores li>span:last-child{padding-left:.16cqw}
+
+/* Clubhouse navigation and information on the existing Match Day route. */
+.marketing-reference #clubhouse-screen{scroll-margin-top:92px}
+.marketing-reference .clubhouse-details{padding-top:clamp(34px,6vw,78px)}
+.marketing-reference .clubhouse-details header{max-width:41rem}
+.marketing-reference .clubhouse-details .page-title{margin-bottom:.7rem}
+.marketing-reference .clubhouse-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(24px,5vw,72px);margin-top:clamp(22px,3vw,38px)}
+.marketing-reference .clubhouse-info-grid article{padding:1.25rem 0 1.45rem;border-top:1px solid #dce2eb}
+.marketing-reference .clubhouse-info-grid h3{font-size:clamp(1.18rem,2vw,1.55rem);letter-spacing:-.03em}
+.marketing-reference .clubhouse-info-grid p{margin-top:.5rem}
+@media(max-width:620px){.marketing-reference .clubhouse-info-grid{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:961px) and (max-width:1320px){.marketing-reference .main-nav:has(.clubhouse-nav-link){gap:clamp(8px,1.12vw,15px)}}
+
+
+/* Use the real dashboard capture and align only the demo rows to its grid. */
+.marketing-reference .clubhouse-display{position:relative;width:100%;overflow:hidden;border:4px solid #172333;border-radius:8px;background:#eff4f6}
+.marketing-reference .clubhouse-display .clubhouse-tv,.marketing-reference .clubhouse-display .clubhouse-photo-frame{position:relative;width:100%;aspect-ratio:1916/942;border-radius:0}
+.marketing-reference .clubhouse-display img{display:block;width:100%;height:100%;object-fit:contain;border-radius:0}
+.marketing-reference .clubhouse-display .clubhouse-scores{inset:31.42% 60.54% 22.19% 1.044%;background:#f0f4f6;font:600 .8cqw/1.2 Arial,sans-serif;letter-spacing:0;color:#173247}
+.marketing-reference .clubhouse-display .clubhouse-scores ul{grid-template-rows:repeat(8,minmax(0,1fr))}
+.marketing-reference .clubhouse-display .clubhouse-scores li[data-fixture-state]{grid-template-columns:13% 35.5% 15% minmax(0,1fr);column-gap:0;padding:0;background:#e6f2ef;border-bottom:1px solid #d4e0e5;font-weight:600}
+.marketing-reference .clubhouse-display .clubhouse-scores li[data-fixture-state]:nth-child(even){background:#fff}
+.marketing-reference .clubhouse-display .clubhouse-scores li>span:first-child{padding-left:.27cqw}
+.marketing-reference .clubhouse-display .clubhouse-scores li>span:nth-child(2){padding-right:.55cqw}
+.marketing-reference .clubhouse-display .clubhouse-scores li>span:last-child{padding-left:.34cqw}
+.marketing-reference .clubhouse-display .clubhouse-scores li>strong{width:82%;justify-self:center;border-radius:.15cqw;font-size:.87cqw;padding:.11cqw 0}
+.marketing-reference .clubhouse-display .clubhouse-demo-fixture-count,.marketing-reference .clubhouse-display .clubhouse-demo-live-count{display:flex;align-items:center;justify-content:center;gap:.17cqw}
+.marketing-reference .clubhouse-display .clubhouse-demo-fixture-count{inset:19.3% auto auto 13.8%;width:6.6%;height:2.95%;font-size:.67cqw;background:#ebf2ee}
+.marketing-reference .clubhouse-display .clubhouse-demo-live-count{inset:25.37% auto auto 36.74%;width:2.72%;height:2.66%;font-size:.57cqw;background:#daf1e9;color:#06624a;font-weight:800}
+.marketing-reference .clubhouse-display .clubhouse-celebration{clip-path:none;padding:1%;gap:.7cqw}
+.marketing-reference .clubhouse-display .clubhouse-celebration>b{font-size:13cqw}
+.marketing-reference .clubhouse-display .clubhouse-celebration span{font-size:3.4cqw}
+.marketing-reference .clubhouse-display .clubhouse-celebration strong{font-size:3.9cqw}
+
+/* Send the celebration back to its own fixture once the goal has landed. */
+.marketing-reference .clubhouse-display .clubhouse-celebration{pointer-events:none;transform-origin:center}
+.marketing-reference .clubhouse-display .clubhouse-celebration.is-landing{
+ animation:clubhouse-goal-land 700ms cubic-bezier(.28,.04,.24,1) both;
+}
+@keyframes clubhouse-goal-land{
+ 0%{transform:translate(0,0) scale(1);opacity:1}
+ 70%{opacity:.96}
+ 100%{transform:translate(var(--goal-landing-x),var(--goal-landing-y)) scale(var(--goal-landing-scale));opacity:0}
+}
+.marketing-reference .clubhouse-display [data-clubhouse-score].clubhouse-score-landed{
+ animation:clubhouse-score-landed 625ms ease-out both;
+}
+@keyframes clubhouse-score-landed{
+ 0%{box-shadow:0 0 0 1px #cde5ff,0 0 .65cqw #2e7df4;transform:scale(1.13)}
+ 100%{box-shadow:none;transform:scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+ .marketing-reference .clubhouse-display .clubhouse-celebration.is-landing,
+ .marketing-reference .clubhouse-display [data-clubhouse-score].clubhouse-score-landed{animation:none}
+}
