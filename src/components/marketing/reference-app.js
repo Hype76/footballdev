@@ -73,25 +73,73 @@ if(demo){
   try{sessionStorage.setItem(goalCueKey,'1')}catch{}
  }
  let home=0,away=0,phase='first',minute=23;
- function update(){demo.querySelector('[data-score]').textContent=`${home} : ${away}`;demo.querySelector('[data-match-phase]').textContent=phase==='finished'?'Full-time':phase==='half'?'Half-time':`${phase==='first'?'First':'Second'} half · ${minute}′`;demo.querySelector('[data-half-label]').textContent=phase==='half'?'Second half':'Half-time';buttons.forEach(button=>button.disabled=phase==='finished'||(phase==='half'&&['goal','opposition'].includes(button.dataset.event))||(phase==='second'&&button.dataset.event==='half'))}
+
+ const clubhouse=demo.querySelector('.clubhouse-demo');
+ const clubhouseGoal=clubhouse?.querySelector('[data-clubhouse-celebration]');
+ const clubhouseReplay=clubhouse?.querySelector('[data-clubhouse-replay]');
+ const clubhouseScore=clubhouse?.querySelector('[data-clubhouse-score]');
+ let clubhouseTimer,clubhouseLandingTimer,lastClubhouseGoal;
+ function hideClubhouseGoal(){
+  clearTimeout(clubhouseTimer);
+  clearTimeout(clubhouseLandingTimer);
+  if(clubhouseGoal){
+   clubhouseGoal.hidden=true;
+   clubhouseGoal.classList.remove('is-landing');
+  }
+  clubhouseScore?.classList.remove('clubhouse-score-landed');
+ }
+ function landClubhouseGoal(){
+  if(reduced||!clubhouseGoal||!clubhouseScore){hideClubhouseGoal();return}
+  const card=clubhouseGoal.getBoundingClientRect(),score=clubhouseScore.getBoundingClientRect();
+  if(!card.width||!card.height||!score.width||!score.height){hideClubhouseGoal();return}
+  const dx=score.left+score.width/2-card.left-card.width/2;
+  const dy=score.top+score.height/2-card.top-card.height/2;
+  const scale=Math.min(score.width/card.width,score.height/card.height);
+  clubhouseGoal.style.setProperty('--goal-landing-x',`${dx}px`);
+  clubhouseGoal.style.setProperty('--goal-landing-y',`${dy}px`);
+  clubhouseGoal.style.setProperty('--goal-landing-scale',String(scale));
+  clubhouseGoal.classList.add('is-landing');
+  clubhouseLandingTimer=setTimeout(()=>{
+   hideClubhouseGoal();
+   void clubhouseScore.offsetWidth;
+   clubhouseScore.classList.add('clubhouse-score-landed');
+  },700);
+ }
+ function showClubhouseGoal(){
+  if(!clubhouseGoal||!lastClubhouseGoal)return;
+  hideClubhouseGoal();
+  clubhouseGoal.querySelector('[data-clubhouse-goal-detail]').textContent=lastClubhouseGoal.detail;
+  clubhouseGoal.querySelector('[data-clubhouse-goal-score]').textContent=lastClubhouseGoal.score;
+  void clubhouseGoal.offsetWidth;
+  clubhouseGoal.hidden=false;
+  clubhouseTimer=setTimeout(landClubhouseGoal,reduced?4500:3400);
+ }
+ function celebrateClubhouse(detail){
+  if(!clubhouseGoal)return;
+  lastClubhouseGoal={detail,score:`${home} : ${away}`};
+  clubhouseReplay.hidden=false;
+  showClubhouseGoal();
+ }
+ clubhouseReplay?.addEventListener('click',showClubhouseGoal);
+ function update(){if(clubhouse){clubhouse.querySelector('[data-clubhouse-score]').textContent=`${home} : ${away}`;clubhouse.querySelector('[data-clubhouse-minute]').textContent=phase==='finished'?'FT':phase==='half'?'HT':`${minute}′`;clubhouse.querySelector('[data-clubhouse-fixture]').dataset.fixtureState=phase==='finished'?(home>away?'won':home<away?'lost':'drawn'):'live';clubhouse.querySelectorAll('[data-clubhouse-live-count]').forEach(el=>{el.textContent=phase==='finished'?'5':'6'})}demo.querySelector('[data-score]').textContent=`${home} : ${away}`;demo.querySelector('[data-match-phase]').textContent=phase==='finished'?'Full-time':phase==='half'?'Half-time':`${phase==='first'?'First':'Second'} half · ${minute}′`;demo.querySelector('[data-half-label]').textContent=phase==='half'?'Second half':'Half-time';buttons.forEach(button=>button.disabled=phase==='finished'||(phase==='half'&&['goal','opposition'].includes(button.dataset.event))||(phase==='second'&&button.dataset.event==='half'))}
  function closePicker(restore=true){picker.hidden=true;screen.inert=false;goal.setAttribute('aria-expanded','false');if(restore)goal.focus()}
  function notify(title,copy){
   const alert=document.createElement('div');alert.className='notification pop';const logo=document.createElement('img');logo.src='/marketing-v70/assets/fp-logo.webp';logo.alt='';const body=document.createElement('div'),heading=document.createElement('div');heading.className='notification-head';const brand=document.createElement('strong');brand.textContent='Football Player';const time=document.createElement('span');time.textContent='now';heading.append(brand,time);const text=document.createElement('p'),bold=document.createElement('b');bold.textContent=title;text.append(bold,document.createElement('br'),document.createTextNode(copy));body.append(heading,text);alert.append(logo,body);notifications.querySelector('.notification-placeholder')?.remove();notifications.prepend(alert);while(notifications.children.length>3)notifications.lastElementChild.remove();
   if(matchMedia('(max-width: 700px)').matches){parent.focus({preventScroll:true});parent.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})}
  }
- squad.forEach(([number,name,position])=>{const button=document.createElement('button');button.type='button';button.className='squad-player';const shirt=document.createElement('span');shirt.className='squad-shirt';shirt.textContent=number;const detail=document.createElement('span'),playerName=document.createElement('strong'),role=document.createElement('small');playerName.textContent=name;role.textContent=position;detail.append(playerName,role);button.append(shirt,detail);button.setAttribute('aria-label',`${name}, shirt ${number}`);button.addEventListener('click',()=>{if(picker.hidden||phase==='finished'||phase==='half')return;home++;closePicker();update();feedback.textContent=`Goal recorded for ${name}.`;notify('Goal update',`${name} scored for Riverside U14 (${minute}′). Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)});demo.querySelector('[data-demo-squad]').append(button)});
+ squad.forEach(([number,name,position])=>{const button=document.createElement('button');button.type='button';button.className='squad-player';const shirt=document.createElement('span');shirt.className='squad-shirt';shirt.textContent=number;const detail=document.createElement('span'),playerName=document.createElement('strong'),role=document.createElement('small');playerName.textContent=name;role.textContent=position;detail.append(playerName,role);button.append(shirt,detail);button.setAttribute('aria-label',`${name}, shirt ${number}`);button.addEventListener('click',()=>{if(picker.hidden||phase==='finished'||phase==='half')return;home++;closePicker();update();celebrateClubhouse(`${name} · Riverside U14`);feedback.textContent=`Goal recorded for ${name}.`;notify('Goal update',`${name} scored for Riverside U14 (${minute}′). Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)});demo.querySelector('[data-demo-squad]').append(button)});
  goal.setAttribute('aria-expanded','false');
  buttons.forEach(button=>button.addEventListener('click',()=>{
   if(phase==='finished')return;const type=button.dataset.event;
   if(type==='goal'){if(phase==='half')return;dismissGoalCue();picker.hidden=false;screen.inert=true;goal.setAttribute('aria-expanded','true');picker.querySelector('[data-cancel-scorer]').focus();return}
-  if(type==='opposition'){if(phase==='half')return;away++;feedback.textContent='Goal recorded for Oakfield U14.';notify('Opposition goal',`Oakfield U14 scored (${minute}′). Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}
-  if(type==='half'){if(phase==='first'){phase='half';minute=40;feedback.textContent='Half-time recorded.';notify('Half-time',`It is half-time for Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}else if(phase==='half'){phase='second';minute=41;feedback.textContent='Second half started.';notify('Second half started',`The second half has started for Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}}
-  if(type==='full'){phase='finished';feedback.textContent='Full-time. Ready for the coach to review.';notify('Full time',`The match is full time for Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}
+  if(type==='opposition'){if(phase==='half')return;away++;celebrateClubhouse('Oakfield U14');feedback.textContent='Goal recorded for Oakfield U14.';notify('Opposition goal',`Oakfield U14 scored (${minute}′). Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}
+  if(type==='half'){hideClubhouseGoal();if(phase==='first'){phase='half';minute=40;feedback.textContent='Half-time recorded.';notify('Half-time',`It is half-time for Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}else if(phase==='half'){phase='second';minute=41;feedback.textContent='Second half started.';notify('Second half started',`The second half has started for Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}}
+  if(type==='full'){hideClubhouseGoal();phase='finished';feedback.textContent='Full-time. Ready for the coach to review.';notify('Full time',`The match is full time for Riverside U14 v Oakfield U14. Score ${home} - ${away}.`)}
   update();
  }));
  picker.querySelector('[data-cancel-scorer]').addEventListener('click',()=>closePicker());
  picker.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closePicker()}});
- demo.querySelector('[data-reset]').addEventListener('click',()=>{home=0;away=0;phase='first';minute=23;closePicker(false);notifications.innerHTML=original;feedback.textContent='Try recording a goal.';update()});
+ demo.querySelector('[data-reset]').addEventListener('click',()=>{hideClubhouseGoal();lastClubhouseGoal=undefined;if(clubhouseReplay)clubhouseReplay.hidden=true;home=0;away=0;phase='first';minute=23;closePicker(false);notifications.innerHTML=original;feedback.textContent='Try recording a goal.';update()});
  demo.querySelector('[data-back-scoring]').addEventListener('click',()=>{const target=goal.disabled?demo.querySelector('[data-event="half"]'):goal;(target.disabled?demo.querySelector('[data-reset]'):target).focus({preventScroll:true});demo.querySelector('.scorer-device').scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})});
 }
 
