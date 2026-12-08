@@ -89,16 +89,16 @@ test('rimraf compatibility updates are exact, complete and idempotent', () => {
       assert.equal(treeSha256, target.originalTreeSha256)
       return { target, dir, treeSha256 }
     })
-    assert.equal(copies.length, 3)
+    assert.deepEqual(targets.map(target => target.scope).sort(), ['apps/coach-mobile', 'apps/parent-mobile'])
     const writes = prepareWrites(record, payload, copies)
-    assert.equal(writes.length, 3)
+    assert.equal(writes.length, 2)
     for (const mutate of [
       library => library.files.pop(),
       library => { library.files[0].contentBase64 = Buffer.from('substituted').toString('base64') },
       library => { library.files[0].path = '../rimraf.js' },
     ]) {
       const altered = structuredClone(payload)
-      mutate(altered.libraries.find(item => item.name === 'rimraf'))
+      mutate(altered.libraries.find(item => item.name === 'rimraf' && item.version === '3.0.2'))
       assert.throws(() => prepareWrites(record, altered, copies))
     }
     for (const copy of copies) assert.equal(treeHash(copy.dir), copy.target.originalTreeSha256)
