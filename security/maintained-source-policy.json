@@ -266,9 +266,9 @@
       },
       "minimatch": {
         "name": "minimatch",
-        "version": "11.0.10",
-        "registryIntegrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
-        "gitHead": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6"
+        "version": "11.0.11",
+        "registryIntegrity": "sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==",
+        "gitHead": "e2c69d40cabd88edc6ed2adc2b19b1b668f3fd88"
       }
     },
     "consumers": [

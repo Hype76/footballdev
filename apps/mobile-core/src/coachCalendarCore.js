@@ -86,10 +86,16 @@ function related(row, key) {
   return Array.isArray(value) ? value[0] : value
 }
 
+let londonPartsFormatter
+let londonOffsetFormatter
+let calendarEventFormatter
+let calendarDayFormatter
+let calendarMonthFormatter
+
 function londonParts(value) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return null
-  const parts = new Intl.DateTimeFormat('en-GB', {
+  londonPartsFormatter ??= new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',
     hour: '2-digit',
     hourCycle: 'h23',
@@ -97,7 +103,8 @@ function londonParts(value) {
     month: '2-digit',
     timeZone: 'Europe/London',
     year: 'numeric',
-  }).formatToParts(date)
+  })
+  const parts = londonPartsFormatter.formatToParts(date)
   const part = (type) => parts.find((entry) => entry.type === type)?.value || ''
   return {
     date: `${part('year')}-${part('month')}-${part('day')}`,
@@ -108,7 +115,7 @@ function londonParts(value) {
 function offsetMinutesAt(timestamp) {
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return 0
-  const parts = new Intl.DateTimeFormat('en-GB', {
+  londonOffsetFormatter ??= new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',
     hour: '2-digit',
     hourCycle: 'h23',
@@ -117,7 +124,8 @@ function offsetMinutesAt(timestamp) {
     second: '2-digit',
     timeZone: 'Europe/London',
     year: 'numeric',
-  }).formatToParts(date)
+  })
+  const parts = londonOffsetFormatter.formatToParts(date)
   const part = (type) => Number(parts.find((entry) => entry.type === type)?.value || 0)
   const localizedAsUtc = Date.UTC(
     part('year'),
@@ -150,14 +158,15 @@ export function formatCoachCalendarDateTime(value) {
   if (!normalize(value)) return 'Time not set'
   const date = new Date(value || 0)
   if (Number.isNaN(date.getTime())) return 'Time not set'
-  return new Intl.DateTimeFormat('en-GB', {
+  calendarEventFormatter ??= new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     month: 'short',
     timeZone: 'Europe/London',
     weekday: 'short',
-  }).format(date)
+  })
+  return calendarEventFormatter.format(date)
 }
 
 export function formatCoachCalendarEventDateTime(event = {}) {
@@ -217,6 +226,8 @@ export function buildCoachCalendarMonth(events = [], monthKey = getCoachCalendar
   const mondayOffset = (firstDay.getUTCDay() + 6) % 7
   const start = new Date(Date.UTC(year, month - 1, 1 - mondayOffset))
   const today = getDateInTimeZone(now)
+  calendarDayFormatter ??= new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC', year: 'numeric' })
+  calendarMonthFormatter ??= new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC', year: 'numeric' })
   const eventMap = new Map()
   for (const event of events) {
     const date = normalize(event?.calendarDate)
@@ -230,7 +241,7 @@ export function buildCoachCalendarMonth(events = [], monthKey = getCoachCalendar
     const dayEvents = Object.freeze([...(eventMap.get(key) || [])])
     return Object.freeze({
       date: key,
-      dateLabel: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC', year: 'numeric' }).format(date),
+      dateLabel: calendarDayFormatter.format(date),
       dayNumber: date.getUTCDate(),
       events: dayEvents,
       eventMarkers: Object.freeze(dayEvents.slice(0, 2).map(getCoachCalendarEventMarker)),
@@ -244,7 +255,7 @@ export function buildCoachCalendarMonth(events = [], monthKey = getCoachCalendar
   return Object.freeze({
     days: Object.freeze(days),
     monthKey: normalizedMonth,
-    title: new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC', year: 'numeric' }).format(firstDay),
+    title: calendarMonthFormatter.format(firstDay),
     today,
     weeks: Object.freeze(Array.from({ length: 6 }, (_, index) => Object.freeze(days.slice(index * 7, (index + 1) * 7)))),
   })

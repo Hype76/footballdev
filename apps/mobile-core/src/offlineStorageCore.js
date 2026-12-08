@@ -525,7 +525,8 @@ export function createEncryptedOfflineStore({
 
     // Display the last committed snapshot without waiting for a background
     // write. Commands and reconciliation continue to use read/update above.
-    peekSnapshot(userScope, select) {
+    peekSnapshot(userScope, select, { requireIdle = false } = {}) {
+      if (requireIdle && queues.has(namespace)) return undefined
       const state = scopeState()
       if (state.blocked || snapshot?.epoch !== state.epoch || snapshot.userScope !== normalize(userScope)) return undefined
       return copy(select(snapshot.document))

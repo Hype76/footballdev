@@ -80,9 +80,9 @@ export function loadRecord(root) {
   const record = JSON.parse(fs.readFileSync(safe(root, 'security/reviewed-source-remediations.json')))
   verifyMaintainedAuthority(record)
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
-  assert.equal(record.adoptionProposalSha256, '651f31ee452643a830116730ef1ef2c8e7aa4f19338b75ee41f36b5e74e0a4b8', 'Maintained source policy identity changed')
+  assert.equal(record.adoptionProposalSha256, '4542256df75a57ffbad7df18904a5293de6f23a4b8865f36fb3cf79ffb6894e1', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
-  assert.equal(record.releasePreparationSha256, "9f3345dfe1480db4d8325e4fb2521b7eb0dcff54e6466917c6e8f2ab0c0ebe0f", 'Release preparation scope drift')
+  assert.equal(record.releasePreparationSha256, "aae251a042b9567c40b35328ae4a66026d69750b009df1e6a1e40d49622be35f", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
   assert.equal(record.releasePreparation.baseline, record.baseline, 'Release preparation baseline mismatch')
   verifyReleasePreparation(root, record.releasePreparation)
@@ -90,7 +90,7 @@ export function loadRecord(root) {
   assert.equal(hash(fs.readFileSync(safe(root, 'security/root-backport-proposal.json'))), record.rootOnlyProposalSha256, 'Retained root proposal drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.dependencyRemediation, null, 2) + '\n')), record.dependencyRemediationSha256, 'Dependency remediation pins drift')
   for (const [file, expected] of Object.entries(record.dependencyRemediation.changedSourceHashes)) assert.equal(textHash(fs.readFileSync(safe(root, file))), expected, 'Approved dependency/test source drift: ' + file)
-  assert.equal(record.targets.length, 22)
+  assert.equal(record.targets.length, 21)
   assert.deepEqual(Object.keys(record.implementationHashes).sort(), [...implementationFiles].sort(), 'Implementation allowlist changed')
   assert.deepEqual(record.targets.map(t => [t.scope, t.packagePath, t.name, t.version]), [
     ['.', 'node_modules/braces', 'braces', '3.0.3'],
@@ -101,7 +101,6 @@ export function loadRecord(root) {
     ['.', 'node_modules/deepmerge', 'deepmerge', '4.3.1'],
     ['apps/parent-mobile', 'node_modules/deepmerge', 'deepmerge', '4.3.1'],
     ['apps/coach-mobile', 'node_modules/deepmerge', 'deepmerge', '4.3.1'],
-    ['.', 'node_modules/rimraf', 'rimraf', '2.7.1'],
     ['apps/parent-mobile', 'node_modules/rimraf', 'rimraf', '3.0.2'],
     ['apps/coach-mobile', 'node_modules/rimraf', 'rimraf', '3.0.2'],
     ['.','node_modules/@rollup/pluginutils/node_modules/picomatch','picomatch','2.3.2'],
@@ -163,14 +162,14 @@ export function loadRecord(root) {
   assert.deepEqual(Object.keys(record.compatibilityUpstream).sort(), ['glob', 'minimatch'], 'Compatibility upstream scope changed')
   assert.deepEqual(record.compatibilityUpstream, globPolicy.upstreamLatest, 'Compatibility upstream differs from the pinned maintenance policy')
   assert.deepEqual(record.officialCompatibilityDependencies.map(t => [t.scope, t.packagePath, t.name, t.version]), ['.', 'apps/parent-mobile', 'apps/coach-mobile'].flatMap(scope => [
-    [scope, 'node_modules/minimatch', 'minimatch', '11.0.10'], [scope, 'node_modules/glob', 'glob', '15.0.2'],
+    [scope, 'node_modules/minimatch', 'minimatch', '11.0.11'], [scope, 'node_modules/glob', 'glob', '15.0.2'],
   ]), 'Fixed official compatibility dependency scope changed')
   for (const t of record.officialCompatibilityDependencies) {
     assert.equal(t.mode, 'official-tooling')
     assert.deepEqual(t.files, [], 'Fixed official tooling must not receive source patches')
     assert.equal(t.originalTreeSha256, t.patchedTreeSha256, 'Fixed official tooling must remain unchanged')
     assert.equal(t.registryIntegrity, record.compatibilityUpstream[t.name].registryIntegrity, 'Fixed official tooling registry identity differs')
-    assert.equal(t.originalTreeSha256, t.name === 'minimatch' ? 'ec1196f9267a5e046135ae10b11c47922cbd00ccd65461d48897491532213a49' : '4eebaa3e5c2c470a32e781aafe6a84b8ccb5502f668dfe0f10f8d46177cacf1e', 'Fixed official tooling tree identity changed')
+    assert.equal(t.originalTreeSha256, t.name === 'minimatch' ? 'a54ce300afac13eb80276a27d1ce2c285ab24f26c07336b6efe72b5a7a6a1349' : '4eebaa3e5c2c470a32e781aafe6a84b8ccb5502f668dfe0f10f8d46177cacf1e', 'Fixed official tooling tree identity changed')
   }
   assert.equal(payload.qualificationManifestSha256, 'c6b590786dac4bf3ffeeec900f9d3e47e9550f649aa6c5820da83b3a64afc47d')
   for (const [file, expected] of Object.entries(record.implementationHashes)) assert.equal(textHash(fs.readFileSync(safe(root, file))), expected, `Implementation drift: ${file}`)

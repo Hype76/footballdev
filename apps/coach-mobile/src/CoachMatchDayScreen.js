@@ -879,6 +879,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const [filterChosen, setFilterChosen] = useState(Boolean(matchDayTarget?.fixtureId || matchDayTarget?.fromMatchDayTab))
   const [fixtureFormOpen, setFixtureFormOpen] = useState(false)
   const [fixtureFormMatch, setFixtureFormMatch] = useState(null)
+  const [fixtureEditFeedback, setFixtureEditFeedback] = useState(null)
   const [fixtureFormDate, setFixtureFormDate] = useState('')
   const [fixtureReturnTarget, setFixtureReturnTarget] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -893,6 +894,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   const visibleFilter = filterChosen ? filter : getCoachMatchDayDefaultFilter(matches)
   const [notice, setNotice] = useState('')
   const [panel, setPanel] = useState('overview')
+  const [squadOpenedFor, setSquadOpenedFor] = useState('')
   const [formationBoardId, setFormationBoardId] = useState('')
   const [pendingSquadCount, setPendingSquadCount] = useState(0)
   const [pending, setPending] = useState(null)
@@ -994,17 +996,18 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     ...(nextMatch === undefined ? {} : { matchDayDetail: nextMatch }),
     matchDayList: nextMatches,
     matchDayPlayers: nextPlayers,
-  }), [])
-  const clearDenied = () => {
+  }, { skipUnchangedMatchDay: true }), [])
+  const clearDenied = useCallback(() => {
     accessDeniedRef.current = true
     setAccessDenied(true)
     hasMatchListSnapshot.current = false; playersStaleRef.current = true
     setFixtureStale(true)
     setOlderMatchOffset(null)
     matchRef.current = null; selectedMatchId.current = ''; playersRef.current = []
+    setSquadOpenedFor(''); setPendingSquadCount(0)
     hasScopedFormationRoster.current = false
     setMatches([]); setPlayers([]); setMatch(null); setFixtureFormOpen(false); setFixtureFormMatch(null); setPending(null); setPanel('overview'); setBusy(false); setStale(true)
-  }
+  }, [])
   const load = useCallback(async () => {
     if (loadInFlight.current || (busyRef.current && !reconciliationPendingRef.current) || appState.current !== 'active') return
     loadInFlight.current = true
@@ -1179,7 +1182,51 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       if (isCurrentScope()) setRefreshing(false)
       if (isCurrentScope()) setLoading(false)
     }
-  }, [cache])
+  }, [cache, clearDenied])
+  const refreshLiveFixture = useCallback(async () => {
+    const current = matchRef.current
+    const currentUser = userRef.current
+    const currentContext = contextRef.current
+    if (!current?.id || selectedMatchId.current !== current.id || loadInFlight.current
+      || busyRef.current || openingDetail.current || currentUser.isOfflineProfile || appState.current !== 'active') return
+    const target = targetRef.current.target
+    if (target?.intent === 'edit-fixture' && target.fixtureId === current.id) return
+    if (playersStaleRef.current) { void load(); return }
+
+    const authority = currentUser.getCoachAuthorityGeneration?.()
+    const request = openRequest.current
+    const isCurrent = () => mounted.current && contextRef.current.id === currentContext.id
+      && userRef.current.id === currentUser.id && request === openRequest.current
+      && selectedMatchId.current === current.id && matchRef.current === current
+      && currentUser.getCoachAuthorityGeneration?.() === authority
+      && !busyRef.current && appState.current === 'active'
+
+    loadInFlight.current = true
+    try {
+      const detail = await withMobileAsyncTimeout(() => getCoachMatchDayDetail(currentUser, current.id))
+      if (!isCurrent()) return
+      matchRef.current = detail
+      setMatch(detail)
+      setFixtureStale(false)
+      setStale(false)
+      setError('')
+      setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) })
+      setMatches(list => list.map(item => item.id === detail.id ? {
+        ...item, status: detail.status, homeScore: detail.homeScore, awayScore: detail.awayScore,
+        currentMatchPhase: detail.currentMatchPhase, timerStatus: detail.timerStatus,
+        timerElapsedSeconds: detail.timerElapsedSeconds, concludedAt: detail.concludedAt,
+      } : item))
+      void saveCoachOfflineResources(currentUser.id, currentContext, { matchDayDetail: detail }, { skipUnchangedMatchDay: true }).catch(() => {})
+    } catch (failure) {
+      if (!isCurrent()) return
+      if (isMatchDayAccessDenied(failure)) clearDenied()
+      setFixtureStale(true)
+      setStale(true)
+      setError(errorMessage(failure, 'Fixture details could not be refreshed.'))
+    } finally {
+      loadInFlight.current = false
+    }
+  }, [clearDenied, load])
   useEffect(() => { void load() }, [load, user.isOfflineProfile])
   useEffect(() => {
     if (!matchDayTarget?.fromMatchDayTab || lastTabRequestId.current === matchDayTarget.requestId || loading || refreshing || busy) return
@@ -1210,10 +1257,11 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     if (!requestedFixtureId || loading || match?.id !== requestedFixtureId) return
     if (matchDayTarget?.fromMatchDayTab && loadInFlight.current) return
     if (matchDayTarget?.intent === 'edit-fixture') {
-      // Cached fixture details must not open an editor before the fresh read finishes.
-      if (loadInFlight.current) return
+      // Wait for the fresh result to render as well as for the request to finish.
+      if (refreshing || loadInFlight.current) return
       if (serverMatch?.id !== requestedFixtureId) return
       if (canEditCoachFixture({ context, fixture: serverMatch, stale: stale || user.isOfflineProfile || reconciling })) {
+        setFixtureEditFeedback(null)
         setFixtureFormMatch(serverMatch)
         setFixtureFormOpen(true)
         setFixtureReturnTarget(matchDayTarget.returnCalendarTarget || null)
@@ -1221,7 +1269,10 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
         setNotice('')
         onRequestScrollTop?.()
       } else {
-        setError(stale ? 'Reconnect and refresh before editing this fixture.' : 'This fixture cannot be edited in the current Team context or match state.')
+        setFixtureEditFeedback({
+          fixtureId: requestedFixtureId,
+          message: stale ? 'Reconnect and refresh before editing this fixture.' : 'This fixture cannot be edited in the current Team context or match state.',
+        })
       }
     }
     if (matchDayTarget?.intent === 'match-minutes') setPanel('minutes')
@@ -1258,11 +1309,16 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       && openingDetail.current?.matchId !== match?.id
     if ((!selectedMatchIsLive && !volunteersNeedRefresh) || reconciling) return undefined
     if (volunteersNeedRefresh) void load()
-    const refreshId = setInterval(() => { if (!busyRef.current && appState.current === 'active') void load() }, volunteersNeedRefresh ? 5000 : 15000)
+    const refreshId = setInterval(() => {
+      if (busyRef.current || appState.current !== 'active') return
+      if (volunteersNeedRefresh) void load()
+      else void refreshLiveFixture()
+    }, volunteersNeedRefresh ? 5000 : 15000)
     return () => clearInterval(refreshId)
-  }, [accessDenied, fixtureStale, load, match?.id, panel, reconciling, selectedMatchIsLive, user.isOfflineProfile])
+  }, [accessDenied, fixtureStale, load, match?.id, panel, reconciling, refreshLiveFixture, selectedMatchIsLive, user.isOfflineProfile])
 
   const open = async (summary) => {
+    setFixtureEditFeedback(null)
     const request = ++openRequest.current
     openingDetail.current = { request, matchId: summary.id }
     const previouslyUnavailable = unavailableResume.current === summary.id
@@ -1276,18 +1332,23 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       && contextRef.current.id === currentScope && selectedMatchId.current === summary.id
       && authority === user.getCoachAuthorityGeneration?.()
     let previewShown = false
+    let summaryShown = false
     let authorised = false
     let completed = false
-    const showPreview = detail => {
+    const showPreview = (detail, summaryOnly = false) => {
       if (!isCurrent() || completed) return
       matchRef.current = detail; setMatch(detail); setStale(true); setBusy(false)
       if (!previewShown) {
         setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) })
         setEventForm(createCoachMatchDayEventForm('goal', detail))
-        setPanel(isLiveMatch(detail) ? 'live' : 'overview')
+        if (summaryOnly) setPanel('overview')
+        else if (summaryShown) setPanel(current => current === 'overview' && isLiveMatch(detail) ? 'live' : current)
+        else setPanel(isLiveMatch(detail) ? 'live' : 'overview')
       }
-      previewShown = true
+      if (summaryOnly) summaryShown = true
+      else previewShown = true
     }
+    if (!userRef.current.isOfflineProfile && !previouslyUnavailable && !accessDeniedRef.current) showPreview(summary, true)
     const remoteDetail = userRef.current.isOfflineProfile ? null : withMobileAsyncTimeout(
       () => getCoachMatchDayDetail(user, summary.id, { onOverviewReady: detail => {
         authorised = true
@@ -1575,6 +1636,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     selectedMatchId.current = ''
     matchRef.current = null
     setMatch(null)
+    setSquadOpenedFor('')
     setFixtureStale(true)
     setPanel('overview')
     setNotice(`Fixture cancelled.${notificationMessage ? ` ${notificationMessage}` : ''}`)
@@ -1593,6 +1655,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }
 
   const closeFixture = () => {
+    setFixtureEditFeedback(null)
     if (pendingSquadCount) {
       setPanel('squad')
       setNotice('Save or discard your squad selections before leaving this fixture.')
@@ -1601,6 +1664,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
     selectedMatchId.current = ''
     matchRef.current = null
     setMatch(null)
+    setSquadOpenedFor('')
     setFixtureStale(true)
     setPanel('overview')
   }
@@ -1677,6 +1741,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   })
 
   const openFixturePanel = (nextPanel) => {
+    if (nextPanel === 'squad') setSquadOpenedFor(match?.id || '')
     if (nextPanel === 'formation') {
       formationReturnPanelRef.current = panel
       setFormationBoardId('')
@@ -1686,6 +1751,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
   }
 
   const focusedLiveMode = Boolean(match && !fixtureFormOpen && panel === 'live')
+  const editFeedback = !fixtureFormOpen && match?.id === fixtureEditFeedback?.fixtureId ? fixtureEditFeedback?.message : ''
 
   return <View style={styles.stack}>
     {!match && !fixtureFormOpen ? <><Text accessibilityRole="header" style={styles.title}>Game Day</Text><Text style={styles.body}>Manage fixtures, squads and live match updates.</Text></> : null}
@@ -1695,6 +1761,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       <CoachFixtureForm key={fixtureFormMatch?.id || fixtureFormDate || 'new'} changesBlocked={fixtureChangesBlocked || (!fixtureFormMatch && !canStartFixture)} defaultMatchDate={fixtureFormDate} match={fixtureFormMatch} matches={matches} onCancel={cancelFixtureEdit} onCancelled={handleFixtureCancelled} onCreated={handleFixtureCreated} onRequestScrollTo={onRequestScrollTo} onUpdated={handleFixtureUpdated} players={players} styles={styles} user={user} />
     </> : null}
     {loading ? <MobileLoadingStatus message="Loading Match Day" /> : null}
+    {editFeedback ? <View accessibilityLiveRegion="polite" style={styles.warning}><Text style={styles.dangerText}>{editFeedback}</Text></View> : null}
     {reconciling && !activity ? <View accessibilityLiveRegion="assertive" style={styles.warning}><BrandLoader /><Text style={styles.cardTitle}>Reconciling the last action</Text><Text style={styles.body}>The current fixture remains visible, but changes are blocked until the server result is known.</Text></View> : null}
     {notice && !activity ? <View accessibilityLiveRegion="polite" style={styles.card}><Text style={styles.body}>{notice}</Text></View> : null}
     {activity ? <MobileFailureNotice scopeKey={`${user.id}:${context.id}:${match?.id || ''}`} message={error || (/unavailable|could not|failed|too long/i.test(notice) ? notice : '') || (reconciling ? 'The last action is still being checked. Your fixture remains visible; refresh before making more changes.' : '')} onRetry={load} /> : null}
@@ -1728,10 +1795,10 @@ function CoachMatchDayScoped({ context, matchDayTarget, onMatchDayTargetHandled,
       {reportMatch.status === 'full_time' && !reportMatch.concludedAt && panel === 'overview' ? <View style={styles.stack}><Text style={styles.cardTitle}>Ready for coach review</Text><Text style={styles.body}>Full time has been recorded. Review the result and conclude this match.</Text><Button disabled={busy || reconciling} label="Review and conclude" onPress={() => { setPanel('report'); onRequestScrollTop?.() }} styles={styles} /></View> : null}
       {canCorrectConcludedMatch && panel === 'overview' ? <Button compact disabled={busy} iconKey="action.edit" label="Edit match timeline" onPress={() => { setPanel('timeline'); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
       {panel === 'overview' ? <View style={styles.stack}><View style={styles.card}><Text style={styles.cardTitle}>Fixture details</Text><CoachSavedFormationBoards key={`${user.id}:${context.id}:${match.id}`} context={context} match={match} onEdit={(boardId) => { formationReturnPanelRef.current = 'overview'; setFormationBoardId(boardId); setPanel('formation') }} palette={palette} user={user} /><FixtureDetailRow icon="calendar-month" styles={styles}>{formatFixtureDate(match.matchDate)}</FixtureDetailRow><FixtureDetailRow icon="schedule" styles={styles}>Kick-off: {match.kickoffTimeTbc ? 'TBC' : match.kickoffTime?.slice(0, 5) || 'TBC'}{!match.kickoffTimeTbc && match.arrivalTime ? ` (Arrival ${match.arrivalTime.slice(0, 5)})` : ''}</FixtureDetailRow><FixtureDetailRow icon="place" styles={styles}>{match.venueAddress || match.venueName || 'Venue TBC'}</FixtureDetailRow><ClubKitDisplay clubId={context.clubId || user.clubId} teamId={context.teamId || user.activeTeamId} shirtChoice={match.shirtChoice} textStyle={styles.body} />{match.notes ? <><Text style={styles.fieldLabel}>Match notes</Text><Text selectable style={styles.body}>{match.notes}</Text></> : null}<Text style={styles.meta}>Clock {match.clockMode}, {match.matchDurationMinutes} minutes | Rule {label(match.conclusionRule, 'normal time')}</Text></View>{actions.timerActions.some((item) => item.action === 'start') ? <View style={styles.card}><Text style={styles.cardTitle}>Ready for kick-off?</Text><Text style={styles.body}>Start the match clock and open the live controller.</Text><Button disabled={busy || reconciling} label="Start match" onPress={() => setPending({ kind: 'start-match', label: 'Start match', run: async () => { const detail = await runTimer('start'); setPanel('live'); return detail } })} styles={styles} /></View> : actions.startBlockedReason ? <View style={styles.warning}><Text style={styles.cardTitle}>Not available to start today</Text><Text style={styles.body}>This fixture is scheduled for {formatFixtureDate(match.matchDate)}. It can only be started on that date. If the match has moved, edit the fixture date first.</Text></View> : <Button label="Open Game Mode" onPress={() => setPanel('live')} styles={styles} />}</View> : null}
-      <View style={panel === 'squad' ? undefined : { display: 'none' }}><CoachSquadPanel key={`${user.id}:${user.activeTeamId}:${match.id}`} templateStore={templateStore} actions={actions} busy={busy || reconciling} match={match} palette={palette} onPendingChange={setPendingSquadCount}
+      {squadOpenedFor === match.id || panel === 'squad' ? <View style={panel === 'squad' ? undefined : { display: 'none' }}><CoachSquadPanel key={`${user.id}:${user.activeTeamId}:${match.id}`} templateStore={templateStore} actions={actions} busy={busy || reconciling} match={match} palette={palette} onPendingChange={setPendingSquadCount}
         onSetDecisions={(choices) => replace(() => setCoachMatchDaySquadDecisions(user, matchRef.current || match, choices), (detail) => choices.every(({ player, decision }) => isCoachMatchDaySquadDecisionApplied(detail, player.id, decision)))}
         onNotify={notifySquad}
-        players={players} styles={styles} /></View>
+        players={players} styles={styles} /></View> : null}
       {panel === 'formation' ? (
         <CoachFormationWorkspace onBack={closeFormationWorkspace} palette={palette}>
           {({ onMarkerGestureEnd, onMarkerGestureStart, registerBackHandler }) => (
