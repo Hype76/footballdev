@@ -15,6 +15,7 @@ export function createCoachScrollBounds(scrollTo, clock = {
   let momentum = false
   let timer = null
   let scrollable = null
+  let restorePagePosition = false
 
   const updateScrollable = () => {
     if (disposed || viewportHeight <= 0 || touching || dragging || momentum) return
@@ -55,6 +56,11 @@ export function createCoachScrollBounds(scrollTo, clock = {
     updateScrollable()
   }
   const live = handler => (...args) => { if (!disposed) handler(...args) }
+  const resetOffset = live((y = 0) => {
+    cancel()
+    offset = Math.max(0, y)
+    touching = dragging = momentum = false
+  })
   return {
     getOffset() { return Math.max(0, offset) },
     isActive() { return !disposed },
@@ -63,11 +69,18 @@ export function createCoachScrollBounds(scrollTo, clock = {
       disposed = false
       updateScrollable(); settle()
     },
-    resetOffset(y = 0) {
-      if (disposed) return
-      cancel()
-      offset = Math.max(0, y)
-      touching = dragging = momentum = false
+    resetOffset,
+    resetPage: live(() => {
+      resetOffset()
+      contentHeight = viewportHeight = 0
+      pageMeasured = viewportMeasured = false
+      restorePagePosition = true
+    }),
+    restorePageOffset(y) {
+      if (disposed || !restorePagePosition || !pageMeasured || !viewportMeasured || y <= 0) return
+      restorePagePosition = false
+      offset = Math.min(y, Math.max(0, contentHeight - viewportHeight))
+      scrollTo({ animated: false, y: offset })
     },
     dispose() { disposed = true; cancel() },
     onPageLayout: live(event => {
@@ -81,7 +94,7 @@ export function createCoachScrollBounds(scrollTo, clock = {
       onContentSizeChange(_width, height) { if (!pageMeasured) contentHeight = height; updateScrollable(); settle() },
       onLayout(event) { viewportHeight = event.nativeEvent.layout.height; viewportMeasured = viewportHeight > 0; updateScrollable(); settle() },
       onScroll(event) { readOffset(event); settle() },
-      onTouchStart() { touching = true; cancel() },
+      onTouchStart() { restorePagePosition = false; touching = true; cancel() },
       onTouchEnd() { touching = false; settle() },
       // UIKit can cancel raw touches when its scroll recognizer takes over.
       onTouchCancel() { touching = false; settle() },

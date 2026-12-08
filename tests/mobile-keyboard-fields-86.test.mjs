@@ -10,7 +10,9 @@ test('Coach uses the native Android keyboard resize and applies root keyboard pa
   assert.match(config, /softwareKeyboardLayoutMode: 'resize'/)
   assert.match(coachApp, /import \{[^}]*\bKeyboardAvoidingView,[^}]*\} from 'react-native'/)
   assert.match(coachApp, /<KeyboardAvoidingView[\s\S]*behavior="padding"[\s\S]*enabled=\{Platform\.OS === 'ios'\}[\s\S]*style=\{styles\.keyboardShell\}/)
-  assert.match(coachApp, /<KeyboardAvoidingView[\s\S]*<ScrollView[\s\S]*<CoachRoute[\s\S]*<\/ScrollView>[\s\S]*<PrimaryNavigation[\s\S]*<CoachQuickActions[\s\S]*<\/KeyboardAvoidingView>/)
+  assert.match(coachApp, /const renderContentViewport = [\s\S]*?<ScrollView[\s\S]*?\{content\}[\s\S]*?<\/ScrollView>/)
+  assert.match(coachApp, /<CoachRoute[\s\S]*?renderMatchDayViewport=\{activeRoute === 'matchday' \? renderContentViewport : undefined\}/)
+  assert.match(coachApp, /<KeyboardAvoidingView[\s\S]*?\{activeRoute === 'matchday' \? coachRoute : renderContentViewport\(coachRoute\)\}[\s\S]*?<PrimaryNavigation[\s\S]*?<CoachQuickActions[\s\S]*?<\/KeyboardAvoidingView>/)
   assert.match(coachApp, /automaticallyAdjustKeyboardInsets=\{false\}/)
   assert.match(coachApp, /keyboardDismissMode=\{Platform\.OS === 'ios' \? 'interactive' : 'on-drag'\}/)
   assert.match(coachApp, /keyboardShouldPersistTaps="handled"/)
@@ -20,7 +22,7 @@ test('Coach uses the native Android keyboard resize and applies root keyboard pa
   assert.match(coachApp, /!keyboardVisible \? <PrimaryNavigation/)
   assert.match(coachApp, /!keyboardVisible && quickActionVisibility\.ready/)
   assert.match(coachApp, /<CoachKeyboardFocusContext\.Provider value=\{keyboardViewport\.ensureFocusedField\}/)
-  assert.match(coachApp, /onLayout=\{event => \{ scrollBounds\.handlers\.onLayout\(event\); keyboardViewport\.ensureFocusedField\(\) \}\}/)
+  assert.match(coachApp, /onLayout=\{event => \{ scrollBounds\.handlers\.onLayout\(event\); [^\r\n]*keyboardViewport\.ensureFocusedField\(\) \}\}/)
 })
 
 test('starting a drag dismisses the keyboard and keeps native gesture ownership', () => {

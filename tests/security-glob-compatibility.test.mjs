@@ -57,14 +57,14 @@ test('Excel archive tools and mobile source discovery use the official sync API'
     for (const location of ['node_modules/exceljs/node_modules/archiver-utils/file.js', 'node_modules/exceljs/node_modules/zip-stream/node_modules/archiver-utils/file.js']) {
       const require = createRequire(path.resolve(location))
       const file = require(path.resolve(location))
-      assert.equal(require('glob/package.json').version, '15.0.2')
+      assert.equal(require('glob/package.json').version, '15.0.3')
       assert.deepEqual(file.expand({ cwd: directory }, ['*.js', '!ignored.js']), ['included.js'])
     }
     for (const scope of ['apps/parent-mobile', 'apps/coach-mobile']) {
       const require = fromScope(scope)
       for (const location of ['@react-native/codegen/package.json', 'react-native/package.json']) {
         const consumer = createRequire(require.resolve(location))
-        assert.equal(consumer('glob/package.json').version, '15.0.2')
+        assert.equal(consumer('glob/package.json').version, '15.0.3')
         assert.deepEqual(consumer('glob').sync('*.js', { cwd: directory, ignore: 'ignored.js' }), ['included.js'])
       }
     }
