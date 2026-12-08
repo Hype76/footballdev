@@ -1,3 +1,5 @@
+import { observeMobileFetch } from '../../mobile-core/src/mobileFetchCore.js'
+
 export const COACH_PERFORMANCE_STORAGE_KEY = 'fp.mobile.performance.v1.coach'
 const MAX_SAMPLES = 60
 export const COACH_TIMED_TABS = Object.freeze({ home: 'Home', calendar: 'Calendar', players: 'Players', matchday: 'Match Day', more: 'More' })
@@ -110,7 +112,68 @@ export function createCoachTabTiming({ record, now = coachTimingClock, afterFram
 
 const TAB_NAMES = Object.keys(COACH_TIMED_TABS).flatMap(route => (route === 'more' ? ['screen'] : ['screen', 'data', 'first', 'fresh']).map(stage => `tab.${route}.${stage}`))
 const STARTUP_NAMES = Object.keys(COACH_STARTUP_DESTINATIONS).map(destination => `startup.${destination}`)
-const ALLOWED_NAMES = new Set([...TAB_NAMES, ...STARTUP_NAMES, 'tab.matchday.create', 'formation.cache', 'formation.board', 'formation.squad', 'home', 'home.matches', 'home.sessions', 'home.calendar', 'home.development', 'home.chatRooms', 'home.polls', 'home.invites'])
+export const COACH_HOME_PHASES = Object.freeze({
+  matchRequest: 'Match request',
+  matchRequestTransport: 'Match fetch to response',
+  sessionRequest: 'Session request',
+  sessionRequestTransport: 'Session fetch to response',
+  calendarRequest: 'Upcoming calendar request',
+  calendarRequestTransport: 'Upcoming calendar fetch to response',
+  recurringCalendarRequest: 'Recurring calendar requests',
+  recurringCalendarRequestTransport: 'Recurring calendar fetches to last response',
+  savedHomeCompact: 'Saved Home read',
+  savedHomeFallback: 'Full account fallback read',
+  matchVisible: 'Match request to display',
+  calendarVisible: 'Calendar request to display',
+  sessionVisible: 'Session request to display',
+  savedHomeVisible: 'Saved Home read to display',
+})
+const ALLOWED_NAMES = new Set([...TAB_NAMES, ...STARTUP_NAMES, ...Object.keys(COACH_HOME_PHASES).map(key => `home.phase.${key}`), 'tab.matchday.create', 'formation.cache', 'formation.board', 'formation.squad', 'home', 'home.matches', 'home.sessions', 'home.calendar', 'home.development', 'home.chatRooms', 'home.polls', 'home.invites'])
+
+export function createCoachHomeTrace({ record, runId, source, now = coachTimingClock }) {
+  const origin = now()
+  const starts = new Map()
+  const pendingDisplay = new Map()
+  const offeredDisplays = new Set()
+  const write = (key, start, status, end = now()) => record({
+    name: `home.phase.${key}`, durationMs: end - start, offsetMs: start - origin, runId, source, status,
+  })
+  return {
+    async observe(key, operation, outcome = result => result?.error ? 'error' : 'success') {
+      const start = now()
+      starts.set(key, start)
+      const transportKey = `${key}Transport`
+      const signal = Object.hasOwn(COACH_HOME_PHASES, transportKey) ? new AbortController().signal : undefined
+      let fetchStart, fetchEnd
+      if (signal) observeMobileFetch(signal, {
+        start: () => { fetchStart ??= now() },
+        finish: () => { fetchEnd = now() },
+      })
+      const complete = status => {
+        if (fetchEnd !== undefined) write(transportKey, fetchStart, status, fetchEnd)
+        write(key, start, status)
+      }
+      try {
+        const result = await operation(signal)
+        complete(outcome(result))
+        return result
+      } catch (error) {
+        complete('error')
+        throw error
+      }
+    },
+    ready(display, request) {
+      if (!starts.has(request) || offeredDisplays.has(display)) return
+      offeredDisplays.add(display)
+      pendingDisplay.set(display, starts.get(request))
+    },
+    takeDisplayMeasurements(isDisplayed = () => true) {
+      const pending = [...pendingDisplay].filter(([key]) => isDisplayed(key))
+      for (const [key] of pending) pendingDisplay.delete(key)
+      return pending.length ? () => pending.forEach(([key, start]) => write(key, start, 'success')) : null
+    },
+  }
+}
 
 export function createCoachPerformanceDiagnostics({ storage, schedule = setTimeout, cancel = clearTimeout, now = () => new Date() }) {
   let samples = []
@@ -128,8 +191,10 @@ export function createCoachPerformanceDiagnostics({ storage, schedule = setTimeo
       id: String(sample?.id || `${now().getTime()}:${sequence++}`),
       name,
       ...(/^[a-z0-9-]{1,60}$/.test(sample?.runId || '') ? { runId: sample.runId } : {}),
+      ...(name.startsWith('home.phase.') && Number.isFinite(sample?.offsetMs)
+        ? { offsetMs: Math.max(0, Math.min(120000, Math.round(sample.offsetMs))) } : {}),
       source: ['manual', 'tap', 'launch', 'runtime', 'bundle', 'foreground'].includes(sample?.source) ? sample.source : 'automatic',
-      status: ['error', 'saved', 'left', 'cached'].includes(sample?.status) ? sample.status : 'success',
+      status: ['error', 'saved', 'left', 'cached', 'miss'].includes(sample?.status) ? sample.status : 'success',
     })
   }
   const trim = (values) => {

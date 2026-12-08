@@ -131,7 +131,7 @@ import { coachTeamLeagueScope, teamLeagueScopeKey } from '../../src/lib/team-lea
 import { useCoachOfflinePreparation } from './src/useCoachOfflinePreparation'
 import { CoachSpeedDiagnostics } from './src/CoachSpeedDiagnostics'
 import { recordCoachPerformanceSample, recordCoachStartupScreen } from './src/coachPerformanceDiagnostics'
-import { coachTimingClock, createCoachTabTiming } from './src/coachPerformanceDiagnosticsCore'
+import { coachTimingClock, createCoachHomeTrace, createCoachTabTiming } from './src/coachPerformanceDiagnosticsCore'
 import { countPendingCoachDevelopmentDrafts, readCoachDevelopmentDrafts } from './src/offline'
 import { subscribeDevelopmentSync } from './src/coachDevelopmentSync'
 import {
@@ -181,11 +181,11 @@ function LoginScreen() {
       appRole="coach"
       authError={authError}
       onCreateAccount={() => setCreatingAccount(true)}
-      copy="Sign in with your Football Player account or create a free Match Day account."
+      copy={'Sign in with your Football Player account or create a free Match Day account.'}
       emailPlaceholder="coach@example.com"
       kicker="Football Player Coach"
       logoSource={require('./assets/football-player-logo.png')}
-      meta="Restricted club access. Already invited by a club? Open your invitation email to join."
+      meta={'Restricted club access. Already invited by a club? Open your invitation email to join.'}
       requestPasswordReset={requestPasswordReset}
       signIn={handleSignIn}
       title="Your team. Your match day."
@@ -300,6 +300,7 @@ function CoachHome() {
   }, [activeRoute, currentTabTiming, homeState.hasSnapshot, homeState.loading, homeState.timingOutcome, tabVisit, user?.isOfflineProfile])
   const requestIdRef = useRef(0)
   const homePrimaryRequestRef = useRef(null)
+  const homeTraceRef = useRef(null)
   const chatRefreshIdRef = useRef(0)
   const availabilityRefreshIdRef = useRef(0)
   const developmentRefreshIdRef = useRef(0)
@@ -729,6 +730,33 @@ function CoachHome() {
     setHomeState((current) => ({ ...current, error: '', loading: !hasCurrentHome }))
 
     const recentPrimary = homeDeniedScopeRef.current ? undefined : peekMobileResource(selectedMobileUser, primaryCacheKey, { allowStale: true })
+    const traceScope = `${user.id}:${activeContext?.id || ''}`
+    const previousTrace = homeTraceRef.current
+    const firstOnlineOverview = !selectedMobileUser.isOfflineProfile && lastHomeRefreshAtRef.current === 0
+    const continuesOpening = !refresh && !diagnostics && previousTrace?.automatic && previousTrace.scope === traceScope && firstOnlineOverview
+    let traceEntry = continuesOpening ? previousTrace : null
+    if (!traceEntry && (diagnostics || firstOnlineOverview || (!hasCurrentHome && !recentPrimary))) {
+      const opening = { scope: traceScope, automatic: !diagnostics }
+      opening.trace = createCoachHomeTrace({
+        runId: diagnosticRunId || `home-${Date.now().toString(36)}-${requestId}`,
+        source: diagnostics ? 'manual' : 'automatic',
+        record: sample => {
+          if (homeTraceRef.current === opening && opening.requestId === requestIdRef.current) recordCoachPerformanceSample(sample)
+        },
+      })
+      traceEntry = opening
+    }
+    if (traceEntry) traceEntry.requestId = requestId
+    homeTraceRef.current = traceEntry
+    const trace = traceEntry?.trace
+    const observeHome = (key, operation, outcome) => trace ? trace.observe(key, operation, outcome) : operation()
+    const markPrimaryRows = states => {
+      if (!trace) return
+      const allowed = route => isMobileRouteAllowed(selectedMobileUser, route, selectedMobileUser.matchdayPolicy)
+      if (states.matches === 'ready' && allowed('matchday')) trace.ready('matchVisible', 'matchRequest')
+      if (states.calendar === 'ready' && allowed('calendar')) trace.ready('calendarVisible', 'calendarRequest')
+      if (states.sessions === 'ready' && states.calendar === 'ready' && allowed('sessions')) trace.ready('sessionVisible', 'sessionRequest')
+    }
     setIsRefreshing(Boolean(refresh && !hasCurrentHome && !recentPrimary))
     const shouldReadDevelopment = selectedMobileUser.activeTeamId && isMobileRouteAllowed(selectedMobileUser, 'development', selectedMobileUser.matchdayPolicy)
     if (!hasCurrentHome && recentPrimary) {
@@ -740,8 +768,7 @@ function CoachHome() {
     })
     let savedHome = null
     let primarySource = 'network'
-    const primaryRequest = selectedMobileUser.isOfflineProfile ? null : readMobileResource(selectedMobileUser, primaryCacheKey,
-      () => getCoachPhase31GPrimaryHomeSnapshot(selectedMobileUser, partial => {
+    const readPrimaryHome = () => getCoachPhase31GPrimaryHomeSnapshot(selectedMobileUser, partial => {
         if (requestId !== requestIdRef.current) return
         const states = partial.sourceStates || {}
         const usable = (states.calendar === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'calendar', selectedMobileUser.matchdayPolicy))
@@ -752,6 +779,7 @@ function CoachHome() {
           return
         }
         if (usable) setIsRefreshing(false)
+        markPrimaryRows(states)
         setHomeState(current => {
           const next = { ...current, sourceStates: states, loading: false }
           if (states.matches === 'ready') { next.matches = partial.matches; next.nextMatch = partial.nextMatch }
@@ -761,30 +789,22 @@ function CoachHome() {
           return next
         })
         if (usable) startAttention()
-      }, recordTiming), { force: refresh || homeDeniedScopeRef.current, joinPending: !diagnostics && !homeDeniedScopeRef.current, isolatePending: diagnostics, onSource: source => { primarySource = source } }).then(value => ({ value }), error => ({ error }))
+    }, recordTiming, trace?.observe)
+    const primaryRequest = selectedMobileUser.isOfflineProfile ? null : readMobileResource(selectedMobileUser, primaryCacheKey,
+      readPrimaryHome,
+      { force: refresh || homeDeniedScopeRef.current, joinPending: !diagnostics && !homeDeniedScopeRef.current, isolatePending: diagnostics, onSource: source => { primarySource = source } }).then(value => ({ value }), error => ({ error }))
     void primaryRequest?.then(() => {
       startAttention()
       finishPrimaryLoad()
     })
     const readSavedHome = !hasCurrentHome && !recentPrimary && !homeDeniedScopeRef.current
       ? Promise.resolve().then(async () => {
-        const compactRead = readCoachStartupHome(user.id, activeContext).then(home => {
-          if (requestId !== requestIdRef.current || homeDeniedScopeRef.current || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return null
-          return home
-        }).catch(() => null)
-        if (selectedMobileUser.isOfflineProfile) {
-          void compactRead.then(home => {
-            if (!home || requestId !== requestIdRef.current || homeDeniedScopeRef.current
-              || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return
-            setHomeState(current => current.hasSnapshot ? current : hydrateSavedHome(
-              { ...current, ...home, error: '', hasSnapshot: true, loading: false, stale: true, timingOutcome: null }, current))
-          })
-        } else {
-          const home = await compactRead
-          if (requestId !== requestIdRef.current || homeDeniedScopeRef.current) return null
-          if (home) return { cache: { resources: { home }, savedAt: home.savedAt }, compact: true }
-        }
-        return readCoachHomeOfflineView(user.id, activeContext)
+        const home = await observeHome('savedHomeCompact', () => readCoachStartupHome(user.id, activeContext),
+          saved => saved ? 'saved' : 'miss').catch(() => null)
+        if (requestId !== requestIdRef.current || homeDeniedScopeRef.current || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return null
+        if (home) return { cache: { resources: { home }, savedAt: home.savedAt }, compact: true }
+        return observeHome('savedHomeFallback', () => readCoachHomeOfflineView(user.id, activeContext),
+          view => view?.cache?.resources?.home ? 'saved' : 'miss')
       })
       : null
     let localDraftRequest
@@ -796,10 +816,13 @@ function CoachHome() {
       if (readSavedHome) return readSavedHome.then(view => view?.compact ? readCommittedDrafts() : view?.developmentDrafts || {})
       return readCommittedDrafts()
     }
+    const readAttentionDrafts = firstOnlineOverview && !refresh && !diagnostics
+      ? () => primaryRequest.then(() => requestId === requestIdRef.current && !homeDeniedScopeRef.current ? readHomeDrafts() : {})
+      : readHomeDrafts
     const attentionRequest = selectedMobileUser.isOfflineProfile ? null : attentionReady.then(() =>
       requestId === requestIdRef.current ? getCoachPhase31GAttentionSnapshot(selectedMobileUser, { force: refresh,
         joinPending: !diagnostics, isolatePending: diagnostics, onTiming: recordTiming, onSource: onAttentionSource,
-        readLocalDevelopmentDrafts: readHomeDrafts,
+        readLocalDevelopmentDrafts: readAttentionDrafts,
       }) : null).then(value => ({ value }), error => ({ error }))
     let cached = null
     let localDevelopmentDrafts = {}
@@ -808,7 +831,7 @@ function CoachHome() {
       try {
         if (homeDeniedScopeRef.current) return { cache: null, developmentDrafts: {} }
         if (readSavedHome) return await readSavedHome
-        return { cache: null, developmentDrafts: shouldReadDevelopment && !prioritiseColdOverview ? await readHomeDrafts() : {} }
+        return { cache: null, developmentDrafts: shouldReadDevelopment && !firstOnlineOverview && !selectedMobileUser.isOfflineProfile ? await readHomeDrafts() : {} }
       } catch { return { cache: null, developmentDrafts: {}, failed: true } }
     })()
     if (!primaryRequest) void offlineRequest.then(finishPrimaryLoad)
@@ -832,6 +855,7 @@ function CoachHome() {
         errors: developmentReadFailed ? [...(savedHome.errors || []), 'development:unavailable'] : savedHome.errors,
         error: '', hasSnapshot: true, loading: false, savedAt: savedHome.savedAt || cached.savedAt, stale: true, timingOutcome: null }
       setIsRefreshing(false)
+      trace?.ready('savedHomeVisible', first.offline.compact ? 'savedHomeCompact' : 'savedHomeFallback')
       setHomeState(current => hydrateSavedHome(cachedHome, current))
       setLastUpdatedAt(savedHome.savedAt || cached.savedAt)
     } else if (Object.keys(localDevelopmentDrafts).length) {
@@ -843,6 +867,28 @@ function CoachHome() {
     if (selectedMobileUser.isOfflineProfile) {
       if (!savedHome && !hasCurrentHome && !recentPrimary) setHomeState(current => current.hasSnapshot ? current : ({ ...current, loading: false, error: 'Connect once to download your Coach overview.', timingOutcome: { status: 'error' } }))
       setIsRefreshing(false)
+      if (shouldReadDevelopment && (hasCurrentHome || first.offline?.compact)) {
+        const isCurrent = () => requestId === requestIdRef.current && developmentRefreshId === developmentRefreshIdRef.current
+          && !homeDeniedScopeRef.current && !peekCoachWorkspaceDenied(user.id, activeContext.clubId)
+        const recoverSavedDevelopment = async () => {
+          if (!isCurrent()) return
+          try {
+            const drafts = await readCommittedDrafts()
+            if (!isCurrent()) return
+            setHomeState(current => {
+              if (!isCurrent() || current.sourceStates?.development === 'denied') return current
+              const developmentDrafts = mergeUnfinishedDevelopmentDrafts(current.developmentDrafts || [], Object.values(drafts || {}))
+              return { ...current, developmentDrafts, developmentRecords: developmentDrafts.length }
+            })
+          } catch {
+            if (isCurrent()) setHomeState(current => isCurrent()
+              ? updateCoachHomeSourceState(current, 'development', {}, 'unavailable') : current)
+          }
+        }
+        InteractionManager.runAfterInteractions(() => {
+          requestAnimationFrame(() => requestAnimationFrame(() => { void recoverSavedDevelopment() }))
+        })
+      }
       return
     }
 
@@ -875,6 +921,7 @@ function CoachHome() {
       if (retainSource('sessions')) primarySnapshot.sessions = previousPrimary.sessions
       const currentHome = homeStateRef.current
       const firstHome = preserveCoachDevelopmentSummary(preserveCoachChatSummary(preserveCoachAvailabilitySummary({ ...currentHome, ...primarySnapshot, timingOutcome }, currentHome), currentHome), currentHome)
+      markPrimaryRows(primary.sourceStates || {})
       publishHome(firstHome)
       setIsRefreshing(false)
       // Keep the first authorised overview if the coach leaves before attention finishes.
@@ -1120,8 +1167,11 @@ function CoachHome() {
         let shownSavedHome = false
         let verificationFinished = false
         const verification = synchronizeContextAuthority(nextContext, { preserveView: true })
-        if (marker?.contextId === nextContext.id) {
-          void readCoachStartupHome(user.id, nextContext).then(home => {
+        const savedHomeRequest = marker?.contextId === nextContext.id
+          ? readCoachStartupHome(user.id, nextContext).catch(() => null)
+          : null
+        if (savedHomeRequest && !user.isOfflineProfile) {
+          void savedHomeRequest.then(home => {
             if (!home || !mounted || verificationFinished || peekCoachWorkspaceDenied(user.id, nextContext.clubId)) return
             shownSavedHome = true
             setStartupAuthorityPending(true)
@@ -1143,7 +1193,18 @@ function CoachHome() {
           verificationFinished = true
         }
         if (!mounted || !authority.isCurrent()) return
-        if (!shownSavedHome) resetContextDomainState(user.id, nextContext)
+        if (!shownSavedHome) {
+          // A previously authorised offline profile can mount Home with its
+          // saved rows. Give slow or missing storage the normal Home fallback.
+          const savedHome = authority.offline && savedHomeRequest
+            ? await withMobileAsyncTimeout(() => savedHomeRequest, { timeoutMs: 180 }).catch(() => null)
+            : null
+          if (!mounted || !authority.isCurrent()) return
+          if (authority.offline && peekCoachWorkspaceDenied(user.id, nextContext.clubId)) {
+            throw new Error('Saved workspace access was removed. Reconnect to verify access.')
+          }
+          resetContextDomainState(user.id, nextContext, savedHome)
+        }
         setStartupAuthorityPending(false)
       }
       setSelectedContextId(nextContextId)
@@ -1437,12 +1498,30 @@ function CoachHome() {
     }
   }, [])
 
-  useEffect(() => {
-    if (user?.id) void inspectCoachOfflineState(user.id).catch(() => {})
-  }, [user?.id])
   const hasUsableHome = !homeState.error && (homeState.hasSnapshot || homeState.nextMatch || homeState.nextSession || homeState.nextCalendar)
-  useCoachStartupScreen(user && contextReady && !startupAuthorityPending && contextOwnerUserId === user.id && contextResolution.allowed
-    ? (!activeContext ? 'choose' : activeRoute === 'home' && hasUsableHome ? 'home' : null) : null)
+  const canInspectOfflineAccount = Boolean(!activeContext || hasUsableHome || homeState.error)
+  const inspectedOfflineAccountRef = useRef('')
+  useEffect(() => {
+    if (!user?.id) inspectedOfflineAccountRef.current = ''
+    if (!user?.id || !canInspectOfflineAccount || inspectedOfflineAccountRef.current === user.id) return undefined
+    const timer = setTimeout(() => {
+      inspectedOfflineAccountRef.current = user.id
+      void inspectCoachOfflineState(user.id).catch(() => {})
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [user?.id, canInspectOfflineAccount])
+  useEffect(() => {
+    if (!hasUsableHome) return
+    const traceEntry = homeTraceRef.current
+    const displayingSavedHome = homeState.stale && !homeState.timingOutcome
+    const recordDisplay = traceEntry?.trace.takeDisplayMeasurements(key => (key === 'savedHomeVisible') === displayingSavedHome)
+    if (activeRoute === 'home' && recordDisplay) requestAnimationFrame(() => {
+      if (homeTraceRef.current === traceEntry && appStateRef.current === 'active') recordDisplay()
+    })
+  }, [activeRoute, hasUsableHome, homeState])
+  const startupDestination = user && contextReady && !startupAuthorityPending && contextOwnerUserId === user.id && contextResolution.allowed
+    ? (!activeContext ? 'choose' : activeRoute === 'home' && hasUsableHome ? 'home' : null) : null
+  useCoachStartupScreen(startupDestination)
 
   if (isProfileLoading && !user?.id) return <LoadingScreen message="Resolving Coach access..." />
   if (!user) {

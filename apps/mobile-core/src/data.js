@@ -323,12 +323,12 @@ export async function getCoachHomeSummary(user) {
 
 const COACH_HOME_MATCH_SELECT = 'id,title,club_id,team_id,opponent,fixture_type,match_date,kickoff_time,kickoff_time_tbc,arrival_time,home_away,shirt_choice,status,home_score,away_score,request_scorer,request_linesman,request_referee,created_at,updated_at,teams:team_id(name)'
 
-export async function getCoachMatchDays(user) {
+export async function getCoachMatchDays(user, observe, client = supabase) {
   if (!user?.clubId) {
     return []
   }
 
-  let query = supabase
+  let query = client
     .from('match_days')
     .select(COACH_HOME_MATCH_SELECT)
     .eq('club_id', user.clubId)
@@ -343,7 +343,7 @@ export async function getCoachMatchDays(user) {
     query = query.or(`team_id.is.null,team_id.eq.${user.activeTeamId}`)
   }
 
-  const { data, error } = await query
+  const { data, error } = await (observe ? observe('matchRequest', signal => query.abortSignal(signal)) : query)
 
   if (error) {
     throw error
@@ -379,12 +379,12 @@ export async function getCoachPlayers(user) {
   return (data || []).map(normalizePlayer)
 }
 
-export async function getCoachSessions(user) {
+export async function getCoachSessions(user, observe, client = supabase) {
   if (!user?.clubId) {
     return []
   }
 
-  let query = supabase
+  let query = client
     .from('assessment_sessions')
     .select('id, team_id, team, title, opponent, session_type, session_date, start_time, status, completed_at')
     .eq('club_id', user.clubId)
@@ -398,7 +398,7 @@ export async function getCoachSessions(user) {
     query = query.eq('team_id', user.activeTeamId)
   }
 
-  const { data, error } = await query
+  const { data, error } = await (observe ? observe('sessionRequest', signal => query.abortSignal(signal)) : query)
 
   if (error) {
     throw error

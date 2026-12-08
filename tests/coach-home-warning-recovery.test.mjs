@@ -7,6 +7,7 @@ import { transformSync } from 'esbuild'
 import { buildCoachChatSummary, buildCoachHomeOperationalSnapshot, countPendingCoachAvailability, preserveCoachAvailabilitySummary, preserveCoachChatSummary, preserveCoachDevelopmentSummary, updateCoachHomeSourceState, mergeCoachHomeOperationalSnapshots } from '../apps/mobile-core/src/coachPhase31GCore.js'
 import { mergeUnfinishedDevelopmentDrafts } from '../apps/mobile-core/src/developmentOfflineCore.js'
 import { isMatchdayPlan, isMobileRouteAllowed } from '../apps/mobile-core/src/matchdayPolicyCore.js'
+import { createCoachHomeTrace } from '../apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js'
 
 // Execute the real host callback with synthetic loaders, never live user data.
 const source = process.env.COACH_HOME_BASELINE
@@ -32,7 +33,7 @@ function harness(errors = []) {
     selectedMobileUser: { id: 'synthetic-coach', clubId: 'synthetic-club', activeTeamId: 'synthetic-team' },
     isMobileRouteAllowed, isMatchdayPlan,
     requestIdRef: { current: 0 }, chatRefreshIdRef: { current: 0 }, availabilityRefreshIdRef: { current: 0 },
-    homePrimaryRequestRef: { current: null }, mobileResourceKey,
+    homePrimaryRequestRef: { current: null }, homeTraceRef: { current: null }, createCoachHomeTrace, mobileResourceKey,
     developmentRefreshIdRef: { current: 0 }, homeStateRef: { current: state },
     homeDeniedScopeRef: { current: false }, contextAuthorityReadyRef: { current: true },
     readCoachDevelopmentDrafts: async () => ({}), mergeUnfinishedDevelopmentDrafts, preserveCoachDevelopmentSummary,

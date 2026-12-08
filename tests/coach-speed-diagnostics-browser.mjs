@@ -20,7 +20,7 @@ const result = await build({
     import { createRoot } from 'react-dom/client'
     import { Pressable, Text, View } from 'react-native'
     import { CoachSpeedDiagnostics } from './apps/coach-mobile/src/CoachSpeedDiagnostics'
-    import { COACH_TIMED_TABS, coachTimingClock, createCoachTabTiming } from './apps/coach-mobile/src/coachPerformanceDiagnosticsCore'
+    import { COACH_TIMED_TABS, coachTimingClock, createCoachHomeTrace, createCoachTabTiming } from './apps/coach-mobile/src/coachPerformanceDiagnosticsCore'
     import { recordCoachPerformanceSample, recordCoachStartupScreen } from './apps/coach-mobile/src/coachPerformanceDiagnostics'
     const styles = { tabBar: { flexDirection: 'row', justifyContent: 'space-around' }, tab: { minHeight: 48, justifyContent: 'center' }, infoRow: { flexDirection: 'row', justifyContent: 'space-between', padding: 4 }, infoLabel: { flex: 1 } }
     const useCoachTheme = () => ({ styles, palette: { accentText: '#0d4480', textMuted: '#435461' } })
@@ -52,6 +52,15 @@ const result = await build({
     function App() {
       const [visit, setVisit] = useState({ route: 'more', timing: null })
       useCoachStartupScreen('home')
+      useEffect(() => {
+        const trace = createCoachHomeTrace({ runId: 'demo-home', source: 'automatic', record: recordCoachPerformanceSample })
+        void trace.observe('savedHomeCompact', async () => ({ name: 'U17 Performance Lab' }), () => 'saved')
+        void trace.observe('matchRequest', () => new Promise(resolve => setTimeout(() => resolve({ data: [] }), 120))).then(() => {
+          trace.ready('matchVisible', 'matchRequest')
+          const display = trace.takeDisplayMeasurements()
+          if (display) requestAnimationFrame(display)
+        })
+      }, [])
       const open = (route, startedAt) => { if (route !== visit.route) setVisit({ route, timing: timings.begin(route, startedAt) }) }
       return <View><PrimaryNavigation activeRoute={visit.route} bottomInset={0} navigation={tabs} onNavigate={open} platform="web"/>
         <Screen key={visit.route} {...visit}/>
@@ -64,6 +73,8 @@ const result = await build({
     setup(build) {
       build.onResolve({ filter: /^@react-native-async-storage\/async-storage$/ }, () => ({ path: 'storage', namespace: 'timings' }))
       build.onLoad({ filter: /.*/, namespace: 'timings' }, () => ({ contents: "export default {getItem: async key => localStorage.getItem(key), setItem: async (key, value) => localStorage.setItem(key, value), removeItem: async key => localStorage.removeItem(key)}" }))
+      build.onResolve({ filter: /^expo-updates$/ }, () => ({ path: 'updates', namespace: 'test-runtime' }))
+      build.onLoad({ filter: /.*/, namespace: 'test-runtime' }, () => ({ contents: "export const updateId = 'test-running-update', isEmbeddedLaunch = false, channel = 'test', runtimeVersion = '1.5.0'" }))
     },
   }],
   alias: { 'react-native': path.join(modules, 'react-native-web'), react: path.join(modules, 'react'), 'react-dom': path.join(modules, 'react-dom') },
@@ -111,6 +122,13 @@ try {
     assert.ok(milliseconds(fresh) > milliseconds(screen), `Expected delayed fresh data after layout, got ${screen} and ${fresh}`)
     assert.match(saved, /Saved data/)
     assert.match(await timing('App startup to content', 'Coach Home'), /^\d+(\.\d+)? (ms|s)(?: .*From app code start)?$/)
+    await page.getByText('test-running-update', { exact: true }).waitFor()
+    assert.match(await timing('Home opening stages', 'Saved Home read'), /Saved data.*Started \+/)
+    const matchRequest = await timing('Home opening stages', 'Match request')
+    const matchVisible = await timing('Home opening stages', 'Match request to display')
+    const duration = value => milliseconds(value.split(' · ')[0])
+    assert.ok(duration(matchRequest) >= 100)
+    assert.ok(duration(matchVisible) >= duration(matchRequest))
     assert.match(await timing('Tap to fresh data', 'Match Day'), /Left before this stage/)
     assert.equal(await section('Tap to fresh data').getByText('More', { exact: true }).count(), 0)
     await page.getByRole('button', { name: 'Run speed check', exact: true }).click()
