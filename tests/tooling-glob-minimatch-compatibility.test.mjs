@@ -107,6 +107,74 @@ function applyApprovedXmlParserDelta(pkg, lock) {
   })
 }
 
+function applyApprovedExcelArchiveDelta(pkg, lock) {
+  if (pkg) pkg.overrides.exceljs = { ...pkg.overrides.exceljs, unzipper: '0.12.5' }
+  const retiredPackages = [
+    'big-integer',
+    'binary',
+    'buffer-indexof-polyfill',
+    'buffers',
+    'chainsaw',
+    'fstream',
+    'listenercount',
+    'mkdirp',
+    'rimraf',
+    'traverse',
+    'unzipper/node_modules/isarray',
+    'unzipper/node_modules/readable-stream',
+    'unzipper/node_modules/safe-buffer',
+    'unzipper/node_modules/string_decoder'
+  ]
+  for (const name of retiredPackages) delete lock.packages['node_modules/' + name]
+  for (const name of ['glob', 'jsonfile', 'path-scurry', 'universalify']) {
+    delete lock.packages['node_modules/' + name].dev
+  }
+  const replacements = {
+    "bluebird": {
+      "version": "3.7.2",
+      "resolved": "https://registry.npmjs.org/bluebird/-/bluebird-3.7.2.tgz",
+      "integrity": "sha512-XpNj6GDQzdfW+r2Wnn7xiSAd7TM3jzkxGXBGTtWKuSXv1xUV+azxAm8jdWZN06QTQk+2N2XB9jRDkvbmQmcRtg==",
+      "license": "MIT"
+    },
+    "node-int64": {
+      "version": "0.4.0",
+      "resolved": "https://registry.npmjs.org/node-int64/-/node-int64-0.4.0.tgz",
+      "integrity": "sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==",
+      "license": "MIT"
+    },
+    "unzipper": {
+      "version": "0.12.5",
+      "resolved": "https://registry.npmjs.org/unzipper/-/unzipper-0.12.5.tgz",
+      "integrity": "sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==",
+      "license": "MIT",
+      "dependencies": {
+        "bluebird": "~3.7.2",
+        "duplexer2": "~0.1.4",
+        "fs-extra": "11.3.1",
+        "graceful-fs": "^4.2.2",
+        "node-int64": "^0.4.0"
+      }
+    },
+    "unzipper/node_modules/fs-extra": {
+      "version": "11.3.1",
+      "resolved": "https://registry.npmjs.org/fs-extra/-/fs-extra-11.3.1.tgz",
+      "integrity": "sha512-eXvGGwZ5CL17ZSwHWd3bbgk7UUpF6IFHtP57NYYakPvHOs8GDgDe5KJI36jIJzDkJ6eJjuzRA8eBQb6SkKue0g==",
+      "license": "MIT",
+      "dependencies": {
+        "graceful-fs": "^4.2.0",
+        "jsonfile": "^6.0.1",
+        "universalify": "^2.0.0"
+      },
+      "engines": {
+        "node": ">=14.14"
+      }
+    }
+  }
+  for (const [name, entry] of Object.entries(replacements)) {
+    lock.packages['node_modules/' + name] = entry
+  }
+}
+
 function removeLegacyGlobPackages(packages, scope) {
   const common = ['node_modules/fs.realpath', 'node_modules/inflight', 'node_modules/path-is-absolute', 'node_modules/rimraf/node_modules/glob']
   const additional = scope === '.'
@@ -248,11 +316,12 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     applyApprovedSecurityRefresh(before, previousLock, scope)
     const current = JSON.parse(fs.readFileSync(`${prefix}package.json`))
     if (scope === '.') applyApprovedSupplyChainAuditDelta(before, current)
+    if (scope === '.') applyApprovedExcelArchiveDelta(before, previousLock)
     const { overrides: oldOverrides, ...oldPackage } = before
     const { overrides, ...newPackage } = current
     assert.deepEqual(newPackage, oldPackage, `${scope} direct dependencies and scripts match the exact mobile feature additions`)
     delete oldOverrides['glob@>=9.0.0 <=14.0.1']
-    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.10', glob: '15.0.2', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.11', glob: '15.0.2', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
     removeLegacyGlobPackages(previousLock.packages, scope)
     const oldLock = previousLock.packages
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
@@ -298,7 +367,8 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       applyApprovedMobile150Version(oldPackage, oldLock)
     }
     applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
-    oldPackage.overrides.minimatch = '11.0.10'
+    if (scope === '.') applyApprovedExcelArchiveDelta(oldPackage, oldLock)
+    oldPackage.overrides.minimatch = '11.0.11'
     delete oldPackage.overrides['glob@>=9.0.0 <=14.0.1']
     oldPackage.overrides.glob = '15.0.2'
     assert.deepEqual(newPackage, oldPackage)
@@ -312,7 +382,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       if (name.endsWith('/glob')) assert.equal(entry.version, '15.0.2', `${scope}: affected glob version at ${name}`)
     }
     assert.equal(newLock.packages['node_modules/glob'].version, '15.0.2')
-    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.10')
+    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.11')
     assert.equal(newLock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.0')
   }
 })
@@ -340,7 +410,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
         await assert.rejects(glob.glob('src/**/*.js', { ...options, signal: controller.signal }), /cancelled/)
       }
       const minimatch = require('minimatch')
-      assert.equal(require('minimatch/package.json').version, '11.0.10')
+      assert.equal(require('minimatch/package.json').version, '11.0.11')
       assert.equal(minimatch.minimatch('src/index.js', 'src/**/*.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/nested/player.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/notes.txt'), false)
@@ -386,7 +456,7 @@ test('the installed ESLint flat-configuration dependency supports its public ESM
   assert.equal(config.isFileIgnored(path.join(root, 'src', 'index.js')), false)
 })
 
-test('glob 15.0.2 and minimatch 11.0.10 change only the reviewed entries in each lock graph', () => {
+test('glob 15.0.2 and minimatch 11.0.11 change only the reviewed entries in each lock graph', () => {
   const candidate = '10d0e739f0ae06fb4577cde6931e00f9b8a56ef8'
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
@@ -415,9 +485,9 @@ test('glob 15.0.2 and minimatch 11.0.10 change only the reviewed entries in each
     assert.equal(previousMinimatch.version, '11.0.8')
     before.packages['node_modules/minimatch'] = {
       ...previousMinimatch,
-      version: '11.0.10',
-      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz',
-      integrity: 'sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==',
+      version: '11.0.11',
+      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.11.tgz',
+      integrity: 'sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==',
     }
     if (scope !== '.') {
       applyQualifiedForgeLock(before)
@@ -426,6 +496,7 @@ test('glob 15.0.2 and minimatch 11.0.10 change only the reviewed entries in each
     if (scope === 'apps/coach-mobile') applyApprovedCoachPdfCodecs(null, before)
     applyApprovedSecurityRefresh(null, before, scope)
     removeLegacyGlobPackages(before.packages, scope)
+    if (scope === '.') applyApprovedExcelArchiveDelta(null, before)
     assert.deepEqual(after, before, `${scope}: only the exact qualified dependency changes are permitted`)
   }
 })
