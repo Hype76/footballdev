@@ -70,7 +70,7 @@ import { useQuickActionVisibility } from './src/useQuickActionVisibility'
 import { applyCoachContext, createCoachContextTransition, resolveCoachStaffContext } from '../mobile-core/src/coachContextCore'
 import { canStartCoachNotificationRegistration, getCoachNotificationStatusLabel, getCoachPushSetupFailureMessage, preserveCoachNotificationRegistration, resolveCoachNotificationOpen, shouldRestoreCoachNotificationRegistration } from '../mobile-core/src/coachNotificationsCore'
 import { getMobileRuntimeConfig } from '../mobile-core/src/config'
-import { invalidateMobileResource, mobileResourceCache, peekMobileResource, readMobileResource } from '../mobile-core/src/mobileResourceCache'
+import { invalidateMobileResource, mobileResourceCache, mobileResourceKey, peekMobileResource, readMobileResource } from '../mobile-core/src/mobileResourceCache'
 import { getCoachPlayerList } from '../mobile-core/src/coachPlayersData'
 import { getCoachHomeChatSummary, getCoachDevelopmentSummary, getCoachInvitesAndAvailability } from '../mobile-core/src/coachPhase31EData'
 import { mergeUnfinishedDevelopmentDrafts } from '../mobile-core/src/developmentOfflineCore'
@@ -299,6 +299,7 @@ function CoachHome() {
     }
   }, [activeRoute, currentTabTiming, homeState.hasSnapshot, homeState.loading, homeState.timingOutcome, tabVisit, user?.isOfflineProfile])
   const requestIdRef = useRef(0)
+  const homePrimaryRequestRef = useRef(null)
   const chatRefreshIdRef = useRef(0)
   const availabilityRefreshIdRef = useRef(0)
   const developmentRefreshIdRef = useRef(0)
@@ -666,7 +667,21 @@ function CoachHome() {
       }
       return
     }
+    const primaryCacheKey = isMatchdayPlan(selectedMobileUser)
+      ? 'coach:home-primary:' + JSON.stringify(selectedMobileUser.matchdayPolicy?.flags || {})
+      : 'coach:home-primary'
+    const scope = mobileResourceKey(selectedMobileUser, primaryCacheKey)
+    const authorityGeneration = selectedMobileUser.getCoachAuthorityGeneration?.()
+    const inFlight = homePrimaryRequestRef.current
+    if (!refresh && !diagnostics && !homeDeniedScopeRef.current && inFlight?.requestId === requestIdRef.current
+      && inFlight.scope === scope && inFlight.authorityGeneration === authorityGeneration
+      && inFlight.offline === selectedMobileUser.isOfflineProfile) return
     const requestId = ++requestIdRef.current
+    const primaryLoad = { requestId, scope, authorityGeneration, offline: selectedMobileUser.isOfflineProfile }
+    homePrimaryRequestRef.current = primaryLoad
+    const finishPrimaryLoad = () => {
+      if (homePrimaryRequestRef.current === primaryLoad) homePrimaryRequestRef.current = null
+    }
     const chatRefreshId = chatRefreshIdRef.current
     const availabilityRefreshId = availabilityRefreshIdRef.current
     const developmentRefreshId = developmentRefreshIdRef.current
@@ -700,12 +715,19 @@ function CoachHome() {
       }, current)
     }
     const hasCurrentHome = !homeDeniedScopeRef.current && Boolean(homeStateRef.current.hasSnapshot || homeStateRef.current.savedAt || (!homeStateRef.current.loading && !homeStateRef.current.error))
+    // Give the first usable overview rows a turn before starting attention work.
+    const prioritiseColdOverview = !refresh && !diagnostics && !hasCurrentHome && !selectedMobileUser.isOfflineProfile && lastHomeRefreshAtRef.current === 0
+    let releaseAttention
+    const attentionReady = prioritiseColdOverview ? new Promise(resolve => { releaseAttention = resolve }) : Promise.resolve()
+    const startAttention = () => {
+      const release = releaseAttention
+      if (!release) return
+      releaseAttention = null
+      setTimeout(release, 0)
+    }
     setHomeSectionRetries({})
     setHomeState((current) => ({ ...current, error: '', loading: !hasCurrentHome }))
 
-    const primaryCacheKey = isMatchdayPlan(selectedMobileUser)
-      ? `coach:home-primary:${JSON.stringify(selectedMobileUser.matchdayPolicy?.flags || {})}`
-      : 'coach:home-primary'
     const recentPrimary = homeDeniedScopeRef.current ? undefined : peekMobileResource(selectedMobileUser, primaryCacheKey, { allowStale: true })
     setIsRefreshing(Boolean(refresh && !hasCurrentHome && !recentPrimary))
     const shouldReadDevelopment = selectedMobileUser.activeTeamId && isMobileRouteAllowed(selectedMobileUser, 'development', selectedMobileUser.matchdayPolicy)
@@ -720,11 +742,15 @@ function CoachHome() {
     let primarySource = 'network'
     const primaryRequest = selectedMobileUser.isOfflineProfile ? null : readMobileResource(selectedMobileUser, primaryCacheKey,
       () => getCoachPhase31GPrimaryHomeSnapshot(selectedMobileUser, partial => {
-        if (requestId !== requestIdRef.current || hasCurrentHome || savedHome || recentPrimary) return
+        if (requestId !== requestIdRef.current) return
         const states = partial.sourceStates || {}
         const usable = (states.calendar === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'calendar', selectedMobileUser.matchdayPolicy))
           || (states.matches === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'matchday', selectedMobileUser.matchdayPolicy))
           || (states.sessions === 'ready' && isMobileRouteAllowed(selectedMobileUser, 'sessions', selectedMobileUser.matchdayPolicy))
+        if (hasCurrentHome || savedHome || recentPrimary) {
+          if (usable) startAttention()
+          return
+        }
         if (usable) setIsRefreshing(false)
         setHomeState(current => {
           const next = { ...current, sourceStates: states, loading: false }
@@ -734,30 +760,47 @@ function CoachHome() {
           if (states.calendar === 'ready' && states.sessions === 'ready') next.nextSession = partial.nextSession
           return next
         })
+        if (usable) startAttention()
       }, recordTiming), { force: refresh || homeDeniedScopeRef.current, joinPending: !diagnostics && !homeDeniedScopeRef.current, isolatePending: diagnostics, onSource: source => { primarySource = source } }).then(value => ({ value }), error => ({ error }))
+    void primaryRequest?.then(() => {
+      startAttention()
+      finishPrimaryLoad()
+    })
     const readSavedHome = !hasCurrentHome && !recentPrimary && !homeDeniedScopeRef.current
-      ? Promise.resolve().then(() => readCoachHomeOfflineView(user.id, activeContext))
+      ? Promise.resolve().then(async () => {
+        const compactRead = readCoachStartupHome(user.id, activeContext).then(home => {
+          if (requestId !== requestIdRef.current || homeDeniedScopeRef.current || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return null
+          return home
+        }).catch(() => null)
+        if (selectedMobileUser.isOfflineProfile) {
+          void compactRead.then(home => {
+            if (!home || requestId !== requestIdRef.current || homeDeniedScopeRef.current
+              || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return
+            setHomeState(current => current.hasSnapshot ? current : hydrateSavedHome(
+              { ...current, ...home, error: '', hasSnapshot: true, loading: false, stale: true, timingOutcome: null }, current))
+          })
+        } else {
+          const home = await compactRead
+          if (requestId !== requestIdRef.current || homeDeniedScopeRef.current) return null
+          if (home) return { cache: { resources: { home }, savedAt: home.savedAt }, compact: true }
+        }
+        return readCoachHomeOfflineView(user.id, activeContext)
+      })
       : null
     let localDraftRequest
-    const readHomeDrafts = () => {
-      if (readSavedHome) return readSavedHome.then(view => view?.developmentDrafts || {})
+    const readCommittedDrafts = () => {
       localDraftRequest ||= readCoachDevelopmentDrafts(user.id, activeContext, { committedSnapshot: true })
       return localDraftRequest
     }
-    const attentionRequest = selectedMobileUser.isOfflineProfile ? null : Promise.resolve().then(() =>
-      getCoachPhase31GAttentionSnapshot(selectedMobileUser, { force: refresh,
+    const readHomeDrafts = () => {
+      if (readSavedHome) return readSavedHome.then(view => view?.compact ? readCommittedDrafts() : view?.developmentDrafts || {})
+      return readCommittedDrafts()
+    }
+    const attentionRequest = selectedMobileUser.isOfflineProfile ? null : attentionReady.then(() =>
+      requestId === requestIdRef.current ? getCoachPhase31GAttentionSnapshot(selectedMobileUser, { force: refresh,
         joinPending: !diagnostics, isolatePending: diagnostics, onTiming: recordTiming, onSource: onAttentionSource,
         readLocalDevelopmentDrafts: readHomeDrafts,
-      })).then(value => ({ value }), error => ({ error }))
-    if (!hasCurrentHome && !recentPrimary && !homeDeniedScopeRef.current) {
-      void readCoachStartupHome(user.id, activeContext).then(home => {
-        if (!home || requestId !== requestIdRef.current || homeDeniedScopeRef.current || homeStateRef.current.hasSnapshot
-          || peekCoachWorkspaceDenied(user.id, activeContext.clubId)) return
-        setIsRefreshing(false)
-        setHomeState(current => current.hasSnapshot ? current : hydrateSavedHome(
-          { ...current, ...home, error: '', hasSnapshot: true, loading: false, stale: true, timingOutcome: null }, current))
-      }).catch(() => {})
-    }
+      }) : null).then(value => ({ value }), error => ({ error }))
     let cached = null
     let localDevelopmentDrafts = {}
     let developmentReadFailed = false
@@ -765,9 +808,10 @@ function CoachHome() {
       try {
         if (homeDeniedScopeRef.current) return { cache: null, developmentDrafts: {} }
         if (readSavedHome) return await readSavedHome
-        return { cache: null, developmentDrafts: shouldReadDevelopment ? await readHomeDrafts() : {} }
+        return { cache: null, developmentDrafts: shouldReadDevelopment && !prioritiseColdOverview ? await readHomeDrafts() : {} }
       } catch { return { cache: null, developmentDrafts: {}, failed: true } }
     })()
+    if (!primaryRequest) void offlineRequest.then(finishPrimaryLoad)
     const first = primaryRequest
       ? await Promise.race([offlineRequest.then(value => ({ offline: value })), primaryRequest.then(value => {
         const denied = value.error?.code === '42501' || value.error?.status === 403 || value.error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(value.error?.message || ''))
@@ -783,7 +827,8 @@ function CoachHome() {
     if (requestId !== requestIdRef.current) return
     if (savedHome && !hasCurrentHome && !recentPrimary) {
       const developmentDrafts = mergeUnfinishedDevelopmentDrafts(savedHome.developmentDrafts || [], Object.values(localDevelopmentDrafts || {}))
-      const cachedHome = { ...savedHome, developmentDrafts, developmentRecords: developmentDrafts.length,
+      const cachedHome = { ...savedHome, developmentDrafts,
+        developmentRecords: first.offline.compact ? savedHome.developmentRecords || 0 : developmentDrafts.length,
         errors: developmentReadFailed ? [...(savedHome.errors || []), 'development:unavailable'] : savedHome.errors,
         error: '', hasSnapshot: true, loading: false, savedAt: savedHome.savedAt || cached.savedAt, stale: true, timingOutcome: null }
       setIsRefreshing(false)

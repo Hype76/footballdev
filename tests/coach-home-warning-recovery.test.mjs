@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { mobileResourceKey } from '../apps/mobile-core/src/mobileResourceCache.js'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
@@ -31,6 +32,7 @@ function harness(errors = []) {
     selectedMobileUser: { id: 'synthetic-coach', clubId: 'synthetic-club', activeTeamId: 'synthetic-team' },
     isMobileRouteAllowed, isMatchdayPlan,
     requestIdRef: { current: 0 }, chatRefreshIdRef: { current: 0 }, availabilityRefreshIdRef: { current: 0 },
+    homePrimaryRequestRef: { current: null }, mobileResourceKey,
     developmentRefreshIdRef: { current: 0 }, homeStateRef: { current: state },
     homeDeniedScopeRef: { current: false }, contextAuthorityReadyRef: { current: true },
     readCoachDevelopmentDrafts: async () => ({}), mergeUnfinishedDevelopmentDrafts, preserveCoachDevelopmentSummary,

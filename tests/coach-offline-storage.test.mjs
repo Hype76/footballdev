@@ -23,6 +23,29 @@ const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
 await writeFile(file,bundle.outputFiles[0].text)
 const storage=await import(pathToFileURL(file))
 
+test('Coach startup keeps separate encrypted Home snapshots for authorised workspaces', async () => {
+  await storage.clearCoachOfflineState()
+  const account = 'startup-home-coach'
+  const context = { id: 'team-1', clubId: 'club-1', teamId: 'team-1', role: 'coach', authorityId: 'a', authoritySource: 'team_staff' }
+  const other = { ...context, id: 'team-2', clubId: 'club-2', teamId: 'team-2', authorityId: 'b' }
+  await storage.coachOfflineProfileStore.read(account)
+  await storage.coachOfflineProfileStore.write({ id: account, coachContexts: [context, other] })
+  const saved = { nextMatch: { id: 'one' }, savedAt: '2026-12-08T11:00:00Z' }
+  const second = { ...saved, nextMatch: { id: 'two' } }
+  await storage.saveCoachStartupHome(account, context, saved)
+  await storage.saveCoachStartupHome(account, other, second)
+  assert.deepEqual(await storage.readCoachStartupHome(account, context), saved)
+  assert.deepEqual(await storage.readCoachStartupHome(account, other), second)
+  assert.equal(await storage.readCoachStartupHome(account, { ...context, authorityId: 'removed' }), null)
+  await storage.markCoachWorkspaceDenied(account, context.clubId)
+  assert.equal(await storage.readCoachStartupHome(account, context), null)
+  assert.deepEqual(await storage.readCoachStartupHome(account, other), second)
+  await storage.saveCoachStartupHome(account, context, null)
+  await storage.allowVerifiedCoachWorkspace(account, context.clubId, () => true)
+  assert.equal(await storage.readCoachStartupHome(account, context), null)
+  assert.deepEqual(await storage.readCoachStartupHome(account, other), second)
+})
+
 test('verified identical Match Day cache skips the account transaction without skipping fresh or wrong-scope values', async () => {
   await storage.clearCoachOfflineState()
   const account = 'fixtures-cache-coach'

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { assertRenderedTextContrast } from './helpers/rendered-text-contrast.mjs'
 import { readFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import { parse } from '@babel/parser'
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
@@ -99,13 +100,19 @@ const parentCode = `${shared}
   }
   window.renderCorrection = () => flushSync(() => root.render(<CorrectionPreview key={++correctionKey} />))
 `
+const coachFunctions = parse(coach, { sourceType: 'module', plugins: ['jsx'] }).program.body.filter(node => node.type === 'FunctionDeclaration')
+const coachScorerControls = ['createStyles', 'Button', 'Chips', 'Field', 'LinkedPlayerField', 'LinkedPlayerFields', 'MatchDayActionSheet'].map(name => {
+  const declaration = coachFunctions.find(node => node.id.name === name)
+  assert.ok(declaration, `The Coach scorer preview requires ${name}`)
+  return coach.slice(declaration.start, declaration.end)
+}).join('\n')
 const coachCode = `${shared}
   import { createCoachTheme } from './apps/coach-mobile/src/coachThemeCore.js'
   const MaterialIcons = () => null
   const getMobileIconName = () => ''
   const MATCH_DAY_EVENT_TITLES = { goal: 'Add goal', yellow_card: 'Yellow card', red_card: 'Red card', substitution: 'Substitution' }
   const LiveTimeline = () => null
-  ${section(coach, 'function createStyles(', 'function MatchList(')}
+  ${coachScorerControls}
   ${section(coach, 'function LivePanel(', 'function TimelinePanel(')}
   ${section(coach, 'function TimelinePanel(', 'function ShootoutPanel(')}
   ${section(coach, 'function SavedEventCorrection(', 'function LivePanel(')}
@@ -143,8 +150,10 @@ try {
       await page.addStyleTag({ content: `@font-face {font-family:MaterialIcons;src:url(data:font/ttf;base64,${font.toString('base64')})}` })
     }
     await page.addScriptTag({ content: result.outputFiles[0].text })
+    assert.equal(await page.evaluate(() => typeof window.renderPreview), 'function', `${app} preview failed to initialise: ${errors.join('; ')}`)
     for (const accent of ['#2ba7aa', '#000000', '#ffffff', '#777777', '#ffff00', '#000080']) for (const mode of ['light', 'dark']) {
       await page.evaluate(({ mode, accent }) => window.renderPreview(mode, accent), { mode, accent })
+      assert.deepEqual(errors, [], `${app} preview failed to render`)
       await page.getByRole('button', { name: 'Goal', exact: true }).click()
       if (app === 'parent') {
         await page.getByRole('button', { name: 'Choose scorer', exact: true }).click()

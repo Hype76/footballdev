@@ -6,13 +6,16 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 const source = await readFile('apps/coach-mobile/src/CoachMatchDayScreen.js', 'utf8')
-const functions = parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body.filter(n => n.type === 'FunctionDeclaration')
+const declarations = parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body
+const functions = declarations.filter(n => n.type === 'FunctionDeclaration')
+const matchListRow = declarations.find(node => node.type === 'VariableDeclaration' && node.declarations.some(declaration => declaration.id.name === 'MatchListRow'))
+assert.ok(matchListRow, 'MatchList requires the fixture row component')
 const selected = ['FixtureDetailRow', 'FixtureHero', 'MatchList', 'ShootoutPanel', 'ReportPanel', 'createStyles', 'formatFixtureDate', 'isLiveMatch'].map(name => {
   const node = functions.find(n => n.id.name === name)
   return source.slice(node.start, node.end)
 }).join('\n')
 const modules = path.resolve('apps/coach-mobile/node_modules')
-const entry = `import React,{useState,useEffect,useRef} from 'react';import{createRoot}from'react-dom/client';
+const entry = `import React,{memo,useState,useEffect,useRef} from 'react';import{createRoot}from'react-dom/client';
 import {MobileFailureNotice} from './apps/mobile-core/src/MobileFailureNotice.js';
 import{Image,View,Text,Pressable,StyleSheet}from'react-native';import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import{getMobileIconName}from'./apps/mobile-core/src/mobileIconSystem.js';
@@ -25,6 +28,7 @@ import{CoachNotificationHistoryScreen}from'./apps/coach-mobile/src/CoachNotifica
 const Chips=()=>null,getMatchDayFilterIconKey=()=> 'event',supportsCoachMatchReportPdf=()=>false;
 const normalize=v=>String(v??'').trim(),label=v=>normalize(v).replaceAll('_',' ');
 const matchdayStadium=require('./apps/mobile-core/assets/matchday-stadium.png');
+${source.slice(matchListRow.start, matchListRow.end)}
 ${selected}
 function App(){const[status,setStatus]=useState('scheduled'),[mode,setMode]=useState('light'),[history,setHistory]=useState(false);window.setMatchStatus=setStatus;window.mode=setMode;window.setHistoryScreen=setHistory;
 const palette=createCoachTheme({mode}).tokens,styles=createStyles(palette);
