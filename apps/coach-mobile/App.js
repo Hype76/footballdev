@@ -384,7 +384,7 @@ function CoachHome() {
     if (pendingScrollRestoreRef.current !== null) cancelAnimationFrame(pendingScrollRestoreRef.current)
     pendingScrollRestoreRef.current = null
     contentScrollRef.current = node
-    if (node) scrollBounds.resetOffset()
+    if (node) scrollBounds.resetPage()
   }, [scrollBounds])
 
   const restoreContentScrollPosition = useCallback((position) => {
@@ -1576,7 +1576,7 @@ function CoachHome() {
     <ScrollView
       key={viewportKey ? scrollBounds.pageKey + '/' + viewportKey : scrollBounds.pageKey}
       {...scrollBounds.handlers}
-      onLayout={event => { scrollBounds.handlers.onLayout(event); keyboardViewport.ensureFocusedField() }}
+      onLayout={event => { scrollBounds.handlers.onLayout(event); scrollBounds.restorePageOffset(initialOffset); keyboardViewport.ensureFocusedField() }}
       onContentSizeChange={(width, height) => { scrollBounds.handlers.onContentSizeChange(width, height); keyboardViewport.ensureFocusedField() }}
       testID="coach-content-scroll"
       style={{ flex: 1, minHeight: 0 }}
@@ -1619,7 +1619,7 @@ function CoachHome() {
       )}
       ref={bindContentScroll}
     >
-      <View collapsable={false} onLayout={scrollBounds.onPageLayout} testID="coach-page-content">
+      <View collapsable={false} onLayout={event => { scrollBounds.onPageLayout(event); scrollBounds.restorePageOffset(initialOffset) }} testID="coach-page-content">
       <CoachTeamBrandingSetup
         context={activeContext} user={selectedMobileUser} apiBaseUrl={config.apiBaseUrl}
         palette={palette} prompt={activeRoute === 'home'} refreshUserProfile={refreshUserProfile}

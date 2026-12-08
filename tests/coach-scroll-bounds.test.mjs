@@ -45,6 +45,23 @@ test('viewport layout stays authoritative before the first natural page measurem
   assert.deepEqual(calls, [{ animated: false, y: 400 }])
 })
 
+test('a returning fixture list restores its offset once its own page and viewport have laid out', () => {
+  const { controller, handlers, calls, flush } = setup()
+  const layout = height => ({ nativeEvent: { layout: { height } } })
+  controller.onPageLayout(layout(630))
+  controller.resetPage()
+  handlers.onLayout(layout(480))
+  controller.restorePageOffset(620)
+  flush()
+  assert.deepEqual(calls, [])
+
+  controller.onPageLayout(layout(1600))
+  controller.restorePageOffset(620)
+  controller.restorePageOffset(620)
+  flush()
+  assert.deepEqual(calls, [{ animated: false, y: 620 }])
+})
+
 test('shrinking the rendered page cannot be undone by retained native content dimensions', () => {
   const { controller, handlers, calls, flush } = setup()
   controller.onPageLayout({ nativeEvent: { layout: { height: 1000 } } })

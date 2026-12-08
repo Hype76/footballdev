@@ -20,7 +20,7 @@ import { CoachMatchMinutesPanel } from './CoachMatchMinutesPanel'
 import { readCoachReportMinutes } from '../../mobile-core/src/coachMatchMinutesData'
 import { exportCoachMatchReportPdf, supportsCoachMatchReportPdf } from './coachMatchReportPdf'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { activateKeepAwakeAsync, deactivateKeepAwake, isAvailableAsync } from 'expo-keep-awake'
 import { AppState, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { buildCompletedMatchEventPresentation, buildCompletedShootoutKickPresentation, compareCompletedMatchEventsChronologically } from '../../../src/lib/matchday-final-report.js'
@@ -878,7 +878,7 @@ function isMatchDayAccessDenied(error) {
   return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
-function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition, onMatchDayTargetHandled, onMatchDayViewed, onMatchDayUnavailable, onNavigate, onQuickActionHandled, onRequestScrollTo, onRequestScrollTop, onRestoreScrollPosition, onTabActionReady, onTabData, palette, quickAction, renderMatchDayViewport, user }) {
+function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition, onMatchDayTargetHandled, onMatchDayViewed, onMatchDayUnavailable, onNavigate, onQuickActionHandled, onRequestScrollTo, onRequestScrollTop, onTabActionReady, onTabData, palette, quickAction, renderMatchDayViewport, user }) {
   const templateStore = useMemo(() => createCoachSquadTemplateStore(user), [user])
   const styles = useMemo(() => createStyles(palette), [palette])
   const [busy, setBusy] = useState(false)
@@ -924,13 +924,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const showFixtureList = !fixtureFormOpen && !match
   const listOffsetBeforeOpening = useRef(0)
   const [listReturn, setListReturn] = useState(null)
-  const restoredListReturn = useRef(null)
-  useLayoutEffect(() => {
-    if (!showFixtureList || !listReturn || restoredListReturn.current === listReturn) return
-    restoredListReturn.current = listReturn
-    // Retry once the list has committed, in case native layout clamped the initial offset.
-    if (listReturn.offset > 0) onRestoreScrollPosition?.(listReturn.offset)
-  }, [listReturn, onRestoreScrollPosition, showFixtureList])
   useEffect(() => {
     if (canStartFixture && !createFixtureDisabled && !match && !fixtureFormOpen) onTabActionReady?.()
   }, [canStartFixture, createFixtureDisabled, fixtureFormOpen, match, onTabActionReady])
