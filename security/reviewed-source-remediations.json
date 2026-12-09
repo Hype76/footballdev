@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "bff95f8ffec58874d398c41c782c41f6a5612763245c17ec0959fce4860701a9",
+    "scripts/security-verify-reviewed-backports.mjs": "0c5be2b22ddeea7c744c59622279aa9f455b79f1f4aa9180165f6e0c58c722d5",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -1773,7 +1773,7 @@
       "src/components/login/website-auth.css": "3d3ed1ca07293a7ed440e2304dd053ee69b73959c64c6bbb88dbcb2b06fdac40",
       "src/components/marketing/MarketingClubQuoteDialog.jsx": "9529fc143e9704348c94d00b9b39c59e784da7bcdff09a760b7be1fba6f70e0b",
       "src/components/marketing/MarketingContactDialog.jsx": "9a797f3feebfe2a967f490b804bd38ff73be71852bd6de003a323a276fb4d364",
-      "src/components/marketing/MarketingPage.jsx": "30499997dee3dc227109c13cb7544bacfc610c8d69f9859b34776b4d2c151c0b",
+      "src/components/marketing/MarketingPage.jsx": "67610b847f7329250703c9db096284d859d84b7e97202422a131cd857513c75c",
       "src/components/marketing/first250-counter.js": "6a7bc4523630edc079aa8f5b8b468ae65e2e6d8b834ee25a3e26fb534a3b61c7",
       "src/components/marketing/marketing-inline-pages.css": "8e6738da909d01a79e498418066cae2dc4e58b0c595dc4afe9d645974526944c",
       "src/components/marketing/marketing-pricing.js": "19b7916dbba291ae3c0b3a11af9be40f3844b783a19feafa85b266ec49b7fbab",
@@ -4301,7 +4301,7 @@
     "coachEncryptedCacheResponsiveness20261204": "Use direct Base64 argument conversion and yield during large encrypted Coach account storage operations. Preserve the existing envelope, recovery and exact UTF-8 storage budget.",
     "feedbackReplies": "Private platform-admin web replies to verified Coach, Parent, Player and Fan feedback senders, with account-owned unread history, read receipts and preference-aware generic phone alerts. No new dependencies, native inputs, advisory acceptance or policy changes."
   },
-  "releasePreparationSha256": "9bf42875198adf93ac65dc4e62511b7339b7be3832d3615fe53bef6ce7198958",
+  "releasePreparationSha256": "6caf296786b7fb3cda1ab2ddce97da100b426bbd3aa4b224970647f542d46f6e",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

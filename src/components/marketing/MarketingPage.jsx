@@ -12,6 +12,31 @@ import './marketing-reference.css'
 import './marketing-inline-pages.css'
 const modules = import.meta.glob(['./reference-*.js', '!./reference-scope.js'])
 const paths = {"app.js":"./reference-app.js","development-builder.js":"./reference-development-builder.js","development.js":"./reference-development.js","footer-qr.js":"./reference-footer-qr.js","kit-preview.js":"./reference-kit-preview.js","offer-share.js":"./reference-offer-share.js","pricing-info.js":"./reference-pricing-info.js","tutorials.js":"./reference-tutorials.js"}
+
+function scrollToClubhouseOnLoad(root, page) {
+  if (page !== 'matchday' || window.location.hash !== '#clubhouse-screen') return () => {}
+  const target = root.querySelector('#clubhouse-screen')
+  if (!target) return () => {}
+  let frame
+  const align = () => {
+    window.cancelAnimationFrame(frame)
+    frame = window.requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  }
+  const observer = new ResizeObserver(align)
+  const userEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+  const stop = () => {
+    window.cancelAnimationFrame(frame)
+    window.clearTimeout(timeout)
+    observer.disconnect()
+    userEvents.forEach(event => window.removeEventListener(event, stop))
+  }
+  const timeout = window.setTimeout(stop, 3500)
+  userEvents.forEach(event => window.addEventListener(event, stop, { passive: true }))
+  observer.observe(root)
+  align()
+  return stop
+}
+
 export function MarketingPage({ page = 'home' }) {
   const reference = pages[page] || pages.home, host = useRef(null)
   const [contactOpen, setContactOpen] = useState(false)
@@ -52,11 +77,19 @@ export function MarketingPage({ page = 'home' }) {
     root.querySelectorAll('.main-nav a').forEach(link => {
       if (link.textContent.trim() === 'Contact') link.setAttribute('data-contact-open', '')
     })
+    const disposeClubhouseScroll = scrollToClubhouseOnLoad(root, page)
     const scope = createReferenceScope(root), priorTitle = document.title
     document.title = reference.title
     const disposePricing = page === 'pricing' ? mountMarketingPricing(root) : () => {}
     void (async () => { for (const name of reference.scripts) { const module = await modules[paths[name]]?.(); if (!active) return; module?.default(scope) } })().catch(error => { if (active) console.error('Marketing interaction failed', error) })
-    return () => { active = false; disposePricing(); scope.dispose(); root.innerHTML = ''; document.title = priorTitle }
+    return () => {
+      active = false
+      disposeClubhouseScroll()
+      disposePricing()
+      scope.dispose()
+      root.innerHTML = ''
+      document.title = priorTitle
+    }
   }, [reference, page])
   useEffect(() => { const open = () => setContactOpen(true); window.addEventListener('football-player:open-contact', open); return () => window.removeEventListener('football-player:open-contact', open) }, [])
   return <div className={`marketing-reference marketing-page-${page}`} onClick={event => { if (event.target.closest('[data-club-quote-open]')) { event.preventDefault(); setQuoteOpen(true) } else if (event.target.closest('[data-contact-open]')) { event.preventDefault(); setContactOpen(true) } }}>
