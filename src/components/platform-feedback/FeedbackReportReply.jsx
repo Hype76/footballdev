@@ -44,7 +44,7 @@ export function FeedbackReportReply({ reportId }) {
       <form onSubmit={send} className="space-y-3">
         <label className="block font-bold">Reply<textarea aria-label="Reply" required rows={3} maxLength={4000} disabled={busy} value={message}
           onChange={event => { setMessage(event.target.value); requestId.current = '' }}
-          className="mt-2 block min-h-24 w-full border-b border-[#4f7c66] bg-[#102019] p-3 text-white" /></label>
+          className="mt-2 block min-h-24 w-full border-b border-[var(--border-color)] bg-[var(--panel-alt)] p-3 text-[var(--text-primary)]" /></label>
         <button disabled={busy || !message.trim()} className="min-h-11 bg-[#047857] px-4 font-bold text-white disabled:opacity-50">{busy ? 'Sending...' : 'Send reply'}</button>
       </form>
       {notice ? <p role="status" className="text-sm text-[#c7f7d8]">{notice}</p> : null}

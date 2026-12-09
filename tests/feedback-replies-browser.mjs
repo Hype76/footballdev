@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdir, readFile, readdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
+import { compile } from '@tailwindcss/node'
 import { chromium } from 'playwright'
 
 const root = process.cwd()
+const cssCompiler = await compile((await readFile('src/index.css', 'utf8')).replace(/^@import url\([^\n]+\);\r?\n/, ''), { base: path.join(root, 'src'), onDependency() {} })
+const componentSource = (await Promise.all(['FeedbackReportReply.jsx', 'FeedbackReplies.jsx'].map(file => readFile(path.join('src/components/platform-feedback', file), 'utf8')))).join('\n')
+const css = cssCompiler.build([...componentSource.matchAll(/className="([^"]+)"/g)].flatMap(match => match[1].split(/\s+/)))
 const reply = { id: '33333333-3333-4333-8333-333333333333', report_id: '22222222-2222-4222-8222-222222222222', message: 'Thanks for reporting this. The fix is ready.', created_at: '2026-12-09T07:00:00Z', read_at: null, tester_feedback_reports: { title: 'Calendar problem', summary: 'The event did not open.' } }
 const browser = await chromium.launch({ headless: true })
 await mkdir('output', { recursive: true })
+await mkdir('output/playwright', { recursive: true })
 async function bundle(contents, mobile = false) {
   const modules = path.join(root, mobile ? 'apps/coach-mobile/node_modules' : 'node_modules')
   return (await build({
@@ -32,9 +37,7 @@ async function prepare(script, width = 390) {
   const page = await browser.newPage({ viewport: { width, height: 844 } })
   page.setDefaultTimeout(6000)
   await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>')
-  for (const file of (await readdir('dist/assets').catch(() => [])).filter(file => /^index.*\.css$/.test(file))) {
-    await page.addStyleTag({ content: await readFile(path.join('dist/assets', file), 'utf8') })
-  }
+  await page.addStyleTag({ content: css })
   await page.evaluate(reply => {
     if (!crypto.randomUUID) crypto.randomUUID = () => '55555555-5555-4555-8555-555555555555'
     window.fixtureReply = reply
@@ -58,19 +61,37 @@ async function prepare(script, width = 390) {
   await page.addScriptTag({ content: script })
   return page
 }
+async function assertReplyContrast(page) {
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => { document.documentElement.className = `theme-${theme}`; document.body.className = `theme-${theme}` }, theme)
+    const colors = await page.getByLabel('Reply', { exact: true }).evaluate(field => {
+      const style = getComputedStyle(field)
+      return { text: style.color, background: style.backgroundColor }
+    })
+    const luminance = color => color.match(/[\d.]+/g).slice(0, 3).map(Number).map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
+    const values = [luminance(colors.text), luminance(colors.background)].sort((a, b) => b - a)
+    const contrast = (values[0] + 0.05) / (values[1] + 0.05)
+    assert.ok(contrast >= 4.5, `Reply text must be readable in ${theme} mode: ${JSON.stringify(colors)}`)
+    const state = await page.getByLabel('Reply', { exact: true }).isDisabled() ? 'sending' : 'editing'
+    await page.screenshot({ path: `output/playwright/feedback-reply-contrast-${theme}-${state}.png` })
+    console.log(`PASS: reply ${state} contrast in ${theme} mode is ${contrast.toFixed(2)}:1.`)
+  }
+}
 try {
   const web = await bundle(`
     import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
     import {FeedbackReportReply} from './src/components/platform-feedback/FeedbackReportReply.jsx';
     import {FeedbackReplyHistory,FeedbackReplyAlert} from './src/components/platform-feedback/FeedbackReplies.jsx';
-    function App(){const [key,setKey]=useState(0);window.refreshReplyAuth=()=>setKey(key+1);return <><div className="max-w-3xl bg-[#0b1712] p-5"><FeedbackReportReply reportId="22222222-2222-4222-8222-222222222222"/></div><FeedbackReplyHistory/><FeedbackReplyAlert/></>};
+    function App(){const [key,setKey]=useState(0);window.refreshReplyAuth=()=>setKey(key+1);return <><div className="platform-admin-theme max-w-3xl bg-[#0b1712] p-5"><FeedbackReportReply reportId="22222222-2222-4222-8222-222222222222"/></div><FeedbackReplyHistory/><FeedbackReplyAlert/></>};
     createRoot(document.getElementById('root')).render(<App/>);`)
   const page = await prepare(web, 1280)
   await page.getByRole('button', { name: 'Reply to sender' }).click()
   await page.getByLabel('Reply', { exact: true }).fill('We have fixed this for you.')
+  await assertReplyContrast(page)
   await page.evaluate(() => { window.replyMode = 'pending' })
   await page.getByRole('button', { name: 'Send reply' }).click()
   assert.equal(await page.getByRole('button', { name: 'Sending...' }).isDisabled(), true)
+  await assertReplyContrast(page)
   await page.waitForFunction(() => typeof window.finishReply === 'function')
   await page.evaluate(() => window.finishReply())
   await page.getByText('Reply sent. The sender will see an unread reply alert in the app.').waitFor()
