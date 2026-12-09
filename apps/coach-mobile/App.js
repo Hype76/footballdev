@@ -196,6 +196,7 @@ function LoginScreen() {
 
 function CoachHome() {
   const { authError, isProfileLoading, refreshUserProfile, signOut, user } = useMobileAuth()
+  const verifyingSavedProfile = Boolean(user?.isOfflineProfile && isProfileLoading)
   const requestSignOut = () => void signOut().catch(() => {
     Alert.alert('Could not log out', 'Live match updates could not be stopped. Check your connection and try again.')
   })
@@ -305,6 +306,7 @@ function CoachHome() {
   const chatRefreshIdRef = useRef(0)
   const availabilityRefreshIdRef = useRef(0)
   const developmentRefreshIdRef = useRef(0)
+  const developmentSummaryDirtyRef = useRef(false)
   const previousHomeRouteRef = useRef('home')
   const bootstrappedAuthorityRef = useRef('')
   const notificationResponseIdRef = useRef('')
@@ -429,6 +431,7 @@ function CoachHome() {
 
   const resetContextDomainState = useCallback((userId, context, startupHome) => {
     requestIdRef.current += 1
+    developmentSummaryDirtyRef.current = false
     homeDeniedScopeRef.current = false
     const cached = context && peekCoachHomeOfflineView(userId, context)
     const usingStartupHome = !cached?.home && Boolean(startupHome)
@@ -595,7 +598,7 @@ function CoachHome() {
     }
   }, [])
 
-  const loadHome = useCallback(async ({ refresh = false, chatOnly = false, availabilityOnly = false, developmentOnly = false, retrySection = false, diagnostics = false, diagnosticRunId = '' } = {}) => {
+  const loadHome = useCallback(async ({ refresh = false, chatOnly = false, availabilityOnly = false, developmentOnly = false, reuseFreshAvailability = false, retrySection = false, diagnostics = false, diagnosticRunId = '' } = {}) => {
     if (!contextAuthorityReadyRef.current || !selectedMobileUser?.clubId) return
     if (homeDeniedScopeRef.current && (chatOnly || availabilityOnly || developmentOnly)) return
     const publishHome = home => {
@@ -664,7 +667,10 @@ function CoachHome() {
         const loader = availabilityOnly
           ? signal => getCoachInvitesAndAvailability(selectedMobileUser, { summaryOnly: true, signal })
           : signal => getCoachHomeChatSummary(selectedMobileUser, { signal })
-        const options = availabilityOnly ? { force: true, maxAgeMs: HOME_REFRESH_MIN_INTERVAL_MS } : { force: true }
+        const options = availabilityOnly ? {
+          force: !reuseFreshAvailability,
+          maxAgeMs: HOME_REFRESH_MIN_INTERVAL_MS,
+        } : { force: true }
         const value = await withMobileAsyncTimeout(() => readMobileResource(selectedMobileUser, key,
           () => withMobileAsyncTimeout(loader, { abort: true }), { ...options, joinPending: !retrySection }))
         if (isCurrent()) publishAttentionSection(section, { value }, retrySection)
@@ -1010,15 +1016,25 @@ function CoachHome() {
   })
 
   useEffect(() => {
-    if (activeRoute !== 'home' || !contextOwnedByCurrentUser || !selectedMobileUser?.activeTeamId) return undefined
-    if (homeStateRef.current.hasSnapshot && Date.now() - lastHomeRefreshAtRef.current < HOME_REFRESH_MIN_INTERVAL_MS) {
+    if (!contextOwnedByCurrentUser || !selectedMobileUser?.activeTeamId) return undefined
+    const refreshChangedDevelopment = () => {
+      if (!developmentSummaryDirtyRef.current || activeRoute !== 'home'
+        || verifyingSavedProfile || appStateRef.current !== 'active'
+        || !contextAuthorityReadyRef.current || readyAuthorityGeneration !== contextAuthority.getGeneration()) return
+      developmentSummaryDirtyRef.current = false
       void loadHome({ developmentOnly: true })
     }
-    return subscribeDevelopmentSync(event => {
+    refreshChangedDevelopment()
+    const unsubscribe = subscribeDevelopmentSync(event => {
       if (event?.userId && (event.userId !== user.id || event.contextId !== activeContext.id)) return
-      if (appStateRef.current === 'active') void loadHome({ developmentOnly: true })
+      developmentSummaryDirtyRef.current = true
+      refreshChangedDevelopment()
     })
-  }, [activeContext?.id, activeRoute, contextOwnedByCurrentUser, loadHome, selectedMobileUser?.activeTeamId, user?.id])
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshChangedDevelopment()
+    })
+    return () => { unsubscribe(); resume.remove() }
+  }, [activeContext?.id, activeRoute, contextAuthority, contextOwnedByCurrentUser, loadHome, readyAuthorityGeneration, selectedMobileUser?.activeTeamId, user?.id, verifyingSavedProfile])
 
   const navigate = useCallback((route, navigationTarget = null) => {
     Keyboard.dismiss()
@@ -1235,9 +1251,12 @@ function CoachHome() {
 
   useEffect(() => {
     if (!activeContext || !user?.id || !contextOwnedByCurrentUser || startupAuthorityPending) return
+    // The saved overview is already usable. Opening the full encrypted cache
+    // for its secondary rows can crowd out the live startup on the JS thread.
+    if (verifyingSavedProfile && homeStateRef.current.hasSnapshot) return
     void writeCoachContextMarker(user.id, activeContext).catch(() => {})
     void loadHome()
-  }, [activeContext, contextOwnedByCurrentUser, loadHome, startupAuthorityPending, user?.id])
+  }, [activeContext, contextOwnedByCurrentUser, loadHome, startupAuthorityPending, user?.id, verifyingSavedProfile])
 
   useEffect(() => {
     if (!contextOwnedByCurrentUser || selectedMobileUser?.isOfflineProfile) return undefined
@@ -1296,7 +1315,7 @@ function CoachHome() {
       void loadHome().catch(() => {})
       return true
     }
-    if (returnedHome && !refreshHomeIfOld()) refreshAvailability()
+    if (returnedHome && !refreshHomeIfOld()) void loadHome({ availabilityOnly: true, reuseFreshAvailability: true })
     // Refresh from the current context, never from untrusted notification counts.
     const subscription = Notifications.addNotificationReceivedListener((notification) => {
       const data = notification?.request?.content?.data || {}
@@ -1511,13 +1530,21 @@ function CoachHome() {
   const inspectedOfflineAccountRef = useRef('')
   useEffect(() => {
     if (!user?.id) inspectedOfflineAccountRef.current = ''
-    if (!user?.id || !canInspectOfflineAccount || inspectedOfflineAccountRef.current === user.id) return undefined
-    const timer = setTimeout(() => {
+    if (!user?.id || !canInspectOfflineAccount || verifyingSavedProfile || startupAuthorityPending
+      || inspectedOfflineAccountRef.current === user.id) return undefined
+    let timer
+    const inspectWhenIdle = () => {
+      const timeUntilIdle = 1500 - (Date.now() - lastCoachInteraction.current)
+      if (timeUntilIdle > 0) {
+        timer = setTimeout(inspectWhenIdle, timeUntilIdle)
+        return
+      }
       inspectedOfflineAccountRef.current = user.id
       void inspectCoachOfflineState(user.id).catch(() => {})
-    }, 1500)
+    }
+    timer = setTimeout(inspectWhenIdle, 1500)
     return () => clearTimeout(timer)
-  }, [user?.id, canInspectOfflineAccount])
+  }, [user?.id, canInspectOfflineAccount, verifyingSavedProfile, startupAuthorityPending])
   useEffect(() => {
     if (!hasUsableHome) return
     const traceEntry = homeTraceRef.current
