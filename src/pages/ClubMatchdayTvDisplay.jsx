@@ -61,42 +61,24 @@ function TeamBadge({ src }) {
   return <img className="club-tv-team-badge" src={src} alt="" onError={() => setFailed(true)} />
 }
 
-function WeatherTimelineHour({ reading }) {
-  const time = reading.observedAt || reading.time
-  const available = Number.isFinite(reading.temperature)
-  const condition = reading.condition?.replace(/clearsky/g, 'Clear sky').replace(/partlycloudy/g, 'Partly cloudy').replace(/heavyrain/g, 'Heavy rain').replace(/lightrain/g, 'Light rain')
-  return <div className="weather-timeline-hour">
-    <time dateTime={time}>{timeLabel(time)}</time>
-    <div className="weather-timeline-reading">
-      {available && condition ? <WeatherIcon condition={condition} /> : null}
-      {available ? <strong>{reading.temperature}°<span className="sr-only"> Celsius</span></strong> : <><span aria-hidden="true">···</span><span className="sr-only">No data</span></>}
-    </div>
-  </div>
-}
+const weatherHourLabel = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' })
 
-function WeatherTimeline({ weather }) {
-  const { earlier, current, forecast, station } = weather.timeline
-  return <section className="club-tv-weather-timeline" aria-label="Hourly ground weather">
-    <div>
-      <h2>Earlier</h2>
-      <ol aria-label="Previous three hours">
-        {earlier.map(reading => <li key={reading.time}><WeatherTimelineHour reading={reading} /></li>)}
-      </ol>
-    </div>
-    <div className="weather-timeline-current">
-      <h2>Now</h2>
-      <WeatherTimelineHour reading={current} />
-    </div>
-    <div>
-      <h2>Forecast</h2>
-      <ol aria-label="Next three hourly forecasts">
-        {forecast.map(reading => <li key={reading.time}><WeatherTimelineHour reading={reading} /></li>)}
-      </ol>
-    </div>
-    <p className="weather-timeline-sources">
-      {station ? <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noreferrer">Observed · NOAA station {station.id} ({station.distanceKm} km)</a> : <span>Earlier observations unavailable</span>}
-      <a href="https://api.met.no/" target="_blank" rel="noreferrer">Now &amp; forecast · MET Norway</a>
-    </p>
+function WeatherForecast({ readings }) {
+  return <section className="club-tv-weather-forecast" aria-label="Hourly ground forecast">
+    <ol>
+      {readings.map((reading, index) => {
+        const available = Number.isFinite(reading.temperature)
+        const condition = reading.condition?.replace(/clearsky/g, 'Clear sky').replace(/partlycloudy/g, 'Partly cloudy').replace(/heavyrain/g, 'Heavy rain').replace(/lightrain/g, 'Light rain')
+        return <li key={reading.time}>
+          <time dateTime={reading.time}>{index === 0 ? 'Now' : weatherHourLabel.format(new Date(reading.time))}</time>
+          <div className="club-tv-forecast-icon">
+            {available && condition ? <WeatherIcon condition={condition} /> : null}
+          </div>
+          {available ? <strong>{reading.temperature}°<span className="sr-only"> Celsius</span></strong> : <><span aria-hidden="true">···</span><span className="sr-only">No data</span></>}
+        </li>
+      })}
+    </ol>
+    <a className="club-tv-forecast-source" href="https://api.met.no/" target="_blank" rel="noreferrer">MET Norway</a>
   </section>
 }
 
@@ -131,7 +113,8 @@ function GroundWeather({ clubId, postcode, viewerSlug, configured }) {
     return () => { active = false; controller?.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', refresh) }
   }, [clubId, configured, postcode, viewerSlug])
   if (!configured) return <div className="club-tv-weather"><small>LOCAL WEATHER</small><span>Ground postcode not set</span></div>
-  if (forecast?.timeline) return <WeatherTimeline weather={forecast} />
+  const readings = forecast?.hours || (forecast?.timeline && [forecast.timeline.current, ...forecast.timeline.forecast])
+  if (readings?.length) return <WeatherForecast readings={readings} />
   return <div className="club-tv-weather" aria-label="Club ground weather">
     <small>GROUND FORECAST</small>
     {forecast ? <><div className="club-tv-weather-reading"><WeatherIcon condition={forecast.condition} /><div className="club-tv-weather-details"><strong>{forecast.temperature}°C</strong><span>{forecast.condition.replace(/clearsky/g, 'Clear sky').replace(/partlycloudy/g, 'Partly cloudy').replace(/heavyrain/g, 'Heavy rain').replace(/lightrain/g, 'Light rain')}</span></div></div><span>{forecast.location} · Wind {forecast.windMph} mph</span><small className="club-tv-weather-source">{timeLabel(forecast.time)} · <a href="https://api.met.no/" target="_blank" rel="noreferrer">MET Norway</a></small></> : <span>{error || 'Loading ground weather…'}</span>}
@@ -477,7 +460,7 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
     <p role="alert">{error}</p>
   </main>
   return <main ref={root} className={`club-tv club-tv-${preferences.appearance} ${hasMap ? 'club-tv-split' : ''}${christmasTheme ? ' club-tv-season' : ''}`} style={{ '--tv-accent': theme.accent, '--tv-accent-text': theme.accentText, '--tv-accent-readable': theme.textSecondary, '--tv-soft': theme.accentSoft }}>
-    <header className={`club-tv-header${weatherConfigured && !denied ? ' club-tv-header-with-timeline' : ''}`}><div className="club-tv-identity"><img src={club?.logoUrl || user.clubLogoUrl || fpLogo} alt="" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fpLogo }} /><div><small>WELCOME TO</small><h1>{club?.name || user.clubName || 'Your club'}</h1></div></div>
+    <header className={`club-tv-header${weatherConfigured && !denied ? ' club-tv-header-with-forecast' : ''}`}><div className="club-tv-identity"><img src={club?.logoUrl || user.clubLogoUrl || fpLogo} alt="" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fpLogo }} /><div><small>WELCOME TO</small><h1>{club?.name || user.clubName || 'Your club'}</h1></div></div>
       {!denied ? <GroundWeather key={preferences.weatherPostcode} clubId={user.clubId} postcode={preferences.weatherPostcode} viewerSlug={viewerSlug} configured={weatherConfigured} /> : null}
       <div className="club-tv-clock"><strong>{timeLabel(now)}</strong><span>{new Date(now).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short' })} · UK time</span></div>
       {christmasTheme ? <SeasonalSnow /> : null}
