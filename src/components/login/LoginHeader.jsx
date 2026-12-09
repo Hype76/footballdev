@@ -138,7 +138,8 @@ function ContactUsModal({ isOpen, isSubmitting, message, errorMessage, formData,
   )
 }
 
-export function LoginHeader({ logo }) {
+export function LoginHeader({ logo, showClubhouse = false }) {
+  const headerNavItems = showClubhouse ? [...navItems, ['/matchday/#clubhouse-screen', 'Clubhouse']] : navItems
   const location = useLocation()
   const [contactFormData, setContactFormData] = useState(emptyContactForm)
   const [contactErrorMessage, setContactErrorMessage] = useState('')
@@ -250,7 +251,7 @@ export function LoginHeader({ logo }) {
             />
           </div>
           <nav className="hidden items-center gap-1 lg:order-2 lg:flex">
-            {navItems.map(([href, label]) => {
+            {headerNavItems.map(([href, label]) => {
               const isActive = isActiveNavItem(href)
 
               return (
@@ -279,8 +280,8 @@ export function LoginHeader({ logo }) {
       />
 
       <nav className="sticky top-0 z-40 mx-4 mt-3 flex items-center rounded-lg border border-white/10 bg-[#06110a]/92 p-1.5 shadow-lg shadow-black/25 backdrop-blur sm:mx-6 lg:hidden">
-        <div className="grid w-full grid-cols-5 gap-1">
-          {navItems.map(([href, label]) => {
+        <div className={showClubhouse ? 'grid w-full grid-cols-3 gap-1 min-[430px]:grid-cols-6' : 'grid w-full grid-cols-5 gap-1'}>
+          {headerNavItems.map(([href, label]) => {
             const isActive = isActiveNavItem(href)
 
             return (

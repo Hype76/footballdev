@@ -67,7 +67,7 @@ export function PublicParentsPage() {
   return (
     <main className={publicPageClass}>
       <PublicScrollProgress />
-      <LoginHeader logo={fallbackLogo} />
+      <LoginHeader logo={fallbackLogo} showClubhouse />
 
       <section className={publicSectionClass}>
         <div className="grid gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">

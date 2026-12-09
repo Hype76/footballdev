@@ -20,12 +20,31 @@ export function MarketingPage({ page = 'home' }) {
     const root = host.current; let active = true
     root.innerHTML = reference.html
     const mainNav = root.querySelector('.main-nav')
-    if (mainNav && !mainNav.querySelector('a[href="/testimonials/"]')) {
-      const testimonialsLink = document.createElement('a')
-      testimonialsLink.href = '/testimonials/'
-      testimonialsLink.textContent = 'Testimonials'
-      const contactLink = [...mainNav.querySelectorAll('a')].find(link => link.textContent.trim() === 'Contact')
-      mainNav.insertBefore(testimonialsLink, contactLink || null)
+    if (mainNav) {
+      const makeLink = (href, label, className = '') => {
+        const link = document.createElement('a')
+        link.href = href
+        link.textContent = label
+        if (className) link.className = className
+        return link
+      }
+      const clubhouseUrl = page === 'matchday' ? '#clubhouse-screen' : '/matchday/#clubhouse-screen'
+      let clubhouseLink = mainNav.querySelector('.clubhouse-nav-link')
+      if (!clubhouseLink) {
+        clubhouseLink = makeLink(clubhouseUrl, 'Clubhouse', 'clubhouse-nav-link')
+        const matchDayLink = mainNav.querySelector('a[href="/matchday/"]')
+        if (matchDayLink) matchDayLink.after(clubhouseLink)
+        else mainNav.prepend(clubhouseLink)
+      }
+      const menuButton = root.querySelector('.nav-inner .menu-toggle')
+      if (menuButton) {
+        menuButton.parentElement.classList.add('has-clubhouse-nav')
+        menuButton.before(makeLink(clubhouseUrl, 'Clubhouse', 'clubhouse-quick-link'))
+      }
+      if (!mainNav.querySelector('a[href="/testimonials/"]')) {
+        const contactLink = [...mainNav.querySelectorAll('a')].find(link => link.textContent.trim() === 'Contact')
+        mainNav.insertBefore(makeLink('/testimonials/', 'Testimonials'), contactLink || null)
+      }
     }
     root.querySelectorAll('a[href="/sign-in?mode=signup&plan=matchday"]').forEach(link => { link.href = PUBLIC_FREE_SIGNUP_PATH })
     root.querySelectorAll('.signin-new a[href="/sign-in"]').forEach(link => { link.href = PUBLIC_FREE_SIGNUP_PATH })
