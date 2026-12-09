@@ -200,6 +200,7 @@ async function prepareContext(browser, workbookBuffer, options = {}) {
   let lastInspectBody = null
   let lastOrdinaryExportBody = null
   await context.route('**/.netlify/functions/**', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }))
+  await context.route('**/.netlify/functions/feedback-replies**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, replies: [] }) }))
   await context.route('**/.netlify/functions/data-transfer', async (route) => {
     const body = route.request().postDataJSON()
     if (body.operation === 'blank' || body.operation === 'export' || body.operation === 'simple-template') {

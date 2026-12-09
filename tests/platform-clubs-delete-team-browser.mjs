@@ -363,6 +363,11 @@ async function prepareContext(
   await context.route('**/.netlify/functions/**', async (route) => {
     const url = route.request().url()
 
+    if (url.includes('/.netlify/functions/feedback-replies') && route.request().method() === 'GET') {
+      await fulfillJson(route, 200, { success: true, replies: [] })
+      return
+    }
+
     if (url.includes('/.netlify/functions/platform-admin-access')) {
       await handlePlatformAdminAccessRoute(route)
       return
