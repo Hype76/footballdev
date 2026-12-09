@@ -32,7 +32,7 @@ async function prepare(script, width = 390) {
   const page = await browser.newPage({ viewport: { width, height: 844 } })
   page.setDefaultTimeout(6000)
   await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>')
-  for (const file of (await readdir('dist/assets')).filter(file => /^index.*\.css$/.test(file))) {
+  for (const file of (await readdir('dist/assets').catch(() => [])).filter(file => /^index.*\.css$/.test(file))) {
     await page.addStyleTag({ content: await readFile(path.join('dist/assets', file), 'utf8') })
   }
   await page.evaluate(reply => {
