@@ -10,6 +10,8 @@ function webFeedbackMocks() {
   return {
     name: 'web-feedback-mocks',
     setup(builder) {
+      builder.onResolve({ filter: /lib[\\/]auth\.js$/ }, () => ({ path: 'auth', namespace: 'reply-fixture' }))
+      builder.onLoad({ filter: /.*/, namespace: 'reply-fixture' }, () => ({ contents: 'export const useAuth = () => ({user:null,session:null})', loader: 'js' }))
       builder.onResolve({ filter: /domain[\\/]tester-feedback\.js$/ }, () => ({ path: 'tester-feedback-fixture', namespace: 'web-feedback-fixture' }))
       builder.onLoad({ filter: /.*/, namespace: 'web-feedback-fixture' }, () => ({
         contents: 'export async function createTesterFeedbackReport({ report }) { return await globalThis.__submitFeedback(report) }',

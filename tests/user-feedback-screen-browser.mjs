@@ -10,6 +10,8 @@ function mobileFeedbackMocks() {
   return {
     name: 'mobile-feedback-mocks',
     setup(builder) {
+      builder.onResolve({ filter: /^\.\/FeedbackReplyInbox$/ }, () => ({ path: 'reply-inbox', namespace: 'reply-fixture' }))
+      builder.onLoad({ filter: /.*/, namespace: 'reply-fixture' }, () => ({ contents: 'export const useFeedbackReplyInbox = () => null', loader: 'js' }))
       builder.onResolve({ filter: /(?:^\.\/supabase$|^\.\/config$|^\.\/http$)/ }, (args) => ({
         path: args.path.slice(2),
         namespace: 'mobile-feedback-fixture',

@@ -311,7 +311,7 @@ jobs:
       - name: Mobile selection and event detail feedback
         run: node tests/coach-squad-multiselect-browser.mjs && node tests/coach-more-menu-browser.mjs && node tests/coach-manual-sync-browser.mjs && node tests/parent-event-details-browser.mjs && node tests/coach-chat-communities-browser.mjs && node tests/mobile-login-keyboard-browser.mjs --coach && node --test tests/mobile-convenience.test.mjs tests/mobile-convenience-pglite.test.mjs && node tests/mobile-convenience-browser.mjs && node --test tests/mobile-offline-recovery.test.mjs tests/coach-offline-storage.test.mjs && node tests/mobile-offline-development-browser.mjs && node tests/mobile-offline-readiness-browser.mjs
       - name: User feedback and More menu reports
-        run: node --test tests/tester-feedback.test.mjs tests/platform-feedback-visibility.test.mjs tests/user-feedback-flow.test.mjs tests/more-partners-banner-order.test.mjs && node tests/user-feedback-screen-browser.mjs && node tests/user-feedback-web-browser.mjs
+        run: node --test tests/tester-feedback.test.mjs tests/platform-feedback-visibility.test.mjs tests/user-feedback-flow.test.mjs tests/feedback-replies.test.mjs tests/feedback-replies-pglite.test.mjs tests/mobile-notification-categories.test.mjs tests/more-partners-banner-order.test.mjs && node tests/user-feedback-screen-browser.mjs && node tests/user-feedback-web-browser.mjs && node tests/feedback-replies-browser.mjs
       - name: Compile Coach and Parent mobile apps
         run: npm run mobile:export:web
       - name: Adult Player account linking

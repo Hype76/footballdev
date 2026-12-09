@@ -802,6 +802,7 @@ export async function submitTesterFeedbackResult(event, {
       .insert({
         id: reportId,
         submitted_by_user_id: profile.id,
+        submitted_by_auth_user_id: profile.authUserId || profile.id,
         submitted_by_email: profile.email,
         submitted_by_name: profile.name,
         role: profile.role,
