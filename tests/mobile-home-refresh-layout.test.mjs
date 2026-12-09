@@ -398,6 +398,37 @@ test('actual Coach targeted refresh replaces 107 with current responses without 
   assert.deepEqual(h.reads.map(read => [read.key, read.options.force]), [['coach:home-availability-summary', true]])
 })
 
+test('Home tab return reuses fresh availability, revalidates expired data, and permits forced refresh', async () => {
+  const h = harness()
+  let now = 0
+  let pending = 1
+  let networkReads = 0
+  const cache = createMobileResourceCache({ now: () => now })
+  h.dependencies.readMobileResource = (_user, key, loader, options) => cache.read(key, loader, options)
+  h.dependencies.getCoachInvitesAndAvailability = async () => {
+    networkReads += 1
+    return { all: Array.from({ length: pending }, (_, index) => invite(String(index))) }
+  }
+  const load = h.load()
+  await load({ availabilityOnly: true })
+  assert.equal(h.state().pendingAvailability, 1)
+
+  pending = 2
+  await load({ availabilityOnly: true, reuseFreshAvailability: true })
+  assert.equal(h.state().pendingAvailability, 1)
+  assert.equal(networkReads, 1)
+
+  now = h.dependencies.HOME_REFRESH_MIN_INTERVAL_MS
+  await load({ availabilityOnly: true, reuseFreshAvailability: true })
+  assert.equal(h.state().pendingAvailability, 2)
+  assert.equal(networkReads, 2)
+
+  pending = 3
+  await load({ availabilityOnly: true })
+  assert.equal(h.state().pendingAvailability, 3)
+  assert.equal(networkReads, 3)
+})
+
 test('late Coach reads cannot overwrite a newer response or another context', async () => {
   const h = harness(), slow = deferred()
   h.dependencies.getCoachInvitesAndAvailability = () => slow.promise
@@ -456,10 +487,14 @@ test('Home re-entry, foreground timer and trusted-app notification refresh avail
     clearInterval: id => { assert.equal(id, 1); timers.length = 0 },
   }
   const cleanup = evaluate(effect, dependencies)()
-  assert.deepEqual(calls, [{ availabilityOnly: true }])
+  assert.deepEqual(calls, [{ availabilityOnly: true, reuseFreshAvailability: true }])
   timers[0]()
   notification({ request: { content: { data: { app: 'coach', count: 999 } } } })
-  assert.equal(calls.filter(call => call.availabilityOnly).length, 3)
+  assert.deepEqual(calls.filter(call => call.availabilityOnly), [
+    { availabilityOnly: true, reuseFreshAvailability: true },
+    { availabilityOnly: true },
+    { availabilityOnly: true },
+  ])
   now += 30000
   timers[0]()
   assert.equal(calls.length, 6)
