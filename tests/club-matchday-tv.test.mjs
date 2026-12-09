@@ -374,12 +374,12 @@ test('display lock storage holds only an account-scoped flag', () => {
   } finally { globalThis.sessionStorage = original }
 })
 
-test('Christmas theme is opt-in and the elf saves every 10 to 30 attempts', () => {
+test('Christmas theme is opt-in and the elf saves every 5 to 15 attempts', () => {
   assert.equal(normalizeTvPreferences(null).christmasTheme, false)
   assert.equal(normalizeTvPreferences({ christmasTheme: 'true' }).christmasTheme, false)
   assert.equal(normalizeTvPreferences({ christmasTheme: true }).christmasTheme, true)
-  assert.deepEqual(Array.from({ length: 21 }, (_, index) => clubTvChristmasSaveInterval(() => (index + .5) / 21)),
-    Array.from({ length: 21 }, (_, index) => 10 + index))
+  assert.deepEqual(Array.from({ length: 11 }, (_, index) => clubTvChristmasSaveInterval(() => (index + .5) / 11)),
+    Array.from({ length: 11 }, (_, index) => 5 + index))
 })
 
 const cedarfield = '11111111-1111-4111-8111-111111111111'

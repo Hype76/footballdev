@@ -48,10 +48,10 @@
     },
     "tar": {
       "name": "tar",
-      "version": "8.0.5",
-      "registryIntegrity": "sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==",
-      "originalTreeSha256": "599dde0b87c3926d052127b8eea5cce48f0b3f1982ff8e226d564bd9591a285f",
-      "patchedTreeSha256": "599dde0b87c3926d052127b8eea5cce48f0b3f1982ff8e226d564bd9591a285f",
+      "version": "8.1.6",
+      "registryIntegrity": "sha512-OVLuLW96E2xmF6Ch6ej2wp8l0weK3i/fqilEyzsk59B3lCIOEXo4UvM4nTJ/Im2n9f+7MnJTzDY3BItdNkt/+Q==",
+      "originalTreeSha256": "646c597cb0e1f627200d907421c07657ef1c72efe1c52d74df95c4163d21b45a",
+      "patchedTreeSha256": "646c597cb0e1f627200d907421c07657ef1c72efe1c52d74df95c4163d21b45a",
       "files": []
     }
   },

@@ -22,7 +22,7 @@ test('all installed graphs use the approved fixes while mobile native versions s
     const pkg = JSON.parse(fs.readFileSync(path.join(scope, 'package.json')))
     const lock = JSON.parse(fs.readFileSync(path.join(scope, 'package-lock.json')))
     for (const [location, entry] of Object.entries(lock.packages)) {
-      if (/node_modules\/tar$/.test(location)) assert.equal(entry.version, '8.0.5')
+      if (/node_modules\/tar$/.test(location)) assert.equal(entry.version, '8.1.6')
       if (/node_modules\/terser$/.test(location)) assert.equal(entry.version, '5.51.4')
       if (/node_modules\/ws$/.test(location)) assert.ok(['6.2.7', '7.5.14', '8.23.1'].includes(entry.version))
       if (/node_modules\/fast-xml-parser$/.test(location)) assert.equal(entry.version, '5.12.1')
