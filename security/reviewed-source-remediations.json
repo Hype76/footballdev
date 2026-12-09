@@ -559,15 +559,15 @@
   "scopeLocks": [
     {
       "scope": "root",
-      "normalisedUtf8Sha256": "cf4f6d52e9dab0a2983ee1b51943d329b66ef60abfd056d38e42a8dba9b28674"
+      "normalisedUtf8Sha256": "2844efcdcac309ce07654988ea8a27b759b1bc94b154810caecdd016a21d8011"
     },
     {
       "scope": "apps/parent-mobile",
-      "normalisedUtf8Sha256": "6ceb04559c7cb809672e5d5dbb6e6f470f49d839cae099f2e9ce55672d934cdb"
+      "normalisedUtf8Sha256": "4941499ce88d38699f80d80017a21fd3c1535d4be6531fb4a8d5d3155dd8940d"
     },
     {
       "scope": "apps/coach-mobile",
-      "normalisedUtf8Sha256": "992e68e4cadf3d87778fc9e6d72c4f15c792a9af0c289769a6f3250820604908"
+      "normalisedUtf8Sha256": "da4fcd6da4a3f14bca01323851d453eebce27487a57369103c2e5121b7c647d4"
     }
   ],
   "patches": [
