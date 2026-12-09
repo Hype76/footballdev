@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "b889f4689eccb047b052f8a043c7cbc0da746cfcc1b3982d387cfab8b1a4f46e",
+    "scripts/security-verify-reviewed-backports.mjs": "4636986e123db8a7fad1ffeb33c9588764804b2e9f5c684e074ec3248a9e4902",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -1586,7 +1586,7 @@
       "tests/parent-match-confirmations-browser.mjs": "25bdf2e3cb60a9874658c6253bf009732719dbbe48c5ccf98148b2af0e6705eb",
       "netlify/functions/lib/_match-day-shootout-notifications.js": "9ddfde1d47d5c6bc3d173f7b3005b931498c19823c5c825fa5c9f3a2c0bfc943",
       "supabase/migrations/20261124094132_match_day_shootout_notification_intents.sql": "fe6da24120a5ee6bf9aace296d1b0e3abb0e6a7dddc18584d4dfda9dafa3ba16",
-      ".github/workflows/security-gate.yml": "3ebcb7caecd79ee5108bd7af436d6dc90edb4717cb4d4ddac3a120c1231a819a",
+      ".github/workflows/security-gate.yml": "9ef8b8e8436aa012a8445c44b6d4b97aa9609d988cee52c7cc7f5a35039d2d76",
       "apps/coach-mobile/App.js": "295f0b6a0b57c7beabebf8bf8dcc1791e68ce7508e968cf0c868ea14059be4bd",
       "apps/coach-mobile/package-lock.json": "992e68e4cadf3d87778fc9e6d72c4f15c792a9af0c289769a6f3250820604908",
       "apps/coach-mobile/package.json": "cdf42fa6821ac121e297288cdb22b01a132949d0952b751a7c73bbc881ecdc74",
@@ -4297,7 +4297,7 @@
     "coachEncryptedCacheResponsiveness20261204": "Use direct Base64 argument conversion and yield during large encrypted Coach account storage operations. Preserve the existing envelope, recovery and exact UTF-8 storage budget.",
     "feedbackReplies": "Private platform-admin web replies to verified Coach, Parent, Player and Fan feedback senders, with account-owned unread history, read receipts and preference-aware generic phone alerts. No new dependencies, native inputs, advisory acceptance or policy changes."
   },
-  "releasePreparationSha256": "f9eddc23df281ed5b43b4b9fc3e87f1f171d3cb6efc4626e3578f805bcefc26e",
+  "releasePreparationSha256": "5f255112c8f4b961fb1c173561a6ef4041443936fd22441b38ce5a3f65e03723",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
