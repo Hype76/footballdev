@@ -14,7 +14,7 @@ const expo = path.join(root, 'apps/parent-mobile/node_modules/expo/node_modules/
 const requireRoot = createRequire(import.meta.url)
 const tarPath = process.env.TAR8_PACKAGE_PATH || path.join(root, 'node_modules/tar')
 const tar = requireRoot(tarPath)
-assert.equal(requireRoot(path.join(tarPath, 'package.json')).version, '8.0.5')
+assert.equal(requireRoot(path.join(tarPath, 'package.json')).version, '8.1.6')
 assert.equal(JSON.parse(fs.readFileSync(path.join(pre, 'package.json'))).version, '2.0.3')
 assert.equal(JSON.parse(fs.readFileSync(path.join(expo, 'package.json'))).version, '54.0.27')
 

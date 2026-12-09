@@ -13,6 +13,18 @@ const browser = await chromium.launch({ headless: true })
 const output = 'output/playwright/club-matchday-tv'
 await mkdir(output, { recursive: true })
 
+const weatherReading = (hour, temperature, condition) => ({ time: `2026-10-21T${String(hour).padStart(2, '0')}:00:00Z`, temperature, condition })
+const weatherCurrent = weatherReading(9, 13, 'cloudy')
+const weatherFixture = {
+  ...weatherCurrent, windMph: 7, location: 'Club ground',
+  timeline: {
+    earlier: [{ ...weatherReading(6, 10, 'Light rain'), observedAt: '2026-10-21T05:50:00Z' }, weatherReading(7, 11, 'Cloudy'), weatherReading(8, 12, 'Cloudy')],
+    current: weatherCurrent,
+    forecast: [weatherReading(10, 14, 'partlycloudy'), weatherReading(11, 15, 'clearsky'), weatherReading(12, 15, 'clearsky')],
+    station: { id: 'EGSC', distanceKm: 16 },
+  },
+}
+
 async function verifyProductionEntries() {
   const buildOptions = { outDir: `${output}/production`, emptyOutDir: true }
   const fixtureFlag = process.env.VITE_AUTH_ACCESS_BROWSER_FIXTURES
@@ -146,7 +158,7 @@ try {
         return route.fulfill({ json: { club: { id: 'club-fixture' }, settings: { ...settings, preferences } } })
       }
       if (body.action === 'unlock') return route.fulfill({ status: unlockAccepted ? 200 : 401, contentType: 'application/json', body: JSON.stringify(unlockAccepted ? { club: { id: body.clubId }, unlocked: true } : { message: 'Password not accepted. The display stays locked.' }) })
-      const payload = denied ? { message: 'Access is restricted to your own active Club Admin workspace.' } : unavailable ? { message: 'Scores could not be refreshed.' } : body.action === 'weather' ? { club: { id: body.clubId }, weather: { temperature: 13, windMph: 7, location: 'Club ground', condition: 'cloudy', time: '2026-10-21T09:00:00Z' } } : { club: { id: body.clubId, name: 'Test Club United', logoUrl: clubBadge, accent: '#1465c0' }, date: body.date, window: body.period && body.period !== 'day' ? tvUpcomingPeriodWindow(body.date, body.period, date) : displayWindow, matches, matchDetails: normalizeTvMatchDetails(settings.preferences), christmasTheme: settings.preferences?.christmasTheme === true, refreshedAt: '2026-10-21T09:00:00Z', serverNow: '2026-10-21T09:00:15Z' }
+      const payload = denied ? { message: 'Access is restricted to your own active Club Admin workspace.' } : unavailable ? { message: 'Scores could not be refreshed.' } : body.action === 'weather' ? { club: { id: body.clubId }, weather: weatherFixture } : { club: { id: body.clubId, name: 'Test Club United', logoUrl: clubBadge, accent: '#1465c0' }, date: body.date, window: body.period && body.period !== 'day' ? tvUpcomingPeriodWindow(body.date, body.period, date) : displayWindow, matches, matchDetails: normalizeTvMatchDetails(settings.preferences), christmasTheme: settings.preferences?.christmasTheme === true, refreshedAt: '2026-10-21T09:00:00Z', serverNow: '2026-10-21T09:00:15Z' }
       if (!body.action && holdNextScorePoll) {
         const hold = holdNextScorePoll
         holdNextScorePoll = null
@@ -747,9 +759,17 @@ try {
   assert.match(savedOrderingQr, /^data:image\/png;base64,/)
   assert.equal(savedOrderingQr, previewOrderingQr)
   assert.ok((await orderingQr.boundingBox()).width >= 175, 'The code is large enough on the TV')
-  await page.getByText('13°C', { exact: false }).waitFor()
-  await page.getByRole('img', { name: 'cloudy', exact: true }).waitFor()
-  assert.equal(await page.locator('.club-tv-weather-source a').textContent(), 'MET Norway')
+  const weatherDial = page.getByRole('region', { name: 'Hourly ground weather' })
+  await weatherDial.getByText('13° Celsius', { exact: true }).waitFor()
+  assert.equal(await page.locator('.club-tv-header .club-tv-weather-timeline').count(), 1)
+  assert.equal(await page.locator('.club-tv-weather').count(), 0, 'The timeline replaces the original reading')
+  assert.equal(await weatherDial.getByRole('list', { name: 'Previous three hours' }).getByRole('listitem').count(), 3)
+  assert.equal(await weatherDial.locator('time').first().getAttribute('datetime'), '2026-10-21T05:50:00Z')
+  assert.equal(await weatherDial.getByRole('list', { name: 'Next three hourly forecasts' }).getByRole('listitem').count(), 3)
+  await weatherDial.getByRole('link', { name: /NOAA station EGSC/ }).waitFor()
+  await weatherDial.getByRole('link', { name: /MET Norway/ }).waitFor()
+  const dialSurface = () => weatherDial.evaluate(element => getComputedStyle(element).getPropertyValue('--dial-surface-top').trim())
+  assert.equal(await dialSurface(), '#f6faf7')
   assert.equal(await page.locator('.club-tv-split').count(), 1)
   await page.screenshot({ path: `${output}/tv-split.png` })
   const lastMatch = await page.locator('.club-tv-match').last().boundingBox(), footer = await page.locator('.club-tv-footer').boundingBox()
@@ -767,6 +787,8 @@ try {
   await page.getByLabel('Appearance', { exact: true }).selectOption('dark')
   await saveAndPreview()
   assert.equal(await page.locator('.club-tv-dark').count(), 1)
+  await weatherDial.waitFor()
+  assert.equal(await dialSurface(), '#1c3026')
   await page.screenshot({ path: `${output}/compact-map-dark.png` })
   await page.reload()
   await page.locator('.club-tv-dark').waitFor()
