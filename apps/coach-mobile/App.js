@@ -1019,17 +1019,22 @@ function CoachHome() {
     if (!contextOwnedByCurrentUser || !selectedMobileUser?.activeTeamId) return undefined
     const refreshChangedDevelopment = () => {
       if (!developmentSummaryDirtyRef.current || activeRoute !== 'home'
-        || verifyingSavedProfile || appStateRef.current !== 'active') return
+        || verifyingSavedProfile || appStateRef.current !== 'active'
+        || !contextAuthorityReadyRef.current || readyAuthorityGeneration !== contextAuthority.getGeneration()) return
       developmentSummaryDirtyRef.current = false
       void loadHome({ developmentOnly: true })
     }
     refreshChangedDevelopment()
-    return subscribeDevelopmentSync(event => {
+    const unsubscribe = subscribeDevelopmentSync(event => {
       if (event?.userId && (event.userId !== user.id || event.contextId !== activeContext.id)) return
       developmentSummaryDirtyRef.current = true
       refreshChangedDevelopment()
     })
-  }, [activeContext?.id, activeRoute, contextOwnedByCurrentUser, loadHome, selectedMobileUser?.activeTeamId, user?.id, verifyingSavedProfile])
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshChangedDevelopment()
+    })
+    return () => { unsubscribe(); resume.remove() }
+  }, [activeContext?.id, activeRoute, contextAuthority, contextOwnedByCurrentUser, loadHome, readyAuthorityGeneration, selectedMobileUser?.activeTeamId, user?.id, verifyingSavedProfile])
 
   const navigate = useCallback((route, navigationTarget = null) => {
     Keyboard.dismiss()
