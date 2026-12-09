@@ -13,6 +13,7 @@ export async function requestFeedbackReplies({ accessToken, apiBaseUrl = '', met
     })
     const result = await response.json().catch(() => ({}))
     if (!response.ok || !result.success) throw new Error(result.message || 'Feedback replies are unavailable. Please try again.')
+    if (method === 'GET' && !Array.isArray(result.replies)) throw new Error('Feedback replies are unavailable. Please try again.')
     return result
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
 }

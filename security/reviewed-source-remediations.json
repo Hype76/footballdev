@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "eb3ba6f830153261ce6f64e1513fd40b5f4adbe4b13e01ccbaef9c750bcc2089",
+    "scripts/security-verify-reviewed-backports.mjs": "f6095d719cdcc263cabebfeb2de5a2a471af458c7bc467c71b738b5fa2ab5630",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2774,13 +2774,13 @@
       "src/components/platform-feedback/FeedbackReplies.jsx": "49a816b1d67e4c12397c994fd2613c798cd3163fdcb73f0573fee4e1de9ec093",
       "src/components/platform-feedback/FeedbackReportReply.jsx": "c5a48760ec2205b853ca3f2abb8b21333a7f5a2b8837b8e993379ce191b17581",
       "src/components/platform-feedback/IssueReportsSection.jsx": "d137d378a63d7dd971e7db431586833ff3fce45634e3fabde0dadc926e417835",
-      "src/lib/feedback-replies.js": "4284f4126e09f5a6efde902e6a66c4bd1629b5e09f7a02e6510a32fce1b34507",
+      "src/lib/feedback-replies.js": "251de659de7673bffb45321a73a28ec655a1d1e42bdb58a61bcb1b6e527a3060",
       "src/main.jsx": "cb36f242846fea4ad00c04a1cc6ebe05934aff0e30cb50175c3ab62585b57705",
       "src/pages/UserFeedbackPage.jsx": "2514c880e3a50fc6cf3396998898bffd8d765e2e057d12c175e5facbbaf704b8",
       "supabase/migrations/20261209073835_feedback_report_replies.sql": "9709fac6bbffd6ac17cce90a04c3ad2462e287784bbcaf8e0f02b644d818ba58",
       "tests/feedback-replies-browser.mjs": "f68bd272f6eda98a249e18d01222f77dc1737677d1cf67ce0efb10bf64e968f3",
       "tests/feedback-replies-pglite.test.mjs": "7ec4258f7791b42fe05de849bace6d71fc8483f3259b364d0ace14597111a8e4",
-      "tests/feedback-replies.test.mjs": "fa54a018716372c38e450d405458945325f5f8ab1810c2232817a8008887e09a",
+      "tests/feedback-replies.test.mjs": "2ce2f54c2697f8508cd9b8e334bbc5ecdfea2544415e53aa99ffccac72b55237",
       "tests/user-feedback-screen-browser.mjs": "de30ed95b4e09107ec6b4d4650bc4654946916db351eff99536e07cf82e8256e",
       "tests/user-feedback-web-browser.mjs": "fbcc96570a998171da87d085fe23df692cd041cd6a176d29e5d02ba5323ceb57"
     },
@@ -4297,7 +4297,7 @@
     "coachEncryptedCacheResponsiveness20261204": "Use direct Base64 argument conversion and yield during large encrypted Coach account storage operations. Preserve the existing envelope, recovery and exact UTF-8 storage budget.",
     "feedbackReplies": "Private platform-admin web replies to verified Coach, Parent, Player and Fan feedback senders, with account-owned unread history, read receipts and preference-aware generic phone alerts. No new dependencies, native inputs, advisory acceptance or policy changes."
   },
-  "releasePreparationSha256": "839eb25cfad3fec9d97df1793b94e6f341116131cd75a2a9e9dfe7b582af71c1",
+  "releasePreparationSha256": "f000a4888e163fb77e4a6ae27c3a526b36081b6322e0a081d1c1a4cf15288784",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

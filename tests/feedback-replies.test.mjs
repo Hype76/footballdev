@@ -5,6 +5,7 @@ process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||= 'test-key'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-key'
 const { feedbackRepliesResult } = await import('../netlify/functions/feedback-replies.js')
 const { filterMobileNotificationMessages } = await import('../netlify/functions/lib/_mobile-notification-preferences.js')
+const { requestFeedbackReplies } = await import('../src/lib/feedback-replies.js')
 const userId = '11111111-1111-4111-8111-111111111111'
 const reportId = '22222222-2222-4222-8222-222222222222'
 const replyId = '33333333-3333-4333-8333-333333333333'
@@ -45,6 +46,13 @@ function fixture({ role = 'super_admin', status = 'active', registeredAdmin = tr
 const event = (method = 'POST', body = {}, query = {}) => ({ httpMethod: method, headers: { authorization: 'Bearer verified-token' }, body: JSON.stringify(body), queryStringParameters: query })
 const valid = { reportId, replyId, message: ' Thank you. We have fixed this. ', recipient_auth_user_id: userId }
 const run = async (mock, request) => { const response = await feedbackRepliesResult(request, mock); return { status: response.statusCode, ...JSON.parse(response.body) } }
+
+test('malformed successful reply reads become a recoverable error instead of invalid inbox state', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ success: true }) })
+  try { await assert.rejects(requestFeedbackReplies({ accessToken: 'token' }), /Feedback replies are unavailable/) }
+  finally { globalThis.fetch = originalFetch }
+})
 
 test('all account roles read only their own replies using token identity', async () => {
   for (const role of ['coach', 'parent_portal', 'adult_player', 'fan']) {
