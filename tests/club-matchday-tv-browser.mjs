@@ -17,12 +17,8 @@ const weatherReading = (hour, temperature, condition) => ({ time: `2026-10-21T${
 const weatherCurrent = weatherReading(9, 13, 'cloudy')
 const weatherFixture = {
   ...weatherCurrent, windMph: 7, location: 'Club ground',
-  timeline: {
-    earlier: [{ ...weatherReading(6, 10, 'Light rain'), observedAt: '2026-10-21T05:50:00Z' }, weatherReading(7, 11, 'Cloudy'), weatherReading(8, 12, 'Cloudy')],
-    current: weatherCurrent,
-    forecast: [weatherReading(10, 14, 'partlycloudy'), weatherReading(11, 15, 'clearsky'), weatherReading(12, 15, 'clearsky')],
-    station: { id: 'EGSC', distanceKm: 16 },
-  },
+  hours: [weatherCurrent, weatherReading(10, 14, 'partlycloudy'), weatherReading(11, 15, 'clearsky'),
+    weatherReading(12, 15, 'clearsky'), weatherReading(13, 14, 'cloudy'), weatherReading(14, 13, 'cloudy')],
 }
 
 async function verifyProductionEntries() {
@@ -759,17 +755,15 @@ try {
   assert.match(savedOrderingQr, /^data:image\/png;base64,/)
   assert.equal(savedOrderingQr, previewOrderingQr)
   assert.ok((await orderingQr.boundingBox()).width >= 175, 'The code is large enough on the TV')
-  const weatherDial = page.getByRole('region', { name: 'Hourly ground weather' })
-  await weatherDial.getByText('13° Celsius', { exact: true }).waitFor()
-  assert.equal(await page.locator('.club-tv-header .club-tv-weather-timeline').count(), 1)
-  assert.equal(await page.locator('.club-tv-weather').count(), 0, 'The timeline replaces the original reading')
-  assert.equal(await weatherDial.getByRole('list', { name: 'Previous three hours' }).getByRole('listitem').count(), 3)
-  assert.equal(await weatherDial.locator('time').first().getAttribute('datetime'), '2026-10-21T05:50:00Z')
-  assert.equal(await weatherDial.getByRole('list', { name: 'Next three hourly forecasts' }).getByRole('listitem').count(), 3)
-  await weatherDial.getByRole('link', { name: /NOAA station EGSC/ }).waitFor()
-  await weatherDial.getByRole('link', { name: /MET Norway/ }).waitFor()
-  const dialSurface = () => weatherDial.evaluate(element => getComputedStyle(element).getPropertyValue('--dial-surface-top').trim())
-  assert.equal(await dialSurface(), '#f6faf7')
+  const groundForecast = page.getByRole('region', { name: 'Hourly ground forecast' })
+  await groundForecast.getByText('13° Celsius', { exact: true }).first().waitFor()
+  assert.equal(await page.locator('.club-tv-header .club-tv-weather-forecast').count(), 1)
+  assert.equal(await page.locator('.club-tv-weather').count(), 0, 'The forecast replaces the original reading')
+  assert.deepEqual(await groundForecast.locator('time').allTextContents(), ['Now', '11', '12', '13', '14', '15'])
+  assert.equal(await groundForecast.getByRole('listitem').count(), 6)
+  await groundForecast.getByRole('link', { name: 'MET Norway' }).waitFor()
+  const forecastSurface = () => groundForecast.evaluate(element => getComputedStyle(element).getPropertyValue('--forecast-surface').trim())
+  assert.equal(await forecastSurface(), '#edf2f5')
   assert.equal(await page.locator('.club-tv-split').count(), 1)
   await page.screenshot({ path: `${output}/tv-split.png` })
   const lastMatch = await page.locator('.club-tv-match').last().boundingBox(), footer = await page.locator('.club-tv-footer').boundingBox()
@@ -787,8 +781,8 @@ try {
   await page.getByLabel('Appearance', { exact: true }).selectOption('dark')
   await saveAndPreview()
   assert.equal(await page.locator('.club-tv-dark').count(), 1)
-  await weatherDial.waitFor()
-  assert.equal(await dialSurface(), '#1c3026')
+  await groundForecast.waitFor()
+  assert.equal(await forecastSurface(), '#2c3544')
   await page.screenshot({ path: `${output}/compact-map-dark.png` })
   await page.reload()
   await page.locator('.club-tv-dark').waitFor()
@@ -948,6 +942,7 @@ try {
   assert.equal(await page.getByRole('link', { name: 'Back to Club Admin' }).count(), 0)
   await page.goto(`${origin}/coach`)
   await page.waitForURL('**/club-matchday-tv')
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)))
   await page.getByRole('button', { name: 'Unlock Club Admin', exact: true }).click()
   const passwordInput = page.getByLabel('Club Admin password', { exact: true })
   assert.equal(await passwordInput.getAttribute('type'), 'password')
@@ -956,7 +951,9 @@ try {
   await page.clock.runFor(119000)
   assert.equal(await passwordInput.isVisible(), true)
   await page.clock.runFor(1000)
+  await page.getByRole('dialog', { name: 'Unlock Club Admin' }).waitFor({ state: 'hidden' })
   assert.equal(await page.getByRole('dialog', { name: 'Unlock Club Admin' }).count(), 0)
+  await page.clock.resume()
   assert.equal(await page.getByRole('link', { name: 'Back to Club Admin' }).count(), 0)
   assert.equal(requests.some((request) => request.action === 'unlock'), false)
   assert.equal(await page.evaluate(() => [...Object.values(localStorage), ...Object.values(sessionStorage)].some((value) => String(value).includes('fixture-abandoned-secret'))), false)
