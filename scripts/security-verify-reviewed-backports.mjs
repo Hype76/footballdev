@@ -68,7 +68,18 @@ export function verifyReleasePreparation(root, preparation) {
     'apps/mobile-core/assets/matchday-stadium.png',
     'apps/mobile-core/assets/club-feature-wave.png',
   ])
-  for (const [file, expected] of Object.entries(binary)) { assert.ok(file.startsWith('public/marketing-v70/') || file === 'public/club-tv-goal-alerts.webp' || permittedMobileAssets.has(file), 'Binary asset scope changed'); assert.match(expected, /^[a-f0-9]{64}$/); assert.equal(hash(fs.readFileSync(safe(root, file))), expected, 'Approved binary asset drift: ' + file) }
+  const permittedChristmasAssets = new Set([
+    'src/assets/club-tv-christmas/football.webp',
+    'src/assets/club-tv-christmas/reindeer-laugh.webp',
+    'src/assets/club-tv-christmas/reindeer-motion.webp',
+    'src/assets/club-tv-christmas/santa-celebration.webp',
+    'src/assets/club-tv-christmas/santa-crying.webp',
+    'src/assets/club-tv-christmas/santa-tumble.webp',
+    'src/assets/club-tv-christmas/santa.webp',
+    'src/assets/club-tv-christmas/season-elf.webp',
+    'src/assets/club-tv-christmas/season-net.webp',
+  ])
+  for (const [file, expected] of Object.entries(binary)) { assert.ok(file.startsWith('public/marketing-v70/') || file === 'public/club-tv-goal-alerts.webp' || permittedMobileAssets.has(file) || permittedChristmasAssets.has(file), 'Binary asset scope changed'); assert.match(expected, /^[a-f0-9]{64}$/); assert.equal(hash(fs.readFileSync(safe(root, file))), expected, 'Approved binary asset drift: ' + file) }
 }
 export function verifyMaintainedAuthority(record) {
   assert.equal(record.schemaVersion, 2, 'Maintained source schema is required')
@@ -82,7 +93,7 @@ export function loadRecord(root) {
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
   assert.equal(record.adoptionProposalSha256, 'e6960eb1e4acd4a5a46f0405bf43d664fbe4ff356c8613aef605508820277808', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
-  assert.equal(record.releasePreparationSha256, "6caf296786b7fb3cda1ab2ddce97da100b426bbd3aa4b224970647f542d46f6e", 'Release preparation scope drift')
+  assert.equal(record.releasePreparationSha256, "ec6797f606b49e385730648d723cac96d76e647ef137942e258b5426f26c04b4", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
   assert.equal(record.releasePreparation.baseline, record.baseline, 'Release preparation baseline mismatch')
   verifyReleasePreparation(root, record.releasePreparation)
