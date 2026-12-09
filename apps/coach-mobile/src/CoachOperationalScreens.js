@@ -432,8 +432,14 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
       ? Promise.resolve({ value: recent })
       : readMobileResource(user, 'coach:calendar', () => getCoachCalendarResources(user), { force: true })
         .then(value => ({ value }), error => ({ error }))
-    const offline = calendarDenied.current ? Promise.resolve(null) : readCoachOfflineResources(user.id, context, ['calendar', 'calendarPlayers', 'calendarResourceOptions']).catch(() => null)
-    const { result, cached } = await resolveWithOffline(network, hasCalendarSnapshot.current ? Promise.resolve(null) : offline, saved => {
+    let savedRequest
+    const readSavedCalendar = () => {
+      savedRequest ||= calendarDenied.current
+        ? Promise.resolve(null)
+        : readCoachOfflineResources(user.id, context, ['calendar', 'calendarPlayers', 'calendarResourceOptions']).catch(() => null)
+      return savedRequest
+    }
+    const { result, cached } = await resolveWithOffline(network, hasCalendarSnapshot.current ? Promise.resolve(null) : readSavedCalendar(), saved => {
       if (!isCurrent()) return
       if (Array.isArray(saved?.resources?.calendar)) {
         hasCalendarSnapshot.current = true
@@ -456,7 +462,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
       const [playerResult, resourceResult] = await optionalResults
       if (!isCurrent()) return
       if (playerResult.status === 'rejected' || resourceResult.status === 'rejected') setError('Some Calendar information could not be refreshed. Try again before making changes.')
-      const fallback = (playerResult.status === 'rejected' || resourceResult.status === 'rejected') ? cached || await offline : cached
+      const fallback = (playerResult.status === 'rejected' || resourceResult.status === 'rejected') ? cached || await readSavedCalendar() : cached
       if (!isCurrent()) return
       const playerRows = playerResult.status === 'fulfilled' ? playerResult.value : operationalAccessDenied(playerResult.reason) ? [] : fallback?.resources?.calendarPlayers || calendarDependenciesRef.current.players
       const resourceRows = resourceResult.status === 'fulfilled' ? resourceResult.value : operationalAccessDenied(resourceResult.reason) ? [] : fallback?.resources?.calendarResourceOptions || calendarDependenciesRef.current.resources

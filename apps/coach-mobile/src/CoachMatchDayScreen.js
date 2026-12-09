@@ -5,7 +5,7 @@ import { getScopedTeamBranding } from '../../../src/lib/team-branding-display.js
 import { CoachSavedFormationBoards } from './CoachSavedFormationBoards'
 import { getMatchDayLifecycleState } from '../../../src/lib/matchday-lifecycle.js'
 import { formatUkDate } from '../../../src/lib/date-format.js'
-import { invalidateMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
+import { invalidateMobileResource, peekMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
 import { canDeleteCoachFixture, canEditCoachFixture } from '../../mobile-core/src/coachFixtureEditCore'
 import { ClubKitDisplay } from '../../mobile-core/src/ClubKitDisplay'
 import { getGoalScorerSide, setGoalOwnGoal } from '../../../src/lib/matchday-goal-credit.js'
@@ -1052,23 +1052,41 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     const remotePlayers = currentUser.isOfflineProfile ? null : Promise.allSettled([
       readMobileResource(currentUser, 'coach:players', () => withMobileAsyncTimeout(() => getCoachPlayerList(currentUser))),
     ]).then(([result]) => result)
-    const offline = accessDeniedRef.current ? Promise.resolve(null) : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayDetail', 'matchDayPlayers']).catch(() => null)
+    let savedRequest
+    const readSavedMatchDay = () => {
+      savedRequest ||= accessDeniedRef.current
+        ? Promise.resolve(null)
+        : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayDetail', 'matchDayPlayers']).catch(() => null)
+      return savedRequest
+    }
+    const warmList = !selectionBeforeLoad && !currentUser.isOfflineProfile && !accessDeniedRef.current && !hasMatchListSnapshot.current
+      ? peekMobileResource(currentUser, 'coach:match-list')
+      : undefined
+    if (warmList !== undefined) {
+      hasMatchListSnapshot.current = true
+      setMatches(warmList)
+      setStale(true)
+      setLoading(false)
+      setTabDataStatus('saved')
+    }
     if (selectionBeforeLoad && !accessDeniedRef.current) {
       const showSaved = detail => {
         if (detail?.id === selectionBeforeLoad) showSelectedOverview(selectionBeforeLoad, normalizeCoachMatchDay(detail))
       }
-      void offline.then(cached => showSaved(cached?.resources?.matchDayDetail)).catch(() => {})
+      void readSavedMatchDay().then(cached => showSaved(cached?.resources?.matchDayDetail)).catch(() => {})
       void readCoachMatchDayOutbox(currentUser.id, currentContext, selectionBeforeLoad, { committedSnapshot: true })
         .then(journal => showSaved(journal?.baseMatch)).catch(() => {})
     }
-    void offline.then(cached => {
-      const roster = cached?.resources?.matchDayPlayers
-      if (!isCurrentScope() || accessDeniedRef.current || hasScopedFormationRoster.current || !Array.isArray(roster)) return
-      hasScopedFormationRoster.current = true
-      playersRef.current = roster
-      setPlayers(roster)
-    })
-    const initialOffline = hasMatchListSnapshot.current ? Promise.resolve(null) : offline
+    if (warmList === undefined && !hasScopedFormationRoster.current) {
+      void readSavedMatchDay().then(cached => {
+        const roster = cached?.resources?.matchDayPlayers
+        if (!isCurrentScope() || accessDeniedRef.current || hasScopedFormationRoster.current || !Array.isArray(roster)) return
+        hasScopedFormationRoster.current = true
+        playersRef.current = roster
+        setPlayers(roster)
+      })
+    }
+    const initialOffline = hasMatchListSnapshot.current ? Promise.resolve(null) : readSavedMatchDay()
     const saved = remoteMatches ? await Promise.race([initialOffline, remoteMatches.then(result => result.status === 'fulfilled' || isMatchDayAccessDenied(result.reason) ? null : initialOffline)]) : await initialOffline
     if (!isCurrentScope()) { loadInFlight.current = false; setRefreshing(false); return }
     const hasCachedMatches = Array.isArray(saved?.resources?.matchDayList)
@@ -1132,7 +1150,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
             setStale(true)
             setFixtureStale(true)
             setError(errorMessage(detailError, 'Fixture details could not be refreshed.'))
-            const fallbackDetail = cachedMatch || (await offline)?.resources?.matchDayDetail
+            const fallbackDetail = cachedMatch || (await readSavedMatchDay())?.resources?.matchDayDetail
             if (!isCurrentScope() || selectedMatchId.current !== activeSelectionId) return
             const exactCachedMatch = fallbackDetail?.id === activeSelectionId ? normalizeCoachMatchDay(fallbackDetail) : null
             if (exactCachedMatch) {
@@ -1162,7 +1180,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       const playersResult = await remotePlayers
       if (!isCurrentScope()) return
       if (playersResult.status === 'rejected' && isMatchDayAccessDenied(playersResult.reason)) throw playersResult.reason
-      const fallback = playersResult.status === 'rejected' ? saved || await offline : saved
+      const fallback = playersResult.status === 'rejected' ? saved || await readSavedMatchDay() : saved
       if (!isCurrentScope()) return
       const nextPlayers = playersResult.status === 'fulfilled'
         ? playersResult.value
@@ -1181,7 +1199,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       if (isCurrentScope()) {
         if (isMatchDayAccessDenied(loadError)) clearDenied()
         // Let the saved fixture be offered before closing a failed list request.
-        else if (selectionBeforeLoad && selectedMatchId.current === selectionBeforeLoad) await offline
+        else if (selectionBeforeLoad && selectedMatchId.current === selectionBeforeLoad) await readSavedMatchDay()
       }
       if (isCurrentScope()) { setStale(true); setFixtureStale(true) }
       if (isCurrentScope()) {
