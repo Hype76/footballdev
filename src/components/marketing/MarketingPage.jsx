@@ -19,6 +19,14 @@ export function MarketingPage({ page = 'home' }) {
   useLayoutEffect(() => {
     const root = host.current; let active = true
     root.innerHTML = reference.html
+    const mainNav = root.querySelector('.main-nav')
+    if (mainNav && !mainNav.querySelector('a[href="/testimonials/"]')) {
+      const testimonialsLink = document.createElement('a')
+      testimonialsLink.href = '/testimonials/'
+      testimonialsLink.textContent = 'Testimonials'
+      const contactLink = [...mainNav.querySelectorAll('a')].find(link => link.textContent.trim() === 'Contact')
+      mainNav.insertBefore(testimonialsLink, contactLink || null)
+    }
     root.querySelectorAll('a[href="/sign-in?mode=signup&plan=matchday"]').forEach(link => { link.href = PUBLIC_FREE_SIGNUP_PATH })
     root.querySelectorAll('.signin-new a[href="/sign-in"]').forEach(link => { link.href = PUBLIC_FREE_SIGNUP_PATH })
     root.querySelectorAll('.signin-joining-help').forEach(link => { link.setAttribute('data-contact-open', '') })
