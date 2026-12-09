@@ -97,7 +97,7 @@ export function PublicFeaturesPage() {
   return (
     <main className={publicPageClass}>
       <PublicScrollProgress />
-      <LoginHeader logo={fallbackLogo} />
+      <LoginHeader logo={fallbackLogo} showClubhouse />
 
       <section className={publicSectionClass}>
         <div className="grid gap-7 lg:grid-cols-[0.92fr_1.08fr] lg:items-end">

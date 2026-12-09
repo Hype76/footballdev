@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07172d">
+  <meta name="description" content="Stories from the people who make grassroots football happen with Football Player.">
+  <title>What Our Community Says | Football Player</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f4f7ff;
+      --muted: #b8c9e5;
+      --subtle: #8095b6;
+      --navy: #07172d;
+      --navy-2: #0c203c;
+      --navy-3: #122947;
+      --line: #27405f;
+      --blue: #2f69ff;
+      --blue-light: #a8c5ff;
+      --green: #9be7bf;
+      --amber: #ffd27f;
+      --max: 1216px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--navy); color: var(--ink); line-height: 1.55; }
+    a { color: inherit; }
+    button, input { font: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--blue-light); outline-offset: 3px; }
+    .shell { width: min(calc(100% - 48px), var(--max)); margin-inline: auto; }
+    .site-header { position: sticky; top: 0; z-index: 10; background: #07172df2; border-bottom: 1px solid #203551; backdrop-filter: blur(16px); }
+    .nav-wrap { min-height: 78px; display: flex; align-items: center; justify-content: space-between; gap: 28px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; font-size: 1.02rem; font-weight: 760; letter-spacing: -.035em; white-space: nowrap; }
+    .brand img { width: 38px; height: 38px; object-fit: contain; border-radius: 50%; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: #02070e; border: 1px solid #49617f; color: #b6ceff; font-size: .75rem; font-weight: 850; letter-spacing: -.08em; box-shadow: 0 0 0 3px #ffffff08; }
+    .nav-list { display: flex; align-items: center; gap: clamp(12px, 1.7vw, 25px); list-style: none; padding: 0; margin: 0; }
+    .nav-list a { text-decoration: none; color: #c8d4e7; font-size: .88rem; white-space: nowrap; transition: color .18s ease; }
+    .nav-list a:hover, .nav-list a[aria-current="page"] { color: #fff; }
+    .nav-list a[aria-current="page"]::after { content: ""; display: block; height: 2px; margin-top: 5px; background: var(--blue); border-radius: 4px; }
+    .nav-list .sign-in { background: var(--blue); padding: 10px 15px; border-radius: 8px; color: #fff; font-weight: 720; }
+    .nav-list .sign-in:hover { background: #4b7dff; }
+    .clubhouse-quick-link { display: none; }
+    .menu-button { display: none; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 9px 13px; border-radius: 8px; cursor: pointer; }
+
+    .hero { padding: 92px 0 73px; border-bottom: 1px solid #203551; overflow: hidden; position: relative; }
+    .hero::before { content: ""; position: absolute; width: 460px; height: 460px; border-radius: 50%; right: -170px; top: -230px; background: radial-gradient(circle, #255de72a 0, #255de700 68%); pointer-events: none; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 68px; align-items: center; position: relative; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 9px; color: var(--blue-light); text-transform: uppercase; letter-spacing: .13em; font-size: .8rem; font-weight: 800; }
+    .eyebrow::before { content: ""; width: 22px; height: 2px; background: var(--blue); border-radius: 3px; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 760px; margin: 20px 0 22px; font-size: clamp(2.8rem, 5.1vw, 4.65rem); line-height: 1.03; letter-spacing: -.065em; font-weight: 780; }
+    .hero-copy { max-width: 630px; color: var(--muted); font-size: 1.1rem; line-height: 1.75; margin-bottom: 30px; }
+    .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .button { min-height: 48px; padding: 12px 18px; border: 1px solid transparent; border-radius: 8px; display: inline-flex; gap: 13px; align-items: center; justify-content: center; text-decoration: none; font-weight: 730; font-size: .92rem; transition: transform .18s ease, background .18s ease; }
+    .button:hover { transform: translateY(-2px); }
+    .button-primary { background: var(--blue); color: #fff; }
+    .button-primary:hover { background: #4b7dff; }
+    .button-outline { border-color: #9aacbf; color: #fff; }
+    .button-outline:hover { background: #ffffff12; }
+    .hero-proof { position: relative; padding: 27px 28px 26px; border: 1px solid #2c4565; border-radius: 13px; background: linear-gradient(145deg, #102744, #0a1b33 72%); box-shadow: 0 18px 65px #00000020; }
+    .proof-top { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-bottom: 21px; border-bottom: 1px solid #29415e; }
+    .proof-label { color: var(--muted); font-size: .82rem; }
+    .proof-tag { display: inline-flex; align-items: center; gap: 7px; color: #c9d8f1; font-size: .8rem; white-space: nowrap; }
+    .proof-tag::before { content: ""; width: 7px; height: 7px; background: var(--green); border-radius: 50%; box-shadow: 0 0 13px #9be7bf77; }
+    .proof-number { margin: 25px 0 0; color: #fff; font-size: 3.4rem; font-weight: 790; line-height: 1; letter-spacing: -.06em; }
+    .proof-number span { color: var(--blue-light); }
+    .proof-text { color: var(--muted); margin: 11px 0 0; font-size: .92rem; }
+    .proof-foot { display: flex; gap: 9px; align-items: center; margin-top: 25px; padding-top: 19px; border-top: 1px solid #29415e; color: #d5e3fa; font-size: .84rem; }
+    .proof-foot svg { flex: none; color: var(--blue-light); }
+
+    .review-note { margin-top: 30px; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid #6d5123; border-radius: 9px; background: #2b2417; color: #f6e3bd; font-size: .83rem; line-height: 1.55; }
+    .review-note svg { flex: none; color: var(--amber); margin-top: 2px; }
+    .review-note strong { color: #fff1d4; }
+
+    .testimonials { padding: 76px 0 94px; }
+    .section-heading { max-width: 700px; margin-bottom: 31px; }
+    .section-heading h2 { margin: 14px 0 10px; font-size: clamp(2rem, 3vw, 2.65rem); letter-spacing: -.05em; line-height: 1.12; }
+    .section-heading p { color: var(--muted); font-size: 1rem; margin: 0; }
+    .filter-bar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 0 0 25px; }
+    .filter-label { margin-right: 5px; color: #91a6c3; font-size: .79rem; font-weight: 700; }
+    .filter { border: 1px solid #334b6a; border-radius: 999px; color: #ccdaef; background: transparent; padding: 8px 13px; font-size: .8rem; cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+    .filter:hover { border-color: #7794bf; color: #fff; }
+    .filter[aria-pressed="true"] { background: #183b78; color: #fff; border-color: #467aff; }
+    .filter-count { margin-left: 4px; color: #9fb5d5; font-size: .8rem; }
+    .results-line { min-height: 23px; margin: 0 0 18px; color: var(--subtle); font-size: .78rem; }
+    .quote-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+    .quote-card { min-width: 0; border: 1px solid #293f5b; border-radius: 11px; background: linear-gradient(150deg, #10243f, #0c1d35); padding: 23px 23px 21px; display: flex; flex-direction: column; transition: border-color .2s ease, transform .2s ease; }
+    .quote-card:hover { border-color: #4a6487; transform: translateY(-2px); }
+    .quote-card.featured { grid-column: span 2; background: linear-gradient(135deg, #122b4e, #0c1d35 75%); border-color: #315484; }
+    .quote-card[hidden] { display: none; }
+    .quote-meta { display: flex; align-items: center; gap: 11px; min-height: 37px; }
+    .role-mark { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid #3f5e85; background: #142f56; color: #b8d0ff; font-size: .67rem; font-weight: 820; letter-spacing: -.02em; }
+    .quote-role { color: #d8e4f5; font-size: .8rem; font-weight: 680; }
+    .quote-index { margin-left: auto; color: #7790b0; font-size: .8rem; }
+    .approved { color: #a8e7c2; font-size: .8rem; margin-left: 7px; white-space: nowrap; }
+    .pending { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--amber); font-size: .8rem; font-weight: 690; }
+    .pending::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+    blockquote { position: relative; margin: 19px 0 18px; color: #f2f6ff; font-size: .94rem; line-height: 1.72; letter-spacing: -.008em; }
+    .featured blockquote { font-size: 1.05rem; line-height: 1.75; }
+    .quote-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+    .featured .quote-body { -webkit-line-clamp: 7; }
+    .quote-card.is-expanded .quote-body { display: block; overflow: visible; }
+    .quote-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: auto; padding-top: 15px; border-top: 1px solid #263d5a; }
+    .source-label { color: #8ea4c4; font-size: .8rem; }
+    .expand-button { border: 0; padding: 5px 0 5px 7px; background: transparent; color: #a9c6ff; font-size: .77rem; font-weight: 690; cursor: pointer; white-space: nowrap; }
+    .expand-button:hover { color: #fff; }
+    .expand-button .arrow { display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .18s ease; }
+    .quote-card.is-expanded .expand-button .arrow { transform: rotate(225deg); }
+    .no-results { display: none; grid-column: 1 / -1; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); padding: 30px 0; }
+    .no-results.visible { display: block; }
+    .closing { border-top: 1px solid #203551; padding: 58px 0 62px; background: #091a31; }
+    .closing-inner { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+    .closing h2 { margin: 0 0 8px; font-size: clamp(1.65rem, 3vw, 2.25rem); line-height: 1.16; letter-spacing: -.045em; }
+    .closing p { max-width: 620px; margin: 0; color: var(--muted); }
+    .site-footer { border-top: 1px solid #203551; padding: 42px 0 22px; background: #061326; }
+    .footer-main { display: grid; grid-template-columns: 1.2fr .8fr .9fr; gap: 50px; padding-bottom: 32px; }
+    .footer-brand p { max-width: 300px; margin: 15px 0 0; color: #90a4c1; font-size: .86rem; }
+    .footer-col h3 { margin: 0 0 13px; color: #e8effa; font-size: .86rem; }
+    .footer-col ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .footer-col a { color: #9fb2cc; text-decoration: none; font-size: .83rem; }
+    .footer-col a:hover { color: #fff; }
+    .footer-bottom { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid #1b304a; padding-top: 17px; color: #7589a6; font-size: .74rem; }
+    .footer-bottom a { text-decoration: none; color: #9eb4d2; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 12px 16px; border: 1px solid #3d5676; border-radius: 8px; background: #122844; color: #edf4ff; font-size: .85rem; transition: opacity .2s ease, transform .2s ease; z-index: 20; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 1020px) {
+      .nav-list { gap: 13px; }
+      .nav-list a { font-size: .81rem; }
+      .hero-grid { gap: 38px; }
+      .quote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quote-card.featured { grid-column: span 2; }
+    }
+    @media (min-width: 1101px) and (max-width: 1240px) { .nav-list { gap: 12px; } }
+    @media (max-width: 1100px) {
+      .nav-wrap { min-height: 68px; flex-wrap: wrap; gap: 0 10px; }
+      .nav-wrap > nav { display: none; flex: 0 0 100%; }
+      .nav-wrap > nav:has(.nav-list.open) { display: block; }
+      .clubhouse-quick-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin-left: auto;
+        font-size: .85rem;
+        font-weight: 750;
+        text-decoration: none;
+      }
+      .menu-button { display: inline-flex; }
+      .nav-list { display: none; flex-direction: column; align-items: stretch; gap: 0; padding: 7px 0 14px; }
+      .nav-list.open { display: flex; }
+      .nav-list a { display: block; padding: 10px 8px; font-size: .9rem; }
+      .nav-list a[aria-current="page"]::after { display: none; }
+      .nav-list .sign-in { margin-top: 7px; text-align: center; }
+      .nav-list .clubhouse-nav-item { display: none; }
+    }
+    @media (max-width: 380px) {
+      .nav-wrap { column-gap: 8px; }
+      .nav-wrap .brand { gap: 6px; font-size: .92rem; }
+      .nav-wrap .brand img { width: 32px; height: 32px; }
+      .menu-button { padding-inline: 9px; }
+    }
+    @media (max-width: 760px) {
+      .shell { width: min(calc(100% - 36px), var(--max)); }
+      .hero { padding: 69px 0 56px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 34px; }
+      h1 { font-size: clamp(2.65rem, 10vw, 4rem); }
+      .hero-copy { font-size: 1rem; }
+      .hero-proof { max-width: 520px; }
+      .testimonials { padding: 58px 0 68px; }
+      .filter-bar { flex-wrap: nowrap; overflow-x: auto; padding: 3px 2px 10px; scrollbar-width: thin; }
+      .filter-label { display: none; }
+      .filter { flex: none; }
+      .quote-grid { grid-template-columns: 1fr; gap: 12px; }
+      .quote-card.featured { grid-column: auto; }
+      .closing-inner { align-items: flex-start; flex-direction: column; }
+      .footer-main { grid-template-columns: 1fr 1fr; gap: 30px 20px; }
+      .footer-brand { grid-column: 1 / -1; }
+    }
+    @media (max-width: 430px) {
+      .shell { width: calc(100% - 30px); }
+      .hero-actions .button { width: 100%; }
+      .quote-card { padding: 20px 18px 18px; }
+      .quote-foot { align-items: flex-start; }
+      .footer-main { grid-template-columns: 1fr; }
+      .footer-brand { grid-column: auto; }
+      .footer-bottom { flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell nav-wrap">
+      <a class="brand" href="/" aria-label="Football Player home">
+        <img src="/marketing-v70/assets/fp-logo.webp" alt=""><span>Football Player</span>
+      </a>
+      <a class="clubhouse-quick-link" href="/matchday/#clubhouse-screen">Clubhouse</a>
+      <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="main-nav"> Menu</button>
+      <nav aria-label="Main navigation">
+        <ul class="nav-list" id="main-nav">
+          <li><a href="/matchday/">Match Day</a></li>
+          <li class="clubhouse-nav-item"><a href="/matchday/#clubhouse-screen">Clubhouse</a></li>
+          <li><a href="/for-teams/">Teams</a></li>
+          <li><a href="/development/">Development</a></li>
+          <li><a href="/clubs/">Clubs</a></li>
+          <li><a href="/pricing/">Plans</a></li>
+          <li><a href="/articles/">Articles</a></li>
+          <li><a href="/about-us/">About us</a></li>
+          <li><a href="#testimonials" aria-current="page">Testimonials</a></li>
+          <li><a href="/matchday/#contact">Contact</a></li>
+          <li><a class="sign-in" href="/sign-in/choose">Sign in</a></li><li><a href="/how-to/">How to</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="shell hero-grid">
+        <div>
+          <span class="eyebrow">The Football Player community</span>
+          <h1 id="page-title">Real people. Real football. Real experiences.</h1>
+          <p class="hero-copy">From the touchline to the clubhouse, Football Player helps families follow the action and helps teams keep everything moving. Here’s what the people using it have to say.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#testimonials">Read their stories </a>
+            <a class="button button-outline" href="/matchday/">Explore Match Day </a>
+          </div>
+        </div>
+        <aside class="hero-proof" aria-label="Community at a glance">
+          <div class="proof-top"><span class="proof-label">Grassroots football, connected</span><span class="proof-tag">Made for the whole club</span></div>
+          <p class="proof-number">13</p>
+          <p class="proof-text">voices from across the football community</p>
+          <div class="proof-foot">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 14.3 8.1 20 8.7l-4.2 3.9 1.2 5.6L12 15.4l-5 2.8 1.2-5.6L4 8.7l5.7-.6L12 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m9.2 11.6 1.8 1.8 3.8-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Parents, players, coaches and fans</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="testimonials" id="testimonials" aria-labelledby="quotes-heading">
+      <div class="shell">
+        <div class="section-heading">
+          <span class="eyebrow">What our community says</span>
+          <h2 id="quotes-heading">A better connected match day.</h2>
+          <p>Real experiences from the people who use Football Player week after week.</p>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filter testimonials by role">
+          <span class="filter-label">Show:</span>
+          <button class="filter" type="button" data-filter="all" aria-pressed="true">Everyone <span class="filter-count">13</span></button>
+          <button class="filter" type="button" data-filter="parent" aria-pressed="false">Parents <span class="filter-count">7</span></button>
+          <button class="filter" type="button" data-filter="club" aria-pressed="false">Club secretary <span class="filter-count">1</span></button>
+          <button class="filter" type="button" data-filter="coach" aria-pressed="false">Coaches <span class="filter-count">2</span></button>
+          <button class="filter" type="button" data-filter="great-grandfather" aria-pressed="false">Great-grandfather <span class="filter-count">1</span></button>
+          <button class="filter" type="button" data-filter="fan" aria-pressed="false">Fans <span class="filter-count">1</span></button>
+          <button class="filter" type="button" data-filter="sister" aria-pressed="false">Sisters <span class="filter-count">1</span></button>
+        </div>
+        <p class="results-line" id="results-line" aria-live="polite">Showing all 13 testimonials</p>
+
+        <div class="quote-grid" id="quote-grid">
+          <article class="quote-card" data-category="parent" data-entry="1">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">Parent of an U14 player</span></div>
+            <blockquote><span class="quote-body">“Fantastic app. Love seeing the live score when I'm not able to watch my son at his football matches.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A parent's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="parent" data-entry="2">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">Parent of an U14 goalkeeper</span></div>
+            <blockquote><span class="quote-body">“I love it!”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A parent's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card featured" data-category="club" data-entry="3">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">CS</span><span class="quote-role">Club secretary</span></div>
+            <blockquote><span class="quote-body">&ldquo;Introducing the Football Player App has been a real success for our club, significantly improving communication, engagement and the efficiency of our day-to-day processes. It has provided a central platform for sharing information, keeping everyone connected and making club administration more streamlined.<br><br>One of the standout successes has been the live matchday screen updates, which have proved incredibly popular in the clubhouse with parents and families. The real-time updates have created a fantastic level of engagement, allowing parents to follow the action, celebrate key moments and feel even more connected to their teams when they aren&rsquo;t pitch side. The fan follower also enables grandparents and other family members or friends keep up to date on matches when they can&rsquo;t be there in person.<br><br>Overall, the app has been a hugely positive addition to the club, strengthening communication between the club, coaches, players and parents while helping us deliver a more connected and efficient football community.&rdquo;</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A club with 50+ teams</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="parent" data-entry="4">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">U14 JPL parent</span></div>
+            <blockquote><span class="quote-body">“This is genuinely one of the best apps I’ve used in grassroots football over the last seven years. Everything you need for each match and training session is conveniently in one place. It links directly to your phone’s calendar and even provides directions to every match venue. But the best feature has to be the live match updates. Being able to follow what’s happening second by second during a game, whether you’re watching from the sidelines or unable to be there, is brilliant. An absolutely fantastic app that makes life so much easier for players, parents and coaches!”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A parent's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="parent" data-entry="5">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">Parent of an U14 EJA and JPL player</span></div>
+            <blockquote><span class="quote-body">“I really like that everything we need to know is available in one place. Like that we get updated even if we can't be there. Really enjoy looking at the stats too.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A parent's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="parent" data-entry="6">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">Parent of an U14 JPL and EJA player</span></div>
+            <blockquote><span class="quote-body">“I really like the app. It has so much info on there. It took me a while to get use to it but now I have, I find it great. I love the poll bit after a match. I like the fact that the calendar has the options to see future and past events, past scores as well. This is something I have never seen before in the various football apps we have used. The volunteer bit is also something I have never seen before. I love the event updates during the match. Especially for those not at the game. I also find it super useful with the kit, surface. It's all there. Omg, i’ve just only just realised that I can see the league table.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A parent's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="parent" data-entry="7">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">U14 EJA and JPL parents</span></div>
+            <blockquote><span class="quote-body">“We love the app, informative, great for planning, love the live match feature and access to Veo etc. best I’ve seen so far.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A family's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="coach" data-entry="8">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">C</span><span class="quote-role">U14 coach</span></div>
+            <blockquote><span class="quote-body">“As a coach, I find using the matchday scoring a lot easier than writing notes like I used to. Substitutions, goals and assists are all very simple to record, with the added benefit of goal alerts to the club and parents. There really is no downside to me using the app. On top of that, we can see the actual match minutes played by each player, run player assessments in training very easily, check attendance, select match squads and even chat with parents, all in the one app. Absolutely brilliant app. I tip my hat to the FP team.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A coach's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="parent" data-entry="9">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">P</span><span class="quote-role">U15 EJA and JPL parent</span></div>
+            <blockquote><span class="quote-body">“My son plays for three teams that use FP. I'm unable to get to every match, it's just not possible, so having the live goal alerts on my phone makes me feel like I'm not missing out on the action. I'm not waiting for someone to send through a WhatsApp message, which historically people forget to do. It's a really cool app to use.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A parent's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="coach" data-entry="10">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">C</span><span class="quote-role">Coach</span></div>
+            <blockquote><span class="quote-body">“The FP app has been really helpful in keeping us organised. There's so much to it without being complicated to use. Being able to record assessments for the players and record training sessions too is a great option. Being able to see the Veo, the link to the league table and GotSport keeps everything all in one place. The formation board looks really good and is something I use a lot. All-round great app for a coach to use.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A coach's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="great-grandfather" data-entry="11">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">GG</span><span class="quote-role">Great-grandfather</span></div>
+            <blockquote><span class="quote-body">“As a great grandfather to my grandson and living in Norfolk with limited mobility this app is a godsend seeing his performance and skills develop with every game. Thank you.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A family's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="fan" data-entry="12">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">F</span><span class="quote-role">Fan of a player</span></div>
+            <blockquote><span class="quote-body">“I follow my friend's child as a fan. It's great to get match updates. I'm in a wheelchair, so often can't get to the matches when they're played on grass. This really helps me feel included in the action each weekend.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A fan's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <article class="quote-card" data-category="sister" data-entry="14">
+            <div class="quote-meta"><span class="role-mark" aria-hidden="true">S</span><span class="quote-role">Sister of a player</span></div>
+            <blockquote><span class="quote-body">“I have never really watched my brother play football, it's too cold, and I have never had much interest. But since we got the app, I now get the goal alerts and see the scores. I get quite excited, especially when I see my brother has scored or was involved. Even my friends who have never been interested get excited.”</span></blockquote>
+            <div class="quote-foot"><span class="source-label">A family's view</span><button class="expand-button" type="button" aria-expanded="false">Read full quote <span class="arrow" aria-hidden="true"></span></button></div>
+          </article>
+          <div class="no-results" id="no-results">No testimonials found for this role.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="shell closing-inner">
+        <div><h2>Make the next match one everyone can follow.</h2><p>Bring your team, families and club together with Football Player.</p></div>
+        <a class="button button-primary" href="/matchday/#contact">Talk to us </a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer-main">
+        <div class="footer-brand">
+          <a class="brand" href="/"><img src="/marketing-v70/assets/fp-logo.webp" alt=""><span>Football Player</span></a>
+          <p>For the people who turn up, put the goals out and make football happen.</p>
+        </div>
+        <div class="footer-col"><h3>Explore Football Player</h3><ul>
+          <li><a href="/matchday/">Match Day</a></li><li><a href="/for-teams/">Teams</a></li><li><a href="/development/">Development</a></li><li><a href="/clubs/">Clubs</a></li><li><a href="/pricing/">Plans</a></li><li><a href="/testimonials/">Testimonials</a></li>
+        </ul></div>
+        <div class="footer-col"><h3>Need a hand?</h3><ul>
+          <li><a href="/how-to/">How to</a></li><li><a href="/about-us/">About us</a></li><li><a href="mailto:support@footballplayer.online">Contact support</a></li><li><a href="/gdpr">Privacy &amp; GDPR</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-bottom"><span>© 2026 Football Player · Jeluma Labs</span><a href="/">footballplayer.online</a></div>
+    </div>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/testimonials/testimonials.js" defer></script>
+</body>
+</html>
