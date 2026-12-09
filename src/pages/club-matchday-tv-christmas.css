@@ -1,0 +1,257 @@
+.club-tv-season .club-tv-header { position: relative; overflow: hidden; background: linear-gradient(105deg,#133c30,#0a2d23 75%,#173a31); border-top-color: #e6be77; }
+.club-tv-season .club-tv-header :is(h1,small,strong,span,a) { color: #fff4dc; }
+.club-tv-season .club-tv-header>div { z-index: 1; }
+.club-tv-season .club-tv-day { background: #f6eddb; color: #314f43; border-color: #e8d6b3; }
+.club-tv-season .club-tv-day h2 { color: #14372e; }
+.club-tv-season .club-tv-day .club-tv-feed-state,.club-tv-season .club-tv-day .club-tv-period { color: #344e42; }
+.club-tv-season .club-tv-road { border-top-color: #e4bf7d; }
+.club-tv-season .club-tv-goal-large {
+  background: radial-gradient(ellipse at 50% 45%,#2d674d,#0c3026 60%,#061f1b);
+  border-color: #e6be77;
+  overflow: hidden;
+}
+.club-tv-season .club-tv-goal-large>div { position: relative; z-index: 1; }
+.club-tv-season .club-tv-goal-large :is(small,h2,p) { color: #fff4dc; }
+.club-tv-season .club-tv-goal-large>div>strong { color: #ffdf9c; }
+.club-tv-season .club-tv-goal-large .club-tv-credit { position: fixed; color: #fff4dc; }
+.season-goal-greeting { display: block; margin-top: 20px; color: #ffdf9c; font: italic clamp(17px,3vw,34px) Georgia,serif; }
+.season-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.season-snow i { position: absolute; top: 0; left: var(--snow-left); width: var(--snow-size); height: var(--snow-size); border-radius: 50%; background: #fff8e7; opacity: .5; animation: season-snow var(--snow-time) var(--snow-delay) infinite linear; }
+.club-tv-header .season-snow { --season-fall: 120px; }
+.club-tv-goal-large .season-snow { --season-fall: 100vh; }
+@keyframes season-snow { from { transform: translate3d(-12px,-12px,0); } to { transform: translate3d(20px,var(--season-fall),0); } }
+
+.season-footer {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  flex: 0 0 100%;
+  align-items: center;
+  min-height: 65px;
+  background: linear-gradient(100deg,#551a29,#742b3a 24%,#15392e 56%,#0c2b23);
+  border-bottom: 2px solid #e4bf7d;
+  color: #ffe5ad;
+}
+.club-tv-season .club-tv-footer { flex-wrap: wrap; row-gap: 6px; }
+.club-tv-season .season-footer p { margin: 0; padding: 6px 17px; font: bold clamp(18px,2.1vw,32px)/1 Georgia,serif; letter-spacing: 0; }
+.season-footer p span { display: block; color: #fff3e2; font: 11px/1 Arial,sans-serif; margin-top: 4px; }
+/* The pitch, shot and character reactions share one 22-second loop. */
+.season-pitch {
+  --season-lap: 22s;
+  --shot-spot: min(77%, calc(100% - 102px));
+  --santa-stop: calc(var(--shot-spot) - 41px);
+  position: relative;
+  height: 82px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.season-pitch::before,.season-pitch::after { content: ""; position: absolute; left: 0; right: 0; border-top: 1px solid #ffe2a740; bottom: 5px; }
+.season-pitch::after { bottom: 17px; opacity: .45; }
+.season-reindeer { position: absolute; width: 47px; height: 41px; animation: season-reindeer-hop var(--season-lap) ease-in-out infinite; }
+.season-reindeer :is(i,b) { position: absolute; inset: 0; transform-origin: center bottom; }
+.season-reindeer i {
+  background: url('../assets/club-tv-christmas/reindeer-motion.webp') 0 0 / 400% 100% no-repeat;
+  animation: season-reindeer-poses var(--season-lap) steps(1,end) infinite, season-reindeer-idle 3s ease-in-out infinite, var(--look) var(--season-lap) ease-in-out infinite, var(--standing) var(--season-lap) steps(1,end) infinite;
+}
+.season-reindeer b {
+  visibility: hidden;
+  inset: auto -7px 0;
+  height: 47px;
+  background: url('../assets/club-tv-christmas/reindeer-laugh.webp') 0 0 / 300% 100% no-repeat;
+  animation: var(--laugh) var(--season-lap) steps(1,end) infinite, season-reindeer-giggle .40s ease-in-out infinite;
+}
+.season-reindeer-far {
+  --look: season-look-far;
+  --standing: season-standing-far;
+  --laugh: season-laugh-far;
+  left: calc(var(--santa-stop) * .43);
+  bottom: 17px;
+  z-index: 1;
+}
+.season-reindeer-near {
+  --look: season-look-near;
+  --standing: season-standing-near;
+  --laugh: season-laugh-near;
+  left: calc(var(--santa-stop) * .76);
+  bottom: 3px;
+  z-index: 3;
+  animation-delay: -17.82s;
+}
+.season-reindeer-near i { animation-delay: -17.82s, -1.2s, 0s, 0s; }
+
+.season-run { position: absolute; bottom: 8px; left: -62px; z-index: 2; width: 54px; height: 50px; animation: season-run var(--season-lap) linear infinite; }
+.season-weave { position: relative; width: 100%; height: 100%; animation: season-weave var(--season-lap) ease-in-out infinite; }
+.season-santa,.season-santa-finish,.season-santa-lift,.season-santa-return,.season-santa-tumble,.season-santa-sprint { position: absolute; inset: auto auto 0 0; width: 51px; height: 49px; }
+.season-santa,.season-santa-finish { background: url('../assets/club-tv-christmas/santa.webp') 0 0 / 400% 200% no-repeat; }
+.season-santa { animation: season-walk .96s steps(1,end) infinite, season-walk-visible var(--season-lap) steps(1,end) infinite; }
+.season-santa-finish { visibility: hidden; animation: season-finish var(--season-lap) steps(1,end) infinite; }
+.season-santa-lift,.season-santa-return,.season-santa-sprint { background: url('../assets/club-tv-christmas/santa-celebration.webp') 0 0 / 400% 100% no-repeat; visibility: hidden; }
+.season-santa-lift { animation: season-lift var(--season-lap) steps(1,end) infinite; }
+.season-santa-return { animation: season-return-visible var(--season-lap) steps(1,end) infinite, season-return-steps .38s steps(1,end) infinite, season-belly-bounce .26s ease-in-out infinite; transform-origin: center bottom; }
+.season-santa-tumble { width: 60px; height: 49px; visibility: hidden; background: url('../assets/club-tv-christmas/santa-tumble.webp') 0 0 / 400% 100% no-repeat; transform-origin: center bottom; animation: season-tumble var(--season-lap) steps(1,end) infinite, season-tumble-motion var(--season-lap) ease-out infinite; }
+.season-santa-sprint { transform-origin: center bottom; animation: season-sprint var(--season-lap) steps(1,end) infinite, season-return-steps .21s steps(1,end) infinite, season-belly-bounce .18s ease-in-out infinite; }
+.season-ball-touch { position: absolute; left: 41px; bottom: 0; animation: season-touch .96s linear infinite, season-dribble-visible var(--season-lap) steps(1,end) infinite; }
+.season-ball { display: block; width: 15px; height: 15px; background: url('../assets/club-tv-christmas/football.webp') center / contain no-repeat; animation: season-ball-roll .96s linear infinite; }
+
+.season-net { position: absolute; right: 4px; bottom: 8px; width: 84px; height: 59px; z-index: 1; background: url('../assets/club-tv-christmas/season-net.webp') center bottom / contain no-repeat; animation: season-net var(--season-lap) ease-out infinite; transform-origin: right bottom; }
+.season-elf { position: absolute; right: 29px; bottom: 9px; width: 55px; height: 49px; z-index: 2; background: url('../assets/club-tv-christmas/season-elf.webp') 0 0 / 300% 100% no-repeat; animation: season-elf-poses var(--season-lap) steps(1,end) infinite, season-elf-dive var(--season-lap) ease-out infinite; }
+.season-shot { position: absolute; left: var(--shot-spot); bottom: 8px; z-index: 4; visibility: hidden; animation: season-shot var(--season-lap) linear infinite; }
+.season-shot .season-ball { width: 17px; height: 17px; animation: season-shot-roll var(--season-lap) linear infinite; }
+.season-goal-call { visibility: hidden; position: absolute; top: 3px; right: 32px; z-index: 5; color: #ffdf9c; font: 900 16px/1 Arial,sans-serif; text-shadow: 0 1px 4px #10281f; animation: season-goal-call var(--season-lap) ease-out infinite; }
+
+@keyframes season-run {
+  0%,100% { left: -62px; }
+  56%,70% { left: var(--santa-stop); }
+  86.2% { left: calc(var(--santa-stop) * .28); }
+  88.7%,97.2% { left: calc(var(--santa-stop) * .20); }
+  99.8% { left: -62px; }
+}
+@keyframes season-weave {
+  0%,15%,100% { transform: translateY(-6px); }
+  22%,30% { transform: translateY(5px); }
+  39%,47% { transform: translateY(-10px); }
+  56%,70% { transform: translateY(0); }
+  80%,95% { transform: translateY(3px); }
+}
+@keyframes season-walk {
+  0% { background-position: 0 0; }
+  14% { background-position: 33.333% 0; }
+  28% { background-position: 66.666% 0; }
+  42% { background-position: 100% 0; }
+  55% { background-position: 0 100%; }
+  68% { background-position: 33.333% 100%; }
+  82% { background-position: 66.666% 100%; }
+}
+@keyframes season-walk-visible { 0% { visibility: visible; } 56%,100% { visibility: hidden; } }
+@keyframes season-finish {
+  0%,65%,100% { visibility: hidden; }
+  56% { visibility: visible; background-position: 100% 0; }
+  60.5% { background-position: 0 100%; }
+  61.7% { background-position: 33.333% 100%; }
+  63.5% { background-position: 66.666% 100%; }
+}
+@keyframes season-touch { 0%,49% { transform: translateX(0); } 55% { transform: translateX(-3px); } 70% { transform: translate(13px,-3px); } 82% { transform: translateX(12px); } }
+@keyframes season-dribble-visible { 0% { visibility: visible; } 56%,100% { visibility: hidden; } }
+@keyframes season-ball-roll { 0%,51% { rotate: 0deg; } 85%,100% { rotate: 360deg; } }
+@keyframes season-shot {
+  0%,55.99% { visibility: hidden; left: var(--shot-spot); bottom: 8px; }
+  56%,60.5% { visibility: visible; left: var(--shot-spot); bottom: 8px; }
+  62.3% { left: calc(var(--shot-spot) + (100% - var(--shot-spot) - 49px) * .56); bottom: 27px; }
+  63.8% { left: calc(100% - 49px); bottom: 22px; }
+  65.4% { left: calc(100% - 44px); bottom: 10px; }
+  69%,100% { visibility: visible; left: calc(100% - 51px); bottom: 9px; }
+}
+@keyframes season-shot-roll { 0%,60.5% { rotate: 0deg; } 64.5% { rotate: 630deg; } 69%,100% { rotate: 780deg; } }
+@keyframes season-net { 0%,63%,67%,100% { transform: none; } 64.1% { transform: skewX(-5deg) scaleX(1.08); } }
+@keyframes season-elf-poses {
+  0%,100% { background-position: 0 0; }
+  61% { background-position: 50% 0; }
+  64.5% { background-position: 100% 0; }
+  96% { background-position: 0 0; }
+}
+@keyframes season-elf-dive {
+  0%,61%,96%,100% { transform: none; }
+  63% { transform: translate(-23px, -6px); }
+  65%,94% { transform: translate(-14px, 2px); }
+}
+@keyframes season-goal-call {
+  0%,63.7%,71%,100% { visibility: hidden; opacity: 0; transform: translateY(4px); }
+  64% { visibility: visible; opacity: .6; }
+  65.3%,68% { visibility: visible; opacity: 1; transform: translateY(0); }
+}
+@keyframes season-lift {
+  0%,70%,100% { visibility: hidden; }
+  65% { visibility: visible; background-position: 0 0; }
+  67.3% { background-position: 33.333% 0; }
+}
+@keyframes season-return-visible { 0%,86.2%,100% { visibility: hidden; } 70% { visibility: visible; } }
+@keyframes season-tumble {
+  0%,97.2%,100% { visibility: hidden; }
+  86.2% { visibility: visible; background-position: 0 0; }
+  88.4% { background-position: 33.333% 0; }
+  90.9% { background-position: 66.666% 0; }
+  93.2% { background-position: 100% 0; }
+}
+@keyframes season-tumble-motion {
+  0%,86.2%,90%,100% { transform: none; }
+  87.2% { transform: translateY(-3px) rotate(-12deg); }
+  88.4% { transform: translateY(2px); }
+}
+@keyframes season-sprint { 0%,100% { visibility: hidden; } 97.2% { visibility: visible; } }
+@keyframes season-return-steps { 0% { background-position: 33.333% 0; } 33% { background-position: 66.666% 0; } 66% { background-position: 100% 0; } }
+@keyframes season-belly-bounce { 0%,100% { transform: translateY(0) scaleY(.98); } 50% { transform: translateY(-3px) scaleY(1.04); } }
+
+@keyframes season-look-far { 0%,24%,100% { scale: 1 1; } 28%,84% { scale: -1 1; } 97% { scale: 1 1; } }
+@keyframes season-look-near { 0%,43%,100% { scale: 1 1; } 47%,76% { scale: -1 1; } 97% { scale: 1 1; } }
+@keyframes season-reindeer-idle { 0%,100% { transform: rotate(-3deg); } 45% { transform: rotate(5deg) translateY(-1px); } }
+@keyframes season-reindeer-hop {
+  0%,21%,31%,100% { transform: translateY(0); }
+  24% { transform: translateY(2px); }
+  26% { transform: translate(-5px,-9px); }
+  28% { transform: translate(-3px,-3px); }
+}
+@keyframes season-reindeer-poses {
+  0%,31%,100% { background-position: 0 0; }
+  21% { background-position: 33.333% 0; }
+  25% { background-position: 66.666% 0; }
+  28% { background-position: 100% 0; }
+}
+@keyframes season-standing-near { 0%,97%,100% { visibility: visible; } 76% { visibility: hidden; } }
+@keyframes season-standing-far { 0%,97%,100% { visibility: visible; } 84% { visibility: hidden; } }
+@keyframes season-laugh-near {
+  0%,97%,100% { visibility: hidden; }
+  76% { visibility: visible; background-position: 0 0; }
+  78% { background-position: 50% 0; }
+  80% { background-position: 100% 0; }
+}
+@keyframes season-laugh-far {
+  0%,97%,100% { visibility: hidden; }
+  84% { visibility: visible; background-position: 0 0; }
+  86% { background-position: 50% 0; }
+  88% { background-position: 100% 0; }
+}
+@keyframes season-reindeer-giggle { 0%,100% { transform: rotate(0); } 50% { transform: rotate(5deg) translateY(-2px); } }
+
+
+.season-pitch[data-outcome="save"] .season-run { animation-name: season-run-saved; }
+.season-pitch[data-outcome="save"] :is(.season-santa-lift,.season-santa-return,.season-santa-tumble,.season-santa-sprint,.season-reindeer b) { display: none; }
+.season-pitch[data-outcome="save"] .season-reindeer i { animation-name: season-reindeer-poses,season-reindeer-idle,var(--look); }
+.season-pitch[data-outcome="save"] .season-shot { animation-name: season-shot-saved; }
+.season-pitch[data-outcome="save"] .season-shot .season-ball { animation-name: season-saved-ball-turn; }
+.season-pitch[data-outcome="save"] .season-net { animation: none; }
+.season-pitch[data-outcome="save"] .season-elf { animation-name: season-elf-poses,season-elf-catch; }
+.season-santa-cry { position: absolute; inset: auto auto 0 0; width: 54px; height: 48px; }
+.season-santa-cry :is(i,b) { position: absolute; inset: 0; visibility: hidden; background: url('../assets/club-tv-christmas/santa-crying.webp') 0 0 / 400% 100% no-repeat; }
+.season-santa-cry i { animation: season-cry-start var(--season-lap) steps(1,end) infinite; }
+.season-santa-cry b { animation: season-cry-run var(--season-lap) steps(1,end) infinite, season-return-steps .43s steps(1,end) infinite, season-belly-bounce .29s ease-in-out infinite; }
+@keyframes season-run-saved {
+  0%,95%,100% { left: -62px; }
+  56%,70% { left: var(--santa-stop); }
+}
+@keyframes season-shot-saved {
+  0%,55.99% { visibility: hidden; left: var(--shot-spot); bottom: 8px; }
+  56%,60.5% { visibility: visible; left: var(--shot-spot); bottom: 8px; }
+  62.6% { left: calc(100% - 97px); bottom: 23px; }
+  64.5% { left: calc(100% - 84px); bottom: 23px; }
+  67%,100% { visibility: visible; left: calc(100% - 76px); bottom: 21px; }
+}
+@keyframes season-saved-ball-turn { 0%,60.5% { rotate: 0deg; } 62.6%,100% { rotate: 360deg; } }
+@keyframes season-elf-catch {
+  0%,61%,96%,100% { transform: none; }
+  62.6% { transform: translate(-12px,-5px); }
+  65%,94% { transform: translate(-9px,2px); }
+}
+@keyframes season-cry-start { 0%,70%,100% { visibility: hidden; } 65% { visibility: visible; } }
+@keyframes season-cry-run { 0%,95%,100% { visibility: hidden; } 70% { visibility: visible; } }
+
+
+@media(max-width:620px) {
+  .season-footer { grid-template-columns: minmax(0,1fr); }
+  .club-tv-season .season-footer p { padding: 6px 8px 0; text-align: center; }
+  .season-footer p span { display: inline; margin-left: 4px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .season-snow { display: none; }
+  .season-pitch * { animation: none; }
+  .season-run { left: 20%; }
+  .season-weave { transform: translateY(-3px); }
+}

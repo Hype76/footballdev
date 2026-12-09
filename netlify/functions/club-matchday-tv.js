@@ -38,7 +38,7 @@ async function findLinkedClub(client, value) {
 
 async function readTvAccess(client, clubId) {
   const { data, error } = await client.from('club_matchday_tv_settings')
-    .select('access_mode:preferences->>accessMode,weather_postcode:preferences->>weatherPostcode,showMatchClock:preferences->showMatchClock,showHalfTime:preferences->showHalfTime,showYellowCards:preferences->showYellowCards,showRedCards:preferences->showRedCards')
+    .select('access_mode:preferences->>accessMode,weather_postcode:preferences->>weatherPostcode,showMatchClock:preferences->showMatchClock,showHalfTime:preferences->showHalfTime,showYellowCards:preferences->showYellowCards,showRedCards:preferences->showRedCards,christmasTheme:preferences->christmasTheme')
     .eq('club_id', clubId).maybeSingle()
   if (error) throw error
   return data
@@ -220,7 +220,7 @@ export function createClubMatchdayTvHandler({ authenticate = getAuthenticatedPla
         matches = await readMatches(nextDate, endDate)
         window = { kind: 'week', startDate: nextDate, endDate }
       }
-      return reply(200, { club: { id: club.id, name: club.name, logoUrl: club.logo_url || '', accent: club.theme_accent || 'green' }, date, window, matches, matchDetails, refreshedAt: requestedAt.toISOString(), serverNow: now().toISOString() })
+      return reply(200, { club: { id: club.id, name: club.name, logoUrl: club.logo_url || '', accent: club.theme_accent || 'green' }, date, window, matches, matchDetails, christmasTheme: displayAccess?.christmasTheme === true, refreshedAt: requestedAt.toISOString(), serverNow: now().toISOString() })
     } catch (error) {
       const status = [401, 403].includes(error?.statusCode) ? error.statusCode : 503
       logger.error('Club matchday TV request failed', { statusCode: status, code: error?.code || 'unavailable' })

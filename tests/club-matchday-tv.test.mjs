@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
-import { activeTvSponsors, canViewClubMatchdayTv, clubTvDate, clubTvSlugStatus, clubTvViewerUrl, newTvGoals, normalizeTvMatchDetails, normalizeTvOrderingUrl, readTvPreferences, toClubTvMatch, TV_SPONSOR_BUCKET, TV_SPONSOR_MAX_BYTES, tvMatchClock, tvMatchSides, tvMatchStatus, tvPitchNumber, validTvDate, tvDateAfter, tvPeriodWindow } from '../src/lib/club-matchday-tv.js'
+import { activeTvSponsors, canViewClubMatchdayTv, clubTvChristmasSaveInterval, clubTvDate, clubTvSlugStatus, clubTvViewerUrl, newTvGoals, normalizeTvMatchDetails, normalizeTvOrderingUrl, normalizeTvPreferences, readTvPreferences, toClubTvMatch, TV_SPONSOR_BUCKET, TV_SPONSOR_MAX_BYTES, tvMatchClock, tvMatchSides, tvMatchStatus, tvPitchNumber, validTvDate, tvDateAfter, tvPeriodWindow } from '../src/lib/club-matchday-tv.js'
 import { isClubTvLocked, setClubTvLocked } from '../src/lib/club-tv-lock.js'
 
 process.env.VITE_SUPABASE_URL ||= 'https://example.supabase.co'
@@ -374,12 +374,20 @@ test('display lock storage holds only an account-scoped flag', () => {
   } finally { globalThis.sessionStorage = original }
 })
 
+test('Christmas theme is opt-in and the elf saves every 10 to 30 attempts', () => {
+  assert.equal(normalizeTvPreferences(null).christmasTheme, false)
+  assert.equal(normalizeTvPreferences({ christmasTheme: 'true' }).christmasTheme, false)
+  assert.equal(normalizeTvPreferences({ christmasTheme: true }).christmasTheme, true)
+  assert.deepEqual(Array.from({ length: 21 }, (_, index) => clubTvChristmasSaveInterval(() => (index + .5) / 21)),
+    Array.from({ length: 21 }, (_, index) => 10 + index))
+})
+
 const cedarfield = '11111111-1111-4111-8111-111111111111'
 const oakfield = '22222222-2222-4222-8222-222222222222'
 const v2Shape = 'abcdefghijklmnopqrstuq'
 const artwork = 'data:image/webp;base64,YXJ0'
 const preferences = {
-  accessMode: 'admin', appearance: 'dark', bigGoal: false, showMap: true, weatherPostcode: 'CB23 6FY', map: artwork,
+  accessMode: 'admin', appearance: 'dark', bigGoal: false, christmasTheme: false, showMap: true, weatherPostcode: 'CB23 6FY', map: artwork,
   sponsorAds: [{ image: artwork, name: 'Fictional Sponsor', enabled: true, startDate: '2026-11-12', endDate: '2026-11-12' }],
   sponsorSeconds: 15, showPitchsideOrdering: true, pitchsideOrderingUrl: 'https://ctfc-tournament-online-ordering.square.site/s/order', ...normalizeTvMatchDetails(),
 }
@@ -531,12 +539,13 @@ test('private Matchday TV settings and aliases are saved atomically by authorize
   const anonymousFeed = () => request(undefined, { slug: 'cedar-fc', date: '2026-10-21' })
   assert.equal((await anonymousFeed()).status, 401)
   const matchDetails = { showMatchClock: false, showHalfTime: true, showYellowCards: false, showRedCards: false }
-  assert.equal((await save(cedarfield, null, 2, { ...preferences, accessMode: 'public', ...matchDetails })).status, 200)
+  assert.equal((await save(cedarfield, null, 2, { ...preferences, accessMode: 'public', christmasTheme: true, ...matchDetails })).status, 200)
   const publicView = await view(undefined, 'cedar-fc')
   assert.equal(publicView.status, 200)
   assert.equal(publicView.settings.preferences.accessMode, 'public')
   assert.equal(publicView.settings.preferences.pitchsideOrderingUrl, preferences.pitchsideOrderingUrl)
   assert.equal(publicView.weatherConfigured, true)
+  assert.equal(publicView.settings.preferences.christmasTheme, true)
   assert.equal(Object.hasOwn(publicView.settings.preferences, 'weatherPostcode'), false)
   assert.equal((await request(undefined, { action: 'settings', clubId: cedarfield })).status, 401)
   assert.equal((await save(undefined, 'cedar-fc', 3, preferences)).status, 400)
@@ -546,6 +555,7 @@ test('private Matchday TV settings and aliases are saved atomically by authorize
   assert.equal(feed.status, 200)
   assert.equal(feed.matches[0].venue, '7')
   assert.deepEqual(feed.matchDetails, matchDetails)
+  assert.equal(feed.christmasTheme, true)
   assert.equal(feed.matches[0].events.some(({ type }) => type === 'yellow_card'), false)
   assert.equal(feed.matches[0].events.some(({ type }) => type === 'red_card'), false)
   assert.doesNotMatch(JSON.stringify(feed), /club venue details|PRIVATE PLAYER/)

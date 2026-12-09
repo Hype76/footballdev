@@ -97,6 +97,10 @@ function DisplaySettings({ clubId, settings, storageKey }) {
     return () => { clearTimeout(timer); clearTimeout(timeout); controller.abort() }
   }, [checkAttempt, clubId, savedSlug, slug, slugStatus])
 
+  function setDisplayOption(name, checked) {
+    setDraft(current => ({ ...current, [name]: checked }))
+  }
+
   function changeSlug(event) {
     const nextSlug = normalizeClubTvSlug(event.target.value)
     if (nextSlug === slug) return
@@ -220,6 +224,8 @@ function DisplaySettings({ clubId, settings, storageKey }) {
           ? 'Anyone with the link can see your club’s fixtures, live scores and display artwork after you save.'
           : 'An active Club Admin for your club must sign in on the viewing browser.'}</small>
         <label>Appearance <select aria-label="Appearance" value={draft.appearance} onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label className="club-tv-check"><input type="checkbox" role="switch" checked={draft.christmasTheme} onChange={(event) => setDisplayOption('christmasTheme', event.target.checked)} /> Christmas theme</label>
+        <small>Show a Merry Christmas greeting, snowfall and Santa’s football animation. Changes apply on the display’s next score refresh.</small>
         <label>Club ground postcode <input value={draft.weatherPostcode} maxLength={10} placeholder="e.g. CB23 6FY" onChange={(event) => setDraft({ ...draft, weatherPostcode: event.target.value.toUpperCase() })} /></label>
         <small>Weather uses this ground, wherever the screen is running. Great Britain postcodes supported.</small>
         <fieldset className="club-tv-match-options">
@@ -231,7 +237,7 @@ function DisplaySettings({ clubId, settings, storageKey }) {
             ['showRedCards', 'Show red cards'],
           ].map(([key, label]) => (
             <label className="club-tv-check" key={key}>
-              <input type="checkbox" checked={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.checked })} />
+              <input type="checkbox" checked={draft[key]} onChange={(event) => setDisplayOption(key, event.target.checked)} />
               {label}
             </label>
           ))}
