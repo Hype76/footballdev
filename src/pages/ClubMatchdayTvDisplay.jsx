@@ -8,7 +8,9 @@ import { activeTvSponsors, clubTvDate, newTvGoals, normalizeTvMatchDetails, TV_P
 import { getServerSyncedNowMs } from '../lib/matchday-timer.js'
 import fpLogo from '../assets/football-player-logo.webp'
 import { isClubTvLocked, setClubTvLocked } from '../lib/club-tv-lock.js'
+import { SeasonalSnow, SeasonDribble } from './ClubMatchdayTvChristmas.jsx'
 import './club-matchday-tv.css'
+import './club-matchday-tv-christmas.css'
 
 const timeLabel = (value) => new Date(value).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })
 const dayLabel = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -95,7 +97,7 @@ function EventLine({ events, side, matchDetails }) {
   </span>)}</div>
 }
 
-function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow }) {
+function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow, goalScoreRef }) {
   const sides = tvMatchSides(match)
   const homeSide = sides.clubHome ? 'club' : 'opponent', awaySide = sides.clubHome ? 'opponent' : 'club'
   const started = status.kind !== 'upcoming'
@@ -108,7 +110,7 @@ function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow })
     <div className="club-tv-score">
       {!showScore && status.kind === 'live'
         ? <span className="club-tv-score-private">In progress</span>
-        : <strong data-result={status.result}>{showScore ? `${match.homeScore} : ${match.awayScore}` : 'v'}{status.result ? <span className="sr-only">, club {status.result}</span> : null}</strong>}
+        : <strong ref={showScore ? goalScoreRef : undefined} data-result={status.result}>{showScore ? `${match.homeScore} : ${match.awayScore}` : 'v'}{status.result ? <span className="sr-only">, club {status.result}</span> : null}</strong>}
       {showScore && (match.status === 'penalties' || match.homeShootoutScore || match.awayShootoutScore) ? <small>PENS {match.homeShootoutScore} : {match.awayShootoutScore}</small> : null}
     </div>
     <div className={`club-tv-team ${!sides.clubHome ? 'club-tv-own' : ''}`}><div className="club-tv-team-heading">{!sides.clubHome ? <TeamBadge key={clubLogo} src={clubLogo} /> : null}<strong className="club-tv-team-name" title={sides.away}>{sides.away}</strong></div>{started ? <EventLine events={match.events} side={awaySide} matchDetails={matchDetails} /> : null}</div>
@@ -220,6 +222,8 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
   const [paused, setPaused] = useState(false)
   const [fullscreenError, setFullscreenError] = useState('')
   const [goal, setGoal] = useState(null)
+  const goalOverlay = useRef(null)
+  const goalScore = useRef(null)
   const [recovering, setRecovering] = useState(false)
   const [locked, setLocked] = useState(() => !standalone && isClubTvLocked(user))
   const [unlocking, setUnlocking] = useState(false)
@@ -233,6 +237,7 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
   const rangeView = period !== 'day' || weekAhead
   const selectedToday = date === today
   const matchDetails = normalizeTvMatchDetails(feed?.matchDetails ?? preferences)
+  const christmasTheme = !denied && (feed?.christmasTheme ?? preferences.christmasTheme) === true
   const clockNow = error ? null : getServerSyncedNowMs({
     serverNowMs: Date.parse(feed?.serverNow), sampledAtMs: feed?.sampledAtMs,
   }, now) ?? now
@@ -259,7 +264,7 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
   const firstHome = (currentPage % homePages) * homePageSize
   const pageScores = scores.slice(firstScore, firstScore + pageSize)
   const latestGoalScore = goal && liveScores.find(({ match }) => match.id === goal.match.id)
-  const visibleScores = latestGoalScore
+  const visibleScores = latestGoalScore && !pageScores.some(({ match }) => match.id === goal.match.id)
     ? [latestGoalScore, ...pageScores.filter(({ match }) => match.id !== latestGoalScore.match.id)].slice(0, pageSize)
     : pageScores
   const rememberCurrentPage = useEffectEvent(() => {
@@ -280,6 +285,10 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
     fitRows('.club-tv-fixtures', '.club-tv-match', setCapacity)
     fitRows('.club-tv-home-panel', '.club-tv-home-row', setHomeCapacity)
   }, [feed, currentPage, goal, pageSize, homePageSize, hasMap, viewportVersion])
+  useEffect(() => {
+    setCapacity(TV_PAGE_SIZE)
+    setHomeCapacity(6)
+  }, [christmasTheme])
   useEffect(() => {
     const resize = () => { setCapacity(TV_PAGE_SIZE); setHomeCapacity(6); setViewportVersion((version) => version + 1) }
     window.addEventListener('resize', resize)
@@ -361,9 +370,46 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
   }, [paused, sponsorSlides, preferences.sponsorSeconds])
   useEffect(() => {
     if (!goal) return
-    const timer = setTimeout(() => setGoal(current => current === goal ? null : current), 7000)
-    return () => clearTimeout(timer)
-  }, [goal])
+    const duration = 7000
+    const travelTime = 660
+    let returnAnimation
+    let destination
+    const exitTimer = setTimeout(() => {
+      if (!preferences.bigGoal || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const overlay = goalOverlay.current
+      if (!overlay?.animate) return
+
+      const tile = goalScore.current
+      const target = tile?.getBoundingClientRect()
+      const panel = tile?.closest('.club-tv-fixtures')?.getBoundingClientRect()
+      const visible = target && panel && target.width > 0 && target.height > 0
+        && target.left >= 0 && target.right <= window.innerWidth
+        && target.top >= Math.max(0, panel.top) && target.bottom <= Math.min(window.innerHeight, panel.bottom)
+      const from = overlay.getBoundingClientRect()
+      if (visible && from.width && from.height) {
+        destination = tile
+        const x = target.left - from.left, y = target.top - from.top
+        returnAnimation = overlay.animate([
+          { transform: 'none', opacity: 1, transformOrigin: 'top left' },
+          { transform: `translate(${x}px, ${y}px) scale(${target.width / from.width}, ${target.height / from.height})`, opacity: .66, transformOrigin: 'top left' },
+        ], { duration: travelTime, easing: 'cubic-bezier(.45, .02, .24, 1)', fill: 'forwards' })
+      } else {
+        returnAnimation = overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: travelTime, fill: 'forwards' })
+      }
+    }, duration - travelTime)
+    const timer = setTimeout(() => {
+      setGoal(current => current === goal ? null : current)
+      if (destination?.isConnected) destination.animate([
+        { boxShadow: '0 0 0 3px var(--tv-accent-readable)' },
+        { boxShadow: '0 0 0 9px transparent' },
+      ], { duration: 720, easing: 'ease-out' })
+    }, duration)
+    return () => {
+      clearTimeout(exitTimer)
+      clearTimeout(timer)
+      returnAnimation?.cancel()
+    }
+  }, [goal, preferences.bigGoal])
   const club = feed?.club
   const theme = createThemeColorTokens(club?.accent || user.themeAccent || 'green', preferences.appearance)
   const changePage = (direction) => setCarousel({ page: (currentPage + direction + totalPages) % totalPages, seconds: TV_ROTATION_SECONDS, anchor: null })
@@ -379,17 +425,18 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
     <h1 className="text-2xl font-bold">Club access required</h1>
     <p role="alert">{error}</p>
   </main>
-  return <main ref={root} className={`club-tv club-tv-${preferences.appearance} ${hasMap ? 'club-tv-split' : ''}`} style={{ '--tv-accent': theme.accent, '--tv-accent-text': theme.accentText, '--tv-accent-readable': theme.textSecondary, '--tv-soft': theme.accentSoft }}>
+  return <main ref={root} className={`club-tv club-tv-${preferences.appearance} ${hasMap ? 'club-tv-split' : ''}${christmasTheme ? ' club-tv-season' : ''}`} style={{ '--tv-accent': theme.accent, '--tv-accent-text': theme.accentText, '--tv-accent-readable': theme.textSecondary, '--tv-soft': theme.accentSoft }}>
     <header className="club-tv-header"><div className="club-tv-identity"><img src={club?.logoUrl || user.clubLogoUrl || fpLogo} alt="" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fpLogo }} /><div><small>WELCOME TO</small><h1>{club?.name || user.clubName || 'Your club'}</h1></div></div>
       {!denied ? <GroundWeather key={preferences.weatherPostcode} clubId={user.clubId} postcode={preferences.weatherPostcode} viewerSlug={viewerSlug} configured={weatherConfigured} /> : null}
       <div className="club-tv-clock"><strong>{timeLabel(now)}</strong><span>{new Date(now).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short' })} · UK time</span></div>
+      {christmasTheme ? <SeasonalSnow /> : null}
     </header>
     <div className="club-tv-day"><h2>{weekAhead ? 'Week ahead' : period === 'weekend' ? 'Weekend' : period === 'week' ? 'Week' : period === 'month' ? 'Month' : dayLabel(date)}</h2>{rangeView && feed?.window ? <span className="club-tv-period">{fixtureDayLabel(feed.window.startDate)} to {fixtureDayLabel(feed.window.endDate)}</span> : null}<span>{fixtures.length} matches · {liveCount} live</span><span className={error ? 'club-tv-warning' : 'club-tv-feed-state'} role="status">{error ? `${error}${feed ? ` Last updated ${timeLabel(feed.refreshedAt)}.` : ''}` : feed ? `Scores updated ${timeLabel(feed.refreshedAt)}` : 'Connecting to your club…'}</span></div>
     <div className={`club-tv-content club-tv-centre${fixturesOnly ? ' club-tv-centre-fixtures-only' : ''}${hasMap || preferences.showPitchsideOrdering ? ' club-tv-centre-with-info' : ''}`}>
       {!fixturesOnly ? <section className="club-tv-fixtures" aria-label="Live scores and results">
         <div className="club-tv-section-head"><h2>Live scores &amp; results</h2><span>{liveCount} LIVE</span></div>
         <div className="club-tv-table-head"><span>STATUS</span><span>HOME</span><span>SCORE</span><span>AWAY</span></div>
-        {visibleScores.map(({ match, status }) => <MatchRow key={match.id} match={match} status={status} matchDetails={matchDetails} clockNow={clockNow} showDate={period !== 'day'} clubLogo={club?.logoUrl || user.clubLogoUrl} />)}
+        {visibleScores.map(({ match, status }) => <MatchRow key={match.id} match={match} status={status} matchDetails={matchDetails} clockNow={clockNow} goalScoreRef={match.id === goal?.match.id ? goalScore : undefined} showDate={period !== 'day'} clubLogo={club?.logoUrl || user.clubLogoUrl} />)}
         {!scores.length ? <div className="club-tv-empty"><h2>{denied ? 'Club access required' : feed ? period !== 'day' ? 'No matches in this period' : 'No live scores or results yet' : error ? 'Unable to load matches' : 'Loading your club’s matches'}</h2><p>{feed ? period !== 'day' ? 'Choose another date or period.' : 'Scores appear here when matches start.' : 'The display will reconnect automatically.'}</p></div> : null}
       </section> : null}
       <section className="club-tv-home-panel" aria-label="Home fixtures">
@@ -407,9 +454,9 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
       </aside> : null}
     </div>
     <RoadTicker matches={awayFixtures} clubLogo={club?.logoUrl || user.clubLogoUrl} showDate={rangeView} paused={paused} />
-    <footer className="club-tv-footer"><div><span className="club-tv-live-dot" /> YOUR CLUB · EVERY TEAM <span className="club-tv-legend">● Goals{matchDetails.showRedCards ? <> <span className="club-tv-red"><CardIcon type="red_card" /> Red cards</span></> : null}{matchDetails.showYellowCards ? <> <span><CardIcon type="yellow_card" /> Yellow cards</span></> : null} · Shirt numbers only</span></div><div className="club-tv-pages">Page {currentPage + 1} / {totalPages}{totalPages > 1 ? ` · ${paused ? 'Paused' : `Next in ${seconds}s`}` : ''}</div><BrandCredit /></footer>
+    <footer className="club-tv-footer"><div><span className="club-tv-live-dot" /> YOUR CLUB · EVERY TEAM <span className="club-tv-legend">● Goals{matchDetails.showRedCards ? <> <span className="club-tv-red"><CardIcon type="red_card" /> Red cards</span></> : null}{matchDetails.showYellowCards ? <> <span><CardIcon type="yellow_card" /> Yellow cards</span></> : null} · Shirt numbers only</span></div><div className="club-tv-pages">Page {currentPage + 1} / {totalPages}{totalPages > 1 ? ` · ${paused ? 'Paused' : `Next in ${seconds}s`}` : ''}</div><BrandCredit />{christmasTheme ? <SeasonDribble /> : null}</footer>
     {!locked ? <nav className="club-tv-controls" aria-label="Display controls">{!standalone ? <Link to={preview ? "/club-matchday-tv/settings" : "/coach"}>Back to Club Admin</Link> : null}<label>Match date <input aria-label="Match date" type="date" min={today} value={date} onChange={(event) => { const next = event.target.value; if (validTvDate(next) && next >= clubTvDate()) { setDate(next); setPeriod('day') } }} /></label><button aria-pressed={period === 'day' && selectedToday} onClick={() => { setDate(clubTvDate()); setPeriod('day') }}>Today</button>{[['weekend', 'Weekend'], ['week', 'Week'], ['month', 'Month']].map(([value, label]) => <button key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>{label}</button>)}<button disabled={totalPages <= 1} onClick={() => changePage(-1)} aria-label="Previous match page">←</button><button disabled={totalPages <= 1} onClick={() => setPaused(!paused)}>{paused ? 'Resume carousel' : 'Pause carousel'}</button><button disabled={totalPages <= 1} onClick={() => changePage(1)} aria-label="Next match page">→</button><button onClick={fullScreen}>{standalone ? "Full screen" : "Full screen and lock"}</button>{fullscreenError ? <span role="status">{fullscreenError}</span> : null}</nav> : <div className="club-tv-lock-bar"><span>Display locked · Leaving full screen keeps Club Admin protected</span><button onClick={() => setUnlocking(true)}>Unlock Club Admin</button></div>}
     {unlocking ? <UnlockDisplay clubId={user.clubId} onClose={() => setUnlocking(false)} onUnlocked={async () => { setClubTvLocked(user, false); setLocked(false); setUnlocking(false); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); navigate('/coach') }} /> : null}
-    {goal && !denied ? <div role="status" className={preferences.bigGoal ? 'club-tv-goal-large' : 'club-tv-goal-small'}><div><small>{goal.event.side === 'club' ? goal.match.teamName : goal.match.opponent}</small><strong>GOAL!</strong><h2>{goal.event.shirt ? `#${goal.event.shirt}` : 'Goal scored'} {goal.event.minute == null ? '' : `· ${goal.event.minute}′`}</h2><p>{tvMatchSides(goal.match).home} <b>{goal.match.homeScore} : {goal.match.awayScore}</b> {tvMatchSides(goal.match).away}</p>{preferences.bigGoal ? <BrandCredit /> : null}</div></div> : null}
+    {goal && !denied ? <div ref={goalOverlay} role="status" className={preferences.bigGoal ? 'club-tv-goal-large' : 'club-tv-goal-small'}>{preferences.bigGoal && christmasTheme ? <SeasonalSnow /> : null}<div><small>{goal.event.side === 'club' ? goal.match.teamName : goal.match.opponent}</small><strong>GOAL!</strong><h2>{goal.event.shirt ? `#${goal.event.shirt}` : 'Goal scored'} {goal.event.minute == null ? '' : `· ${goal.event.minute}′`}</h2><p>{tvMatchSides(goal.match).home} <b>{goal.match.homeScore} : {goal.match.awayScore}</b> {tvMatchSides(goal.match).away}</p>{preferences.bigGoal && christmasTheme ? <span className="season-goal-greeting">Merry Christmas</span> : null}</div>{preferences.bigGoal ? <BrandCredit /> : null}</div> : null}
   </main>
 }

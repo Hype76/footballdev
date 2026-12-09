@@ -246,6 +246,10 @@ export function normalizeTvOrderingUrl(value) {
   } catch { return '' }
 }
 
+export function clubTvChristmasSaveInterval(random = Math.random) {
+  return 10 + Math.floor(random() * 21)
+}
+
 export function normalizeTvPreferences(value) {
   const saved = value ?? {}
   const map = isTvArtwork(saved.map, 2850000) ? saved.map : ''
@@ -253,5 +257,5 @@ export function normalizeTvPreferences(value) {
     .filter(ad => isTvSponsorPath(ad?.imagePath) || isTvArtwork(ad?.image, 750000))
     .map(ad => ({ ...(isTvSponsorPath(ad.imagePath) ? { imagePath: ad.imagePath } : { image: ad.image }), name: text(ad.name).slice(0, 80), enabled: ad.enabled !== false, startDate: text(ad.startDate), endDate: text(ad.endDate) }))
   const sponsorSeconds = [10, 15, 30, 60].includes(saved.sponsorSeconds) ? saved.sponsorSeconds : 30
-  return { accessMode: saved.accessMode === 'public' ? 'public' : 'admin', appearance: saved.appearance === 'dark' ? 'dark' : 'light', bigGoal: saved.bigGoal !== false, showMap: saved.showMap !== false, weatherPostcode: text(saved.weatherPostcode).slice(0, 10), map, sponsorAds, sponsorSeconds, showPitchsideOrdering: saved.showPitchsideOrdering === true, pitchsideOrderingUrl: normalizeTvOrderingUrl(saved.pitchsideOrderingUrl), ...normalizeTvMatchDetails(saved) }
+  return { accessMode: saved.accessMode === 'public' ? 'public' : 'admin', appearance: saved.appearance === 'dark' ? 'dark' : 'light', bigGoal: saved.bigGoal !== false, christmasTheme: saved.christmasTheme === true, showMap: saved.showMap !== false, weatherPostcode: text(saved.weatherPostcode).slice(0, 10), map, sponsorAds, sponsorSeconds, showPitchsideOrdering: saved.showPitchsideOrdering === true, pitchsideOrderingUrl: normalizeTvOrderingUrl(saved.pitchsideOrderingUrl), ...normalizeTvMatchDetails(saved) }
 }

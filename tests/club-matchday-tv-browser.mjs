@@ -146,7 +146,7 @@ try {
         return route.fulfill({ json: { club: { id: 'club-fixture' }, settings: { ...settings, preferences } } })
       }
       if (body.action === 'unlock') return route.fulfill({ status: unlockAccepted ? 200 : 401, contentType: 'application/json', body: JSON.stringify(unlockAccepted ? { club: { id: body.clubId }, unlocked: true } : { message: 'Password not accepted. The display stays locked.' }) })
-      const payload = denied ? { message: 'Access is restricted to your own active Club Admin workspace.' } : unavailable ? { message: 'Scores could not be refreshed.' } : body.action === 'weather' ? { club: { id: body.clubId }, weather: { temperature: 13, windMph: 7, location: 'Club ground', condition: 'cloudy', time: '2026-10-21T09:00:00Z' } } : { club: { id: body.clubId, name: 'Test Club United', logoUrl: clubBadge, accent: '#1465c0' }, date: body.date, window: body.period && body.period !== 'day' ? tvUpcomingPeriodWindow(body.date, body.period, date) : displayWindow, matches, matchDetails: normalizeTvMatchDetails(settings.preferences), refreshedAt: '2026-10-21T09:00:00Z', serverNow: '2026-10-21T09:00:15Z' }
+      const payload = denied ? { message: 'Access is restricted to your own active Club Admin workspace.' } : unavailable ? { message: 'Scores could not be refreshed.' } : body.action === 'weather' ? { club: { id: body.clubId }, weather: { temperature: 13, windMph: 7, location: 'Club ground', condition: 'cloudy', time: '2026-10-21T09:00:00Z' } } : { club: { id: body.clubId, name: 'Test Club United', logoUrl: clubBadge, accent: '#1465c0' }, date: body.date, window: body.period && body.period !== 'day' ? tvUpcomingPeriodWindow(body.date, body.period, date) : displayWindow, matches, matchDetails: normalizeTvMatchDetails(settings.preferences), christmasTheme: settings.preferences?.christmasTheme === true, refreshedAt: '2026-10-21T09:00:00Z', serverNow: '2026-10-21T09:00:15Z' }
       if (!body.action && holdNextScorePoll) {
         const hold = holdNextScorePoll
         holdNextScorePoll = null
@@ -447,7 +447,27 @@ try {
   const duringGoal = await carousel.textContent()
   assert.match(duringGoal, /Page 2 \/ 3/)
   assert.ok(Number(duringGoal.match(/(\d+)s/)[1]) >= Number(beforeGoal.match(/(\d+)s/)[1]) - 1)
-  await page.clock.runFor(7000)
+  const largeGoal = page.locator('.club-tv-goal-large')
+  let goalElapsed = 6100
+  await page.clock.runFor(goalElapsed)
+  while (goalElapsed < 6900 && !(await largeGoal.evaluate(overlay => overlay.getAnimations().some(animation => animation.effect.getTiming().duration === 660)))) {
+    await page.clock.runFor(100)
+    goalElapsed += 100
+  }
+  const landing = await largeGoal.evaluate(overlay => {
+    const animation = overlay.getAnimations().find(candidate => candidate.effect.getTiming().duration === 660)
+    const tile = document.querySelector('.club-tv-match .club-tv-score > strong').getBoundingClientRect()
+    animation?.finish()
+    const end = overlay.getBoundingClientRect()
+    return {
+      delta: ['left', 'top', 'width', 'height'].map(key => Math.abs(end[key] - tile[key])),
+      animation: animation?.effect.getKeyframes(),
+      tile: tile.toJSON(), overlay: end.toJSON(),
+      panel: document.querySelector('.club-tv-fixtures').getBoundingClientRect().toJSON(),
+    }
+  })
+  assert.ok(landing.animation && landing.delta.every(delta => delta < 1), `The large goal should land on the promoted score tile: ${JSON.stringify(landing)}`)
+  await page.clock.runFor(7000 - goalElapsed)
   assert.equal(await page.locator('.club-tv-goal-large').count(), 0)
   assert.equal(await firstFixture.textContent(), previousFixture)
   assert.equal(await carousel.textContent(), duringGoal)
@@ -842,6 +862,34 @@ try {
   await page.setViewportSize({ width: 1920, height: 1080 })
   await page.screenshot({ path: `${output}/pitchside-ordering.png` })
   assert.equal(await page.getByRole('button', { name: 'Sign in', exact: true }).count(), 0)
+  assert.equal(await page.locator('.season-footer').count(), 0, 'Existing displays start without the Christmas theme')
+  const christmasAdmin = await context.newPage()
+  try {
+    await christmasAdmin.goto(`${origin}/club-matchday-tv/settings`)
+    const christmasSwitch = christmasAdmin.getByRole('switch', { name: 'Christmas theme' })
+    assert.equal(await christmasSwitch.isChecked(), false)
+    await christmasSwitch.check()
+    await christmasAdmin.getByRole('button', { name: 'Save settings' }).click()
+    await christmasAdmin.getByText('Display settings saved.', { exact: true }).waitFor()
+    assert.equal(settings.preferences.christmasTheme, true)
+    await page.bringToFront()
+    await page.clock.runFor(11000)
+    await page.getByText('Merry Christmas', { exact: false }).waitFor()
+    assert.equal(await page.locator('.season-reindeer').count(), 2)
+    const santaSprite = await page.locator('.season-santa').evaluate(node => getComputedStyle(node).backgroundImage)
+    assert.match(santaSprite, /santa[-.]\w+\.webp|santa\.webp/)
+    await christmasAdmin.bringToFront()
+    await christmasSwitch.uncheck()
+    await christmasAdmin.getByRole('button', { name: 'Save settings' }).click()
+    await christmasAdmin.getByText('Display settings saved.', { exact: true }).waitFor()
+    assert.equal(settings.preferences.christmasTheme, false)
+    await page.bringToFront()
+    await page.clock.runFor(11000)
+    await page.locator('.season-footer').waitFor({ state: 'hidden' })
+  } finally {
+    await christmasAdmin.close()
+  }
+  console.log('PASS: Christmas theme starts off and updates a running public display on both saves.')
   const requestsBeforeDateChange = requests.filter(request => request.action === 'view').length
   viewingDate = '2026-10-22'
   await page.clock.fastForward(16 * 60 * 60 * 1000)
