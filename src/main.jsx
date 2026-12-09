@@ -5,6 +5,7 @@ import { router } from './app/router.jsx'
 import { TestSiteBanner } from './components/layout/TestSiteBanner.jsx'
 import GlobalInstallAppButton from './components/pwa/GlobalInstallAppButton.jsx'
 import OfflineDraftSync from './components/pwa/OfflineDraftSync.jsx'
+import { FeedbackReplyAlert } from './components/platform-feedback/FeedbackReplies.jsx'
 import { ToastProvider } from './components/ui/Toast.jsx'
 import { AuthProvider } from './lib/auth.js'
 import { recoverFromStaleChunk } from './lib/chunkRecovery.js'
@@ -65,6 +66,7 @@ createRoot(document.getElementById('root')).render(
       <ToastProvider>
         <TestSiteBanner />
         <OfflineDraftSync />
+        <FeedbackReplyAlert />
         <GlobalInstallAppButton />
         <RouterProvider router={router} />
       </ToastProvider>

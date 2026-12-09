@@ -206,6 +206,10 @@ async function preparePage(context, {
     })
   })
   await context.route('**/.netlify/functions/**', async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/feedback-replies') && route.request().method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, replies: [] }) })
+      return
+    }
     await route.fulfill({
       status: 404,
       contentType: 'application/json',

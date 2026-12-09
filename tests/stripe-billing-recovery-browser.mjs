@@ -161,6 +161,11 @@ async function prepareContext(browser, { couponFailure = false, viewport }) {
     const request = route.request()
     const pathname = new URL(request.url()).pathname
 
+    if (pathname.endsWith('/feedback-replies') && request.method() === 'GET') {
+      await fulfillJson(route, 200, { success: true, replies: [] })
+      return
+    }
+
     if (pathname.endsWith('/platform-admin-access')) {
       await fulfillJson(route, 200, {
         success: true,
