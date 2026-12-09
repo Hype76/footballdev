@@ -448,6 +448,15 @@ try {
   assert.match(duringGoal, /Page 2 \/ 3/)
   assert.ok(Number(duringGoal.match(/(\d+)s/)[1]) >= Number(beforeGoal.match(/(\d+)s/)[1]) - 1)
   const largeGoal = page.locator('.club-tv-goal-large')
+  const stillEntering = await largeGoal.evaluate(overlay => {
+    overlay.style.animationDuration = '60s'
+    const entrance = overlay.getAnimations().find(animation => animation.animationName === 'club-tv-goal-in')
+    if (!entrance) return false
+    entrance.pause()
+    entrance.currentTime = 0
+    return overlay.getBoundingClientRect().width < window.innerWidth - 5
+  })
+  assert.ok(stillEntering, 'The return test starts with the opening transform still applied')
   let goalElapsed = 6100
   await page.clock.runFor(goalElapsed)
   while (goalElapsed < 6900 && !(await largeGoal.evaluate(overlay => overlay.getAnimations().some(animation => animation.effect.getTiming().duration === 660)))) {

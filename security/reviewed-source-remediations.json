@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "23f77f3644741fecf355f86910bce9447c6ce65c446351923e21fdf6d3dc7213",
+    "scripts/security-verify-reviewed-backports.mjs": "09896c060c89e1a935489318bd952bd839a3d9252869afbe4a8aba75aa45e2cc",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2183,7 +2183,7 @@
       "src/lib/recovery-phase.js": "766ddc9a287d3bdff8f8d9fc32efed6c9541bad9c62018f894ee46b95f4e4766",
       "src/pages/ClubMatchdayTvPage.jsx": "26620fb3d5d9d05efbe0a3c24c5360d5338e9a28832bdfe1671768dd0f4899e8",
       "src/pages/club-matchday-tv.css": "490050043916c460dcbc49be9b3d3f38014d40e59d36dea5d0598044ab515455",
-      "tests/club-matchday-tv-browser.mjs": "f14bcc87dc5e3b9a253f8b730759fb0d0bf81126864fb885925dcfe6c8880bff",
+      "tests/club-matchday-tv-browser.mjs": "e964b34c072be2a8d463b10f16c518d26055ec756925537c7882adea74d38a17",
       "tests/club-matchday-tv-weather.test.mjs": "967df9819b3d087dc3576d9768abd42e18ecdf7cfc2bd4df0e9add545fc854bb",
       "tests/club-matchday-tv.test.mjs": "2f4d12194777df0949053caa8ea0b61777b0cdc72e7b14befdb845c15d831d5f",
       "tests/security-tooling-updates.test.mjs": "1d78c188aed7037fdea62dac2aed45aac0e8bcc3c4b9b2d9bb28dbebc30ad536",
@@ -2467,7 +2467,7 @@
       "matchday-tv-view.html": "8a5c393d0a52ef7365b16ad613b515e06e47084677181b03a906ee1f96488f9c",
       "public/_redirects": "0697607cbbef250875b142e5ec09e88daa38053204beae6c1c1748fab23f1df9",
       "src/club-matchday-tv-main.jsx": "4c409f172aa1e0f1ce1008cb2681839a663691abf100c27ebd05b5dd8d49a581",
-      "src/pages/ClubMatchdayTvDisplay.jsx": "3c00875be82ecd9965e5400269df59570d4fdb28c1c73487cfd4bb2eda33a373",
+      "src/pages/ClubMatchdayTvDisplay.jsx": "52a5fee48f6cc86ad8c380bbff94dc7b64c22b37617d3bd0c06f8d04509a3777",
       "src/pages/ClubMatchdayTvSettingsPage.jsx": "4c5dfeb882b12fd9f8009554e8b9a8baa2beeb0d86e9cd9bd3e81dcf6ec15a5c",
       "src/pages/StandaloneClubMatchdayTv.jsx": "a64361cca8b8b5116da6b6d0a920b6b8baa0db3c63356f0c9544eb101466fb8d",
       "src/pages/club-matchday-tv-settings.css": "92be0694119ea619286ae8faac47b44ea030e938640e1ccb67c8a5bdf69150c2",
@@ -4312,7 +4312,7 @@
     "coachEncryptedCacheResponsiveness20261204": "Use direct Base64 argument conversion and yield during large encrypted Coach account storage operations. Preserve the existing envelope, recovery and exact UTF-8 storage budget.",
     "feedbackReplies": "Private platform-admin web replies to verified Coach, Parent, Player and Fan feedback senders, with account-owned unread history, read receipts and preference-aware generic phone alerts. No new dependencies, native inputs, advisory acceptance or policy changes."
   },
-  "releasePreparationSha256": "ec6797f606b49e385730648d723cac96d76e647ef137942e258b5426f26c04b4",
+  "releasePreparationSha256": "8a66941847b5b27fb75b943893be1603c9edead821eb74cc42df8c8a9405ef3d",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

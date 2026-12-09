@@ -385,6 +385,10 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
       const visible = target && panel && target.width > 0 && target.height > 0
         && target.left >= 0 && target.right <= window.innerWidth
         && target.top >= Math.max(0, panel.top) && target.bottom <= Math.min(window.innerHeight, panel.bottom)
+      // Measure the full overlay even when the browser is still running its entrance animation.
+      for (const animation of overlay.getAnimations?.() ?? []) {
+        if (animation.animationName === 'club-tv-goal-in') animation.finish()
+      }
       const from = overlay.getBoundingClientRect()
       if (visible && from.width && from.height) {
         destination = tile
