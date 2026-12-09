@@ -108,6 +108,7 @@ function App(){
 const [mode,setMode]=useState('dark'),[activeRoute,setActiveRoute]=useState('home'),[selected,setSelected]=useState('a'),[isRefreshing,setRefreshing]=useState(false);
 const [showSavedInvites,setShowSavedInvites]=useState(false);window.setShowSavedInvites=setShowSavedInvites;
 const [offline,setOffline]=useState(false);window.setCoachOffline=setOffline;
+const useOfflineBadge=offline;
 const markCoachInteraction=()=>{};
 const [moreRoute,setMoreRoute]=useState('');window.setMoreRoute=setMoreRoute;
 const [height,setHeight]=useState(850);window.setHeight=setHeight;

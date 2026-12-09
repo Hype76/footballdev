@@ -1398,6 +1398,7 @@ function CoachHome() {
 
   const connectionScope = activeContext && user?.id ? JSON.stringify([user.id, activeContext.id]) : ''
   const offline = Boolean(user?.isOfflineProfile || contextAuthorityOffline || (connectionCheck?.scope === connectionScope && connectionCheck.offline))
+  const useOfflineBadge = offline && !isProfileLoading && !startupAuthorityPending
   const connectionClubId = activeContext?.clubId
   useEffect(() => {
     if (!contextOwnedByCurrentUser || !connectionClubId || selectedMobileUser?.isOfflineProfile) return undefined
@@ -1581,7 +1582,7 @@ function CoachHome() {
   if (!activeContext) {
     return <CoachThemeContext.Provider value={themeContext}><SafeAreaView edges={['top', 'right', 'left']} style={styles.appShell}>
       <View style={styles.contextPickerIntro}><Text accessibilityRole="header" style={styles.screenTitle}>Choose your team or club</Text><Text style={styles.contextOptionMeta}>Select a workspace to open. Your choice will be remembered on this phone.</Text></View>
-      <ContextSwitcher user={user} contexts={contextResolution.contexts} initial onSelect={selectContext} selectedContextId="" switching={isSwitchingContext} />
+      <ContextSwitcher user={user} contexts={contextResolution.contexts} useOfflineBadge={useOfflineBadge} initial onSelect={selectContext} selectedContextId="" switching={isSwitchingContext} />
       {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
     </SafeAreaView></CoachThemeContext.Provider>
   }
@@ -1657,6 +1658,7 @@ function CoachHome() {
         <ContextSwitcher
           user={selectedMobileUser}
           contexts={contextResolution.contexts}
+          useOfflineBadge={useOfflineBadge}
           onInteraction={markCoachInteraction}
           onSelect={selectContext}
           selectedContextId={activeContext.id}
@@ -1747,7 +1749,7 @@ function CoachHome() {
             />
           ) : null}
           {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
-          {!isMatchInvitesRoute ? <CoachHeader context={activeContext} connectionOffline={offline} notificationState={notificationState} notificationStateStatus={notificationStateStatus} onOpenNotificationSettings={openNotificationSettings} user={selectedMobileUser} /> : <View style={{ height: 36, alignItems: 'flex-end', paddingRight: 16 }}><MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={offline} styles={styles} /></View>}
+          {!isMatchInvitesRoute ? <CoachHeader context={activeContext} connectionOffline={offline} useOfflineBadge={useOfflineBadge} notificationState={notificationState} notificationStateStatus={notificationStateStatus} onOpenNotificationSettings={openNotificationSettings} user={selectedMobileUser} /> : <View style={{ height: 36, alignItems: 'flex-end', paddingRight: 16 }}><MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={offline} styles={styles} /></View>}
           {activeRoute === 'matchday' ? coachRoute : renderContentViewport(coachRoute)}
           {!keyboardVisible ? <PrimaryNavigation activeRoute={activeRoute} bottomInset={safeAreaInsets.bottom} navigation={navigation.primary} onNavigate={navigateFromTab} platform={Platform.OS} /> : null}
           {!keyboardVisible && quickActionVisibility.ready && quickActionVisibility.enabled && !(activeRoute === 'more' && ['invites', 'feedback', 'bug'].includes(moreRoute)) ? <CoachQuickActions actions={quickActions} bottomInset={safeAreaInsets.bottom} onAction={launchQuickAction} palette={palette} userId={user.id} /> : null}
@@ -2241,9 +2243,9 @@ function SettingsScreen({
   )
 }
 
-function CoachHeader({ context, connectionOffline, notificationState, notificationStateStatus, onOpenNotificationSettings, user }) {
+function CoachHeader({ context, connectionOffline, useOfflineBadge, notificationState, notificationStateStatus, onOpenNotificationSettings, user }) {
   const { branding, palette, styles } = useCoachTheme()
-  const logoUrl = useCoachSavedBadge(user, context, branding.logoUrl)
+  const logoUrl = useCoachSavedBadge(user, context, branding.logoUrl, useOfflineBadge)
   const logoKey = `${context.id || context.clubId}:${logoUrl}`
   const [logoState, setLogoState] = useState({ key: logoKey, failed: false })
   if (logoState.key !== logoKey) setLogoState({ key: logoKey, failed: false })
@@ -2302,8 +2304,8 @@ function NotificationStatusButton({ notificationState, notificationStateStatus, 
   )
 }
 
-function ContextOptionBadge({ logoUrl: remoteUrl, user, context, styles }) {
-  const logoUrl = useCoachSavedBadge(user, context, remoteUrl)
+function ContextOptionBadge({ logoUrl: remoteUrl, user, context, styles, useOfflineBadge }) {
+  const logoUrl = useCoachSavedBadge(user, context, remoteUrl, useOfflineBadge)
   const [failedUri, setFailedUri] = useState('')
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -2316,7 +2318,7 @@ function ContextOptionBadge({ logoUrl: remoteUrl, user, context, styles }) {
     source={showLogo ? { uri: logoUrl } : require('./assets/football-player-logo.png')} style={styles.contextBadge} />
 }
 
-function ContextSwitcher({ contexts, user, initial = false, onInteraction, onSelect, selectedContextId, switching = false }) {
+function ContextSwitcher({ contexts, user, initial = false, onInteraction, onSelect, selectedContextId, switching = false, useOfflineBadge }) {
   const { palette, styles } = useCoachTheme()
   const [open, setOpen] = useState(false)
   const preparation = useCoachAccountPreparationStatus(user, contexts, open || initial)
@@ -2342,7 +2344,7 @@ function ContextSwitcher({ contexts, user, initial = false, onInteraction, onSel
           onPress={() => { setOpen(false); void onSelect(context.id) }}
           style={({ pressed }) => [styles.contextPickerRow, isSelected && styles.contextPickerRowSelected, pressed && styles.pressed]}
         >
-          <ContextOptionBadge key={`${user.id}:${context.id}:${logoUrl}`} user={user} context={context} logoUrl={logoUrl} styles={styles} />
+          <ContextOptionBadge key={`${user.id}:${context.id}:${logoUrl}`} user={user} context={context} logoUrl={logoUrl} styles={styles} useOfflineBadge={useOfflineBadge} />
           <View style={styles.contextPickerCopy}>
             <Text style={styles.contextOptionTitle}>{context.teamName || 'Club admin'}</Text>
             <Text style={styles.contextOptionMeta}>{context.roleLabel}</Text>

@@ -160,7 +160,7 @@ async function prepareClubOverview(user, context, options) {
 }
 
 async function savedResource(user, context, resource) {
-  const cache = await readCoachOfflineResources(user.id, context)
+  const cache = await readCoachOfflineResources(user.id, context, ['offlineMediaInventory'])
   return cache?.resources?.offlineMediaInventory?.find(item => item.id === resource.id && item.kind === (resource.kind || 'file'))
 }
 

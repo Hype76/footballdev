@@ -69,3 +69,51 @@ test('closing the picker unmounts its badges so reopening retries once', () => {
   first.unmount()
   assert.equal(mount('https://example.test/badge.png').render().source.uri, 'https://example.test/badge.png')
 })
+
+
+test('saved badge storage waits for offline mode and ignores a read when the connection returns', async () => {
+  const hookSource = readFileSync('apps/coach-mobile/src/useCoachSavedBadge.js', 'utf8')
+    .replace(/^import .*\n/gm, '')
+    .replace('export function', 'function')
+  let saved = null
+  let effect
+  let readCount = 0
+  let resolveSaved
+  const useState = initial => initial === null ? [saved, value => { saved = value }] : [0, () => {}]
+  const useEffect = callback => { effect = callback }
+  const AppState = { addEventListener: () => ({ remove() {} }) }
+  const resolveCoachSavedBadge = () => {
+    readCount += 1
+    return new Promise(resolve => { resolveSaved = resolve })
+  }
+  const useBadge = new Function('useState', 'useEffect', 'AppState', 'getScopedTeamBranding', 'resolveCoachSavedBadge', `${hookSource}; return useCoachSavedBadge`)(
+    useState, useEffect, AppState, context => context.teamBrandingDisplay, resolveCoachSavedBadge,
+  )
+  const remote = 'https://example.test/badge.png'
+  const local = 'data:image/png;base64,saved'
+  const user = { id: 'coach' }
+  const team = { id: 'team', teamBrandingDisplay: { logoUrl: remote } }
+  assert.equal(useBadge(user, team, remote, false), remote)
+  const cleanOnline = effect()
+  assert.equal(readCount, 0)
+  cleanOnline()
+
+  assert.equal(useBadge(user, team, remote, true), remote)
+  const cleanOffline = effect()
+  assert.equal(readCount, 1)
+  resolveSaved(local)
+  await Promise.resolve()
+  assert.equal(useBadge(user, team, remote, true), local)
+  assert.equal(useBadge(user, team, remote, false), remote)
+  cleanOffline()
+  const cleanReconnected = effect()
+  cleanReconnected()
+
+  const otherTeam = { ...team, id: 'other-team' }
+  useBadge(user, otherTeam, remote, true)
+  const cleanInterrupted = effect()
+  cleanInterrupted()
+  resolveSaved(local)
+  await Promise.resolve()
+  assert.equal(useBadge(user, otherTeam, remote, true), remote)
+})
