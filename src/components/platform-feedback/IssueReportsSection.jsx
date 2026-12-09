@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { formatPlatformDate } from '../../lib/platform-admin-stats.js'
+import { FeedbackReportReply } from './FeedbackReportReply.jsx'
 
 const statusLabels = {
   new: 'New',
@@ -138,6 +139,7 @@ export function IssueReportsSection({
                     ) : null}
                   </div>
                 ) : null}
+                {showAdminActions ? <FeedbackReportReply reportId={report.id} /> : null}
                 {showAdminActions ? (
                   <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                     <button

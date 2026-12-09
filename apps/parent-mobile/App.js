@@ -17,6 +17,7 @@ import { UnlinkedParentScreen } from './src/UnlinkedParentScreen'
 import { MobileSignupScreen } from '../mobile-core/src/MobileSignupScreen'
 import { focusParentFormationBoard } from './src/parentFormationFocus'
 import { UserFeedbackScreen } from '../mobile-core/src/UserFeedbackScreen'
+import { FeedbackReplyInbox } from '../mobile-core/src/FeedbackReplyInbox'
 import { MatchResultIcon } from './src/MatchResultIcon'
 import { getParentMatchResult } from './src/matchResult'
 import { PartnersScreen } from './src/PartnersScreen'
@@ -4281,7 +4282,7 @@ export default function App() {
           prepareStartup={prepareParentMobileStartup}
           onBeforeSignOut={clearParentNotificationsBeforeSignOut}
         >
-          <AppContent />
+          <FeedbackReplyInbox appRole="parent"><AppContent /></FeedbackReplyInbox>
         </AuthProvider>
       </ParentRootErrorBoundary>
       <MobileUpdateNotice compact update={mobileUpdate} />

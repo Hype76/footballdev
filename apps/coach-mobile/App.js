@@ -79,6 +79,7 @@ import { useLiveActivityStartSubscriptions } from '../mobile-core/src/useLiveAct
 import { getScopedTeamBranding } from '../../src/lib/team-branding-display.js'
 import { getMobileNotificationIndicator, MOBILE_SETTING_LOAD_STATES, preserveMobileNotificationState } from '../mobile-core/src/deviceSettingsCore'
 import { UserFeedbackScreen } from '../mobile-core/src/UserFeedbackScreen'
+import { FeedbackReplyInbox } from '../mobile-core/src/FeedbackReplyInbox'
 import { getCoachRouteIconKey, getMobileIconName } from '../mobile-core/src/mobileIconSystem'
 import { getCoachPhase31GAttentionSnapshot, getCoachPhase31GPrimaryHomeSnapshot, mergeCoachPhase31GHomeSnapshots } from '../mobile-core/src/coachPhase31GData'
 import { withMobileAsyncTimeout } from '../mobile-core/src/http'
@@ -2650,7 +2651,7 @@ export default function App() {
           prepareStartup={prepareCoachMobileStartup}
           preserveNativePushOnSignOut
         >
-          <RecoveryNoticeBoundary><AppContent /></RecoveryNoticeBoundary>
+          <FeedbackReplyInbox appRole="coach"><RecoveryNoticeBoundary><AppContent /></RecoveryNoticeBoundary></FeedbackReplyInbox>
           <MobileUpdateNotice update={mobileUpdate} />
         </AuthProvider>
       </CoachRootErrorBoundary>

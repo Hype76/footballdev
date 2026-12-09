@@ -4,8 +4,10 @@ import { buildUserFeedback } from '../../../src/lib/user-feedback'
 import { getAccessToken } from './supabase'
 import { getMobileRuntimeConfig } from './config'
 import { fetchJsonWithTimeout, joinApiPath } from './http'
+import { useFeedbackReplyInbox } from './FeedbackReplyInbox'
 
 export function UserFeedbackScreen({ type, appRole, textStyle, headingStyle }) {
+  const inbox = useFeedbackReplyInbox()
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,9 +38,11 @@ export function UserFeedbackScreen({ type, appRole, textStyle, headingStyle }) {
       setBusy(false)
     }
   }
-  if (sent) return <View accessibilityLiveRegion="polite" style={{ paddingVertical: 24 }}><Text accessibilityRole="header" style={headingStyle}>Thank you</Text></View>
+  const repliesButton = inbox ? <Pressable accessibilityRole="button" onPress={inbox.open} style={{ minHeight: 48, justifyContent: 'center' }}><Text style={textStyle}>Your feedback replies{inbox.unread ? ` (${inbox.unread} unread)` : ''}</Text></Pressable> : null
+  if (sent) return <View accessibilityLiveRegion="polite" style={{ paddingVertical: 24 }}><Text accessibilityRole="header" style={headingStyle}>Thank you</Text>{repliesButton}</View>
   const inputStyle = { color: '#172b22', backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#80978b', minHeight: 48, padding: 12, fontSize: 16 }
   return <View style={{ gap: 16, paddingVertical: 12 }}>
+    {repliesButton}
     <Text accessibilityRole="header" style={headingStyle}>{type === 'bug' ? 'Report a Bug' : 'Feedback & Suggestions'}</Text>
     <Text style={textStyle}>{type === 'bug' ? 'Tell us what went wrong and what you were doing.' : 'Tell us what you think or what you would like to see.'}</Text>
     <Text style={textStyle}>Subject</Text>

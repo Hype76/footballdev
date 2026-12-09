@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { buildUserFeedback } from '../lib/user-feedback.js'
 import { createTesterFeedbackReport } from '../lib/domain/tester-feedback.js'
+import { FeedbackReplyHistory } from '../components/platform-feedback/FeedbackReplies.jsx'
 
 export function UserFeedbackPage() {
   const location = useLocation()
@@ -45,5 +46,6 @@ function FeedbackForm({ type }) {
         <button className="min-h-12 bg-emerald-700 px-6 font-bold text-white disabled:opacity-60" disabled={busy}>{busy ? 'Submitting...' : 'Submit'}</button>
       </form>
     </>}
+    <FeedbackReplyHistory />
   </main>
 }

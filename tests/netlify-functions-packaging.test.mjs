@@ -23,6 +23,7 @@ test('Report Issue feedback endpoints remain deployable top-level Netlify functi
   assert.ok(topLevelFunctions.includes('platform-feedback-reports'))
   assert.ok(topLevelFunctions.includes('platform-feedback-report-update'))
   assert.ok(topLevelFunctions.includes('platform-feedback-attachment-url'))
+  assert.ok(topLevelFunctions.includes('feedback-replies'))
   assert.ok(topLevelFunctions.includes('send-event-player-invitation'))
 })
 
@@ -72,7 +73,7 @@ test('shared Netlify helpers do not consume deployable function slots', () => {
   assert.ok(topLevelFunctions.includes('adult-player-workspace'))
   assert.ok(topLevelFunctions.includes('coach-offline-media'))
   assert.ok(topLevelFunctions.includes('process-adult-player-mobile-push'))
-  assert.equal(topLevelFunctions.length, 97)
+  assert.equal(topLevelFunctions.length, 98)
 })
 
 test('Chromium packaging is limited to PDF function roots', () => {
