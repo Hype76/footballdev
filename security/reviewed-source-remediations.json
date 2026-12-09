@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "cf14cd95e7da93394a90238d1c5e8b499c9b79656331068bd264e9c8a25a3d40",
+    "scripts/security-verify-reviewed-backports.mjs": "8c281b1e29b634e6e6f13b939df0db2a366950e21fab9c512da2beafde41ff44",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2782,7 +2782,8 @@
       "tests/feedback-replies-pglite.test.mjs": "7ec4258f7791b42fe05de849bace6d71fc8483f3259b364d0ace14597111a8e4",
       "tests/feedback-replies.test.mjs": "2ce2f54c2697f8508cd9b8e334bbc5ecdfea2544415e53aa99ffccac72b55237",
       "tests/user-feedback-screen-browser.mjs": "de30ed95b4e09107ec6b4d4650bc4654946916db351eff99536e07cf82e8256e",
-      "tests/user-feedback-web-browser.mjs": "fbcc96570a998171da87d085fe23df692cd041cd6a176d29e5d02ba5323ceb57"
+      "tests/user-feedback-web-browser.mjs": "fbcc96570a998171da87d085fe23df692cd041cd6a176d29e5d02ba5323ceb57",
+      "tests/mobile-parent-update-notice-browser.mjs": "1a6ed234950d2e5803bd9296dc68f4013e244fcedaeb98ce960198ae95618017"
     },
     "externalTrustInputs": [
       "FOOTBALL_REVIEW_RECEIPT_BASE64",
@@ -4297,7 +4298,7 @@
     "coachEncryptedCacheResponsiveness20261204": "Use direct Base64 argument conversion and yield during large encrypted Coach account storage operations. Preserve the existing envelope, recovery and exact UTF-8 storage budget.",
     "feedbackReplies": "Private platform-admin web replies to verified Coach, Parent, Player and Fan feedback senders, with account-owned unread history, read receipts and preference-aware generic phone alerts. No new dependencies, native inputs, advisory acceptance or policy changes."
   },
-  "releasePreparationSha256": "210dd49c92db0dffc26ae8b5e91329d3d6dc83cd2aeba68d9043b3c439743e24",
+  "releasePreparationSha256": "68c76fd5aa5860bf973bef45ace0d37d1803d4bf33ef0b7f46792f1e9eccced2",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
