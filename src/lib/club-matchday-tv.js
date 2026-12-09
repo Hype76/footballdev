@@ -247,7 +247,7 @@ export function normalizeTvOrderingUrl(value) {
 }
 
 export function clubTvChristmasSaveInterval(random = Math.random) {
-  return 10 + Math.floor(random() * 21)
+  return 5 + Math.floor(random() * 11)
 }
 
 export function normalizeTvPreferences(value) {
