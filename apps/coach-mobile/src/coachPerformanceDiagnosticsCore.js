@@ -7,6 +7,33 @@ export const coachTimingClock = () => typeof globalThis.performance?.now === 'fu
 const bundleStartedAt = coachTimingClock()
 export const COACH_STARTUP_DESTINATIONS = Object.freeze({ home: 'Coach Home', workspace: 'Coach workspace shell', choose: 'Team or club picker', signin: 'Sign-in screen', unlock: 'Unlock screen', recovery: 'Startup recovery' })
 
+export const COACH_STARTUP_PHASES = Object.freeze({
+  savedSession: 'Saved session read',
+  session: 'Session restore',
+  savedProfile: 'Saved Coach profile read',
+  liveProfile: 'Live Coach profile verification',
+  workspace: 'Live workspace verification',
+  archive: 'First encrypted archive open',
+})
+
+export function createCoachStartupPhaseTiming({ record, now = coachTimingClock, start = bundleStartedAt, runId = `startup-${Date.now().toString(36)}` }) {
+  const observed = new Set()
+  return async (stage, operation) => {
+    if (!Object.hasOwn(COACH_STARTUP_PHASES, stage) || observed.has(stage)) return operation()
+    observed.add(stage)
+    const started = now()
+    const finish = status => record({ name: `startup.phase.${stage}`, durationMs: now() - started, offsetMs: started - start, runId, status })
+    try {
+      const result = await operation()
+      finish(result?.error ? 'error' : result == null ? 'miss' : 'success')
+      return result
+    } catch (error) {
+      finish('error')
+      throw error
+    }
+  }
+}
+
 export function createCoachStartupTiming({ record, now = coachTimingClock, afterFrame = callback => requestAnimationFrame(callback), performance = globalThis.performance, bundleStart = bundleStartedAt }) {
   let measured = false, queued = false, backgrounded = false
   let foregroundAt, activeDestination
@@ -128,7 +155,7 @@ export const COACH_HOME_PHASES = Object.freeze({
   sessionVisible: 'Session request to display',
   savedHomeVisible: 'Saved Home read to display',
 })
-const ALLOWED_NAMES = new Set([...TAB_NAMES, ...STARTUP_NAMES, ...Object.keys(COACH_HOME_PHASES).map(key => `home.phase.${key}`), 'tab.matchday.create', 'formation.cache', 'formation.board', 'formation.squad', 'home', 'home.matches', 'home.sessions', 'home.calendar', 'home.development', 'home.chatRooms', 'home.polls', 'home.invites'])
+const ALLOWED_NAMES = new Set([...TAB_NAMES, ...STARTUP_NAMES, ...Object.keys(COACH_STARTUP_PHASES).map(key => `startup.phase.${key}`), ...Object.keys(COACH_HOME_PHASES).map(key => `home.phase.${key}`), 'tab.matchday.create', 'formation.cache', 'formation.board', 'formation.squad', 'home', 'home.matches', 'home.sessions', 'home.calendar', 'home.development', 'home.chatRooms', 'home.polls', 'home.invites'])
 
 export function createCoachHomeTrace({ record, runId, source, now = coachTimingClock }) {
   const origin = now()
@@ -191,7 +218,7 @@ export function createCoachPerformanceDiagnostics({ storage, schedule = setTimeo
       id: String(sample?.id || `${now().getTime()}:${sequence++}`),
       name,
       ...(/^[a-z0-9-]{1,60}$/.test(sample?.runId || '') ? { runId: sample.runId } : {}),
-      ...(name.startsWith('home.phase.') && Number.isFinite(sample?.offsetMs)
+      ...((name.startsWith('home.phase.') || name.startsWith('startup.phase.')) && Number.isFinite(sample?.offsetMs)
         ? { offsetMs: Math.max(0, Math.min(120000, Math.round(sample.offsetMs))) } : {}),
       source: ['manual', 'tap', 'launch', 'runtime', 'bundle', 'foreground'].includes(sample?.source) ? sample.source : 'automatic',
       status: ['error', 'saved', 'left', 'cached', 'miss'].includes(sample?.status) ? sample.status : 'success',

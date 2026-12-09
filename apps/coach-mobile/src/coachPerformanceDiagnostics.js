@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { createCoachPerformanceDiagnostics, createCoachStartupTiming } from './coachPerformanceDiagnosticsCore'
+import { createCoachPerformanceDiagnostics, createCoachStartupPhaseTiming, createCoachStartupTiming } from './coachPerformanceDiagnosticsCore'
 
 const diagnostics = createCoachPerformanceDiagnostics({ storage: AsyncStorage })
+export const observeCoachStartupPhase = createCoachStartupPhaseTiming({ record: diagnostics.record })
 export const recordCoachStartupScreen = createCoachStartupTiming({ record: diagnostics.record })
 
 export function recordCoachPerformanceSample(sample) {

@@ -1,6 +1,6 @@
 // Each account gets a new encrypted namespace. The legacy store remains intact
 // until an explicit sign-out, and an interrupted migration never overwrites it.
-export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, markerPrefix, createScopedStore, fingerprint, checkpointKey = '__coachLegacyCheckpoint' }) {
+export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, markerPrefix, createScopedStore, fingerprint, checkpointKey = '__coachLegacyCheckpoint', observeOpen = operation => operation() }) {
   if (!['__coachLegacyCheckpoint', '__parentLegacyCheckpoint'].includes(checkpointKey)) throw new Error('offline_checkpoint_invalid')
   const stores = new Map(), markerWrites = new Set(), activeKey = `${markerPrefix}.active`
   async function writeMarker(key, value) {
@@ -38,7 +38,7 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
     const guard = guardFor(scope)
     if (pending?.scope === scope && pending.epoch === epoch) return pending.promise
     const currentEpoch = epoch
-    const promise = (async () => {
+    const promise = observeOpen(async () => {
       await activationReady; guard()
       const target = storeFor(scope)
       const saved = await target.read(scope); guard()
@@ -62,7 +62,7 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
         await writeMarker(markerKey(scope), committed); guard()
       }
       return { target, checkpoint: legacy.checkpoint, guard }
-    })()
+    })
     pending = { scope, epoch: currentEpoch, promise }
     try {
       const result = await promise

@@ -24,6 +24,39 @@ function find(node, predicate) {
 const callback = find(ast, node => node.type === 'VariableDeclarator' && node.id.name === 'loadHome').init.arguments[0]
 const effect = find(ast, node => node.type === 'CallExpression' && node.callee.name === 'useEffect' && source.slice(node.arguments[0].start, node.arguments[0].end).includes('const returnedHome')).arguments[0]
 const evaluate = (node, dependencies) => new Function(...Object.keys(dependencies), `return (${source.slice(node.start, node.end)})`)(...Object.values(dependencies))
+test('Coach leaves full Home and notification history reads idle while checking saved sign-in', () => {
+  const startup = find(ast, node => node.type === 'CallExpression' && node.callee.name === 'useEffect'
+    && source.slice(node.arguments[0].start, node.arguments[0].end).includes('void writeCoachContextMarker')).arguments[0]
+  const notifications = find(ast, node => node.type === 'CallExpression' && node.callee.name === 'useEffect'
+    && source.slice(node.arguments[0].start, node.arguments[0].end).includes('void loadCoachNotificationHistory')).arguments[0]
+  const calls = []
+  const dependencies = {
+    activeContext: { id: 'team', clubId: 'club' }, user: { id: 'coach' }, contextOwnedByCurrentUser: true,
+    selectedMobileUser: { id: 'coach', isOfflineProfile: true }, startupAuthorityPending: false,
+    verifyingSavedProfile: true, homeStateRef: { current: { hasSnapshot: false } },
+    loadHome: () => calls.push('home'),
+    writeCoachContextMarker: async () => calls.push('marker'),
+    contextAuthorityReadyRef: { current: true },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+    InteractionManager: { runAfterInteractions: callback => { callback(); return { cancel() {} } } },
+    Notifications: { addNotificationReceivedListener: () => ({ remove() {} }) },
+    loadCoachNotificationHistory: async (_user, _context, options) => calls.push(['notifications', options.warm]),
+    loadMobileClubKits: async () => calls.push('kits'),
+  }
+  evaluate(startup, dependencies)()
+  evaluate(notifications, dependencies)()
+  assert.deepEqual(calls, [], 'cold signed-in verification must not open the full archive')
+
+  dependencies.verifyingSavedProfile = false
+  evaluate(startup, dependencies)()
+  evaluate(notifications, dependencies)()
+  assert.deepEqual(calls, ['marker', 'home'], 'finished offline verification can recover Home')
+
+  dependencies.selectedMobileUser = { ...dependencies.selectedMobileUser, isOfflineProfile: false }
+  evaluate(notifications, dependencies)()()
+  assert.deepEqual(calls, ['marker', 'home', ['notifications', true], 'kits'])
+})
+
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 const invite = (id, extra = {}) => ({ id, kind: 'match', eventId: 'match', playerId: id, status: 'awaiting', sentAt: '2026-01-01', eventAt: new Date(Date.now() + 86400000).toISOString(), ...extra })
 function harness(initial = { pendingAvailability: 107, unreadChat: 2, errors: ['polls:unavailable'] }) {

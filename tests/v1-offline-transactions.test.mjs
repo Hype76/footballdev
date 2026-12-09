@@ -30,7 +30,7 @@ function fixture(role, options = {}) {
     createCoachFormationDraftStore, mergeFormationPendingSaves, formationContentKey, updateFormationLocalDraft,
     withCoachOfflineStorageLock, activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount, getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES,
     AsyncStorage: storage, SecureStore:keyStore, Crypto:{randomUUID, CryptoDigestAlgorithm:{SHA256:'SHA256'}, digestStringAsync:async (_, value)=>createHash('sha256').update(value).digest('hex'), getRandomBytesAsync:async (n)=>new Uint8Array(randomBytes(n))}, xchacha20poly1305,bytesToUtf8,utf8ToBytes,
-    requireOptionalNativeModule:()=>null,
+    requireOptionalNativeModule:()=>null, observeCoachStartupPhase:(_stage, operation)=>operation(),
     getMobileRuntimeConfig:()=>({isUsable:true,isProduction:false,supabaseUrl:`https://${projectRef}.supabase.co`}),
     APPROVED_MOBILE_PRODUCTION:{supabaseRef:'production'}, APPROVED_MOBILE_TEST:{supabaseRef:projectRef},
     markParentMessageRead:options.markParentMessageRead || (async()=>{}),submitParentPollVote:async()=>{} }
