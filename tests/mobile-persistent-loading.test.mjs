@@ -27,6 +27,29 @@ test('kit metadata deduplicates mounts, persists across restarts, and remains av
   const teamRestart=await load();assert.equal((await teamRestart.loadMobileTeamKits('club','team-a')).home.colour,'#123456');assert.equal(state.teamReads,2)
  }finally{delete globalThis.__kitPerformanceTest}
 })
+test('notification warm-up does not open or write the cold encrypted archive', async () => {
+  const state = { warm: [{ id: 'fresh' }], saved: [{ id: 'saved' }], reads: 0, writes: 0 }
+  globalThis.__notificationStartupTest = state
+  const module = await cacheHarness(path.join(root, 'apps/coach-mobile/src/coachNotificationCache.js'), [
+    [/coachNotificationHistory\.js$/, "export const getCoachNotificationHistory=async()=>globalThis.__notificationStartupTest.warm"],
+    [/offline\.js$/, `export const readCoachOfflineResources=async(_user,_team,keys)=>{const state=globalThis.__notificationStartupTest;state.reads++;state.keys=keys;return {resources:{notifications:state.saved}}};export const saveCoachOfflineResources=async()=>{globalThis.__notificationStartupTest.writes++}`],
+  ])
+  try {
+    const user = { id: 'startup-coach' }
+    const context = { id: 'startup-team' }
+    assert.deepEqual(await module.loadCoachNotificationHistory(user, context, { warm: true }), { items: state.warm, stale: false })
+    assert.equal(state.reads, 0)
+    assert.equal(state.writes, 0)
+
+    const offlineUser = { id: 'offline-coach', isOfflineProfile: true }
+    assert.deepEqual(await module.loadCoachNotificationHistory(offlineUser, context), { items: state.saved, stale: true })
+    assert.equal(state.reads, 1)
+    assert.deepEqual(state.keys, ['notifications'])
+  } finally {
+    delete globalThis.__notificationStartupTest
+  }
+})
+
 test('notification history publishes saved content before network and does not wait for background persistence',async()=>{
  const state={saved:[{id:'saved'}],writes:0,finish:null};globalThis.__notificationPerformanceTest=state
  const module=await cacheHarness(path.join(root,'apps/coach-mobile/src/coachNotificationCache.js'),[

@@ -9,7 +9,7 @@ const scopeJobs = new Map()
 const scopeSubscribers = new Map()
 const superseded = Symbol('superseded notification refresh')
 
-export function loadCoachNotificationHistory(user, context, { force = false, onSaved } = {}) {
+export function loadCoachNotificationHistory(user, context, { force = false, onSaved, warm = false } = {}) {
   const scope = JSON.stringify([mobileResourceKey(user, COACH_NOTIFICATION_RESOURCE), context?.id, context?.authorityId, context?.authoritySource, context?.role, context?.roleRank, context?.paymentAccess])
   const generation = (scopeGenerations.get(scope) || 0) + 1
   scopeGenerations.set(scope, generation)
@@ -27,7 +27,7 @@ export function loadCoachNotificationHistory(user, context, { force = false, onS
     if (scopeGenerations.get(scope) !== generation) throw superseded
   }
   const job = Promise.race([
-    runNotificationRefresh(user, context, { force, onSaved, scope, assertCurrent }),
+    runNotificationRefresh(user, context, { force, onSaved, scope, assertCurrent, warm: warm && ![...subscribers].some(entry => entry.onSaved) }),
     supersededSignal.then(() => { throw superseded }),
   ]).catch(async error => {
     if (error !== superseded) throw error
@@ -41,11 +41,13 @@ export function loadCoachNotificationHistory(user, context, { force = false, onS
   return job
 }
 
-async function runNotificationRefresh(user, context, { force, onSaved, scope, assertCurrent }) {
+async function runNotificationRefresh(user, context, { force, onSaved, scope, assertCurrent, warm }) {
   const denied = deniedScopes.has(scope)
   const recent = denied ? undefined : peekMobileResource(user, COACH_NOTIFICATION_RESOURCE, { allowStale: true })
   if (recent !== undefined) onSaved?.(recent)
-  const offline = !denied && recent === undefined ? readCoachOfflineResources(user.id, context).catch(() => null) : Promise.resolve(null)
+  const offline = !warm && !denied && recent === undefined
+    ? readCoachOfflineResources(user.id, context, ['notifications']).catch(() => null)
+    : Promise.resolve(null)
   if (user.isOfflineProfile) {
     const saved = await offline
     assertCurrent()
@@ -67,7 +69,7 @@ async function runNotificationRefresh(user, context, { force, onSaved, scope, as
   if (!result.error) {
     deniedScopes.delete(scope)
     const items = result.items
-    void saveCoachOfflineResources(user.id, context, { notifications: items }).catch(() => {})
+    if (!warm) void saveCoachOfflineResources(user.id, context, { notifications: items }).catch(() => {})
     return { items, stale: false }
   }
   if (result.error?.code === '42501' || result.error?.status === 403 || result.error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(result.error?.message || ''))) {

@@ -131,7 +131,7 @@ import { NotificationSetupReminder } from '../mobile-core/src/NotificationSetupR
 import { coachTeamLeagueScope, teamLeagueScopeKey } from '../../src/lib/team-league-link.js'
 import { useCoachOfflinePreparation } from './src/useCoachOfflinePreparation'
 import { CoachSpeedDiagnostics } from './src/CoachSpeedDiagnostics'
-import { recordCoachPerformanceSample, recordCoachStartupScreen } from './src/coachPerformanceDiagnostics'
+import { observeCoachStartupPhase, recordCoachPerformanceSample, recordCoachStartupScreen } from './src/coachPerformanceDiagnostics'
 import { coachTimingClock, createCoachHomeTrace, createCoachTabTiming } from './src/coachPerformanceDiagnosticsCore'
 import { countPendingCoachDevelopmentDrafts, readCoachDevelopmentDrafts } from './src/offline'
 import { subscribeDevelopmentSync } from './src/coachDevelopmentSync'
@@ -464,7 +464,8 @@ function CoachHome() {
     setHomeSectionRetries({})
     let result
     try {
-      result = await contextAuthority.synchronize({ user, context, isCurrent })
+      const synchronize = () => contextAuthority.synchronize({ user, context, isCurrent })
+      result = user?.isOfflineProfile ? await synchronize() : await observeCoachStartupPhase('workspace', synchronize)
     } catch (error) {
       if (isCurrent() && (error?.code === '42501' || [401, 403].includes(Number(error?.status || error?.statusCode)))) {
         setContextReady(false)
@@ -1251,9 +1252,9 @@ function CoachHome() {
 
   useEffect(() => {
     if (!activeContext || !user?.id || !contextOwnedByCurrentUser || startupAuthorityPending) return
-    // The saved overview is already usable. Opening the full encrypted cache
-    // for its secondary rows can crowd out the live startup on the JS thread.
-    if (verifyingSavedProfile && homeStateRef.current.hasSnapshot) return
+    // Workspace restore already tries the compact Home snapshot. Wait for
+    // sign-in verification before starting any full saved Home fallback.
+    if (verifyingSavedProfile) return
     void writeCoachContextMarker(user.id, activeContext).catch(() => {})
     void loadHome()
   }, [activeContext, contextOwnedByCurrentUser, loadHome, startupAuthorityPending, user?.id, verifyingSavedProfile])
@@ -1281,11 +1282,12 @@ function CoachHome() {
   }, [homeState.unreadChat])
   useCoachAppBadge({ homeState, activeRoute, contextId: activeContext?.id })
   useEffect(() => {
-    if (!contextOwnedByCurrentUser || !selectedMobileUser?.id || !activeContext?.id) return undefined
+    if (!contextOwnedByCurrentUser || !selectedMobileUser?.id || !activeContext?.id
+      || verifyingSavedProfile || selectedMobileUser.isOfflineProfile) return undefined
     const warm = ({ force = false } = {}) => {
       if (!contextAuthorityReadyRef.current || AppState.currentState !== 'active') return
-      void loadCoachNotificationHistory(selectedMobileUser, activeContext, { force }).catch(() => {})
-      if (!selectedMobileUser.isOfflineProfile) void loadMobileClubKits(activeContext.clubId).catch(() => {})
+      void loadCoachNotificationHistory(selectedMobileUser, activeContext, { force, warm: !force }).catch(() => {})
+      void loadMobileClubKits(activeContext.clubId).catch(() => {})
     }
     const work = InteractionManager.runAfterInteractions(warm)
     const received = Notifications.addNotificationReceivedListener(notification => {
@@ -1293,7 +1295,7 @@ function CoachHome() {
     })
     const resumed = AppState.addEventListener('change', state => { if (state === 'active') warm() })
     return () => { work.cancel(); received.remove(); resumed.remove() }
-  }, [activeContext, contextOwnedByCurrentUser, selectedMobileUser])
+  }, [activeContext, contextOwnedByCurrentUser, selectedMobileUser, verifyingSavedProfile])
 
   useEffect(() => {
     void initializeCoachNotifications().catch(() => {})
@@ -2678,6 +2680,7 @@ export default function App() {
           onBeforeSignOut={clearCoachBeforeSignOut}
           onResetLocalData={clearCoachAllLocalState}
           prepareStartup={prepareCoachMobileStartup}
+          observeStartup={observeCoachStartupPhase}
           preserveNativePushOnSignOut
         >
           <FeedbackReplyInbox appRole="coach"><RecoveryNoticeBoundary><AppContent /></RecoveryNoticeBoundary></FeedbackReplyInbox>

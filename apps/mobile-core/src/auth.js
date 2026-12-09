@@ -75,6 +75,8 @@ async function disableBiometricsForApp(appRole) {
   await setBiometricEnabled(false, appRole)
 }
 
+const runStartupOperation = (_stage, operation) => operation()
+
 export function AuthProvider({
   appRole,
   children,
@@ -82,6 +84,7 @@ export function AuthProvider({
   onBeforeSignOut = null,
   onResetLocalData = null,
   prepareStartup = null,
+  observeStartup = runStartupOperation,
   preserveNativePushOnSignOut = false,
 }) {
   const [authError, setAuthError] = useState('')
@@ -131,14 +134,15 @@ export function AuthProvider({
     const readSavedProfile = async () => {
       if (!offlineProfileStore?.read) return null
       try {
-        return await withStartupTimeout(() => offlineProfileStore.read(nextSession.user.id), offlineProfileStore.readTimeoutMs || 1500, 'PROFILE_CACHE_READ_TIMEOUT')
+        return await observeStartup('savedProfile', () => withStartupTimeout(
+          () => offlineProfileStore.read(nextSession.user.id), offlineProfileStore.readTimeoutMs || 1500, 'PROFILE_CACHE_READ_TIMEOUT'))
       } catch (error) {
         console.warn(error)
         return null
       }
     }
 
-    const readLiveProfile = () => withStartupTimeout(() => fetchMobileProfile(nextSession.user, appRole), DEFAULT_MOBILE_STARTUP_TIMEOUT_MS, `${getMobileStartupDiagnosticPrefix(appRole)}_PROFILE_LOAD_TIMEOUT`)
+    const readLiveProfile = () => observeStartup('liveProfile', () => withStartupTimeout(() => fetchMobileProfile(nextSession.user, appRole), DEFAULT_MOBILE_STARTUP_TIMEOUT_MS, `${getMobileStartupDiagnosticPrefix(appRole)}_PROFILE_LOAD_TIMEOUT`))
     const savedRequest = readSavedProfile()
     // Coach's encrypted workspace can be large. Its read and optional write
     // must not delay a verified profile that is already available online.
@@ -262,7 +266,7 @@ export function AuthProvider({
     } finally {
       if (isCurrent()) setIsProfileLoading(false)
     }
-  }, [appRole, offlineProfileStore])
+  }, [appRole, observeStartup, offlineProfileStore])
 
   useEffect(() => {
     if (!user?.isOfflineProfile || !session?.user) return undefined
@@ -303,8 +307,8 @@ export function AuthProvider({
           isUsable: isSupabaseConfigured && !mobileSessionStorageError,
         },
         getBiometricEnabled: () => getBiometricEnabled(appRole),
-        getSession: () => supabase.auth.getSession(),
-        getSavedSession: readSavedMobileSession,
+        getSession: () => observeStartup('session', () => supabase.auth.getSession()),
+        getSavedSession: () => observeStartup('savedSession', readSavedMobileSession),
         loadProfile: (nextSession) => isBootstrapCurrent() ? loadProfile(nextSession) : null,
         onLock: (locked) => {
           if (isBootstrapCurrent()) setIsLocked(locked)
@@ -412,7 +416,7 @@ export function AuthProvider({
       profileGenerationRef.current += 1
       data.subscription.unsubscribe()
     }
-  }, [appRole, bootstrapAttempt, loadProfile, offlineProfileStore, prepareStartup])
+  }, [appRole, bootstrapAttempt, loadProfile, observeStartup, offlineProfileStore, prepareStartup])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {

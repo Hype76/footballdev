@@ -24,6 +24,7 @@ import { developmentDraftKey, editLocalDevelopmentDraft } from '../../mobile-cor
 import { formationContentKey, updateFormationLocalDraft } from '../../mobile-core/src/coachFormationDraftCore'
 import { getScopedTeamBranding } from '../../../src/lib/team-branding-display.js'
 import { createCoachRecoveryNotice } from './coachRecoveryNotice'
+import { observeCoachStartupPhase } from './coachPerformanceDiagnostics'
 import { withCoachOfflineStorageLock } from './coachOfflineStorageBudget'
 import { validateCoachAccountOfflineStatus } from './coachAccountOfflinePreparation'
 import { activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount } from './coachOfflineAccountSession'
@@ -78,6 +79,7 @@ function createStore(environment, ref) {
   const legacyStore = createLegacyStore(environment, ref)
   return createCoachVersionedOfflineStore({
     legacyStore, markerStorage: AsyncStorage,
+    observeOpen: operation => observeCoachStartupPhase('archive', operation),
     markerPrefix: `fp.mobile.offline.v1.coach.${environment}.${ref}.coach2.migration`,
     fingerprint: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
     createScopedStore: key => createEncryptedOfflineStore({

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { COACH_PERFORMANCE_STORAGE_KEY, createCoachHomeTrace, createCoachPerformanceDiagnostics, createCoachStartupTiming, createCoachTabTiming } from '../apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js'
+import { COACH_PERFORMANCE_STORAGE_KEY, createCoachHomeTrace, createCoachPerformanceDiagnostics, createCoachStartupPhaseTiming, createCoachStartupTiming, createCoachTabTiming } from '../apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js'
 import { createMobileResourceCache } from '../apps/mobile-core/src/mobileResourceCache.js'
 import { readAllPages } from '../apps/mobile-core/src/coachAvailabilityData.js'
 import { buildCoachCalendarEvents } from '../apps/mobile-core/src/coachCalendarCore.js'
@@ -9,6 +9,26 @@ import { normalizeCoachInvite } from '../apps/mobile-core/src/coachPhase31ECore.
 import { buildCoachHomeOperationalSnapshot, countPendingCoachAvailability } from '../apps/mobile-core/src/coachPhase31GCore.js'
 import { createBoundedMobileFetch } from '../apps/mobile-core/src/mobileFetchCore.js'
 import { createCoachHomeAccessToken } from '../apps/mobile-core/src/coachHomeSession.js'
+
+test('Coach startup phase timings record offsets for the first attempt and preserve results and failures', async () => {
+  let now = 25
+  const samples = []
+  const observe = createCoachStartupPhaseTiming({ record: sample => samples.push(sample), now: () => now, start: 10, runId: 'startup-test' })
+  const session = await observe('savedSession', async () => {
+    now = 40
+    return { user: { id: 'sample-account' } }
+  })
+  assert.equal(session.user.id, 'sample-account')
+  await assert.rejects(observe('archive', async () => {
+    now = 750
+    throw new Error('unavailable')
+  }), /unavailable/)
+  assert.equal(await observe('archive', () => 'only the first call is recorded'), 'only the first call is recorded')
+  assert.deepEqual(samples, [
+    { name: 'startup.phase.savedSession', durationMs: 15, offsetMs: 15, runId: 'startup-test', status: 'success' },
+    { name: 'startup.phase.archive', durationMs: 710, offsetMs: 30, runId: 'startup-test', status: 'error' },
+  ])
+})
 
 test('overlapping Home reads share one session lookup and later requests check again', async () => {
   let checks = 0
