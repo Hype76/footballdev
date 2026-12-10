@@ -237,11 +237,13 @@ test('workspace denial survives restart and clears only after current live verif
  assert.equal(await make().isCoachWorkspaceDenied('coach', 'club-a'), false)
 })
 
-test('saved startup renders a preview only and defers external links until workspace verification', () => {
+test('saved startup can show cached Home and defers external links until workspace verification', () => {
  const source = readFileSync('apps/coach-mobile/App.js', 'utf8')
- const preview = source.slice(source.indexOf('  if (startupAuthorityPending) {'), source.indexOf('  const renderContentViewport ='))
+ const preview = source.slice(source.indexOf('  if (startupAuthorityPending && !hasUsableHome) {'), source.indexOf('  const renderContentViewport ='))
  assert.match(preview, /Checking access to your saved workspace/)
  assert.doesNotMatch(preview, /<CoachRoute|<CoachNavigation|<CoachQuickActions/)
+ assert.match(source, /Boolean\(activeContext && hasUsableHome && homeState\.hasSnapshot\)/)
+ assert.match(source, /isOfflineProfile: Boolean\(user\.isOfflineProfile \|\| contextAuthorityOffline \|\| startupAuthorityPending\)/)
  assert.match(source, /if \(!pendingCoachLink \|\| !contextReady \|\| startupAuthorityPending \|\| !contextAuthorityReadyRef.current\) return/)
  assert.match(source, /setReadyAuthorityGeneration\(generation => generation \+ 1\)/)
 })

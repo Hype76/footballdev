@@ -12,7 +12,7 @@ const home = functions.find(node => node.id?.name === 'CoachHome')
 const launchReady = home.body.body.find(node => node.declarations?.[0]?.id.name === 'launchReady')
 const readReadiness = new Function('state', `
   const { user, contextReady, contextOwnerUserId, startupAuthorityPending, verifyingSavedProfile,
-    activeContext, contextAuthorityOffline, workspaceChecked, isProfileLoading } = state
+    activeContext, contextAuthorityOffline, workspaceChecked, isProfileLoading, hasUsableHome = false, homeState = {} } = state
   ${source.slice(launchReady.start, launchReady.end)}
   return launchReady
 `)
@@ -23,6 +23,9 @@ assert.equal(readReadiness(state), true)
 assert.equal(readReadiness({ ...state, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, startupAuthorityPending: true }), false)
 assert.equal(readReadiness({ ...state, verifyingSavedProfile: true }), false)
+const savedHome = { ...state, hasUsableHome: true, homeState: { hasSnapshot: true }, startupAuthorityPending: true }
+assert.equal(readReadiness(savedHome), true)
+assert.equal(readReadiness({ ...savedHome, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true, workspaceChecked: true }), true)
 assert.equal(readReadiness({ ...state, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), true)
@@ -70,7 +73,10 @@ try {
   const reveal = page.getByTestId('coach-startup-reveal')
   await reveal.getByText('Checking connection…').waitFor()
   const logo = page.getByTestId('coach-startup-logo')
-  assert.match(await logo.evaluate(node => getComputedStyle(node).transform), /-984, -576/, 'Reduce Motion shows the finished mark')
+  await logo.waitFor({ state: 'visible' })
+  assert.equal(await logo.evaluate(node => getComputedStyle(node).opacity), '1')
+  assert.equal(await page.getByTestId('coach-startup-arcs').count(), 0, 'Reduce Motion shows only the finished mark')
+  assert.equal(await page.getByTestId('coach-startup-crest').count(), 0)
   await page.evaluate(() => {
     window.auth = { startupState: 'READY_SIGNED_IN', session: { user: { id: 'coach' } } }
     window.render()
@@ -109,14 +115,29 @@ try {
   await page.setContent('<div id="root"></div>')
   await page.evaluate(() => { window.auth = { startupState: 'BOOTING' } })
   await page.addScriptTag({ content: result.outputFiles[0].text })
-  await page.waitForFunction(() => {
-    const node = document.querySelector('[data-testid="coach-startup-logo"]')
-    return node && getComputedStyle(node).transform !== 'matrix(1, 0, 0, 1, -984, -576)'
-  }, undefined, { timeout: 1000 })
-  await page.waitForFunction(() => {
-    const node = document.querySelector('[data-testid="coach-startup-logo"]')
-    return node && getComputedStyle(node).transform === 'matrix(1, 0, 0, 1, -984, -576)'
-  }, undefined, { timeout: 3500 })
+  const crest = page.getByTestId('coach-startup-crest')
+  await crest.waitFor({ state: 'attached', timeout: 2000 })
+  const animation = await crest.evaluate(node => new Promise(resolve => {
+    const finale = document.querySelector('[data-testid="coach-startup-logo"]')
+    const transforms = new Set()
+    const fades = new Set()
+    const start = performance.now()
+    const sample = () => {
+      const style = getComputedStyle(node)
+      const opacity = Number(style.opacity)
+      if (opacity > 0 && opacity < 1) fades.add(style.opacity)
+      if (opacity > 0.05) transforms.add(style.transform)
+      if (Number(getComputedStyle(finale).opacity) === 1 || performance.now() - start > 3100) {
+        resolve({ poses: transforms.size, fades: fades.size, finalOpacity: getComputedStyle(finale).opacity })
+        return
+      }
+      requestAnimationFrame(sample)
+    }
+    sample()
+  }))
+  assert.ok(animation.poses > 8, 'The crest moves continuously through the reveal')
+  assert.ok(animation.fades > 8, 'The artwork fades through intermediate opacity values')
+  assert.equal(animation.finalOpacity, '1')
   assert.equal(await reveal.count(), 1, 'A completed animation holds the finished mark while startup continues')
   assert.deepEqual(errors, [])
   console.log('PASS: one cold-start reveal covers restored access, leaves immediately on readiness, and yields to sign-in, unlock and recovery.')

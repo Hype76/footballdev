@@ -30,6 +30,7 @@ import {getMobileIconName} from './apps/mobile-core/src/mobileIconSystem.js';
 import {MOBILE_SETTING_LOAD_STATES} from './apps/mobile-core/src/deviceSettingsCore.js';
 const CoachThemeContext=createContext(null),Application={},Constants={};
 const useMobileAuth=()=>({user:window.fixture.user||{id:'fixture'},refreshUserProfile:async()=>{}});
+const createCoachSavedPage=()=>undefined;
 const config={isProduction:true},inspectCoachOfflineState=async()=>({hasDocument:true}),canChooseTrainingAttendanceVisibility=()=>false;
 const coachSupabase={},getTrainingAttendanceVisibility=async()=>true,setTrainingAttendanceVisibility=async()=>true;
 const teamLeagueScopeKey=()=>'',coachTeamLeagueScope=()=>({}),isMobileRouteAllowed=()=>false,resolveCoachRoute=()=>false;

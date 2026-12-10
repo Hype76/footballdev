@@ -21,6 +21,10 @@ const entry = `
   globalThis.kitLoadCalls = 0;
   globalThis.failNextSave = false;
   globalThis.failLoad = false;
+  const createSavedPage = () => ({
+    read: async () => globalThis.savedKitPage ? { value: globalThis.savedKitPage } : null,
+    save: async value => { globalThis.savedKitPage = value },
+  });
   const baseUser = {id:'user-a',clubId:'club-a',activeTeamId:'team-a',role:'head_manager',roleRank:70,hasActivePlanAccess:true,planKey:'matchday'};
   function App() {
     const [mode, setMode] = React.useState('light');
@@ -35,7 +39,7 @@ const entry = `
     return <div data-mode={mode} data-rank={rank} data-role={access.role} data-plan={access.planKey}>
       <View style={{backgroundColor:theme.tokens.background,minHeight:'100%',padding:16}}>
         <View style={{alignSelf:'center',maxWidth:720,width:'100%'}}>
-          <CoachTeamKitSettings key={instance} palette={theme.tokens} user={{...baseUser,...access,roleRank:rank}} />
+          <CoachTeamKitSettings key={instance} createSavedPage={globalThis.testSavedKits ? createSavedPage : undefined} palette={theme.tokens} user={{...baseUser,...access,roleRank:rank}} />
         </View>
       </View>
     </div>;
@@ -58,6 +62,7 @@ const dataMock = `
   export async function saveCoachTeamKits(user, values){
     globalThis.kitSaveCalls += 1;
     await new Promise(resolve => setTimeout(resolve, 60));
+    if(globalThis.denyKitSave) throw Object.assign(new Error('Kit access changed.'), { status: 403 });
     if(globalThis.failNextSave){ globalThis.failNextSave=false; throw new Error('Save failed. Try again.'); }
     globalThis.kitTeam = normalizeTeamKits({home_kit_colour:values.home.colour,away_kit_colour:values.away.colour});
     return globalThis.kitTeam;
@@ -232,6 +237,17 @@ try {
       await page.screenshot({ path: `${output}/${mode}-${width}.png`, fullPage: true })
     }
   }
+  await page.evaluate(() => {
+    globalThis.testSavedKits = true
+    globalThis.denyKitSave = true
+    window.remount()
+  })
+  await page.waitForFunction(() => globalThis.savedKitPage?.team)
+  await page.getByRole('button', { name: 'Save kit colours' }).click()
+  await page.getByText('Kit access changed.').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Save kit colours' }).count(), 0)
+  assert.equal(await page.getByLabel('Home kit hex colour').isEditable(), false)
+  assert.equal(await page.evaluate(() => globalThis.savedKitPage), null)
   assert.deepEqual(errors, [])
   console.log('PASS: rendered Coach team kit settings supports continuous colour selection, save retry, double-tap protection, read-only roles, and 320/390px light/dark layouts.')
 } finally {

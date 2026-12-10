@@ -6,7 +6,7 @@ import { CoachCalendarSync } from './CoachCalendarSync'
 import { openVenueDirections } from '../../mobile-core/src/venueDirections'
 import { canEditCoachFixture, canRemoveCoachCancelledFixture } from '../../mobile-core/src/coachFixtureEditCore'
 import { removeCoachCancelledFixture } from '../../mobile-core/src/coachMatchDayData'
-import { formatUkDate } from '../../../src/lib/date-format.js'
+import { formatUkDate, formatUkDateTime } from '../../../src/lib/date-format.js'
 import { VenueMapPreview } from '../../mobile-core/src/VenueMapPreview'
 import { PinnedEventNotes } from '../../mobile-core/src/PinnedEventNotes'
 import { BrandLoader } from '../../mobile-core/src/BrandLoader'
@@ -260,22 +260,26 @@ function DomainHeader({ copy, styles, title }) {
   return <View style={styles.stack}><Text accessibilityRole="header" style={styles.title}>{title}</Text><Text style={styles.body}>{copy}</Text></View>
 }
 
-function DomainState({ error, loading, onRetry, stale, styles }) {
+function DomainState({ error, loading, onRetry, savedAt, stale, styles }) {
   const confirmedStale = useConfirmedConnectionIssue(stale)
   const visibleError = useConfirmedConnectionMessage(error)
   if (loading) return <View style={styles.card}><BrandLoader /><Text style={styles.body}>Loading...</Text></View>
   if (error && !visibleError) return <View style={styles.card}><BrandLoader /><Text style={styles.body}>Checking for the latest information...</Text></View>
   if (visibleError) return <View style={styles.warning}><Text style={styles.danger}>{visibleError}</Text>{onRetry ? <Button label="Try again" onPress={onRetry} secondary styles={styles} /> : null}</View>
-  if (confirmedStale) return <View style={styles.warning}><Text style={styles.cardTitle}>You are offline</Text><Text style={styles.body}>Showing saved information. Connect before making changes.</Text></View>
+  if (confirmedStale) return <View style={styles.warning}><Text style={styles.cardTitle}>You are offline</Text><Text style={styles.body}>Showing saved information. Connect before making changes.</Text>{savedAt ? <Text style={styles.meta}>Last saved {formatUkDateTime(savedAt)}</Text> : null}</View>
   return null
 }
 
-async function resolveWithOffline(network, offline, applyOffline) {
+async function resolveWithOffline(network, offline, applyOffline, keepSaved = result => Boolean(result?.error && !operationalAccessDenied(result.error))) {
   const first = await Promise.race([
     network.then(result => ({ result })),
     offline.then(cached => ({ cached })),
   ])
-  if ('result' in first) return { result: first.result, cached: null }
+  if ('result' in first) {
+    const cached = keepSaved(first.result) ? await offline : null
+    if (cached) applyOffline(cached)
+    return { result: first.result, cached }
+  }
   applyOffline(first.cached)
   return { result: await network, cached: first.cached }
 }
@@ -285,7 +289,7 @@ function operationalAuthorityScope(user, context) {
 }
 
 function operationalAccessDenied(error) {
-  return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
+  return error?.code === '42501' || [401, 403].includes(Number(error?.status || error?.statusCode)) || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
 async function loadCoachOfflineDetail({ user, context, resourceKey, resourceCacheKey, load, validate, readSaved, deniedValue = null, isCurrent, allowOffline = true, onCurrent, onOffline, onDenied, onSaveError }) {
@@ -381,6 +385,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
     () => deriveTeamNotificationDisplayName(user.activeTeamName || context?.teamName || ''),
   )
   const hasCalendarSnapshot = useRef(false)
+  const [savedAt, setSavedAt] = useState('')
   const calendarDenied = useRef(false)
   const calendarLoadSequence = useRef(0)
   const canRefreshCalendar = useRef(false)
@@ -423,6 +428,33 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
     }
     else setLoading(!hasCalendarSnapshot.current)
     setStale(true)
+    let savedRequest
+    const readSavedCalendar = () => {
+      savedRequest ||= calendarDenied.current
+        ? Promise.resolve(null)
+        : readCoachOfflineResources(user.id, context, ['calendar', 'calendarPlayers', 'calendarResourceOptions']).catch(() => null)
+      return savedRequest
+    }
+    const applySavedCalendar = saved => {
+      if (!isCurrent()) return
+      if (Array.isArray(saved?.resources?.calendar)) {
+        hasCalendarSnapshot.current = true
+        setEvents(saved.resources.calendar)
+        setTabDataStatus('saved')
+        setSavedAt(saved.savedAt || '')
+        setPlayers(Array.isArray(saved.resources.calendarPlayers) ? saved.resources.calendarPlayers : [])
+        setResources(Array.isArray(saved.resources.calendarResourceOptions) ? saved.resources.calendarResourceOptions : [])
+        setLoading(false)
+      }
+    }
+    const cache = hasCalendarSnapshot.current ? Promise.resolve(null) : readSavedCalendar()
+    if (user.isOfflineProfile) {
+      applySavedCalendar(await cache)
+      if (!isCurrent()) return
+      if (!hasCalendarSnapshot.current) setError('Calendar has not been saved on this phone yet.')
+      setLoading(false)
+      return
+    }
     const options = { force: !reuseFresh || calendarDenied.current }
     const optionalResults = Promise.allSettled([
       user.activeTeamId ? readMobileResource(user, 'coach:players', () => getCoachPlayerList(user), options) : Promise.resolve([]),
@@ -432,24 +464,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
       ? Promise.resolve({ value: recent })
       : readMobileResource(user, 'coach:calendar', () => getCoachCalendarResources(user), { force: true })
         .then(value => ({ value }), error => ({ error }))
-    let savedRequest
-    const readSavedCalendar = () => {
-      savedRequest ||= calendarDenied.current
-        ? Promise.resolve(null)
-        : readCoachOfflineResources(user.id, context, ['calendar', 'calendarPlayers', 'calendarResourceOptions']).catch(() => null)
-      return savedRequest
-    }
-    const { result, cached } = await resolveWithOffline(network, hasCalendarSnapshot.current ? Promise.resolve(null) : readSavedCalendar(), saved => {
-      if (!isCurrent()) return
-      if (Array.isArray(saved?.resources?.calendar)) {
-        hasCalendarSnapshot.current = true
-        setEvents(saved.resources.calendar)
-        setTabDataStatus('saved')
-        setPlayers(Array.isArray(saved.resources.calendarPlayers) ? saved.resources.calendarPlayers : [])
-        setResources(Array.isArray(saved.resources.calendarResourceOptions) ? saved.resources.calendarResourceOptions : [])
-        setLoading(false)
-      }
-    })
+    const { result, cached } = await resolveWithOffline(network, cache, applySavedCalendar)
     if (!isCurrent()) return
     try {
       if (result.error) throw result.error
@@ -483,11 +498,15 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
       if (!isCurrent()) return
       if (operationalAccessDenied(loadError)) {
         calendarDenied.current = true
+        invalidateMobileResource(user, 'coach:calendar')
+        void saveCoachOfflineResources(user.id, context, { calendar: null, calendarPlayers: null, calendarResourceOptions: null }).catch(() => {})
         resourceRequest.current += 1
         hasCalendarSnapshot.current = false; setEvents([]); setPlayers([]); setResources([]); setSelected(null); setForm(null); setResourceEditor(null); setStale(true)
       }
-      setTabDataStatus('error')
-      setError(message(loadError, 'Calendar could not be loaded.'))
+      if (!hasCalendarSnapshot.current) {
+        setTabDataStatus('error')
+        setError(message(loadError, 'Calendar could not be loaded.'))
+      }
     } finally {
       if (isCurrent()) setLoading(false)
     }
@@ -902,7 +921,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
           </View>
         ) : null}
       </View></> : null}
-      <DomainState error={error} loading={loading} onRetry={load} stale={stale} styles={styles} />
+      <DomainState error={error} loading={loading} savedAt={savedAt} onRetry={load} stale={stale} styles={styles} />
       {cacheWarning ? <Text style={styles.warningText}>{cacheWarning}</Text> : null}
       {calendarTarget && handledTarget.current !== calendarTarget && !loading && !stale ? <Text accessibilityRole="alert" style={styles.warningText}>This event is no longer available in this Calendar. Refresh the Calendar to check again.</Text> : null}
       {saveConfirmation ? <View style={styles.card}><Text style={styles.cardTitle}>{saveConfirmation}</Text></View> : null}
@@ -1063,6 +1082,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const [stale, setStale] = useState(false)
   const [contactBusy, setContactBusy] = useState('')
   const hasPlayersSnapshot = useRef(false)
+  const [savedAt, setSavedAt] = useState('')
   const playersDenied = useRef(false)
   const playersLoadSequence = useRef(0)
   const contactRequest = useRef(false)
@@ -1158,18 +1178,26 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     const request = ++playersLoadSequence.current
     const isCurrent = () => request === playersLoadSequence.current
     const recent = reuseFresh && !playersDenied.current ? peekMobileResource(user, 'coach:players') : undefined
-    if (recent !== undefined) { hasPlayersSnapshot.current = true; setPlayers(recent); setStale(false); setLoading(false); setError(''); setTabDataStatus('cached'); return }
+    if (recent !== undefined && !user.isOfflineProfile) { hasPlayersSnapshot.current = true; setPlayers(recent); setStale(false); setLoading(false); setError(''); setTabDataStatus('cached'); return }
     setError(''); setCacheWarning(''); setLoading(!hasPlayersSnapshot.current); setStale(true)
+    const offline = hasPlayersSnapshot.current || playersDenied.current ? Promise.resolve(null) : readCoachOfflineResources(user.id, context, ['players']).catch(() => null)
+    const applySavedPlayers = cached => {
+      if (!isCurrent()) return
+      if (Array.isArray(cached?.resources?.players)) {
+        hasPlayersSnapshot.current = true; setPlayers(cached.resources.players); setLoading(false); setTabDataStatus('saved'); setSavedAt(cached.savedAt || '')
+      }
+    }
+    if (user.isOfflineProfile) {
+      applySavedPlayers(await offline)
+      if (!isCurrent()) return
+      if (!hasPlayersSnapshot.current) setError('Players have not been saved on this phone yet.')
+      setLoading(false)
+      return
+    }
     let playerSource = 'network'
     const network = readMobileResource(user, 'coach:players', () => getCoachPlayerList(user), { force: !reuseFresh || playersDenied.current, onSource: source => { playerSource = source } })
       .then(value => ({ value }), error => ({ error }))
-    const offline = hasPlayersSnapshot.current || playersDenied.current ? Promise.resolve(null) : readCoachOfflineResources(user.id, context, ['players']).catch(() => null)
-    const { result } = await resolveWithOffline(network, offline, cached => {
-      if (!isCurrent()) return
-      if (Array.isArray(cached?.resources?.players)) {
-        hasPlayersSnapshot.current = true; setPlayers(cached.resources.players); setLoading(false); setTabDataStatus('saved')
-      }
-    })
+    const { result } = await resolveWithOffline(network, offline, applySavedPlayers)
     if (!isCurrent()) return
     try {
       if (result.error) throw result.error
@@ -1182,11 +1210,15 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       if (!isCurrent()) return
       if (operationalAccessDenied(loadError)) {
         playersDenied.current = true
+        invalidateMobileResource(user, 'coach:players')
+        void saveCoachOfflineResources(user.id, context, { players: null }).catch(() => {})
         playerRequest.current += 1
         hasPlayersSnapshot.current = false; setPlayers([]); setFocusedPlayer(null); setDetail(null); setForm(null); setStale(true)
       }
-      setTabDataStatus('error')
-      setError(message(loadError, 'Players could not be loaded.'))
+      if (!hasPlayersSnapshot.current) {
+        setTabDataStatus('error')
+        setError(message(loadError, 'Players could not be loaded.'))
+      }
     } finally { if (isCurrent()) setLoading(false) }
   }, [context, user])
   useEffect(() => { void load({ reuseFresh: true }) }, [load])
@@ -1347,7 +1379,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       {focusedPlayer && !form ? <Pressable accessibilityLabel="Back to Players" accessibilityRole="button" onPress={closePlayer} style={[styles.profileAction, { alignSelf: 'flex-start' }]}><MaterialIcons color={palette.accentText} name="arrow-back" size={20} /><Text style={styles.profileActionText}>Players</Text></Pressable> : null}
       {form ? <Button disabled={saving} label={detail ? 'Back to player profile' : 'Back to Players'} onPress={cancelForm} secondary styles={styles} /> : null}
       <DomainHeader copy={focusedPlayer ? "Player information, contacts and development history." : "Your squad and trial players."} styles={styles} title={focusedPlayer ? "Player profile" : "Players"} />
-      <DomainState error={error} loading={!focusedPlayer && loading} onRetry={focusedPlayer ? () => openPlayer(focusedPlayer) : load} stale={stale || detailStale} styles={styles} />
+      <DomainState error={error} loading={!focusedPlayer && loading} savedAt={savedAt} onRetry={focusedPlayer ? () => openPlayer(focusedPlayer) : load} stale={stale || detailStale} styles={styles} />
       {cacheWarning ? <Text style={styles.warningText}>{cacheWarning}</Text> : null}
       {!focusedPlayer && !form ? <>
       <Field label="Search Players" onChangeText={setQuery} styles={styles} value={query} />
@@ -1565,6 +1597,7 @@ function CoachSessionsScoped({ context, onNavigate, onQuickActionHandled, palett
   const [trainingForm, setTrainingForm] = useState(null)
   const [trainingNotice, setTrainingNotice] = useState('')
   const hasSessionsSnapshot = useRef(false)
+  const [savedAt, setSavedAt] = useState('')
   const sessionsDenied = useRef(false)
   const sessionsLoadSequence = useRef(0)
   const sessionDetailSequence = useRef(0)
@@ -1586,14 +1619,13 @@ function CoachSessionsScoped({ context, onNavigate, onQuickActionHandled, palett
     const request = ++sessionsLoadSequence.current
     const isCurrent = () => request === sessionsLoadSequence.current
     setError(''); setCacheWarning(''); setLoading(!hasSessionsSnapshot.current); setStale(true)
-    const saveOfflineCopy = createCoachOfflineResourceSaver(user, context)
-    const network = Promise.allSettled([
-      withMobileAsyncTimeout(() => readMobileResource(user, 'coach:sessions', () => getCoachSessionList(user), { force: !reuseFresh || sessionsDenied.current })),
-      withMobileAsyncTimeout(() => readMobileResource(user, 'coach:players', () => getCoachPlayerList(user), { force: !reuseFresh || sessionsDenied.current })),
-      withMobileAsyncTimeout(() => readMobileResource(user, 'coach:calendar', () => getCoachCalendarResources(user), { force: !reuseFresh || sessionsDenied.current })),
-    ])
-    const offline = sessionsDenied.current ? Promise.resolve(null) : readCoachOfflineResources(user.id, context).catch(() => null)
-    const { result, cached } = await resolveWithOffline(network, hasSessionsSnapshot.current ? Promise.resolve(null) : offline, saved => {
+    let savedRequest
+    const readSavedSessions = () => {
+      savedRequest ||= sessionsDenied.current ? Promise.resolve(null)
+        : readCoachOfflineResources(user.id, context, ['sessions', 'sessionPlayers', 'trainingEvents', 'trainingLocations']).catch(() => null)
+      return savedRequest
+    }
+    const applySavedSessions = saved => {
       if (!isCurrent()) return
       if (Array.isArray(saved?.resources?.sessions)) {
         hasSessionsSnapshot.current = true
@@ -1601,11 +1633,27 @@ function CoachSessionsScoped({ context, onNavigate, onQuickActionHandled, palett
         setPlayers(Array.isArray(saved.resources.sessionPlayers) ? saved.resources.sessionPlayers : [])
         setTrainingEvents(Array.isArray(saved.resources.trainingEvents) ? saved.resources.trainingEvents : [])
         setTrainingLocations(Array.isArray(saved.resources.trainingLocations) ? saved.resources.trainingLocations : [])
+        setSavedAt(saved.savedAt || '')
         setLoading(false)
       }
-    })
+    }
+    const cache = hasSessionsSnapshot.current ? Promise.resolve(null) : readSavedSessions()
+    if (user.isOfflineProfile) {
+      applySavedSessions(await cache)
+      if (!isCurrent()) return
+      if (!hasSessionsSnapshot.current) setError('Sessions have not been saved on this phone yet.')
+      setLoading(false)
+      return
+    }
+    const saveOfflineCopy = createCoachOfflineResourceSaver(user, context)
+    const network = Promise.allSettled([
+      withMobileAsyncTimeout(() => readMobileResource(user, 'coach:sessions', () => getCoachSessionList(user), { force: !reuseFresh || sessionsDenied.current })),
+      withMobileAsyncTimeout(() => readMobileResource(user, 'coach:players', () => getCoachPlayerList(user), { force: !reuseFresh || sessionsDenied.current })),
+      withMobileAsyncTimeout(() => readMobileResource(user, 'coach:calendar', () => getCoachCalendarResources(user), { force: !reuseFresh || sessionsDenied.current })),
+    ])
+    const { result, cached } = await resolveWithOffline(network, cache, applySavedSessions,
+      ([sessions]) => sessions.status === 'rejected' && !operationalAccessDenied(sessions.reason))
     if (!isCurrent()) return
-    const hasCachedSessions = Array.isArray(cached?.resources?.sessions)
     try {
       const [sessionResult, playerResult, calendarResult] = result
       if (sessionResult.status === 'rejected') throw sessionResult.reason
@@ -1615,7 +1663,7 @@ function CoachSessionsScoped({ context, onNavigate, onQuickActionHandled, palett
       setSessions(rows); setLoading(false)
       const dependenciesStale = playerResult.status === 'rejected' || calendarResult.status === 'rejected'
       if (dependenciesStale) setError('Some Session information could not be refreshed. Try again before making changes.')
-      const fallback = dependenciesStale ? cached || await offline : cached
+      const fallback = dependenciesStale ? cached || await readSavedSessions() : cached
       if (!isCurrent()) return
       const playerRows = playerResult.status === 'fulfilled'
         ? playerResult.value
@@ -1639,13 +1687,15 @@ function CoachSessionsScoped({ context, onNavigate, onQuickActionHandled, palett
       const accessDenied = operationalAccessDenied(loadError)
       if (accessDenied) {
         sessionsDenied.current = true
+        invalidateMobileResource(user, 'coach:sessions')
+        void saveCoachOfflineResources(user.id, context, { sessions: null, sessionPlayers: null, trainingEvents: null, trainingLocations: null }).catch(() => {})
         sessionDetailSequence.current += 1
         hasSessionsSnapshot.current = false
         setSessions([]); setPlayers([]); setTrainingEvents([]); setTrainingLocations([]); setDetail(null); setForm(null); setTrainingForm(null); setStale(true)
       }
       setError(accessDenied
         ? 'Your current access does not allow these Sessions to be loaded. Refresh your workspace or contact a club administrator.'
-        : message(loadError, hasCachedSessions ? 'Sessions could not be refreshed. Showing saved information.' : 'Sessions could not be loaded.'))
+        : hasSessionsSnapshot.current ? '' : message(loadError, 'Sessions could not be loaded.'))
     } finally { if (isCurrent()) setLoading(false) }
   }, [context, user])
   useEffect(() => { void load({ reuseFresh: true }) }, [load])
@@ -1732,7 +1782,7 @@ function CoachSessionsScoped({ context, onNavigate, onQuickActionHandled, palett
   return (
     <View style={styles.stack}>
       <DomainHeader copy="Training, attendance and player assessments." styles={styles} title="Sessions" />
-      <DomainState error={error} loading={loading} onRetry={load} stale={stale || detailStale} styles={styles} />
+      <DomainState error={error} loading={loading} savedAt={savedAt} onRetry={load} stale={stale || detailStale} styles={styles} />
       {cacheWarning && !error ? <View accessibilityLiveRegion="polite" style={styles.profileSection}><View style={styles.row}><MaterialIcons name="cloud-off" size={20} color={palette.warning} /><Text style={[styles.body, { flex: 1 }]}>{cacheWarning}</Text></View><Pressable accessibilityRole="button" accessibilityState={{ disabled: loading }} disabled={loading} onPress={() => load()} style={styles.profileAction}><MaterialIcons name="refresh" size={20} color={palette.accentText} /><Text style={styles.profileActionText}>Try saving offline again</Text></Pressable></View> : null}
       {trainingNotice ? <View style={styles.profileSection}><Text style={styles.cardTitle}>{trainingNotice}</Text></View> : null}
       {policy.canCreate && !trainingForm && !form ? <Pressable accessibilityRole="button" accessibilityLabel="Create training session" onPress={() => { setDetail(null); setTrainingForm(createTrainingForm()) }} style={[styles.profileAction, { alignSelf: 'flex-start' }]}><MaterialIcons name="add" size={23} color={palette.accentText} /><Text style={styles.profileActionText}>Create training session</Text></Pressable> : null}

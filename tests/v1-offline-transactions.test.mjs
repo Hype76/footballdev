@@ -4,9 +4,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { xchacha20poly1305 } from '../apps/parent-mobile/node_modules/@noble/ciphers/chacha.js'
 import { bytesToUtf8, utf8ToBytes } from '../apps/parent-mobile/node_modules/@noble/ciphers/utils.js'
+import { withMobileAsyncTimeout } from '../apps/mobile-core/src/http.js'
 import { createEncryptedOfflineStore } from '../apps/mobile-core/src/offlineStorageCore.js'
 import { createCoachFileStorage } from '../apps/mobile-core/src/coachFileStorage.js'
 import { createCoachVersionedOfflineStore } from '../apps/mobile-core/src/coachVersionedOfflineStore.js'
+import { createCoachPageSnapshots } from '../apps/coach-mobile/src/coachPageSnapshots.js'
 import { createCoachFormationDraftStore } from '../apps/coach-mobile/src/coachFormationDraftStore.js'
 import { mergeFormationPendingSaves } from '../apps/coach-mobile/src/coachFormationSaveQueueCore.js'
 import { formationContentKey, updateFormationLocalDraft } from '../apps/mobile-core/src/coachFormationDraftCore.js'
@@ -26,9 +28,9 @@ function fixture(role, options = {}) {
   const values = new Map(), keys = new Map()
   const storage = { fail: false, async getItem(key) { return values.get(key) ?? null }, async removeItem(key) { values.delete(key) }, async setItem(key,value) { if (this.fail) throw new Error('synthetic_write_failure'); values.set(key,value) }, async getAllKeys() { return [...values.keys()] } }
   const keyStore = { async getItemAsync(key) { return keys.get(key) ?? null }, async setItemAsync(key,value) {keys.set(key,value)}, async deleteItemAsync(key) {keys.delete(key)} }
-  const dependencies = { ...coach, ...parent, ...links, applyParentNotificationAction, createEncryptedOfflineStore, createCoachFileStorage, createCoachVersionedOfflineStore, createCoachRecoveryNotice, getScopedTeamBranding,
+  const dependencies = { ...coach, ...parent, ...links, applyParentNotificationAction, createEncryptedOfflineStore, createCoachFileStorage, createCoachVersionedOfflineStore, createCoachRecoveryNotice, createCoachPageSnapshots, getScopedTeamBranding,
     createCoachFormationDraftStore, mergeFormationPendingSaves, formationContentKey, updateFormationLocalDraft,
-    withCoachOfflineStorageLock, activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount, getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES,
+    withMobileAsyncTimeout, withCoachOfflineStorageLock, activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount, getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES,
     AsyncStorage: storage, SecureStore:keyStore, Crypto:{randomUUID, CryptoDigestAlgorithm:{SHA256:'SHA256'}, digestStringAsync:async (_, value)=>createHash('sha256').update(value).digest('hex'), getRandomBytesAsync:async (n)=>new Uint8Array(randomBytes(n))}, xchacha20poly1305,bytesToUtf8,utf8ToBytes,
     requireOptionalNativeModule:()=>null, observeCoachStartupPhase:(_stage, operation)=>operation(),
     getMobileRuntimeConfig:()=>({isUsable:true,isProduction:false,supabaseUrl:`https://${projectRef}.supabase.co`}),

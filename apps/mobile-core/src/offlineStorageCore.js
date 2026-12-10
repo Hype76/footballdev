@@ -151,7 +151,8 @@ function parsePointer(rawValue) {
     && (!pointer.previous || GENERATIONS.includes(pointer.previous))
     && pointer.active !== pointer.previous
   return valid
-    ? { active: pointer.active, previous: pointer.previous || '', valid: true }
+    ? { active: pointer.active, previous: pointer.previous || '', valid: true,
+      revision: typeof pointer.revision === 'string' && /^[A-Za-z0-9+/]{32}$/.test(pointer.revision) ? pointer.revision : '' }
     : { active: '', previous: '', valid: false }
 }
 
@@ -176,6 +177,7 @@ export function createEncryptedOfflineStore({
   operationTimeoutMs = 8000,
   namespaceSuffix = '',
   preserveOnFailure = false,
+  trackRevision = false,
   yieldDuringLargeWork,
 }) {
   if (namespaceSuffix && (!['coach', 'parent'].includes(appRole) || !new RegExp(`^${appRole}2\\.[A-Za-z0-9_-]{1,180}$`).test(namespaceSuffix))) throw offlineError('offline_storage_namespace_invalid')
@@ -307,7 +309,7 @@ export function createEncryptedOfflineStore({
     }
   }
 
-  async function readInternal(userScope, transaction) {
+  async function readInternal(userScope, transaction, { qualifyRevision = true } = {}) {
     const scope = normalize(userScope)
     if (!scope) return { document: null, status: 'missing' }
     const pointer = parsePointer(await transaction.wait('pointer_read', () => storage.getItem(pointerName)))
@@ -323,7 +325,15 @@ export function createEncryptedOfflineStore({
     }
 
     const active = await readGeneration(pointer.active, key, scope, transaction)
-    if (active.valid) return active
+    if (active.valid) {
+      if (trackRevision && qualifyRevision && !pointer.previous && !pointer.revision) {
+        const revision = bytesToBase64(await transaction.wait('crypto_random', () => cryptoProvider.randomBytes(MOBILE_OFFLINE_NONCE_BYTES)))
+        await transaction.wait('pointer_write', () => storage.setItem(pointerName, JSON.stringify({
+          active: pointer.active, previous: '', schemaVersion: MOBILE_OFFLINE_STORAGE_SCHEMA_VERSION, revision,
+        })), true)
+      }
+      return active
+    }
     if (active.status === 'scope_mismatch') {
       if (!preserveOnFailure) await clearCiphertext(transaction)
       return active
@@ -411,13 +421,14 @@ export function createEncryptedOfflineStore({
       previous: pointer.active || '',
       schemaVersion: MOBILE_OFFLINE_STORAGE_SCHEMA_VERSION,
     })), true)
-    const activated = await readInternal(scope, transaction)
+    const activated = await readInternal(scope, transaction, { qualifyRevision: false })
     if (!activated.document) throw offlineError('offline_storage_readback_failed')
     checkScope(userScope, epoch)
     await transaction.wait('pointer_write', () => storage.setItem(pointerName, JSON.stringify({
       active: target,
       previous: '',
       schemaVersion: MOBILE_OFFLINE_STORAGE_SCHEMA_VERSION,
+      ...(trackRevision ? { revision: bytesToBase64(nonce) } : {}),
     })), true)
     if (pointer.active) {
       await transaction.wait('generation_remove', () => storage.removeItem(generationName(pointer.active)), true)
@@ -442,6 +453,14 @@ export function createEncryptedOfflineStore({
       const epoch = scopeState().epoch
       checkScope(userScope, epoch)
       return () => checkScope(userScope, epoch)
+    },
+    async readCommittedRevision(userScope) {
+      if (!trackRevision) return null
+      const epoch = scopeState().epoch
+      checkScope(userScope, epoch)
+      const pointer = parsePointer(await storage.getItem(pointerName))
+      checkScope(userScope, epoch)
+      return pointer.valid && !pointer.previous ? pointer.revision || null : null
     },
     activate(userScope) {
       const state = scopeState()

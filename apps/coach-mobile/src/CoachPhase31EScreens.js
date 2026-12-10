@@ -85,7 +85,7 @@ import {
 } from '../../mobile-core/src/coachPhase31ECore'
 import { getMobileRuntimeConfig } from '../../mobile-core/src/config'
 import { getCoachPlayerList } from '../../mobile-core/src/coachPlayersData'
-import { isTransientConnectionMessage, useConfirmedConnectionIssue, useConfirmedConnectionMessage } from '../../mobile-core/src/useConfirmedConnectionIssue'
+import { useConfirmedConnectionIssue, useConfirmedConnectionMessage } from '../../mobile-core/src/useConfirmedConnectionIssue'
 import { createCoachOfflineResourceSaver, peekCoachOfflineResource, readCoachDevelopmentDrafts, readCoachOfflineResources, saveCoachOfflineResources } from './offline'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
 import { useAttendanceOutbox, useAttendanceUiGuard } from '../../mobile-core/src/useAttendanceOutbox'
@@ -261,12 +261,12 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
   })), [dataScope])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(!data)
-  const [refreshing, setRefreshing] = useState(false)
   const [notice, setNotice] = useState('')
   const [offlineWarning, setOfflineWarning] = useState({ scope: '', message: '' })
   const [stale, setStale] = useState(Boolean(data))
+  const [savedAt, setSavedAt] = useState('')
   const [invitesRefreshing, setInvitesRefreshing] = useState(false)
-  const activity = useMobileActivity(loading || (domain !== 'invites' && refreshing))
+  const activity = useMobileActivity(loading)
   useMobileOffline(stale)
   const dataRef = useRef(null)
   dataRef.current = data
@@ -314,7 +314,6 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
       setData(recent); setStale(user.isOfflineProfile || fresh === undefined || domain === 'invites'); setLoading(false); setError('')
       if (domain !== 'invites' && fresh !== undefined && !user.isOfflineProfile) return
     }
-    setRefreshing(true)
     if (!silent) {
       setLoading(recent === undefined && !dataRef.current)
       setError('')
@@ -323,7 +322,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
     let hasCachedValue = false
     let onlinePublished = false
     const hadVisibleData = Boolean(dataRef.current || recent !== undefined)
-    const restoreSaved = (deniedAtStart ? Promise.resolve(null) : readCoachOfflineResources(user.id, context)).catch(() => null).then(cached => {
+    const restoreSaved = (deniedAtStart ? Promise.resolve(null) : readCoachOfflineResources(user.id, context, [`phase31e:${domain}`])).catch(() => null).then(cached => {
       if (!current()) return
       const savedValue = cached?.resources?.[`phase31e:${domain}`]
       const cachedValue = domain === 'invites' ? restoreCoachAvailabilitySnapshot(savedValue) : savedValue
@@ -333,6 +332,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
       if (hasCachedValue && !onlinePublished && !hadVisibleData) {
         // Restore Training even if the independent Match read finished first.
         setData(previous => previous ? { ...cachedValue, ...previous } : cachedValue)
+        setSavedAt(cached.resourceMetadata?.[`phase31e:${domain}`]?.savedAt || cached.savedAt || '')
         setStale(true)
         setLoading(false)
         setError('')
@@ -343,7 +343,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
     else await Promise.resolve()
     if (!current()) return false
     if (user.isOfflineProfile) {
-      setStale(true); setLoading(false); setRefreshing(false)
+      setStale(true); setLoading(false)
       if (!hasCachedValue && !hadVisibleData) setError('This section has not been saved on this phone yet. Connect to load it; Coach saves information automatically.')
       return
     }
@@ -437,16 +437,11 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
       if (domain === 'chat') setData(previous => previous?.parentLoading ? { ...previous, parentLoading: false } : previous)
       if (onlinePublished || dataRef.current || recent !== undefined || hasCachedValue) {
         setStale(true)
-        if (!silent) {
-          const message = getCoachFriendlyError(loadError, `${TITLES[domain]} could not be refreshed. Showing saved information.`)
-          if (domain !== 'invites' || !isTransientConnectionMessage(message)) setNotice(message)
-        }
       }
       if (!silent && !onlinePublished && !hasCachedValue && recent === undefined && !dataRef.current) setError(getCoachFriendlyError(loadError, `${TITLES[domain]} could not be loaded.`))
       return false
     } finally {
       acceptingMatches = false
-      if (current()) setRefreshing(false)
       if (current() && domain === 'invites') setInvitesRefreshing(false)
       if (current() && !silent) setLoading(false)
     }
@@ -501,6 +496,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
           ? <Text accessibilityLiveRegion="polite" style={styles.danger}>{notice}</Text>
           : <MobileFailureNotice message={notice} scopeKey={dataScope} onRetry={() => load({ silent: true })} /> : null}
       </>}
+      {confirmedStale && data && savedAt ? <Text style={styles.status}>Last saved {formatUkDateTime(savedAt)}</Text> : null}
       {loading ? <MobileLoadingStatus message={`Loading ${TITLES[domain]}`} /> : null}
       {!activity && !loading && error && !visibleError ? <MobileLoadingStatus message="Checking for the latest information" /> : null}
       {activity && domain !== 'invites' ? <MobileFailureNotice message={error} scopeKey={dataScope} onRetry={load} /> : !activity && visibleError ? <View style={domain === 'invites' ? styles.stack : styles.panel}><Text accessibilityLiveRegion="assertive" style={styles.danger}>{visibleError}</Text><Button label="Try again" onPress={load} styles={styles} /></View> : null}
@@ -879,7 +875,7 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
     ...(linkedRoom && !deniedRoomIds.includes(linkedRoom.id) ? [linkedRoom] : []),
   ], [roomSections, closedRooms, linkedRoom, deniedRoomIds])
   const readSavedClosedRooms = useCallback(async () => {
-    const saved = await readCoachOfflineResources(user.id, context)
+    const saved = await readCoachOfflineResources(user.id, context, ['phase31e:chat-closed', 'phase31e:chat'])
     const resources = saved?.resources
     return resources?.['phase31e:chat-closed'] ?? resources?.['phase31e:chat']?.parent?.filter(room => room.status === 'closed') ?? []
   }, [context, user.id])
@@ -964,11 +960,12 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
     activeRoomIdRef.current = nextRoom.id
     setNotice('Loading current room history...')
     let livePublished = false, denied = false
-    const restoreSaved = readCoachOfflineResources(user.id, context).then(cached => {
+    const restoreSaved = readCoachOfflineResources(user.id, context, [offlineKey]).then(cached => {
       if (!isCurrent() || livePublished || denied) return false
       const saved = cached?.resources?.[offlineKey]
       if (!Array.isArray(saved)) return false
-      setMessages(saved); setRoomHistoryStale(true); setNotice('Showing saved Chat history. Connect to refresh or send messages.')
+      setMessages(saved); setRoomHistoryStale(true)
+      setNotice(user.isOfflineProfile ? 'Showing saved Chat history. Connect to refresh or send messages.' : '')
       return true
     }).catch(() => false)
     if (user.isOfflineProfile) {
@@ -1464,7 +1461,7 @@ function CoachInviteTile({ actionLabel, date, expanded, onPress, palette, styles
 }
 
 async function readSavedMatchInvites(user, context) {
-  const saved = await readCoachOfflineResources(user.id, context)
+  const saved = await readCoachOfflineResources(user.id, context, ['phase31e:invites:fixture'])
   return saved?.resources?.['phase31e:invites:fixture']
 }
 

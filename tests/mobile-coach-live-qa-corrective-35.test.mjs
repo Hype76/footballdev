@@ -113,7 +113,7 @@ test('native corrective source preserves state, canonical communication authorit
   assert.match(matchScreen, /const refreshOutbox = outbox\.refresh/)
   assert.match(matchScreen, /refreshOutbox\(serverMatch\)/)
   assert.match(phaseScreen, /const offlineKey = `chatMessages:\$\{nextRoom\.kind\}:\$\{nextRoom\.id\}`/)
-  assert.match(phaseScreen, /readCoachOfflineResources\(user\.id, context\)[\s\S]*!isCurrent\(\) \|\| livePublished \|\| denied/)
+  assert.match(phaseScreen, /readCoachOfflineResources\(user\.id, context, \[offlineKey\]\)[\s\S]*!isCurrent\(\) \|\| livePublished \|\| denied/)
   assert.match(phaseScreen, /const memoryKey = `coach:chat-room:\$\{nextRoom\.kind\}:\$\{nextRoom\.id\}`[\s\S]*setMessages\(peekMobileResource\(user, memoryKey, \{ allowStale: true \}\) \|\| \[\]\)[\s\S]*setRoomId\(nextRoom\.id\)/)
   assert.match(phaseScreen, /Reconcile last request/)
   assert.match(phaseData, /send-match-day-availability-requests/)

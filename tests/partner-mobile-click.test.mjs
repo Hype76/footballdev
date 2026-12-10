@@ -8,7 +8,7 @@ const source = await readFile(new URL('../apps/mobile-core/src/PartnersScreen.js
 const screen = parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body
   .find(node => node.declaration?.id?.name === 'PartnersScreen').declaration
 const open = screen.body.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'open')
-const createOpen = new Function('supabase', 'appRole', 'safePartnerUrl', 'interaction', 'Linking', 'setNotice', `return (${source.slice(open.start, open.end)})`)
+const createOpen = new Function('supabase', 'appRole', 'safePartnerUrl', 'interaction', 'Linking', 'setNotice', 'offline = false', `return (${source.slice(open.start, open.end)})`)
 const current = { id: 'offer', url: 'https://example.com/current' }
 
 test('mobile partner taps use the current published URL and send analytics before leaving', async () => {
@@ -38,4 +38,14 @@ test('failed or stalled analytics do not prevent opening a valid partner link', 
     await onOpen(current)
     assert.deepEqual(opened, [current.url])
   }
+})
+
+
+test('an offline Coach can view a saved offer but cannot open its saved URL', async () => {
+  const notices = []
+  const onOpen = createOpen({ rpc: () => assert.fail('offline taps do not request the feed') }, 'coach', safePartnerUrl,
+    () => assert.fail('offline taps do not record analytics'), { openURL: () => assert.fail('offline taps do not open the website') },
+    message => notices.push(message), true)
+  await onOpen(current)
+  assert.deepEqual(notices, ['Reconnect to open this offer.'])
 })
