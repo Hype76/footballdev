@@ -131,6 +131,7 @@ import { NotificationSetupReminder } from '../mobile-core/src/NotificationSetupR
 import { coachTeamLeagueScope, teamLeagueScopeKey } from '../../src/lib/team-league-link.js'
 import { useCoachOfflinePreparation } from './src/useCoachOfflinePreparation'
 import { CoachSpeedDiagnostics } from './src/CoachSpeedDiagnostics'
+import { CoachStartupReveal } from './src/CoachStartupReveal'
 import { observeCoachStartupPhase, recordCoachPerformanceSample, recordCoachStartupScreen } from './src/coachPerformanceDiagnostics'
 import { coachTimingClock, createCoachHomeTrace, createCoachTabTiming } from './src/coachPerformanceDiagnosticsCore'
 import { countPendingCoachDevelopmentDrafts, readCoachDevelopmentDrafts } from './src/offline'
@@ -194,7 +195,7 @@ function LoginScreen() {
   )
 }
 
-function CoachHome() {
+function CoachHome({ onStartupReady }) {
   const { authError, isProfileLoading, refreshUserProfile, signOut, user } = useMobileAuth()
   const verifyingSavedProfile = Boolean(user?.isOfflineProfile && isProfileLoading)
   const requestSignOut = () => void signOut().catch(() => {
@@ -220,6 +221,7 @@ function CoachHome() {
   const [chatNotificationTarget, setChatNotificationTarget] = useState(null)
   const [contextReady, setContextReady] = useState(false)
   const [contextAuthorityOffline, setContextAuthorityOffline] = useState(false)
+  const [checkedLiveWorkspace, setCheckedLiveWorkspace] = useState(null)
   const [startupAuthorityPending, setStartupAuthorityPending] = useState(false)
   const [pendingCoachLink, setPendingCoachLink] = useState(null)
   const [readyAuthorityGeneration, setReadyAuthorityGeneration] = useState(0)
@@ -482,6 +484,10 @@ function CoachHome() {
     }
     if (!isCurrent()) throw Object.assign(new Error('The Coach account or workspace changed.'), { code: 'coach_context_changed' })
     setContextAuthorityOffline(result.offline)
+    if (!user.isOfflineProfile) {
+      setCheckedLiveWorkspace(current => current?.userId === userId && current?.contextId === context.id
+        ? current : { userId, contextId: context.id })
+    }
     return { ...result, isCurrent }
   }, [contextAuthority, user])
 
@@ -1560,6 +1566,14 @@ function CoachHome() {
   const startupDestination = user && contextReady && !startupAuthorityPending && contextOwnerUserId === user.id && contextResolution.allowed
     ? (!activeContext ? 'choose' : activeRoute === 'home' && hasUsableHome ? 'home' : null) : null
   useCoachStartupScreen(startupDestination)
+  const workspaceChecked = checkedLiveWorkspace?.userId === user?.id && checkedLiveWorkspace?.contextId === activeContext?.id
+  const launchReady = user?.id
+    ? contextReady && contextOwnerUserId === user.id && !startupAuthorityPending && !verifyingSavedProfile
+      && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked)
+    : !isProfileLoading
+  useLayoutEffect(() => {
+    if (launchReady) onStartupReady?.()
+  }, [launchReady, onStartupReady])
 
   if (isProfileLoading && !user?.id) return <LoadingScreen message="Resolving Coach access..." />
   if (!user) {
@@ -2642,16 +2656,33 @@ function AppContent() {
 
   const starting = [MOBILE_STARTUP_STATES.BOOTING, MOBILE_STARTUP_STATES.RESTORING_SESSION, MOBILE_STARTUP_STATES.RESOLVING_STAFF_CONTEXT].includes(startupState)
   const startupDestination = startupState === MOBILE_STARTUP_STATES.RECOVERABLE_ERROR ? 'recovery' : !session?.user ? 'signin' : isLocked ? 'unlock' : null
+  const [coldStartup, setColdStartup] = useState(true)
+  const finishStartup = useCallback(() => setColdStartup(false), [])
+  const showReveal = coldStartup && (starting || !startupDestination)
   useCoachStartupScreen(starting ? null : startupDestination)
+  if (coldStartup && !starting && startupDestination) setColdStartup(false)
+
+  let screen
   if (starting) {
-    return <LoadingScreen message={startupState === MOBILE_STARTUP_STATES.RESOLVING_STAFF_CONTEXT ? 'Resolving Coach context...' : 'Loading Football Player Coach...'} />
+    screen = showReveal ? null : <LoadingScreen message={startupState === MOBILE_STARTUP_STATES.RESOLVING_STAFF_CONTEXT ? 'Resolving Coach context...' : 'Loading Football Player Coach...'} />
+  } else if (startupState === MOBILE_STARTUP_STATES.RECOVERABLE_ERROR) {
+    screen = <StartupRecoveryScreen diagnosticCode={startupDiagnosticCode} message={authError} onRetry={retryStartup} onSignIn={returnToSignIn} />
+  } else if (!session?.user) {
+    screen = <LoginScreen />
+  } else if (isLocked) {
+    screen = <LockedScreen errorMessage={authError} logoSource={require('./assets/football-player-logo.png')} onUnlock={unlockWithBiometrics} />
+  } else {
+    screen = <CoachHome onStartupReady={finishStartup} />
   }
-  if (startupState === MOBILE_STARTUP_STATES.RECOVERABLE_ERROR) {
-    return <StartupRecoveryScreen diagnosticCode={startupDiagnosticCode} message={authError} onRetry={retryStartup} onSignIn={returnToSignIn} />
-  }
-  if (!session?.user) return <LoginScreen />
-  if (isLocked) return <LockedScreen errorMessage={authError} logoSource={require('./assets/football-player-logo.png')} onUnlock={unlockWithBiometrics} />
-  return <CoachHome />
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} accessibilityElementsHidden={showReveal} aria-hidden={showReveal}
+        importantForAccessibility={showReveal ? 'no-hide-descendants' : 'auto'} pointerEvents={showReveal ? 'none' : 'auto'}>
+        {screen}
+      </View>
+      {showReveal ? <CoachStartupReveal /> : null}
+    </View>
+  )
 }
 
 function RecoveryNoticeBoundary({ children }) {

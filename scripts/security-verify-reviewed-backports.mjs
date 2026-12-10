@@ -61,6 +61,7 @@ export function verifyReleasePreparation(root, preparation) {
   assert.ok(text && binary && typeof text === 'object' && typeof binary === 'object' && !Array.isArray(text) && !Array.isArray(binary), 'Invalid release source inventories')
   for (const [file, expected] of Object.entries(text)) { assert.ok(!Object.hasOwn(binary, file), 'Ambiguous source hash mode'); assert.match(expected, /^[a-f0-9]{64}$/); assert.equal(textHash(fs.readFileSync(safe(root, file))), expected, 'Approved source drift: ' + file) }
   const permittedMobileAssets = new Set([
+    'apps/coach-mobile/assets/coach-startup-reveal.jpg',
     'apps/coach-mobile/widgets/Assets.xcassets/FootballPlayerFallback.imageset/football-player-logo.png',
     'apps/parent-mobile/widgets/Assets.xcassets/FootballPlayerFallback.imageset/football-player-logo.png',
     'apps/mobile-core/modules/live-match/android/src/main/res/drawable-nodpi/football_player_fallback.png',
@@ -93,7 +94,7 @@ export function loadRecord(root) {
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
   assert.equal(record.adoptionProposalSha256, 'e6960eb1e4acd4a5a46f0405bf43d664fbe4ff356c8613aef605508820277808', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
-  assert.equal(record.releasePreparationSha256, "fab507dcc7a1bead35a75db25f1b8b749c24b8ded7b8c920064b96a7b5f888b8", 'Release preparation scope drift')
+  assert.equal(record.releasePreparationSha256, "0358dd7ef0d4fb887073c38c0bbd5029974cffb6bb48987e8ac65c1c7257dc46", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
   assert.equal(record.releasePreparation.baseline, record.baseline, 'Release preparation baseline mismatch')
   verifyReleasePreparation(root, record.releasePreparation)
