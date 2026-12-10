@@ -10,7 +10,7 @@ import { CoachFormationBoard } from './CoachFormationBoard'
 import { getCoachFormationAuthorityScope, getLinkableCoachFormationMatches } from './coachFormationEntryCore'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
 import { peekCoachOfflineResource, readCoachOfflineResources, saveCoachOfflineResources } from './offline'
-import { readMobileResource } from '../../mobile-core/src/mobileResourceCache'
+import { peekMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
 
 import { CoachFormationWorkspaceContext } from './coachFormationWorkspaceContext'
 
@@ -63,24 +63,35 @@ function groupSavedBoards(boards, user) {
   return Array.from(groups.values())
 }
 
+function readRecentFormationData(user) {
+  if (user.isOfflineProfile) return null
+  const matches = peekMobileResource(user, 'coach:match-list')
+  const players = peekMobileResource(user, 'coach:players')
+  return Array.isArray(matches) && Array.isArray(players) ? { matches, players } : null
+}
+
 export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMarkerGestureStart, onPitchVisibilityChange, onQuickActionHandled, palette, quickAction, registerBackHandler, user }) {
   const inWorkspace = useContext(CoachFormationWorkspaceContext)
   const styles = useMemo(() => createStyles(palette), [palette])
+  const authorityScope = getCoachFormationAuthorityScope(user, context)
+  const [recentData] = useState(() => readRecentFormationData(user))
+  const initialReadyScope = recentData ? authorityScope : ''
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [matches, setMatches] = useState([])
+  const [loading, setLoading] = useState(!recentData)
+  const [matches, setMatches] = useState(() => recentData
+    ? getLinkableCoachFormationMatches(recentData.matches, { teamId: user.activeTeamId }) : [])
   const [selectedMatchId, setSelectedMatchId] = useState('')
   const [standaloneScope, setStandaloneScope] = useState('')
   const [selectedBoardId, setSelectedBoardId] = useState('')
   const [savedCategory, setSavedCategory] = useState(null)
   const savedRevision = useRef(0)
-  const [players, setPlayers] = useState([])
-  const [readyScope, setReadyScope] = useState('')
-  const [snapshotScope, setSnapshotScope] = useState('')
+  const [players, setPlayers] = useState(recentData?.players || [])
+  const [readyScope, setReadyScope] = useState(initialReadyScope)
+  const [snapshotScope, setSnapshotScope] = useState(initialReadyScope)
   const [stale, setStale] = useState(false)
-  const authorityScope = getCoachFormationAuthorityScope(user, context)
   const loadSequence = useRef(0)
-  const readyScopeRef = useRef('')
+  const readyScopeRef = useRef(initialReadyScope)
+  const displayedRecentData = useRef(recentData)
   const deniedScopeRef = useRef('')
   const propsRef = useRef({ context, user })
   useEffect(() => {
@@ -94,6 +105,23 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     await Promise.resolve()
     if (!isCurrent()) return
     const hasCurrentData = readyScopeRef.current === authorityScope
+    if (!refresh && !currentUser.isOfflineProfile && deniedScopeRef.current !== authorityScope) {
+      const recent = readRecentFormationData(currentUser)
+      if (recent) {
+        if (!hasCurrentData || displayedRecentData.current?.matches !== recent.matches || displayedRecentData.current?.players !== recent.players) {
+          setMatches(getLinkableCoachFormationMatches(recent.matches, { teamId: currentUser.activeTeamId }))
+          setPlayers(recent.players)
+        }
+        displayedRecentData.current = recent
+        readyScopeRef.current = authorityScope
+        setReadyScope(authorityScope)
+        setSnapshotScope(authorityScope)
+        setStale(false)
+        setLoading(false)
+        return
+      }
+    }
+    displayedRecentData.current = null
     setLoading(true)
     setError('')
     if (!hasCurrentData) {
@@ -150,7 +178,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       setReadyScope(authorityScope)
       setStale(false)
       setLoading(false)
-      await saveCoachOfflineResources(currentUser.id, currentContext, { matchDayList: ordered, matchDayPlayers: nextPlayers }).catch(() => {})
+      await saveCoachOfflineResources(currentUser.id, currentContext, { matchDayList: ordered, matchDayPlayers: nextPlayers }, { skipUnchangedMatchDay: true }).catch(() => {})
     } else {
       if (isFormationAccessDenied(result.error)) {
         deniedScopeRef.current = authorityScope

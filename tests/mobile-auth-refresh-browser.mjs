@@ -14,7 +14,13 @@ const mocks = {
   './liveMatchFollow': `export const revokeLiveMatchFollowsBeforeSignOut=async()=>{window.liveRevokeCalls=(window.liveRevokeCalls||0)+1;if(window.liveRevokeFailure)throw Object.assign(new Error(window.liveRevokeFailure.message),window.liveRevokeFailure)};
     export const clearLiveMatchOnSignOut=async()=>{window.localLiveClearCalls=(window.localLiveClearCalls||0)+1}`,
   './notifications': 'export const revokeNativePushDevice=async()=>{}',
-  './profile': `export async function fetchMobileProfile(user) { window.profileCalls++; if(window.insideAuthCallback) throw Error('profile called inside auth lock'); if(window.profileError) throw Object.assign(Error(window.profileError),{code:window.profileCode,status:window.profileStatus}); if(window.deferProfile) return new Promise(resolve=>{window.resolveProfile=()=>resolve({id:user.id,role:'coach'})}); if(window.hangProfile) return new Promise(()=>{}); return {id:user.id, role:'parent_portal'} }`,
+  './profile': `export async function fetchMobileProfile(user, role, { coachBranding } = {}) { window.profileCalls++; if(window.testBranding && role === 'coach') {
+      const profile = {id:user.id,role:'coach'};
+      coachBranding.defer(profile, () => { window.brandingCalls += 1; return new Promise(resolve => {
+        window.finishBranding = () => resolve({...profile,branding:'updated'});
+      }) });
+      return profile;
+    } if(window.insideAuthCallback) throw Error('profile called inside auth lock'); if(window.profileError) throw Object.assign(Error(window.profileError),{code:window.profileCode,status:window.profileStatus}); if(window.deferProfile) return new Promise(resolve=>{window.resolveProfile=()=>resolve({id:user.id,role:'coach'})}); if(window.hangProfile) return new Promise(()=>{}); return {id:user.id, role:'parent_portal'} }`,
   './supabase': `export const supabase={auth:window.mockAuth}; export const clearMobileSessionStorage=async()=>{window.sessionClearCalls=(window.sessionClearCalls||0)+1}; export const getAccessToken=async()=>''; export const isSupabaseConfigured=true; export const mobileConfigError=''; export const mobileSessionStorageError=''; export const readSavedMobileSession=async()=>{if(window.savedSessionError) throw Error(window.savedSessionError); return window.savedSession||null}`,
   './mobileResourceCache': 'export const mobileResourceCache={clear(){}}',
 }
@@ -96,6 +102,31 @@ try {
   assert.equal(await race.evaluate(() => window.authState.session.user.id), 'new-account')
   assert.equal(await race.evaluate(() => window.authState.user.id), 'new-account', 'Late bootstrap cannot replace the current account')
   assert.equal(await race.evaluate(() => window.authState.user.persisted), true, 'Use the canonical profile returned by the offline store')
+  const branding = await browser.newPage()
+  await branding.setContent('<div id="root"></div>')
+  await branding.evaluate(() => {
+    window.testBranding = true
+    window.testRole = 'coach'
+    window.profileCalls = 0
+    window.brandingCalls = 0
+    window.historyStates = []
+    window.mockAuth = {
+      startAutoRefresh() {}, stopAutoRefresh() {},
+      getSession: async () => ({ data: { session: { user: { id: 'coach-with-branding' } } } }),
+      onAuthStateChange(fn) { window.authEvent = fn; return { data: { subscription: { unsubscribe() {} } } } },
+    }
+  })
+  await branding.addScriptTag({ content: result.outputFiles[0].text })
+  await branding.waitForFunction(() => window.authState?.startupState === 'READY_SIGNED_IN' && !window.authState.isProfileLoading)
+  assert.equal(await branding.evaluate(() => window.brandingCalls), 0, 'Coach starts before display requests')
+  await branding.evaluate(() => { void window.authState.refreshCoachBranding(); void window.authState.refreshCoachBranding() })
+  await branding.waitForFunction(() => window.finishBranding)
+  assert.equal(await branding.evaluate(() => window.brandingCalls), 1, 'UI starts a single deferred display request')
+  assert.equal(await branding.evaluate(() => window.authState.user.id), 'coach-with-branding')
+  await branding.evaluate(() => window.finishBranding())
+  await branding.waitForFunction(() => window.authState.user?.branding === 'updated')
+  await branding.close()
+
   for (const role of ['parent', 'coach']) {
     const offline = await browser.newPage()
     await offline.setContent('<div id="root"></div>')

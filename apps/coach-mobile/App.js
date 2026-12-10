@@ -196,7 +196,7 @@ function LoginScreen() {
 }
 
 function CoachHome({ onStartupReady, startupVisible }) {
-  const { authError, isProfileLoading, refreshUserProfile, signOut, user } = useMobileAuth()
+  const { authError, isProfileLoading, refreshCoachBranding, refreshUserProfile, signOut, user } = useMobileAuth()
   const verifyingSavedProfile = Boolean(user?.isOfflineProfile && isProfileLoading)
   const requestSignOut = () => void signOut().catch(() => {
     Alert.alert('Could not log out', 'Live match updates could not be stopped. Check your connection and try again.')
@@ -1307,36 +1307,42 @@ function CoachHome({ onStartupReady, startupVisible }) {
     void initializeCoachNotifications().catch(() => {})
   }, [])
 
+  const refreshHomeAttention = useCallback(() => {
+    if (appStateRef.current !== 'active') return
+    void loadHome({ chatOnly: true }).catch(() => {})
+    void loadHome({ availabilityOnly: true }).catch(() => {})
+  }, [loadHome])
+
+  useEffect(() => {
+    if (!contextOwnedByCurrentUser || !selectedMobileUser?.activeTeamId) return undefined
+    // Refresh from the current context, never from untrusted notification counts.
+    const subscription = Notifications.addNotificationReceivedListener((notification) => {
+      if (notification?.request?.content?.data?.app === 'coach') refreshHomeAttention()
+    })
+    return () => subscription.remove()
+  }, [contextOwnedByCurrentUser, refreshHomeAttention, selectedMobileUser?.activeTeamId])
+
   useEffect(() => {
     const returnedHome = activeRoute === 'home' && previousHomeRouteRef.current !== 'home'
     previousHomeRouteRef.current = activeRoute
-    if (!contextOwnedByCurrentUser || !selectedMobileUser?.activeTeamId) return undefined
-    const refreshChat = () => {
-      if (appStateRef.current === 'active') void loadHome({ chatOnly: true }).catch(() => {})
-    }
-    const refreshAvailability = () => {
-      if (appStateRef.current === 'active') void loadHome({ availabilityOnly: true }).catch(() => {})
-    }
-    const refreshAttention = () => { refreshChat(); refreshAvailability() }
+    if (activeRoute !== 'home' || !contextOwnedByCurrentUser || !selectedMobileUser?.activeTeamId) return undefined
     const refreshHomeIfOld = () => {
       if (appStateRef.current !== 'active' || Date.now() - lastHomeRefreshAtRef.current < HOME_REFRESH_MIN_INTERVAL_MS) return false
       void loadHome().catch(() => {})
       return true
     }
-    if (returnedHome && !refreshHomeIfOld()) void loadHome({ availabilityOnly: true, reuseFreshAvailability: true })
-    // Refresh from the current context, never from untrusted notification counts.
-    const subscription = Notifications.addNotificationReceivedListener((notification) => {
-      const data = notification?.request?.content?.data || {}
-      if (data.app === 'coach') refreshAttention()
-    })
-    const timer = activeRoute === 'home' ? setInterval(() => {
-      if (!refreshHomeIfOld()) refreshAttention()
-    }, HOME_REFRESH_MIN_INTERVAL_MS) : null
-    return () => {
-      subscription.remove()
-      if (timer) clearInterval(timer)
-    }
-  }, [activeRoute, contextOwnedByCurrentUser, loadHome, selectedMobileUser?.activeTeamId])
+    const work = returnedHome ? InteractionManager.runAfterInteractions(() => {
+      if (appStateRef.current !== 'active' || refreshHomeIfOld()) return
+      const availability = peekMobileResource(selectedMobileUser, 'coach:home-availability-summary')
+      if (availability === undefined || !homeStateRef.current.homeSources?.invites) {
+        void loadHome({ availabilityOnly: true, reuseFreshAvailability: true }).catch(() => {})
+      }
+    }) : null
+    const timer = setInterval(() => {
+      if (!refreshHomeIfOld()) refreshHomeAttention()
+    }, HOME_REFRESH_MIN_INTERVAL_MS)
+    return () => { work?.cancel(); clearInterval(timer) }
+  }, [activeRoute, contextOwnedByCurrentUser, loadHome, refreshHomeAttention, selectedMobileUser])
 
   useEffect(() => {
     setNotificationState(null)
@@ -1570,17 +1576,19 @@ function CoachHome({ onStartupReady, startupVisible }) {
     ? (!activeContext ? 'choose' : activeRoute === 'home' && hasUsableHome ? 'home' : null) : null
   useCoachStartupScreen(startupVisible ? startupDestination : null)
   const launchReady = user?.id
-    ? contextReady && contextOwnerUserId === user.id && (
-      Boolean(activeContext && hasUsableHome && homeState.hasSnapshot)
-      || (!startupAuthorityPending && !verifyingSavedProfile
-        && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked)
-        && (!activeContext || !contextResolution.allowed || activeRoute !== 'home'
-          || hasUsableHome || Boolean(!homeState.loading && homeState.error)))
-    )
+    ? contextReady && contextOwnerUserId === user.id && !startupAuthorityPending && !verifyingSavedProfile
+      && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked)
+      && (!activeContext || !contextResolution.allowed || activeRoute !== 'home'
+        || hasUsableHome || Boolean(!homeState.loading && homeState.error))
     : !isProfileLoading
   useLayoutEffect(() => {
     onStartupReady?.(launchReady)
   }, [launchReady, onStartupReady])
+  useEffect(() => {
+    if (!startupVisible || !launchReady || selectedMobileUser?.isOfflineProfile || !contextAuthorityReadyRef.current) return
+    const branding = InteractionManager.runAfterInteractions(() => void refreshCoachBranding?.())
+    return () => branding.cancel()
+  }, [launchReady, readyAuthorityGeneration, refreshCoachBranding, selectedMobileUser?.isOfflineProfile, startupVisible, user])
 
   if (isProfileLoading && !user?.id) return <LoadingScreen message="Resolving Coach access..." />
   if (!user) {

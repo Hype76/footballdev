@@ -725,7 +725,7 @@ export function createCoachOfflineResourceSaver(profile, context, options = {}) 
   }
 }
 
-function hasUnchangedCoachMatchDayCache(userId, context, resources) {
+function hasUnchangedCoachDisplayCache(userId, context, resources, supportedResources) {
   // An older write may still change this snapshot. Keep both saves in order.
   if (pendingAccountUpdates) return false
   const entries = Object.entries(resources)
@@ -733,14 +733,16 @@ function hasUnchangedCoachMatchDayCache(userId, context, resources) {
     if (!matchesOfflineContext(document, userId, context)) return false
     const cache = getCoachOfflineResources(document, context)
     return Boolean(cache && entries.every(([key, value]) =>
-      ['matchDayList', 'matchDayDetail', 'matchDayPlayers'].includes(key)
+      supportedResources.includes(key)
       && cache.resourceMetadata[key]?.fingerprint === getCoachCacheFingerprint(boundCoachOfflineResource(key, value)),
     ))
   }, { requireIdle: true })
 }
 
-export async function saveCoachOfflineResources(userId, contextId, resources, { skipUnchangedMatchDay = false } = {}) {
-  if (skipUnchangedMatchDay && hasUnchangedCoachMatchDayCache(userId, contextId, resources)) return
+export async function saveCoachOfflineResources(userId, contextId, resources, { skipUnchangedMatchDay = false, skipUnchangedCalendar = false } = {}) {
+  const supportedResources = skipUnchangedMatchDay ? ['matchDayList', 'matchDayDetail', 'matchDayPlayers']
+    : skipUnchangedCalendar ? ['calendar', 'calendarPlayers', 'calendarResourceOptions'] : null
+  if (supportedResources && hasUnchangedCoachDisplayCache(userId, contextId, resources, supportedResources)) return
   const formation = resources.formation
   if (!formation?.pendingSaveChanges) return saveCoachOfflineResourcesWithProfile(userId, contextId, resources)
 
