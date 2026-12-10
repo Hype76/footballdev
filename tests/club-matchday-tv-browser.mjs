@@ -909,6 +909,14 @@ try {
     await page.clock.fastForward(60 * 1000)
     await sleigh.waitFor()
     assert.equal(await sleigh.locator('.season-sleigh-present').count(), 5)
+    assert.equal(await sleigh.locator('.season-sleigh-leg').count(), 6)
+    const [legMotion, throwMotion] = await Promise.all([
+      sleigh.locator('.season-sleigh-leg').first().evaluate(node => getComputedStyle(node).animationName),
+      sleigh.locator('.season-sleigh-arm').evaluate(node => getComputedStyle(node).animationName),
+    ])
+    assert.equal(legMotion, 'season-sleigh-stride')
+    assert.equal(throwMotion.split(', ').length, 5)
+    await sleigh.locator('.season-sleigh-present[style*="--gift-x:"]').first().waitFor()
     assert.ok(await sleigh.locator('img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0 }))
     await sleigh.locator('.season-sleigh-flight').dispatchEvent('animationend', { animationName: 'season-sleigh-route' })
     await sleigh.waitFor({ state: 'detached' })

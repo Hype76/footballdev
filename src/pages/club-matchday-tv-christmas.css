@@ -273,12 +273,66 @@
   animation: season-sleigh-route 16s ease-in-out both;
 }
 
-.season-sleigh-flight img {
+.season-sleigh-art {
+  position: relative;
+  aspect-ratio: 3;
+  filter: drop-shadow(0 5px 5px #111a);
+  animation: season-sleigh-turn 16s steps(1, end) both, season-sleigh-bob .85s ease-in-out infinite alternate;
+}
+
+.season-sleigh-body {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 5px 5px #111a);
-  animation: season-sleigh-turn 16s steps(1, end) both, season-sleigh-bob .85s ease-in-out infinite alternate;
+}
+
+.season-sleigh-leg,
+.season-sleigh-arm,
+.season-sleigh-arm-art,
+.season-sleigh-held-gift {
+  position: absolute;
+  inset: 0;
+}
+
+.season-sleigh-leg,
+.season-sleigh-arm-art,
+.season-sleigh-held-gift {
+  background: var(--sleigh-art) center / 100% 100% no-repeat;
+}
+
+.season-sleigh-leg { animation: season-sleigh-stride .5s ease-in-out infinite; }
+.season-sleigh-arm {
+  z-index: 2;
+  transform: rotate(18deg);
+  animation-name: season-sleigh-santa-toss, season-sleigh-santa-toss, season-sleigh-santa-toss, season-sleigh-santa-toss, season-sleigh-santa-toss;
+  animation-delay: var(--sleigh-throw-delays);
+  animation-duration: .74s;
+}
+.season-sleigh-held-gift {
+  opacity: 0;
+  animation-name: season-sleigh-hold-gift, season-sleigh-hold-gift, season-sleigh-hold-gift, season-sleigh-hold-gift, season-sleigh-hold-gift;
+  animation-delay: var(--sleigh-throw-delays);
+  animation-duration: .74s;
+}
+.season-sleigh-release { position: absolute; left: 70.7%; top: 24.8%; }
+
+@keyframes season-sleigh-stride {
+  0%, 100% { transform: rotate(-23deg); }
+  50% { transform: rotate(23deg); }
+}
+
+@keyframes season-sleigh-santa-toss {
+  0%, 100% { transform: rotate(18deg); }
+  34% { transform: rotate(46deg); }
+  54% { transform: rotate(0deg); }
+  71% { transform: rotate(-22deg); }
+}
+
+@keyframes season-sleigh-hold-gift {
+  0%, 54% { opacity: 1; }
+  55%, 100% { opacity: 0; }
 }
 
 @keyframes season-sleigh-route {
