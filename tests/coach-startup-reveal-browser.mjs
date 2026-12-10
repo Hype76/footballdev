@@ -12,7 +12,7 @@ const home = functions.find(node => node.id?.name === 'CoachHome')
 const launchReady = home.body.body.find(node => node.declarations?.[0]?.id.name === 'launchReady')
 const readReadiness = new Function('state', `
   const { user, contextReady, contextOwnerUserId, startupAuthorityPending, verifyingSavedProfile,
-    activeContext, contextAuthorityOffline, workspaceChecked, isProfileLoading } = state
+    activeContext, contextAuthorityOffline, workspaceChecked, isProfileLoading, hasUsableHome = false, homeState = {} } = state
   ${source.slice(launchReady.start, launchReady.end)}
   return launchReady
 `)
@@ -23,6 +23,9 @@ assert.equal(readReadiness(state), true)
 assert.equal(readReadiness({ ...state, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, startupAuthorityPending: true }), false)
 assert.equal(readReadiness({ ...state, verifyingSavedProfile: true }), false)
+const savedHome = { ...state, hasUsableHome: true, homeState: { hasSnapshot: true }, startupAuthorityPending: true }
+assert.equal(readReadiness(savedHome), true)
+assert.equal(readReadiness({ ...savedHome, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true, workspaceChecked: true }), true)
 assert.equal(readReadiness({ ...state, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), true)

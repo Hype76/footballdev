@@ -118,7 +118,7 @@ import { CoachPhase31EScreen } from './src/CoachPhase31EScreens'
 import { CoachQuickActions } from './src/CoachQuickActions'
 import { getCoachFriendlyError } from './src/coachFriendlyErrors'
 import { getCoachQuickActions } from './src/coachQuickActionsCore'
-import { allowVerifiedCoachWorkspace, coachOfflineProfileStore, coachRecoveryNotice, countPendingCoachMatchDayActions, inspectCoachOfflineState, isCoachWorkspaceDenied, markCoachWorkspaceDenied, peekCoachHomeOfflineView, peekCoachWorkspaceDenied, readCoachHomeOfflineView, readCoachStartupHome, saveCoachOfflineResources, saveCoachStartupHome } from './src/offline'
+import { allowVerifiedCoachWorkspace, coachOfflineProfileStore, coachRecoveryNotice, countPendingCoachMatchDayActions, createCoachSavedPage, inspectCoachOfflineState, isCoachWorkspaceDenied, markCoachWorkspaceDenied, peekCoachHomeOfflineView, peekCoachWorkspaceDenied, readCoachHomeOfflineView, readCoachStartupHome, saveCoachOfflineResources, saveCoachStartupHome } from './src/offline'
 import { useCoachMatchDayBackgroundSync } from './src/useCoachMatchDayBackgroundSync'
 import { useCoachDevelopmentSync } from './src/useCoachDevelopmentSync'
 import { CoachOfflineReadiness } from './src/CoachOfflineReadiness'
@@ -1406,6 +1406,9 @@ function CoachHome({ onStartupReady }) {
 
   const connectionScope = activeContext && user?.id ? JSON.stringify([user.id, activeContext.id]) : ''
   const offline = Boolean(user?.isOfflineProfile || contextAuthorityOffline || (connectionCheck?.scope === connectionScope && connectionCheck.offline))
+  const workspaceChecked = checkedLiveWorkspace?.userId === user?.id && checkedLiveWorkspace?.contextId === activeContext?.id
+  const checkingConnection = verifyingSavedProfile || startupAuthorityPending
+    || Boolean(contextAuthorityOffline && user && !user.isOfflineProfile && !workspaceChecked)
   const useOfflineBadge = offline && !isProfileLoading && !startupAuthorityPending
   const connectionClubId = activeContext?.clubId
   useEffect(() => {
@@ -1563,13 +1566,15 @@ function CoachHome({ onStartupReady }) {
       if (homeTraceRef.current === traceEntry && appStateRef.current === 'active') recordDisplay()
     })
   }, [activeRoute, hasUsableHome, homeState])
-  const startupDestination = user && contextReady && !startupAuthorityPending && contextOwnerUserId === user.id && contextResolution.allowed
+  const startupDestination = user && contextReady && (!startupAuthorityPending || hasUsableHome) && contextOwnerUserId === user.id && contextResolution.allowed
     ? (!activeContext ? 'choose' : activeRoute === 'home' && hasUsableHome ? 'home' : null) : null
   useCoachStartupScreen(startupDestination)
-  const workspaceChecked = checkedLiveWorkspace?.userId === user?.id && checkedLiveWorkspace?.contextId === activeContext?.id
   const launchReady = user?.id
-    ? contextReady && contextOwnerUserId === user.id && !startupAuthorityPending && !verifyingSavedProfile
-      && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked)
+    ? contextReady && contextOwnerUserId === user.id && (
+      Boolean(activeContext && hasUsableHome && homeState.hasSnapshot)
+      || (!startupAuthorityPending && !verifyingSavedProfile
+        && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked))
+    )
     : !isProfileLoading
   useLayoutEffect(() => {
     if (launchReady) onStartupReady?.()
@@ -1603,7 +1608,7 @@ function CoachHome({ onStartupReady }) {
     </SafeAreaView></CoachThemeContext.Provider>
   }
 
-  if (startupAuthorityPending) {
+  if (startupAuthorityPending && !hasUsableHome) {
     return <CoachThemeContext.Provider value={themeContext}>
       <SafeAreaView edges={['top', 'right', 'left']} style={styles.appShell}>
         <View style={styles.contextPickerIntro}>
@@ -1668,7 +1673,7 @@ function CoachHome({ onStartupReady }) {
       <CoachTeamBrandingSetup
         context={activeContext} user={selectedMobileUser} apiBaseUrl={config.apiBaseUrl}
         palette={palette} prompt={activeRoute === 'home'} refreshUserProfile={refreshUserProfile}
-        visible={activeRoute === 'home' || (activeRoute === 'more' && moreRoute === 'settings')}
+        visible={!selectedMobileUser.isOfflineProfile && (activeRoute === 'home' || (activeRoute === 'more' && moreRoute === 'settings'))}
       />
       {!isMatchInvitesRoute ? <View testID="coach-scroll-header">
         <ContextSwitcher
@@ -1765,10 +1770,10 @@ function CoachHome({ onStartupReady }) {
             />
           ) : null}
           {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
-          {!isMatchInvitesRoute ? <CoachHeader context={activeContext} connectionOffline={offline} useOfflineBadge={useOfflineBadge} notificationState={notificationState} notificationStateStatus={notificationStateStatus} onOpenNotificationSettings={openNotificationSettings} user={selectedMobileUser} /> : <View style={{ height: 36, alignItems: 'flex-end', paddingRight: 16 }}><MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={offline} styles={styles} /></View>}
+          {!isMatchInvitesRoute ? <CoachHeader context={activeContext} connectionOffline={offline} checkingConnection={checkingConnection} useOfflineBadge={useOfflineBadge} notificationState={notificationState} notificationStateStatus={notificationStateStatus} onOpenNotificationSettings={openNotificationSettings} user={selectedMobileUser} /> : <View style={{ height: 36, alignItems: 'flex-end', paddingRight: 16 }}><MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={offline} styles={styles} /></View>}
           {activeRoute === 'matchday' ? coachRoute : renderContentViewport(coachRoute)}
           {!keyboardVisible ? <PrimaryNavigation activeRoute={activeRoute} bottomInset={safeAreaInsets.bottom} navigation={navigation.primary} onNavigate={navigateFromTab} platform={Platform.OS} /> : null}
-          {!keyboardVisible && quickActionVisibility.ready && quickActionVisibility.enabled && !(activeRoute === 'more' && ['invites', 'feedback', 'bug'].includes(moreRoute)) ? <CoachQuickActions actions={quickActions} bottomInset={safeAreaInsets.bottom} onAction={launchQuickAction} palette={palette} userId={user.id} /> : null}
+          {!keyboardVisible && !checkingConnection && quickActionVisibility.ready && quickActionVisibility.enabled && !(activeRoute === 'more' && ['invites', 'feedback', 'bug'].includes(moreRoute)) ? <CoachQuickActions actions={quickActions} bottomInset={safeAreaInsets.bottom} onAction={launchQuickAction} palette={palette} userId={user.id} /> : null}
         </KeyboardAvoidingView>
       </SafeAreaView>
       <NotificationSetupReminder appRole="coach" userId={user.id} state={notificationState} status={notificationStateStatus} offline={user.isOfflineProfile} busy={isRegisteringPush} palette={palette} onOpenSettings={openNotificationSettings} />
@@ -1778,8 +1783,11 @@ function CoachHome({ onStartupReady }) {
 }
 
 function CoachRoute(props) {
-  const { activeRoute, moreRoute } = props
+  const { activeRoute, moreRoute, user, context } = props
   const { palette } = useCoachTheme()
+  const partnersPage = useMemo(() => createCoachSavedPage(user, context, 'partners'), [user, context])
+  const promotionPage = useMemo(() => createCoachSavedPage(user, context, 'clubPromotion'), [user, context])
+  const accountScope = `${user.id}:${context.id}:${context.authorityId}:${context.role}`
   if (activeRoute === 'home') return <HomeScreen {...props} />
   if (activeRoute === 'notifications') return <CoachNotificationsScreen {...props} key={props.context.id} />
   if (activeRoute === 'calendar') return <CoachCalendarScreen {...props} key={props.context.id} palette={palette} />
@@ -1805,8 +1813,8 @@ function CoachRoute(props) {
   if (activeRoute === 'more') {
     if (['feedback', 'bug'].includes(moreRoute)) return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><UserFeedbackScreen key={moreRoute} type={moreRoute} appRole="coach" textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
     if (moreRoute === 'notifications') return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><CoachNotificationsScreen {...props} key={props.context.id} /></ScreenIntro>
-    if (moreRoute === 'partners') return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><CoachPartnerPromotionAction onPress={() => props.onSelectMore('club-promotion')} /><PartnersScreen appRole="coach" textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
-    if (moreRoute === 'club-promotion') return <ScreenIntro title=""><SecondaryAction label="Back to Partners" onPress={() => props.onSelectMore('partners')} /><CoachClubPromotionScreen key={props.user.id} user={props.user} palette={palette} /></ScreenIntro>
+    if (moreRoute === 'partners') return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><CoachPartnerPromotionAction onPress={() => props.onSelectMore('club-promotion')} /><PartnersScreen key={accountScope} appRole="coach" savedPage={partnersPage} offline={user.isOfflineProfile} textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
+    if (moreRoute === 'club-promotion') return <ScreenIntro title=""><SecondaryAction label="Back to Partners" onPress={() => props.onSelectMore('partners')} /><CoachClubPromotionScreen key={accountScope} user={user} palette={palette} savedPage={promotionPage} /></ScreenIntro>
     if (moreRoute === 'sessions') return <CoachSessionsScreen {...props} key={`${props.context.id}:sessions`} palette={palette} />
     if (['development', 'resources', 'chat', 'messages', 'polls', 'invites'].includes(moreRoute)) {
       return <CoachPhase31EScreen {...props} domain={moreRoute} key={`${props.context.id}:${moreRoute}`} palette={palette} />
@@ -1821,7 +1829,7 @@ function CoachNotificationsScreen(props) {
   return <CoachNotificationHistoryScreen {...props} palette={palette} styles={styles} />
 }
 
-function HomeScreen({ context, homeSectionRetries = {}, homeState, onNavigate, reloadHome, user }) {
+function HomeScreen({ context, connectionOffline, homeSectionRetries = {}, homeState, onNavigate, reloadHome, user }) {
   const { palette, styles } = useCoachTheme()
   const sourceDenied = source => homeState.sourceStates?.[source] === 'denied'
   const nextMatch = sourceDenied('matches') ? null : homeState.nextMatch
@@ -1851,6 +1859,7 @@ function HomeScreen({ context, homeSectionRetries = {}, homeState, onNavigate, r
 
   return (
     <View style={styles.stack}>
+      {connectionOffline && homeState.stale && homeState.savedAt ? <Text style={styles.helperText}>Last saved {formatDateTime(homeState.savedAt)}</Text> : null}
       {homeState.loading && !hasHomeContent ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>Loading your Coach overview...</Text> : null}
       {homeState.error ? <StatePanel actionLabel="Try again" message={homeState.error} onAction={reloadHome} title="Overview unavailable" tone="danger" /> : null}
       {overviewFailed && !homeState.stale ? <Pressable accessibilityRole="button" accessibilityLabel="Retry unavailable overview information" onPress={() => reloadHome({ refresh: true })} style={{ paddingVertical: 8 }}><Text style={styles.helperText}>Some overview information could not refresh. Tap to retry.</Text></Pressable> : null}
@@ -1931,7 +1940,7 @@ function FoundationRoute({ context, route, ...props }) {
           </View>
           <Text style={styles.helperText}>Team transfer, archive and destructive administration remain in the web portal.</Text>
         </Section>
-        <CoachTeamAdministration key={`coaches:${context.id}`} user={props.user} context={context} palette={palette} styles={styles} section="coaches" />
+        <CoachTeamAdministration createSavedPage={createCoachSavedPage} key={`coaches:${context.id}`} user={props.user} context={context} palette={palette} styles={styles} section="coaches" />
       </ScreenIntro>
     )
   }
@@ -1992,7 +2001,7 @@ function FoundationRoute({ context, route, ...props }) {
             <InfoRow label="More than 20 teams" value="Contact us for a quote" />
           </> : <Text style={styles.helperText}>Your Club plan already provides the full club package.</Text>}
           <Text style={styles.helperText}>Annual plans provide 12 months for the price of 10.</Text>
-          <CoachUpgradeAction key={`${user.id}:${context.id}`} user={user} context={context} palette={palette} apiBaseUrl={getMobileRuntimeConfig('coach').apiBaseUrl} refreshUserProfile={refreshUserProfile} />
+          <CoachUpgradeAction key={`${user.id}:${context.id}`} user={props.user || user} context={context} palette={palette} apiBaseUrl={getMobileRuntimeConfig('coach').apiBaseUrl} refreshUserProfile={refreshUserProfile} />
         </Section>
       </ScreenIntro>
     )
@@ -2080,7 +2089,7 @@ function SettingsScreen({
     role: context.role,
     roleRank: context.roleRank,
   }), [context.role, context.roleRank, context.teamId])
-  const canChooseAttendanceVisibility = canChooseTrainingAttendanceVisibility(attendanceVisibilityUser)
+  const canChooseAttendanceVisibility = !user.isOfflineProfile && canChooseTrainingAttendanceVisibility(attendanceVisibilityUser)
     && isMobileRouteAllowed(user, 'sessions', user?.matchdayPolicy)
   const teamSettingsActor = useRef(user)
   useEffect(() => { teamSettingsActor.current = user }, [user])
@@ -2158,10 +2167,10 @@ function SettingsScreen({
         <TeamLeagueLinkSettings key={teamLeagueScopeKey(coachTeamLeagueScope(user, context.teamId))} client={coachSupabase} palette={palette} scope={coachTeamLeagueScope(user, context.teamId)} />
       </SettingsSection> : null}
       {context.teamId ? <SettingsSection id="team-reminders" label="Team reminders" iconKey="settings.notifications">
-        <CoachTeamAdministration key={`reminders:${context.id}`} user={user} context={context} palette={palette} styles={styles} section="reminders" />
+        <CoachTeamAdministration createSavedPage={createCoachSavedPage} key={`reminders:${context.id}`} user={user} context={context} palette={palette} styles={styles} section="reminders" />
       </SettingsSection> : null}
       {context.teamId && Number(context.roleRank) >= 70 ? <SettingsSection id="team-coaches" label="Add a coach" iconKey="action.add-player">
-        <CoachTeamAdministration key={`settings-coaches:${context.id}`} user={user} context={context} palette={palette} styles={styles} section="coaches" />
+        <CoachTeamAdministration createSavedPage={createCoachSavedPage} key={`settings-coaches:${context.id}`} user={user} context={context} palette={palette} styles={styles} section="coaches" />
       </SettingsSection> : null}
       <SettingsSection id="display" label="Display" iconKey="settings.appearance">
       <Section compact iconKey="settings.appearance" title="Appearance">
@@ -2173,7 +2182,7 @@ function SettingsScreen({
       </Section>
       </SettingsSection>
       {user.activeTeamId && isMobileRouteAllowed(user, 'matchday', user?.matchdayPolicy) && (getWorkspaceScope(user).key !== 'club' || (user.role === 'admin' && Number(user.roleRank) >= 90)) ? <SettingsSection id="kits" label="Team kits" iconKey="matchday">
-        <CoachTeamKitSettings key={`${user.clubId}:${user.activeTeamId}`} palette={palette} user={user} />
+        <CoachTeamKitSettings key={`${user.clubId}:${user.activeTeamId}:${context.authorityId}:${context.role}`} context={context} createSavedPage={createCoachSavedPage} palette={palette} user={user} />
       </SettingsSection> : null}
       <SettingsSection id="security" label="Security" iconKey="settings.security">
       <Section compact iconKey="settings.security" title="Device security">
@@ -2259,7 +2268,7 @@ function SettingsScreen({
   )
 }
 
-function CoachHeader({ context, connectionOffline, useOfflineBadge, notificationState, notificationStateStatus, onOpenNotificationSettings, user }) {
+function CoachHeader({ context, connectionOffline, checkingConnection, useOfflineBadge, notificationState, notificationStateStatus, onOpenNotificationSettings, user }) {
   const { branding, palette, styles } = useCoachTheme()
   const logoUrl = useCoachSavedBadge(user, context, branding.logoUrl, useOfflineBadge)
   const logoKey = `${context.id || context.clubId}:${logoUrl}`
@@ -2299,7 +2308,9 @@ function CoachHeader({ context, connectionOffline, useOfflineBadge, notification
         notificationStateStatus={notificationStateStatus}
         onPress={onOpenNotificationSettings}
       />
-      <MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={connectionOffline ?? Boolean(user.isOfflineProfile)} styles={styles} />
+      {checkingConnection
+        ? <Text accessibilityLabel="Checking connection" style={styles.testBadgeText}>Checking</Text>
+        : <MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={connectionOffline ?? Boolean(user.isOfflineProfile)} styles={styles} />}
     </View>
   )
 }

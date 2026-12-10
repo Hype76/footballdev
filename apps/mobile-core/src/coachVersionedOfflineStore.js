@@ -86,6 +86,14 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
       activationChain = activationReady.catch(() => {})
     },
     captureScopeGuard(scope) { return guardFor(scope) },
+    async readCommittedRevision(scope) {
+      const guard = guardFor(scope)
+      await activationReady; guard()
+      const marker = await markerStorage.getItem(markerKey(scope)); guard()
+      if (!marker?.startsWith('committed:')) return null
+      const revision = await storeFor(scope).readCommittedRevision?.(scope); guard()
+      return (await markerStorage.getItem(markerKey(scope))) === marker && revision ? revision : null
+    },
     peekSnapshot(scope, select, options) {
       return active === scope ? qualifiedTarget?.peekSnapshot?.(scope, select, options) : undefined
     },

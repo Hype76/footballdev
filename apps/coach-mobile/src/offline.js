@@ -14,6 +14,7 @@ import {
   setCoachOfflineResources,
   recoverCoachOfflineCacheSpace,
 } from '../../mobile-core/src/coachOfflineCore'
+import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
 import { getMobileRuntimeConfig } from '../../mobile-core/src/config'
 import { APPROVED_MOBILE_PRODUCTION, APPROVED_MOBILE_TEST } from '../../mobile-core/src/environmentBoundary'
 import { createEncryptedOfflineStore } from '../../mobile-core/src/offlineStorageCore'
@@ -25,6 +26,7 @@ import { formationContentKey, updateFormationLocalDraft } from '../../mobile-cor
 import { getScopedTeamBranding } from '../../../src/lib/team-branding-display.js'
 import { createCoachRecoveryNotice } from './coachRecoveryNotice'
 import { observeCoachStartupPhase } from './coachPerformanceDiagnostics'
+import { createCoachPageSnapshots } from './coachPageSnapshots'
 import { withCoachOfflineStorageLock } from './coachOfflineStorageBudget'
 import { validateCoachAccountOfflineStatus } from './coachAccountOfflinePreparation'
 import { activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount } from './coachOfflineAccountSession'
@@ -87,6 +89,7 @@ function createStore(environment, ref) {
       keyStore: SecureStore,
       keyStoreOptions: { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, requireAuthentication: false },
       namespaceSuffix: `coach2.${key}`, preserveOnFailure: true,
+      trackRevision: true,
       operationTimeoutMs: 60_000, storage: coachStorage,
       yieldDuringLargeWork: () => new Promise(resolve => setTimeout(resolve, 0)),
     }),
@@ -120,6 +123,28 @@ const startupProfileStore = config.isUsable && projectRef === expectedRef
 const startupHomeStore = config.isUsable && projectRef === expectedRef
   ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'home')
   : unavailableStore()
+function createOfflinePageCache(environment, ref) {
+  const storage = createCoachStartupProfileStore(environment, ref, 'pages', { storage: coachStorage })
+  const readRevision = userId => withMobileAsyncTimeout(() => store.readCommittedRevision(userId), { timeoutMs: 400 })
+  return createCoachPageSnapshots({
+    store: storage,
+    writeSnapshot: (userId, document, isCurrent) => withCoachOfflineStorageLock(async () => {
+      const [documentBytes, mediaBytes] = await withMobileAsyncTimeout(() =>
+        Promise.all([coachStorage.measureBytes(), mediaHooks.measureBytes()]), { timeoutMs: 400 })
+      const stagedBytes = Math.ceil(getCoachCacheByteLength(document) * 4 / 3) + 8192
+      if (!isCurrent() || documentBytes + mediaBytes + stagedBytes > COACH_PHASE_31F_MAX_CACHE_BYTES) return false
+      if (await readRevision(userId) !== document.pageRevision || !isCurrent()) return false
+      await storage.write(userId, document)
+      return true
+    }),
+    readRevision,
+    peekDocument: (userId, select) => store.peekSnapshot?.(userId, select, { requireIdle: true }),
+    byteLength: getCoachCacheByteLength,
+  })
+}
+const pageSnapshots = config.isUsable && projectRef === expectedRef
+  ? createOfflinePageCache(config.isProduction ? 'live' : 'test', projectRef)
+  : null
 const formationJournalOptions = { storage: coachStorage, preserveOnFailure: true }
 const formationJournalStore = config.isUsable && projectRef === expectedRef
   ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'formation', formationJournalOptions)
@@ -220,7 +245,7 @@ for (const method of ['clear', 'inspect', 'read', 'readSnapshot', 'update', 'wri
 }
 const updateRecords = store.update
 store.update = (userId, change) => withCoachOfflineStorageLock(async () => {
-  return updateRecords(userId, async document => {
+  const result = await updateRecords(userId, async document => {
     const next = await change(document)
     if (next && next !== document) {
       const documentBytes = await coachStorage.measureBytes()
@@ -232,6 +257,8 @@ store.update = (userId, change) => withCoachOfflineStorageLock(async () => {
     }
     return next
   })
+  if (result) pageSnapshots?.refresh(userId)
+  return result
 })
 const incompatibleTestStore = config.isProduction
   ? createLegacyStore('test', APPROVED_MOBILE_TEST.supabaseRef)
@@ -345,6 +372,7 @@ export const coachOfflineProfileStore = {
     store.activate(userScope)
     startupProfileStore.activate(userScope)
     startupHomeStore.activate(userScope)
+    pageSnapshots?.activate(userScope)
     const guard = captureCoachOfflineAccount(userScope)
     if (revokedStartupProfiles.has(userScope) || await readStartupRevocation(userScope)) return null
     guard()
@@ -401,6 +429,7 @@ export async function quarantineIncompatibleCoachOfflineState() {
   if (!incompatibleTestStore) return { quarantined: false }
   await Promise.all([incompatibleTestStore.clear(), createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'home').clear(),
+    createOfflinePageCache('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'formation', formationJournalOptions).clear(),
     formationDraftStoreFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear()])
   return { previousEnvironment: 'test', quarantined: true }
@@ -410,7 +439,7 @@ export async function clearCoachOfflineState() {
   const previousUserId = invalidateCoachOfflineAccount()
   const clearFormation = () => Promise.all([formationJournalStore.clear(), formationDraftStore?.clear()])
   const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(),
-    formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
+    pageSnapshots?.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
   const failed = results.find(result => result.status === 'rejected')
   if (failed) throw failed.reason
 }
@@ -534,7 +563,21 @@ export async function saveCoachStartupHome(userId, context, home) {
 }
 
 export async function readCoachOfflineResources(userId, contextId, resourceKeys, { draftKey, skipDrafts = false, blankMatchId } = {}) {
-  const readFormation = resourceKeys?.includes('formation') && typeof contextId === 'object'
+  const scoped = Boolean(contextId && typeof contextId === 'object')
+  const readFormation = scoped && resourceKeys?.includes('formation')
+  const readGuard = scoped ? captureCoachOfflineAccount(userId) : null
+  if (readGuard) {
+    readGuard()
+    if (revokedStartupProfiles.has(userId) || await isCoachWorkspaceDenied(userId, contextId.clubId)) return null
+    readGuard()
+    if (!readFormation) {
+      const page = pageSnapshots && await withMobileAsyncTimeout(() =>
+        pageSnapshots.read(userId, contextId, resourceKeys), { timeoutMs: 400 }).catch(() => null)
+      readGuard()
+      if (revokedStartupProfiles.has(userId) || peekCoachWorkspaceDenied(userId, contextId.clubId)) return null
+      if (page) return page
+    }
+  }
   const targetDraft = readFormation && blankMatchId && draftKey
   const selectDraft = entries => Object.hasOwn(entries || {}, draftKey) ? { [draftKey]: entries[draftKey] } : {}
   const matchQueuePrefix = String(blankMatchId) + ':'
@@ -549,7 +592,7 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
     pendingSave: String(value.pendingSave?.matchDayId || '') === String(blankMatchId) ? value.pendingSave : null,
   })
   const select = document => {
-    if (readFormation && !matchesOfflineContext(document, userId, contextId)) return null
+    if (readGuard && !matchesOfflineContext(document, userId, contextId)) return null
     const cache = getCoachOfflineResources(document, contextId)
     if (!cache) return readFormation ? { resources: {}, resourceMetadata: {} } : null
     if (!resourceKeys) return cache
@@ -562,6 +605,9 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
     }
   }
   const cache = store.readSnapshot ? (await store.readSnapshot(userId, select)).document : select((await store.read(userId)).document)
+  readGuard?.()
+  if (readGuard && (revokedStartupProfiles.has(userId) || peekCoachWorkspaceDenied(userId, contextId.clubId))) return null
+  if (cache && !readFormation) pageSnapshots?.refresh(userId)
   if (!readFormation || !cache || skipDrafts) return cache
   const accountGuard = captureCoachOfflineAccount(userId)
   const guard = () => {
@@ -593,6 +639,25 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
     }
     return { ...cache, resources: { ...cache.resources, formation } }
   })
+}
+
+export function createCoachSavedPage(user, context, key) {
+  if (!user?.id || !context?.id) return undefined
+  const guard = captureCoachOfflineAccount(user.id)
+  return {
+    read: async () => {
+      guard()
+      const cached = await readCoachOfflineResources(user.id, context, [key])
+      guard()
+      const value = cached?.resources?.[key]
+      return value == null ? null : { value, savedAt: cached.resourceMetadata?.[key]?.savedAt || cached.savedAt }
+    },
+    async save(value) {
+      guard()
+      if (user.isOfflineProfile) return
+      return saveCoachOfflineResourcesWithProfile(user.id, context, { [key]: value }, null, { isCurrent: () => { guard(); return true } })
+    },
+  }
 }
 
 export async function readCoachOverviewResources(userId, context) {

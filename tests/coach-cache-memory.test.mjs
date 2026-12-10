@@ -75,7 +75,7 @@ function loadHarness({ saveError, savePending, loadError, cachedValue, cachePend
     setOfflineWarning: value => { state.offlineWarning = value },
     getCoachFriendlyError: error => error.message,
       isTransientConnectionMessage,
-    ...Object.fromEntries(['Data', 'Error', 'Notice', 'Loading', 'Refreshing', 'Stale', 'InvitesRefreshing'].map(name => [`set${name}`, value => { state[name.charAt(0).toLowerCase() + name.slice(1)] = typeof value === 'function' ? value(state[name.charAt(0).toLowerCase() + name.slice(1)]) : value }])),
+    ...Object.fromEntries(['Data', 'Error', 'Notice', 'Loading', 'Refreshing', 'SavedAt', 'Stale', 'InvitesRefreshing'].map(name => [`set${name}`, value => { state[name.charAt(0).toLowerCase() + name.slice(1)] = typeof value === 'function' ? value(state[name.charAt(0).toLowerCase() + name.slice(1)]) : value }])),
   }
   return { state, next, environment, load: vm.runInNewContext(`(${screenSource.slice(callback.start, callback.end)})`, environment) }
 }
@@ -251,7 +251,7 @@ for (const domain of ['development', 'resources', 'chat', 'messages', 'polls']) 
     assert.equal(h.state.data, memoryValue)
     assert.equal(h.state.error, '')
     assert.equal(h.state.stale, true)
-    assert.ok(h.state.notice)
+    assert.equal(h.state.notice, '', 'A failed background refresh leaves the saved page visible and quiet')
   })
   test(`${domain} starts its online read while encrypted storage is blocked`, { timeout: 1000 }, async () => {
     let release

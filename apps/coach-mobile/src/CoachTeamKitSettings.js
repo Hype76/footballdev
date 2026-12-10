@@ -79,38 +79,76 @@ function KitColourRow({ canEdit, colour, fallbackColour, label, onChange, palett
   </View>
 }
 
-export function CoachTeamKitSettings({ palette, user }) {
+const kitAccessDenied = error => ['401', '403', '42501', 'PGRST116'].includes(String(error?.status || error?.statusCode || error?.code))
+
+export function CoachTeamKitSettings({ palette, user, context, createSavedPage }) {
   const [colours, setColours] = useState({ home: '', away: '' })
   const [clubColours, setClubColours] = useState({ home: '', away: '' })
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('')
   const [loadFailed, setLoadFailed] = useState(false)
+  const [verified, setVerified] = useState(false)
   const operationRef = useRef(0)
   const savingRef = useRef(false)
   const canEdit = canManageTeamKitColours(user)
-  const canInteract = canEdit && !loadFailed && status !== 'saving'
+  const canInteract = canEdit && verified && !user.isOfflineProfile && status !== 'saving'
+  const clearDenied = useCallback(savedPage => {
+    setVerified(false)
+    setLoadFailed(true)
+    setColours({ home: '', away: '' })
+    setClubColours({ home: '', away: '' })
+    void savedPage?.save(null).catch(() => {})
+  }, [])
 
   const load = useCallback(async (isRetry = false) => {
     const operation = ++operationRef.current
     if (isRetry) setStatus('loading')
     setMessage('')
+    setVerified(false)
+    setLoadFailed(false)
+    let hasSaved = false
+    let liveSettled = false
+    const savedPage = createSavedPage?.(user, context, 'teamKits')
+    const local = Promise.resolve(savedPage?.read()).catch(() => null).then(saved => {
+      if (operation !== operationRef.current || liveSettled || !saved) return
+      hasSaved = true
+      setColours(saved.value.team)
+      setClubColours(saved.value.club)
+      setStatus('ready')
+    })
+    if (user.isOfflineProfile) {
+      await local
+      if (operation === operationRef.current && !hasSaved) {
+        setMessage('Kit colours have not been saved on this phone yet.')
+        setStatus('error')
+      }
+      return
+    }
     try {
       const [teamKits, clubKits] = await Promise.all([getCoachTeamKits(user), loadMobileClubKits(user.clubId)])
       if (operation !== operationRef.current) return
-      setClubColours({ home: clubKits.home?.colour || '', away: clubKits.away?.colour || '' })
-      setColours({
-        home: teamKits.home?.colour || '',
-        away: teamKits.away?.colour || '',
-      })
+      liveSettled = true
+      const club = { home: clubKits.home?.colour || '', away: clubKits.away?.colour || '' }
+      const team = { home: teamKits.home?.colour || '', away: teamKits.away?.colour || '' }
+      setClubColours(club)
+      setColours(team)
+      setVerified(true)
+      void savedPage?.save({ team, club }).catch(() => {})
       setLoadFailed(false)
       setStatus('ready')
-    } catch {
+    } catch (error) {
+      const denied = kitAccessDenied(error)
+      if (!denied) await local
       if (operation !== operationRef.current) return
+      if (denied) {
+        liveSettled = true
+        clearDenied(savedPage)
+      } else if (hasSaved) return
       setLoadFailed(true)
       setMessage('Kit colours could not be loaded. Try again before making changes.')
       setStatus('error')
     }
-  }, [user])
+  }, [clearDenied, context, createSavedPage, user])
   useEffect(() => {
     void load(false)
     return () => { operationRef.current += 1; savingRef.current = false }
@@ -118,11 +156,12 @@ export function CoachTeamKitSettings({ palette, user }) {
 
   const update = (type, value) => setColours(current => ({ ...current, [type]: value }))
   const save = async () => {
-    if (!canEdit || savingRef.current || loadFailed) return
+    if (!canInteract || savingRef.current) return
     savingRef.current = true
     const operation = ++operationRef.current
     setMessage('')
     setStatus('saving')
+    const savedPage = createSavedPage?.(user, context, 'teamKits')
     try {
       const kits = await saveCoachTeamKits(user, {
         home: { colour: normalizeKitColour(colours.home) || colours.home },
@@ -130,11 +169,14 @@ export function CoachTeamKitSettings({ palette, user }) {
       })
       if (operation !== operationRef.current) return
       setMobileTeamKits(user.clubId, user.activeTeamId, kits)
-      setColours({ home: kits.home?.colour || '', away: kits.away?.colour || '' })
+      const team = { home: kits.home?.colour || '', away: kits.away?.colour || '' }
+      setColours(team)
+      void savedPage?.save({ team, club: clubColours }).catch(() => {})
       setMessage('Team kit colours saved.')
       setStatus('ready')
     } catch (error) {
       if (operation !== operationRef.current) return
+      if (kitAccessDenied(error)) clearDenied(savedPage)
       setMessage(error?.message || 'Kit colours could not be saved.')
       setStatus('error')
     } finally {
@@ -151,7 +193,7 @@ export function CoachTeamKitSettings({ palette, user }) {
     {!canEdit ? <Text style={{ color: palette.textSecondary, lineHeight: 20 }}>A Club Admin manages kits for a Club plan. A Team Admin manages kits for a standalone team.</Text> : null}
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: status === 'error' ? palette.danger : palette.textPrimary, lineHeight: 20 }}>{message}</Text> : null}
     {loadFailed ? <Pressable accessibilityRole="button" onPress={() => load(true)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: palette.accent, fontWeight: '700' }}>Retry loading kit colours</Text></Pressable> : null}
-    {canEdit && !loadFailed ? <Pressable accessibilityRole="button" disabled={status === 'loading' || status === 'saving'} onPress={save} style={({ pressed }) => ({ alignItems: 'center', alignSelf: 'flex-start', backgroundColor: palette.accent, borderRadius: 8, justifyContent: 'center', minHeight: 44, opacity: pressed || status === 'saving' ? 0.7 : 1, paddingHorizontal: 18 })}>
+    {canEdit && !loadFailed ? <Pressable accessibilityRole="button" disabled={!canInteract} onPress={save} style={({ pressed }) => ({ alignItems: 'center', alignSelf: 'flex-start', backgroundColor: palette.accent, borderRadius: 8, justifyContent: 'center', minHeight: 44, opacity: pressed || status === 'saving' ? 0.7 : 1, paddingHorizontal: 18 })}>
       <Text style={{ color: palette.accentForeground, fontWeight: '700' }}>{status === 'saving' ? 'Saving...' : 'Save kit colours'}</Text>
     </Pressable> : null}
   </View>

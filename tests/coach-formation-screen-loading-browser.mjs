@@ -221,9 +221,9 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Local board edit 0', exact: true }).isEnabled(), true)
     console.log('PASS: Screen cache is visible and read-only while live resources are deferred')
   } else if (scenario === 'retry') {
-    await page.getByText('Formation resources unavailable', { exact: true }).waitFor()
     await chooseMatch('Cached Team v Cached Opponent')
-    await page.getByRole('button', { name: 'Try again', exact: true }).click()
+    assert.equal(await page.getByText('Formation resources unavailable', { exact: true }).count(), 0)
+    await page.getByRole('button', { name: 'Refresh Formation Board', exact: true }).click()
     await page.waitForFunction(() => window.__screenTest.resourceCalls === 4)
     assert.equal(await page.getByText('Cached Player', { exact: true }).count(), 1)
     assert.equal(await page.getByRole('button', { name: 'Local board edit 0', exact: true }).isEnabled(), false)
