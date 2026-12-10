@@ -17,13 +17,14 @@ import React,{useState} from 'react'; import {createRoot} from 'react-dom/client
 import {CoachClubPromotionScreen} from './apps/coach-mobile/src/CoachClubPromotionScreen.js';
 import {createCoachTheme} from './apps/coach-mobile/src/coachThemeCore.js';
 window.requests=[];window.shares=[];window.failNext=true;
+const savedPage={read:async()=>window.savedCode?{value:{code:window.savedCode,terms:'Saved terms'}}:null,save:async()=>{}};
 window.navigator.share=async value=>window.shares.push(value);
 function App(){const [mode,setMode]=useState('light');const [id,setId]=useState('coach-one');window.theme=setMode;window.actor=setId;
-const theme=createCoachTheme({mode,context:{}});return <div style={{background:theme.tokens.background,minHeight:'100vh',padding:16,boxSizing:'border-box'}}><CoachClubPromotionScreen key={id} user={{id}} palette={theme.tokens}/></div>}
+const theme=createCoachTheme({mode,context:{}});return <div style={{background:theme.tokens.background,minHeight:'100vh',padding:16,boxSizing:'border-box'}}><CoachClubPromotionScreen key={id} savedPage={savedPage} user={{id}} palette={theme.tokens}/></div>}
 createRoot(document.getElementById('root')).render(<App/>);` },
   plugins: [{ name: 'promotion-request-fixture', setup(builder) {
     builder.onResolve({ filter: /mobileSignup$/ }, () => ({ path: 'promotion-request', namespace: 'fixture' }))
-    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'js', contents: `export async function mobileAccountRequest(role,name,body,actor){window.requests.push({role,name,body,actor});if(window.failNext){window.failNext=false;throw new Error('No connection. Try again when online.')}return {success:true,code:'${code}',shareUrl:${JSON.stringify(shareUrl)},qr:${JSON.stringify(qr)},terms:'New paid clubs only. 50% off the first 3 monthly payments, then the normal price. Once per club. Cannot be combined with other discounts.'}}` }))
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'js', contents: `export async function mobileAccountRequest(role,name,body,actor){window.requests.push({role,name,body,actor});if(window.failNext){window.failNext=false;throw new Error('No connection. Try again when online.')}if(window.pausePromotion) await new Promise(resolve=>{window.resumePromotion=resolve});return {success:true,code:'${code}',shareUrl:${JSON.stringify(shareUrl)},qr:${JSON.stringify(qr)},terms:'New paid clubs only. 50% off the first 3 monthly payments, then the normal price. Once per club. Cannot be combined with other discounts.'}}` }))
   } }], bundle: true, write: false, jsx: 'automatic', loader: { '.js': 'jsx' }, platform: 'browser',
   alias: { 'react-native': path.join(modules, 'react-native-web'), react: path.join(modules, 'react'), 'react-dom': path.join(modules, 'react-dom') },
   define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis' },
@@ -63,8 +64,13 @@ try {
       await page.screenshot({ path: `output/playwright/coach-club-promotion/coach-${mode}-${width}.png`, fullPage: true })
     }
   }
-  await page.evaluate(() => window.actor('coach-two'))
-  await page.waitForFunction(() => window.requests.at(-1).actor === 'coach-two')
+  await page.evaluate(() => { window.savedCode = 'SAVED-FOR-COACH-TWO'; window.pausePromotion = true; window.actor('coach-two') })
+  await page.waitForFunction(() => window.requests.at(-1).actor === 'coach-two' && window.resumePromotion)
+  await page.getByText('SAVED-FOR-COACH-TWO', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Share link', exact: true }).isDisabled(), true)
+  await page.evaluate(() => window.resumePromotion())
+  await page.getByText(code, { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Share link', exact: true }).isEnabled(), true)
   assert.equal((await page.evaluate(() => window.requests))[0].name, 'coach-club-promotion')
   assert.deepEqual(errors, [])
   console.log('PASS: actual Coach promotion screen, offline retry, code/link share buttons, hidden raw URL, rendered QR decoding, account change, light/dark 320/390/768px layouts and accessible actions')

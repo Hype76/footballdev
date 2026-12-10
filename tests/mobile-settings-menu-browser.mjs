@@ -57,6 +57,7 @@ for (const app of ['parent', 'coach']) {
     const Application={nativeApplicationVersion:'1.0.22',nativeBuildVersion:'44'}, Constants={};
     const config={isProduction:true,isUsable:true,buildProfile:'store-live'};
     const getBuildClassification=()=> 'Production build';
+    const createCoachSavedPage=()=>undefined;
     const inspectCoachOfflineState=async()=>({hasDocument:true});
     const coachSupabase={};
     const canChooseTrainingAttendanceVisibility=user=>Boolean(user.activeTeamId && window.trainingEligible);

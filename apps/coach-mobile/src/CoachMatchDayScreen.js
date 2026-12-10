@@ -917,7 +917,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const canStartFixture = Boolean(context.teamId && Number(context.roleRank || 0) >= 20 && context.paymentAccess?.canMutate === true)
   const createFixtureDisabled = !canStartFixture || user.isOfflineProfile || accessDenied || busy || reconciling
   const outbox = useCoachMatchDayOutbox({ user, context, matchId: serverMatch?.id })
-  const activity = useMobileActivity(busy || reconciling || loading || refreshing || outbox.syncing)
+  const activity = useMobileActivity(busy || reconciling || loading || outbox.syncing)
   useMobileOffline(stale)
   const pendingCount = accessDenied ? 0 : outbox.journal?.pending?.length || 0
   const match = accessDenied ? null : selectCoachMatchDayDisplayMatch(serverMatch, outbox.projected, pendingCount)
@@ -1056,7 +1056,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     const readSavedMatchDay = () => {
       savedRequest ||= accessDeniedRef.current
         ? Promise.resolve(null)
-        : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayDetail', 'matchDayPlayers']).catch(() => null)
+        : readCoachOfflineResources(currentUser.id, currentContext, selectionBeforeLoad
+          ? ['matchDayList', 'matchDayDetail', 'matchDayPlayers'] : ['matchDayList', 'matchDayPlayers']).catch(() => null)
       return savedRequest
     }
     const warmList = !selectionBeforeLoad && !currentUser.isOfflineProfile && !accessDeniedRef.current && !hasMatchListSnapshot.current
@@ -1103,7 +1104,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     if (currentUser.isOfflineProfile) {
       setFixtureStale(true)
       setStale(true); setLoading(false); setRefreshing(false); loadInFlight.current = false
-      if (!hasCachedMatches) {
+      if (!hasMatchListSnapshot.current) {
         setTabDataStatus('error')
         setError('Connect and download fixtures on Home before recording on this phone.')
       } else setTabDataStatus('cached')
@@ -1191,7 +1192,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       if (!reconciliationPendingRef.current) setReconciling(false)
       setStale(playersStaleRef.current)
       if (!playersStaleRef.current && (!accessDeniedRef.current || nextMatch)) { accessDeniedRef.current = false; setAccessDenied(false) }
-      if (playersStaleRef.current) setError('Players could not be refreshed. Showing saved information until the connection is restored.')
       if (!playersStaleRef.current) void cache(nextMatches, matchRef.current || undefined, nextPlayers).catch(() => {
         if (isCurrentScope()) setNotice('Match Day is up to date. Offline storage could not be refreshed.')
       })
@@ -1202,7 +1202,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
         else if (selectionBeforeLoad && selectedMatchId.current === selectionBeforeLoad) await readSavedMatchDay()
       }
       if (isCurrentScope()) { setStale(true); setFixtureStale(true) }
-      if (isCurrentScope()) {
+      if (isCurrentScope() && (isMatchDayAccessDenied(loadError) || !hasMatchListSnapshot.current)) {
         setTabDataStatus('error')
         setError(errorMessage(loadError, 'Match Day could not be loaded.'))
       }

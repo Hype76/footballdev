@@ -17,13 +17,13 @@ export function PartnersBanner({ onPress }) {
 const actionStyle = { minHeight:44, padding:10, justifyContent:'center', borderRadius:9, backgroundColor:'#e5f3ec' }
 const actionText = { color:'#07563d', fontWeight:'700', fontSize:13 }
 
-function PartnerTile({ item, size, onClick, onView, onReport }) {
+function PartnerTile({ item, size, onClick, onView, onReport, trackViews }) {
   const tile=useRef(null)
   const viewed=useRef(false)
   const [loaded,setLoaded]=useState(false)
   const [failed,setFailed]=useState(false)
   useEffect(()=>{
-    if (!loaded || viewed.current) return
+    if (!trackViews || !loaded || viewed.current) return
     let visibleSince=0
     const timer=setInterval(()=>{
       if (AppState.currentState && AppState.currentState!=='active') {visibleSince=0;return}
@@ -38,7 +38,7 @@ function PartnerTile({ item, size, onClick, onView, onReport }) {
       })
     },500)
     return()=>clearInterval(timer)
-  },[item,loaded,onView])
+  },[item,loaded,onView,trackViews])
   return <View ref={tile} collapsable={false} style={{position:'absolute',left:item.x*(size+6),top:item.y*(size+6),width:item.w*(size+6)-6,height:item.h*(size+6)-6,borderRadius:10,overflow:'hidden',backgroundColor:'#fff',borderWidth:1,borderColor:'#dce7e1'}}>
     <Pressable accessibilityRole={item.url?'link':'image'} accessibilityLabel={item.alt} accessibilityHint={item.url?'Opens the partner website in your browser':undefined} disabled={!item.url} onPress={()=>onClick(item)} style={{flex:1}}>
       {failed?<Text style={{color:'#364d42',padding:8}}>{item.title}</Text>:<Image source={{uri:item.imageUrl}} accessibilityIgnoresInvertColors resizeMode="contain" onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} style={{width:'100%',height:'100%'}}/>}
@@ -48,8 +48,11 @@ function PartnerTile({ item, size, onClick, onView, onReport }) {
   </View>
 }
 
-export function PartnersScreen({ textStyle, headingStyle, appRole }) {
+export function PartnersScreen({ textStyle, headingStyle, appRole, savedPage, offline = false }) {
   const [feed,setFeed]=useState(null)
+  const [retry,setRetry]=useState(0)
+  const [verified,setVerified]=useState(false)
+  const canUseLiveOffers=!offline && (!savedPage || verified)
   const [error,setError]=useState('')
   const [width,setWidth]=useState(0)
   const [preferenceOpen,setPreferenceOpen]=useState(false)
@@ -58,28 +61,52 @@ export function PartnersScreen({ textStyle, headingStyle, appRole }) {
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
   const [now,setNow]=useState(()=>Date.now())
-  async function load() {
-    const {data,error:err}=await supabase.rpc('partner_feed',{p_app:appRole})
-    if(err){setError('Offers could not be loaded. Please try again.');return}
-    setFeed(data);setNow(Date.now());setError('')
-  }
   useEffect(()=>{
     let stopped=false
+    let receivedLive=false
+    let hasSaved=false
+    let pending=false
+    setVerified(false)
+    const saved=Promise.resolve(savedPage?.read()).catch(()=>null).then(snapshot=>{
+      if(stopped||receivedLive)return
+      if(snapshot){hasSaved=true;setFeed(snapshot.value);setNow(Date.now());setError('')}
+      else if(offline)setError('Offers have not been saved on this phone yet.')
+    })
     const refresh=async()=>{
-      const {data,error:err}=await supabase.rpc('partner_feed',{p_app:appRole})
-      if(stopped)return
-      if(err){setError('Offers could not be loaded. Please try again.');return}
-      setFeed(data);setNow(Date.now());setError('')
+      if(pending)return
+      pending=true
+      try {
+        const {data,error:err}=await supabase.rpc('partner_feed',{p_app:appRole})
+        if(err)throw err
+        if(stopped)return
+        receivedLive=true
+        setVerified(true);setFeed(data);setNow(Date.now());setError('')
+        // Account-linked analytics preferences always come from the current account.
+        void savedPage?.save({items:data?.items || []}).catch(()=>{})
+      } catch(err) {
+        if(stopped)return
+        if(String(err?.code)==='42501'||[401,403].includes(err?.status)){
+          receivedLive=true
+          setVerified(false);setFeed(null)
+          void savedPage?.save(null).catch(()=>{})
+        }else{
+          await saved
+          if(stopped || savedPage && (hasSaved || receivedLive))return
+        }
+        setError('Offers could not be loaded. Please try again.')
+      } finally {pending=false}
     }
-    void refresh()
-    const timer=setInterval(()=>{if(!AppState.currentState||AppState.currentState==='active')void refresh()},60000)
-    const subscription=AppState.addEventListener('change',(state)=>{if(state==='active')void refresh()})
+    if(!offline)void refresh()
+    const tick=()=>{setNow(Date.now());if(!offline)void refresh()}
+    const timer=setInterval(()=>{if(!AppState.currentState||AppState.currentState==='active')tick()},60000)
+    const subscription=AppState.addEventListener('change',(state)=>{if(state==='active')tick()})
     return()=>{stopped=true;clearInterval(timer);subscription.remove()}
-  },[appRole])
+  },[appRole,offline,retry,savedPage])
   async function interaction(item,kind,reportReason='') {
     return supabase.rpc('partner_interaction',{p_app:appRole,p_item_id:item.id,p_kind:kind,p_platform:Platform.OS==='web'?'web':Platform.OS,p_event_id:randomUUID(),p_reason:reportReason})
   }
   async function open(item) {
+    if (offline) {setNotice('Reconnect to open this offer.');return}
     const {data:latest,error:feedError}=await supabase.rpc('partner_feed',{p_app:appRole})
     if(feedError){setNotice('Please reconnect and try this offer again.');return}
     const current=latest?.items?.find((offer)=>offer.id===item.id)
@@ -92,6 +119,7 @@ export function PartnersScreen({ textStyle, headingStyle, appRole }) {
     try {await Linking.openURL(url)}catch{setNotice('The website could not be opened. Please try again.')}
   }
   async function preference(allow) {
+    if (!canUseLiveOffers) return
     setBusy(true)
     const {error:err}=await supabase.rpc('partner_preference',{p_app:appRole,p_allow:allow})
     if(err)setNotice('Your preference could not be saved. Please try again.')
@@ -99,6 +127,7 @@ export function PartnersScreen({ textStyle, headingStyle, appRole }) {
     setBusy(false)
   }
   async function sendReport() {
+    if (!canUseLiveOffers) return
     setBusy(true)
     const {data,error:err}=await interaction(reporting,'report',reason)
     setBusy(false)
@@ -109,11 +138,11 @@ export function PartnersScreen({ textStyle, headingStyle, appRole }) {
   const size=(width-18)/4
   return <View style={{gap:16,paddingVertical:8}} onLayout={(e)=>setWidth(e.nativeEvent.layout.width)}>
     <Text accessibilityRole="header" style={headingStyle}>Partners &amp; Special Offers</Text>
-    {error?<View><Text style={textStyle}>{error}</Text><Pressable style={actionStyle} onPress={()=>void load()} accessibilityRole="button"><Text style={actionText}>Retry</Text></Pressable></View>:!feed?<ActivityIndicator accessibilityLabel="Loading partner offers"/>:!items.length?<Text style={textStyle}>Our partners and their offers will appear here. Check back soon.</Text>:<>
-      {width>0 && <View style={{height:Math.max(...items.map((i)=>i.y+i.h))*(size+6)-6}}>{items.map((item)=><PartnerTile key={item.id} item={item} size={size} onClick={open} onView={(i)=>{void interaction(i,'view')}} onReport={(i)=>{setReporting(i);setReason('');setNotice('')}}/>)}</View>}
+    {error?<View><Text style={textStyle}>{error}</Text><Pressable style={actionStyle} onPress={()=>setRetry(value=>value+1)} accessibilityRole="button"><Text style={actionText}>Retry</Text></Pressable></View>:!feed?<ActivityIndicator accessibilityLabel="Loading partner offers"/>:!items.length?<Text style={textStyle}>Our partners and their offers will appear here. Check back soon.</Text>:<>
+      {width>0 && <View style={{height:Math.max(...items.map((i)=>i.y+i.h))*(size+6)-6}}>{items.map((item)=><PartnerTile key={item.id} item={item} size={size} onClick={open} trackViews={canUseLiveOffers} onView={(i)=>{void interaction(i,'view')}} onReport={(i)=>{if (!canUseLiveOffers) {setNotice('Reconnect to report this offer.');return}setReporting(i);setReason('');setNotice('')}}/>)}</View>}
       <Text style={[textStyle,{fontSize:12}]}>Offers open on the partner website. We count views and clicks to understand which offers are useful.</Text>
     </>}
-    {feed && (items.length>0 || feed.linkedAnalytics!==null) && <>
+    {feed && canUseLiveOffers && (items.length>0 || feed.linkedAnalytics!==null) && <>
       {(feed.linkedAnalytics===null || preferenceOpen)?<View style={{gap:10,padding:14,borderRadius:12,backgroundColor:'#f0f7f3'}}><Text style={{color:'#233e31',fontSize:13,lineHeight:19}}>Allow Football Player to link partner views and clicks to your account for up to 90 days? Only authorised Platform Admins can see this activity. We do not share your account details with partners. You can change this choice here.</Text><Pressable style={actionStyle} disabled={busy} onPress={()=>void preference(true)} accessibilityRole="button"><Text style={actionText}>Allow account-linked analytics</Text></Pressable><Pressable style={actionStyle} disabled={busy} onPress={()=>void preference(false)} accessibilityRole="button"><Text style={actionText}>Keep my activity unlinked</Text></Pressable></View>:<Pressable style={actionStyle} accessibilityRole="button" onPress={()=>setPreferenceOpen(true)}><Text style={actionText}>Analytics preference: {feed.linkedAnalytics?'account-linked':'unlinked'}</Text></Pressable>}
     </>}
     {!!notice && <Text accessibilityRole="alert" style={textStyle}>{notice}</Text>}

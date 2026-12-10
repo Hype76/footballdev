@@ -103,7 +103,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       setSelectedBoardId('')
     }
     setStale(true)
-    const remoteResult = Promise.all([
+    const remoteResult = currentUser.isOfflineProfile ? null : Promise.all([
       readMobileResource(currentUser, 'coach:match-list', () => getCoachMatchDayList(currentUser), { force: refresh }),
       readMobileResource(currentUser, 'coach:players', () => getCoachPlayerList(currentUser), { force: refresh }),
     ]).then(value => ({ value }), error => ({ error }))
@@ -113,7 +113,9 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     const offline = !useOffline ? Promise.resolve(null) : Array.isArray(cachedRoster) && Array.isArray(cachedMatchList)
       ? Promise.resolve({ resources: { matchDayList: cachedMatchList, matchDayPlayers: cachedRoster } })
       : readCoachOfflineResources(currentUser.id, currentContext, ['matchDayList', 'matchDayPlayers']).catch(() => null)
-    const saved = await Promise.race([offline, remoteResult.then(result => result.value || isFormationAccessDenied(result.error) ? null : offline)])
+    const saved = remoteResult
+      ? await Promise.race([offline, remoteResult.then(result => result.value || isFormationAccessDenied(result.error) ? null : offline)])
+      : await offline
     if (!isCurrent()) return
     const cachedMatches = normalizeCachedMatches(saved?.resources?.matchDayList)
     const cachedPlayers = Array.isArray(saved?.resources?.matchDayPlayers) ? saved.resources.matchDayPlayers : []
@@ -126,6 +128,14 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       setReadyScope(authorityScope)
       setStale(true)
       setLoading(false)
+    }
+    if (!remoteResult) {
+      if (!hasCachedData && !hasCurrentData) {
+        setReadyScope(authorityScope)
+        setError('Formation Board data has not been saved on this phone yet.')
+      }
+      setLoading(false)
+      return
     }
     const result = await remoteResult
     if (!isCurrent()) return
@@ -152,10 +162,12 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       if (!hasCachedData && !hasCurrentData) {
         setReadyScope(authorityScope)
       }
-      setError(getCoachFriendlyError(result.error, 'The Formation Board workspace could not be loaded.'))
+      if (isFormationAccessDenied(result.error) || !hasCachedData && !hasCurrentData) {
+        setError(getCoachFriendlyError(result.error, 'The Formation Board workspace could not be loaded.'))
+      }
       setLoading(false)
     }
-  }, [authorityScope])
+  }, [authorityScope, user.isOfflineProfile])
 
   useEffect(() => {
     const requests = loadSequence
@@ -176,7 +188,9 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     setSavedCategory(previous => ({
       scope: authorityScope, expanded: true, loading: true, error: '', boards: previous?.scope === authorityScope ? previous.boards : [],
     }))
-    const saved = readCoachOfflineResources(user.id, context, ['formations', 'formation'], { skipDrafts: true }).catch(() => null)
+    const saved = readCoachOfflineResources(user.id, context, ['formations']).catch(() => null).then(cache =>
+      Array.isArray(cache?.resources?.formations) ? cache
+        : readCoachOfflineResources(user.id, context, ['formation'], { skipDrafts: true }).catch(() => null))
     const remote = user.isOfflineProfile ? null : readMobileResource(user, 'coach:formation-boards', () => getCoachFormationBoardSummaries(user), { force: true })
     const cacheResult = saved.then(cache => {
       if (request !== savedRevision.current) return null
@@ -189,6 +203,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
       if (request !== savedRevision.current) return
       ++savedRevision.current
       setSavedCategory(previous => ({ ...previous, boards, loading: false }))
+      if (remote) void saveCoachOfflineResources(user.id, context, { formations: boards }).catch(() => {})
     } catch (loadError) {
       const denied = isFormationAccessDenied(loadError)
       if (!denied) await cacheResult
@@ -226,7 +241,8 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
     <View style={[styles.stack, inWorkspace && { flex: 1 }]}>
       {!boardRendered && onBack && !inWorkspace ? <Pressable accessibilityLabel="Back from Formation Board" accessibilityRole="button" onPress={onBack} style={styles.back}><Text style={styles.backText}>Back</Text></Pressable> : null}
       {readyScope === authorityScope && error ? <View style={styles.warning}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load({ refresh: true })} style={styles.secondary}><Text style={styles.secondaryText}>Try again</Text></Pressable></View> : null}
-      {readyScope === authorityScope && stale && !inWorkspace ? <View style={styles.warning}><Text style={styles.body}>The last encrypted Team data is available to view. Saving, linking and publishing stay blocked until the connection refreshes.</Text></View> : null}
+      {readyScope === authorityScope && stale && !inWorkspace && user.isOfflineProfile ? <Text style={styles.body}>Showing saved Team information. Reconnect to link or publish a board.</Text> : null}
+      {boardRendered && !error && stale && !loading && !user.isOfflineProfile ? <Pressable accessibilityRole="button" onPress={() => void load({ refresh: true })} style={styles.row}><Text style={styles.actionText}>Refresh Formation Board</Text></Pressable> : null}
       {readyScope !== authorityScope && loading ? <View style={styles.loading}><BrandLoader /><Text style={styles.body}>Loading Formation Board...</Text></View> : null}
       {boardRendered && !boardOpen ? <ScrollView contentContainerStyle={{ paddingTop: inWorkspace ? 52 : 0, paddingHorizontal: 16, gap: 8 }}>
         <Text accessibilityRole="header" style={styles.heading}>Standalone boards</Text>
@@ -255,7 +271,7 @@ export function CoachFormationScreen({ context, onBack, onMarkerGestureEnd, onMa
                 <MaterialIcons accessible={false} color={palette.accentText} name="chevron-right" size={22} />
               </Pressable>)}
             </View>)}
-            {category.loading ? <Text accessibilityLiveRegion="polite" style={styles.body}>Loading saved boards...</Text> : null}
+            {category.loading && !category.boards.length ? <Text accessibilityLiveRegion="polite" style={styles.body}>Loading saved boards...</Text> : null}
             {category.error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{category.error}</Text> : null}
             {category.error ? <Pressable accessibilityRole="button" onPress={() => void loadSavedCategory()} style={styles.row}><Text style={styles.actionText}>Retry saved boards</Text></Pressable> : null}
             {!category.loading && !category.error && !savedGroups.length ? <Text style={styles.body}>No standalone boards saved yet.</Text> : null}

@@ -45,10 +45,10 @@ function controller({ cached = null, loadError = null, cacheError = null, slowOf
       if (!config.pending) assert.equal(resources.sessions, liveSessions)
       if (config.cacheError) throw config.cacheError
     },
-    getCoachOfflineSaveWarning,
+    getCoachOfflineSaveWarning, invalidateMobileResource() {}, saveCoachOfflineResources: async () => {},
     message: getCoachFriendlyError,
   }
-  for (const field of ['Error', 'CacheWarning', 'Loading', 'Sessions', 'Players', 'TrainingEvents', 'TrainingLocations', 'Stale', 'Detail', 'Form', 'TrainingForm']) {
+  for (const field of ['Error', 'CacheWarning', 'Loading', 'Sessions', 'Players', 'TrainingEvents', 'TrainingLocations', 'SavedAt', 'Stale', 'Detail', 'Form', 'TrainingForm']) {
     scope[`set${field}`] = value => { state[field] = value }
   }
   vm.createContext(scope)
@@ -204,7 +204,7 @@ test('Sessions loader keeps club/team filtering and refuses missing or insuffici
 test('network refresh failure keeps saved Sessions visibly stale and never calls the cache writer', async () => {
   const run = controller({ cached: { resources: { sessions: savedSessions } }, loadError: new Error('Network request failed') })
   await run.load()
-  assert.match(run.state.Error, /could not connect/)
+  assert.equal(run.state.Error, '')
   assert.equal(run.state.Sessions, savedSessions)
   assert.equal(run.state.Stale, true)
   assert.equal(run.state.CacheWarning, '')

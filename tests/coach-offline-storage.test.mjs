@@ -3,6 +3,7 @@ import test from 'node:test'
 import { build } from 'esbuild'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { formationContentKey } from '../apps/mobile-core/src/coachFormationDraftCore.js'
 import { resolveCoachStaffContext } from '../apps/mobile-core/src/coachContextCore.js'
@@ -44,6 +45,56 @@ test('Coach startup keeps separate encrypted Home snapshots for authorised works
   await storage.allowVerifiedCoachWorkspace(account, context.clubId, () => true)
   assert.equal(await storage.readCoachStartupHome(account, context), null)
   assert.deepEqual(await storage.readCoachStartupHome(account, other), second)
+})
+
+test('saved pages use encrypted narrow reads and fall back after the canonical revision changes', async () => {
+  await storage.clearCoachOfflineState()
+  const account = 'saved-pages-coach'
+  const baseContext = { id: 'team:one', clubId: 'club-1', teamId: 'team-1', role: 'coach', roleRank: 40,
+    authorityId: 'assigned', authoritySource: 'team_staff', hasActivePlanAccess: true }
+  const second = { ...baseContext, id: 'team:two', teamId: 'team-2', clubId: 'club-2', authorityId: 'other' }
+  const profile = { id: account, coachContexts: [baseContext, second] }
+  await storage.coachOfflineProfileStore.read(account)
+  const savedProfile = await storage.coachOfflineProfileStore.write(profile)
+  const [context, other] = savedProfile.coachContexts
+  const original = [{ id: 'private-player-before-refresh' }]
+  const large = [{ id: 'archive-session', name: 'V'.repeat(105_000) }]
+  await storage.saveCoachOfflineResources(account, context, { players: original, sessions: large })
+  await storage.saveCoachOfflineResources(account, other, { players: [{ id: 'other-workspace-player' }] })
+  await storage.saveLocalCoachDevelopmentDraft(account, context, { playerId: 'p', formId: 'f', values: { score: 3 }, notes: 'Keep the draft' })
+  const pagePointer = () => [...globalThis.offlineCiphertext.keys()].find(key => key.endsWith('startup-pages.active'))
+  for (let attempt = 0; attempt < 100 && !pagePointer(); attempt += 1) await wait(10)
+  assert.ok(pagePointer(), 'The optional mirror is written once the archive settles')
+  assert.ok(![...globalThis.offlineCiphertext.values()].some(value => value.includes(original[0].id)))
+  const openArchive = storage.testEncryptedStore.readSnapshot
+  storage.testEncryptedStore.readSnapshot = () => { throw new Error('archive opened') }
+  try {
+    const page = await storage.readCoachOfflineResources(account, context, ['players'])
+    assert.deepEqual(page.resources.players, original)
+    assert.ok(page.savedAt)
+    assert.equal(page.stale, true)
+    assert.equal((await storage.readCoachOfflineResources(account, other, ['players'])).resources.players[0].id, 'other-workspace-player')
+    await assert.rejects(storage.readCoachOfflineResources(account, context, ['sessions']), /archive opened/)
+    await storage.markCoachWorkspaceDenied(account, other.clubId)
+    assert.equal(await storage.readCoachOfflineResources(account, other, ['players']), null)
+
+    // Bypass projection scheduling to reproduce a crash after the archive commits.
+    const canonical = [...globalThis.offlineCiphertext.keys()].find(key => key.endsWith('.coach2.saved_pages_coach.active'))
+    const pointer = JSON.parse(globalThis.offlineCiphertext.get(canonical))
+    assert.match(pointer.revision, /^[A-Za-z0-9+/]{32}$/)
+    globalThis.offlineCiphertext.set(canonical, JSON.stringify({ ...pointer, revision: 'A'.repeat(32) }))
+    await assert.rejects(storage.readCoachOfflineResources(account, context, ['players']), /archive opened/)
+    globalThis.offlineCiphertext.set(canonical, JSON.stringify(pointer))
+  } finally {
+    storage.testEncryptedStore.readSnapshot = openArchive
+  }
+  assert.deepEqual((await storage.readCoachOfflineResources(account, context, ['sessions'])).resources.sessions, large)
+  assert.equal(Object.values(await storage.readCoachDevelopmentDrafts(account, context))[0].notes, 'Keep the draft')
+  await storage.coachOfflineProfileStore.write({ ...profile, coachContexts: [second] })
+  assert.equal(await storage.readCoachOfflineResources(account, context, ['players']), null)
+  await storage.coachOfflineProfileStore.revoke(account)
+  assert.equal(await storage.readCoachOfflineResources(account, other, ['players']), null)
+  await storage.clearCoachOfflineState()
 })
 
 test('verified identical Match Day cache skips the account transaction without skipping fresh or wrong-scope values', async () => {

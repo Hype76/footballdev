@@ -20,7 +20,7 @@ test('Coach uses the native Android keyboard resize and applies root keyboard pa
   assert.match(dragBody, /scrollBounds\.handlers\.onScrollBeginDrag\(event\)\s*Keyboard\.dismiss\(\)/)
   assert.match(coachApp, /keyboardShell: \{ flex: 1, minHeight: 0, overflow: 'hidden' \}/)
   assert.match(coachApp, /!keyboardVisible \? <PrimaryNavigation/)
-  assert.match(coachApp, /!keyboardVisible && quickActionVisibility\.ready/)
+  assert.match(coachApp, /!keyboardVisible && !checkingConnection && quickActionVisibility\.ready/)
   assert.match(coachApp, /<CoachKeyboardFocusContext\.Provider value=\{keyboardViewport\.ensureFocusedField\}/)
   assert.match(coachApp, /onLayout=\{event => \{ scrollBounds\.handlers\.onLayout\(event\); [^\r\n]*keyboardViewport\.ensureFocusedField\(\) \}\}/)
 })

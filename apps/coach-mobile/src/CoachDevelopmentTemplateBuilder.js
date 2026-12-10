@@ -32,7 +32,7 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
   useLayoutEffect(() => { sessionContextRef.current = { context, userId: user.id } }, [context, user.id])
   useEffect(() => {
     const captured = sessionContextRef.current
-    void readCoachOfflineResources(captured.userId, captured.context).then(cache => {
+    void readCoachOfflineResources(captured.userId, captured.context, ['developmentTemplateDraft']).then(cache => {
       if (!session.active) return
       const saved = cache?.resources?.developmentTemplateDraft
       if (saved?.draft?.id) { setDraft(saved.draft); setField(saved.field || null); setSavedTemplate(saved.savedTemplate || null); setAccessScope(saved.savedTemplate?.accessScope || 'creator') }

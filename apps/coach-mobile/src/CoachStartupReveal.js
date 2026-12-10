@@ -2,41 +2,55 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, AppState, Easing, Image, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 
 const artwork = require('../assets/coach-startup-reveal.jpg')
-const columns = 4
-const rows = 3
-const lastFrame = columns * rows - 1
-const inputRange = [0]
-const horizontalFrames = [0]
-const verticalFrames = [0]
-for (let frame = 1; frame <= lastFrame; frame += 1) {
-  const point = frame / lastFrame
-  inputRange.push(point - 0.0001, point)
-  horizontalFrames.push((frame - 1) % columns, frame % columns)
-  verticalFrames.push(Math.floor((frame - 1) / columns), Math.floor(frame / columns))
+const frameCount = 3
+
+function ArtworkLayer({ frame, width, height, motion, testID, onLoad }) {
+  return (
+    <Animated.View style={[styles.layer, motion]} testID={testID}>
+      <Image accessible={false} fadeDuration={0} onLoad={onLoad}
+        resizeMode="stretch" resizeMethod="scale" source={artwork}
+        style={{ width: width * frameCount, height, transform: [{ translateX: -frame * width }] }} />
+    </Animated.View>
+  )
 }
 
 export function CoachStartupReveal() {
   const { width, height } = useWindowDimensions()
   const frameWidth = Math.min(328, Math.max(1, width - 48), height * 0.65)
   const frameHeight = frameWidth * 36 / 41
-  const [progress] = useState(() => new Animated.Value(1))
+  const [progress] = useState(() => new Animated.Value(0))
   const [artworkLoaded, setArtworkLoaded] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(null)
   const [active, setActive] = useState(AppState.currentState === 'active' || !AppState.currentState)
   const started = useRef(false)
-  const artworkStyle = useMemo(() => ({
-    width: frameWidth * columns,
-    height: frameHeight * rows,
-    transform: [
-      { translateX: progress.interpolate({ inputRange, outputRange: horizontalFrames.map(frame => -frame * frameWidth) }) },
-      { translateY: progress.interpolate({ inputRange, outputRange: verticalFrames.map(frame => -frame * frameHeight) }) },
-    ],
-  }), [frameHeight, frameWidth, progress])
+  const motion = useMemo(() => {
+    const animate = (inputRange, outputRange) => progress.interpolate({ inputRange, outputRange, extrapolate: 'clamp' })
+    return {
+      arcs: {
+        opacity: animate([0, 0.12, 0.43], [0.4, 1, 0]),
+        transform: [
+          { rotate: animate([0, 0.43], ['-12deg', '15deg']) },
+          { scale: animate([0, 0.43], [1.02, 0.78]) },
+        ],
+      },
+      crest: {
+        opacity: animate([0.09, 0.34, 0.68, 0.91], [0, 1, 1, 0]),
+        transform: [
+          { translateY: animate([0.36, 0.76], [0, -frameHeight * 0.155]) },
+          { scale: animate([0.09, 0.36, 0.76], [0.88, 1, 0.67]) },
+        ],
+      },
+      logo: {
+        opacity: animate([0.67, 0.94], [0, 1]),
+        transform: [{ translateY: animate([0.67, 0.94], [frameHeight * 0.024, 0]) }],
+      },
+    }
+  }, [frameHeight, progress])
 
   useEffect(() => {
     let mounted = true
     let motionChanged = false
-    const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
       motionChanged = true
       setReduceMotion(value)
     })
@@ -44,17 +58,16 @@ export function CoachStartupReveal() {
       if (mounted && !motionChanged) setReduceMotion(value)
     }).catch(() => { if (mounted && !motionChanged) setReduceMotion(true) })
     const appState = AppState.addEventListener('change', state => setActive(state === 'active'))
-    return () => { mounted = false; motion?.remove(); appState?.remove() }
+    return () => { mounted = false; subscription?.remove(); appState?.remove() }
   }, [])
 
   useLayoutEffect(() => {
     if (!artworkLoaded || !active || reduceMotion !== false || started.current) return undefined
     started.current = true
-    progress.setValue(0)
     const animation = Animated.timing(progress, {
-      duration: 1650,
+      duration: 1500,
       toValue: 1,
-      easing: Easing.linear,
+      easing: Easing.inOut(Easing.cubic),
       isInteraction: false,
       useNativeDriver: true,
     })
@@ -62,15 +75,18 @@ export function CoachStartupReveal() {
     return () => { animation.stop(); progress.setValue(1) }
   }, [active, artworkLoaded, progress, reduceMotion])
 
+  const showMotion = reduceMotion === false
   return (
     <View style={styles.launch} testID="coach-startup-reveal">
       <StatusBar barStyle="light-content" />
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
         style={[styles.frame, { width: frameWidth, height: frameHeight, opacity: reduceMotion === null ? 0 : 1 }]}>
-        <Animated.View style={artworkStyle} testID="coach-startup-logo">
-          <Image accessible={false} fadeDuration={0} onLoad={() => setArtworkLoaded(true)}
-            resizeMode="stretch" resizeMethod="scale" source={artwork} style={styles.artwork} />
-        </Animated.View>
+        {showMotion ? <>
+          <ArtworkLayer frame={0} width={frameWidth} height={frameHeight} motion={motion.arcs} testID="coach-startup-arcs" />
+          <ArtworkLayer frame={1} width={frameWidth} height={frameHeight} motion={motion.crest} testID="coach-startup-crest" />
+        </> : null}
+        <ArtworkLayer frame={2} width={frameWidth} height={frameHeight} motion={showMotion ? motion.logo : undefined}
+          onLoad={() => setArtworkLoaded(true)} testID="coach-startup-logo" />
       </View>
       <Text accessibilityLabel="Checking connection" accessibilityLiveRegion="polite" accessibilityRole="progressbar"
         accessibilityState={{ busy: true }} style={styles.status}>Checking connection…</Text>
@@ -87,6 +103,6 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   frame: { overflow: 'hidden' },
-  artwork: { height: '100%', width: '100%' },
+  layer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   status: { color: '#f2f2f2', fontSize: 15, textAlign: 'center' },
 })

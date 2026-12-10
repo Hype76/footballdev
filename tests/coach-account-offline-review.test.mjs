@@ -75,13 +75,17 @@ test('actual record commit wrapper counts media, retained documents and staged e
  const start=source.indexOf('const updateRecords = store.update'),end=source.indexOf('const incompatibleTestStore',start)
  const original={matchDayOutboxes:{team:{match:{pending:[{id:'goal'}]}}}}
  let document=structuredClone(original),commits=0,mediaBytes=8000
+ const refreshedAccounts=[]
  const store={update:async(_user,change)=>{const next=await change(document);document=next;commits++;return next}}
- const dependencies={store,withCoachOfflineStorageLock,coachStorage:{measureBytes:async()=>7000},mediaHooks:{measureBytes:async()=>mediaBytes},COACH_PHASE_31F_MAX_CACHE_BYTES:26_000,getCoachCacheByteLength}
+ const dependencies={store,withCoachOfflineStorageLock,coachStorage:{measureBytes:async()=>7000},mediaHooks:{measureBytes:async()=>mediaBytes},COACH_PHASE_31F_MAX_CACHE_BYTES:26_000,getCoachCacheByteLength,
+  pageSnapshots:{refresh:userId=>refreshedAccounts.push(userId)}}
  new Function(...Object.keys(dependencies),source.slice(start,end))(...Object.values(dependencies))
  const change=previous=>({...previous,contexts:{team:{resources:{players:{payload:'x'.repeat(5000)}}}}})
  await assert.rejects(store.update('user',change),/not enough offline storage/)
  assert.deepEqual(document,original);assert.equal(commits,0)
+ assert.deepEqual(refreshedAccounts,[])
  mediaBytes=0;await store.update('user',change);assert.equal(commits,1);assert.deepEqual(document.matchDayOutboxes,original.matchDayOutboxes)
+ assert.deepEqual(refreshedAccounts,['user'])
 })
 
 test('actual club aggregation waits for every team status and never marks an incomplete dependency ready',async()=>{
