@@ -923,6 +923,7 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
   const messagesRef = useRef([])
   const roomRefreshRef = useRef(false)
   const openRequest = useRef(0)
+  const roomVisit = useRef(0)
   const sendInFlight = useRef(false)
   const denyRoom = useCallback(deniedRoom => {
     setDeniedRoomIds(ids => ids.includes(deniedRoom.id) ? ids : [...ids, deniedRoom.id])
@@ -946,6 +947,7 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
     setLinkedRoom(reset)
   }, [])
   const open = useCallback(async (nextRoom) => {
+    roomVisit.current += 1
     const request = ++openRequest.current
     const generation = user.getCoachAuthorityGeneration?.()
     const isCurrent = () => request === openRequest.current && activeRoomIdRef.current === nextRoom.id && generation === user.getCoachAuthorityGeneration?.()
@@ -1074,16 +1076,36 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
   }, [context, denyRoom, load, reloadHome, room, setNotice, user])
   const send = async () => {
     if (sendInFlight.current || !room || !body.trim() || stale || roomHistoryStale || user.isOfflineProfile) return
+    const visit = roomVisit.current
+    const generation = user.getCoachAuthorityGeneration?.()
+    const isCurrentRoom = () => chatMounted.current && activeRoomIdRef.current === room.id
+      && visit === roomVisit.current && generation === user.getCoachAuthorityGeneration?.()
     sendInFlight.current = true
-    const request = openRequest.current
-    const targetRoomId = room.id
     setSending(true)
     try {
-      const next = await sendCoachChatMessage(user, room, body)
-      if (request === openRequest.current && activeRoomIdRef.current === targetRoomId) { setMessages(next); setBody(''); setNotice('') }
+      await sendCoachChatMessage(user, room, body)
+      if (!isCurrentRoom()) return
+      setBody('')
+      setNotice('')
     } catch (error) {
-      if (request === openRequest.current && activeRoomIdRef.current === targetRoomId) setNotice(getCoachFriendlyError(error))
-    } finally { sendInFlight.current = false; setSending(false) }
+      if (isCurrentRoom()) setNotice(getCoachFriendlyError(error))
+      return
+    } finally {
+      sendInFlight.current = false
+      if (chatMounted.current) setSending(false)
+    }
+    const request = ++openRequest.current
+    try {
+      const next = await getCoachChatMessages(user, room)
+      if (isCurrentRoom() && request === openRequest.current) setMessages(next)
+    } catch (error) {
+      if (isCurrentRoom() && request === openRequest.current
+        && (error?.code === '42501' || [401, 403].includes(error?.status ?? error?.statusCode))) {
+        denyRoom(room)
+        setNotice(getCoachFriendlyError(error))
+      }
+      // Live updates and the periodic refresh can recover the history after a successful send.
+    }
   }
   const markAllRead = async () => {
     if (markingAllRead || stale || user.isOfflineProfile) return

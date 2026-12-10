@@ -12,7 +12,7 @@ const saved=[{id:'message',body:'Private saved message'}]
 function harness({offline=false,error=null,deferred=false}={}) {
  let messages=[],notice='',denials=0,network=0,mark=0,revision=1,release
  const user={id:'coach',isOfflineProfile:offline,getCoachAuthorityGeneration:()=>revision}
- const deps={openRequest:{current:0},activeRoomIdRef:{current:''},user,context:{id:'team'},
+ const deps={openRequest:{current:0},roomVisit:{current:0},activeRoomIdRef:{current:''},user,context:{id:'team'},
    peekMobileResource:()=>undefined,setMessages:value=>{messages=value},setRoomHistoryStale(){},setBody(){},setRoomId(){},setNotice:value=>{notice=value},
    readCoachOfflineResources:()=>deferred?new Promise(resolve=>{release=()=>resolve({resources:{[key]:saved}})}):Promise.resolve({resources:{[key]:saved}}),
    readMobileResource:async()=>{network++;if(error)throw error;return [{id:'live',body:'Live'}]},getCoachChatMessages:()=>{},
