@@ -31,7 +31,7 @@ const readMobileResource = (_user, _key, load) => load()
 const getCoachParentChatUnread = async () => [{ id: 'closed-room', kind: 'parent', unreadCount: 1 }]
 const getCoachChatMessages = async () => {
   window.historyReads += 1
-  if (window.failHistory) throw new Error('History unavailable')
+  if (window.failHistory) throw Object.assign(new Error('History unavailable'), { status: window.failHistory })
   return window.historyRows
 }
 const sendCoachChatMessage = async (_user, room, body) => {
@@ -40,8 +40,8 @@ const sendCoachChatMessage = async (_user, room, body) => {
   await window.refreshRoom()
   window.refreshedDuringSend = window.historyReads > readsBeforeRefresh
   window.sent.push({ room: room.id, body })
-  window.historyRows = [...window.historyRows, { id: 'sent', senderId: 'coach', senderName: 'Demo Coach', body, createdAt: '2026-11-17T10:00:00Z' }]
-  window.failHistory = true
+  window.historyRows = [...window.historyRows, { id: 'sent-' + window.sent.length, senderId: 'coach', senderName: 'Demo Coach', body, createdAt: '2026-11-17T10:00:00Z' }]
+  window.failHistory = window.historyStatusAfterSend || 503
 }
 const markCoachChatRead = async (_user, room) => { window.marked.push(room.id) }
 const subscribeToCoachChatRoom = (_user, _room, { onChange }) => {
@@ -148,6 +148,13 @@ try {
   await page.evaluate(() => window.setStale(true))
   await page.waitForFunction(() => document.querySelector('[aria-label="Mark all as read"]')?.getAttribute('aria-disabled') === 'true')
   assert.equal(await markAll.isDisabled(), true)
+  await page.evaluate(() => { window.setStale(false); window.historyStatusAfterSend = 403 })
+  await page.getByRole('button', { name: /Demo Player.*Chat with Coaches/ }).click()
+  await page.getByText('First message', { exact: true }).waitFor()
+  await message.fill('Last acknowledged reply')
+  await send.click()
+  await page.getByText('2 community conversations.', { exact: true }).waitFor()
+  assert.equal(await message.count(), 0)
   assert.deepEqual(errors, [])
   console.log('PASS: Coach communities, club palette switch, phone widths and contrast, mark read, open, send and back with synthetic messages.')
 } finally {

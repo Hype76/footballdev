@@ -1101,7 +1101,12 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
     try {
       const next = await getCoachChatMessages(user, room)
       if (isCurrentRoom() && request === openRequest.current) setMessages(next)
-    } catch {
+    } catch (error) {
+      if (isCurrentRoom() && request === openRequest.current
+        && (error?.code === '42501' || [401, 403].includes(error?.status ?? error?.statusCode))) {
+        denyRoom(room)
+        setNotice(getCoachFriendlyError(error))
+      }
       // Live updates and the periodic refresh can recover the history after a successful send.
     }
   }
