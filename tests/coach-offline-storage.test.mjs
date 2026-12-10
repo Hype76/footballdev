@@ -135,6 +135,15 @@ test('verified identical Match Day cache skips the account transaction without s
     await Promise.all([earlier, later])
     assert.equal(transactions, 4, 'An equal-looking save must follow an earlier queued change')
     assert.equal((await storage.readCoachOfflineResources(account, context, ['matchDayDetail'])).resources.matchDayDetail.homeScore, 1)
+
+    const calendar = { calendar: [{ id: 'practice', title: 'Practice' }], calendarPlayers: [], calendarResourceOptions: [] }
+    const calendarOptions = { skipUnchangedCalendar: true }
+    await storage.saveCoachOfflineResources(account, context, calendar, calendarOptions)
+    assert.equal(transactions, 5, 'Calendar must save its first snapshot')
+    await storage.saveCoachOfflineResources(account, context, { ...calendar, calendar: [{ ...calendar.calendar[0] }] }, calendarOptions)
+    assert.equal(transactions, 5, 'Equivalent Calendar data does not rewrite encrypted storage')
+    await storage.saveCoachOfflineResources(account, context, { calendar: null }, calendarOptions)
+    assert.equal(transactions, 6, 'Calendar removal still updates the encrypted storage')
   } finally {
     storage.testEncryptedStore.update = update
     await storage.clearCoachOfflineState()

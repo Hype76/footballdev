@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 import { getSelectedParentLink } from './parentLinks'
 import { applyCoachContext, normalizeCoachContext, resolveCoachStaffContext } from './coachContextCore'
 import { normalizePersonName } from '../../../src/lib/person-name.js'
-import { loadTeamBrandingDisplay } from '../../../src/lib/team-branding-display.js'
+import { getScopedTeamBranding, loadTeamBrandingDisplay } from '../../../src/lib/team-branding-display.js'
 
 function normalizeText(value) {
   return String(value ?? '').trim()
@@ -178,7 +178,7 @@ function normalizeAdminTeamContext(row, membership) {
   })
 }
 
-async function fetchStaffContexts(authUserId) {
+async function fetchStaffContexts(authUserId, deferBranding = false) {
   const [{ data: memberships, error: membershipsError }, { data: assignments, error: assignmentsError }] = await Promise.all([
     supabase
       .from('user_club_memberships')
@@ -223,8 +223,8 @@ async function fetchStaffContexts(authUserId) {
     contexts.push(...(teams || []).map(team => normalizeAdminTeamContext(team, membership)).filter(Boolean))
   }
 
-  return Promise.all(contexts.filter((context, index, values) => values.findIndex((candidate) => candidate.id === context.id) === index)
-    .map(context => loadTeamBrandingDisplay(supabase, context)))
+  const uniqueContexts = contexts.filter((context, index, values) => values.findIndex((candidate) => candidate.id === context.id) === index)
+  return deferBranding ? uniqueContexts : Promise.all(uniqueContexts.map(context => loadTeamBrandingDisplay(supabase, context)))
 }
 
 function normalizeParentLink(row) {
@@ -277,13 +277,13 @@ function normalizeParentProfile(authUser, links) {
   }
 }
 
-async function fetchStaffProfile(authUser, allowSignupProvisioning = true) {
+async function fetchStaffProfile(authUser, allowSignupProvisioning = true, branding) {
   const email = normalizeEmail(authUser.email)
   const [{ data, error }, coachContexts] = await Promise.all([supabase
     .from('users')
     .select('id, email, username, name, display_name, role, role_label, role_rank, club_id, status, clubs:club_id (name, logo_url, status, plan_key, plan_status, is_plan_comped, tester_access_expires_at, theme_accent, theme_button_style)')
     .or(`id.eq.${authUser.id},email.eq.${email}`)
-    .maybeSingle(), fetchStaffContexts(authUser.id)])
+    .maybeSingle(), fetchStaffContexts(authUser.id, Boolean(branding))])
 
   if (error) {
     throw error
@@ -319,12 +319,38 @@ async function fetchStaffProfile(authUser, allowSignupProvisioning = true) {
         })),
     }
 
-    return applyCoachContext(profileWithContexts, contextResult.context)
+    const selectedId = contextResult.context?.id
+    const assembleProfile = contexts => applyCoachContext(
+      { ...profileWithContexts, coachContexts: contexts },
+      contexts.find(context => context.id === selectedId),
+    )
+    if (!branding) return assembleProfile(contextResult.contexts)
+
+    const savedProfile = branding.getSavedProfile()
+    const savedContexts = savedProfile?.id === profile.id ? savedProfile.coachContexts || [] : []
+    const authorityFields = ['id', 'authorityId', 'authoritySource', 'teamId', 'clubId', 'role', 'roleRank',
+      'teamStatus', 'clubStatus', 'archivedAt', 'planKey', 'planStatus', 'hasActivePlanAccess']
+    const startingContexts = contextResult.contexts.map(context => {
+      if (!context.teamId || !context.clubId) return context
+      const saved = savedContexts.find(candidate => authorityFields.every(field => candidate[field] === context[field]))
+      const teamBrandingDisplay = getScopedTeamBranding(saved) || {
+        teamId: context.teamId, clubId: context.clubId, source: 'platform', logoAllowed: false, coloursAllowed: false,
+      }
+      return { ...context, teamBrandingDisplay }
+    })
+    const readyProfile = assembleProfile(startingContexts)
+    branding.defer(readyProfile, async () => {
+      const refreshed = await Promise.all(contextResult.contexts.map(context => loadTeamBrandingDisplay(supabase, context)))
+      const unchanged = refreshed.every((context, index) =>
+        JSON.stringify(getScopedTeamBranding(context)) === JSON.stringify(getScopedTeamBranding(startingContexts[index])))
+      return unchanged ? readyProfile : assembleProfile(refreshed)
+    })
+    return readyProfile
   }
 
   if (allowSignupProvisioning && authUser.email_confirmed_at && authUser.user_metadata?.signup_plan_key === 'matchday' && authUser.user_metadata?.club_name) {
     await mobileAccountRequest('coach', 'ensure-signup-club-profile', {})
-    return fetchStaffProfile(authUser, false)
+    return fetchStaffProfile(authUser, false, branding)
   }
   throw new Error('This login is not linked to a coach account.')
 }
@@ -348,7 +374,7 @@ async function fetchParentProfile(authUser) {
   return normalizeParentProfile(authUser, await Promise.all(links.map(link => loadTeamBrandingDisplay(supabase, link))))
 }
 
-export async function fetchMobileProfile(authUser, appRole) {
+export async function fetchMobileProfile(authUser, appRole, { coachBranding } = {}) {
   if (!authUser?.id) {
     return null
   }
@@ -357,5 +383,5 @@ export async function fetchMobileProfile(authUser, appRole) {
     return fetchParentProfile(authUser)
   }
 
-  return fetchStaffProfile(authUser)
+  return fetchStaffProfile(authUser, true, coachBranding)
 }

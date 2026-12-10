@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 
 if (!process.env.FORMATION_SCREEN_SCENARIO) {
-  for (const scenario of ['stable', 'cache', 'scope', 'pending', 'failure', 'theme', 'retry', 'denied', 'slow-storage', 'saved-category']) {
+  for (const scenario of ['stable', 'recent', 'cache', 'scope', 'pending', 'failure', 'theme', 'retry', 'denied', 'slow-storage', 'saved-category']) {
     const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       encoding: 'utf8',
       env: { ...process.env, FORMATION_SCREEN_SCENARIO: scenario },
@@ -88,6 +88,7 @@ const resourceMock = `
     : key === 'coach:match-list'
     ? [{ id: 'match-' + user.id, teamId: user.activeTeamId, teamName: 'Team', opponent: 'Opponent', matchDate: '2099-09-20', status: 'scheduled' }]
     : [{ id: 'player-' + user.id, playerName: 'Player ' + user.id }]
+  export const peekMobileResource = (user, key) => scenario === 'recent' ? response(user, key) : undefined
   export const readMobileResource = async (user, key) => {
     window.__screenTest.resourceCalls += 1
     if (scenario === 'stable' || scenario === 'theme' || scenario === 'slow-storage' || scenario === 'saved-category') return response(user, key)
@@ -196,6 +197,13 @@ try {
     await page.getByRole('button', { name: 'New standalone board' }).click()
     await page.getByText('Start a standalone board', { exact: true }).waitFor()
     console.log('PASS: picker distinguishes expandable saved boards from the two ways to start a fresh board')
+  } else if (scenario === 'recent') {
+    assert.equal(await page.getByText('Loading Formation Board...', { exact: true }).count(), 0)
+    await chooseMatch('Team v Opponent')
+    await page.getByText('Live screen data', { exact: true }).waitFor()
+    assert.equal(await page.getByText('Player coach-a', { exact: true }).count(), 1)
+    assert.equal(await page.evaluate(() => window.__screenTest.resourceCalls), 0)
+    console.log('PASS: recent scoped fixtures and players are immediately available without another resource read')
   } else if (scenario === 'stable') {
     await chooseMatch('Team v Opponent')
     await page.getByText('Live screen data', { exact: true }).waitFor()
