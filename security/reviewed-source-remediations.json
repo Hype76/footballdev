@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "302aa46c8bcbece90bd8d672f68c8b8082e0db20ecd76e81a82ac32605571c59",
+    "scripts/security-verify-reviewed-backports.mjs": "8ea257783d771ba5fa38e8cbcf6fd8744aeb80cd258472b7824c4d6d017ecfec",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2014,7 +2014,7 @@
       "tests/mobile-home-polish-browser.mjs": "82835ae2d560cb1315b9f6d2b5f80be52afae203497c9549833b76c8be8d4d56",
       "tests/mobile-home-refresh-layout.test.mjs": "fa8b45232e9c59b72836d4cd6611e24706eef2604884032eda128d027002f1c9",
       "tests/mobile-invites-pdf-scroll-67.test.mjs": "57b440fe63f5d5e48fbe7377e38917cf465e8c4f4b6da7abf1707a4d867aa5c2",
-      "tests/mobile-keyboard-fields-86.test.mjs": "28c5066a355855e1ffdc744771cf9236da271775cf78db67192017b0f257a5d2",
+      "tests/mobile-keyboard-fields-86.test.mjs": "b4bca753bbef82b661e51cbfb1e543b288aad94c6e06cb2a28833a9ca42547d9",
       "tests/mobile-kit-offline-browser.mjs": "df8384630429269481bc413c3f86c4cbcf2d5eae044cc5d6abed764a1387e7bf",
       "tests/mobile-matchday-plan.test.mjs": "6ba9150bcb5f9f7f68defc394d1d2499f9b8d3bcc9adfab097b4d1be2e08cfdc",
       "tests/mobile-more-icon-badges-browser.mjs": "ecfea9649fde5314ac147f21b3997ed60d7ec549dd9b1a78d7171d2c3cfa4005",
@@ -2633,7 +2633,7 @@
       "netlify/functions/coach-offline-media.js": "74ea8a6a32139608048bb6254c1535b50b86d749495d5267d155fdc353a2762c",
       "supabase/migrations/20261118125500_coach_account_offline_scoped_reads.sql": "7e02bed8852fd25e525009d1149694aa387764d67c19aa0d09fe97f3e74848a1",
       "supabase/migrations/20261118131314_resource_library_video_formats.sql": "1c6f34d6ae0cea130fc4d6fa064bcf4ac8dd6e47f1b480616948490bf0e06952",
-      "tests/coach-account-offline-review.test.mjs": "3ec9f136c66a24c4341a4b6c351f3fbeb78d855910d5286a220608dbcd0ee6d1",
+      "tests/coach-account-offline-review.test.mjs": "42925a331bc9c3bdce7dd44d86a1c89e807296302fdac00e6b3f0826d0be1995",
       "tests/coach-complete-offline-snapshots.test.mjs": "55dd4b39f72ee3fb1f42ee5e0af303a4be7ad3ff9c5fe8841f757f61d20b15f0",
       "tests/coach-encrypted-media-store.test.mjs": "c7e73bf41600ebf6d477a57e203ab94e52955ddc2fd1122912df129f0cb17f2e",
       "tests/coach-offline-chat-open.test.mjs": "0c98f234dec0f0d94439af6b288a5072d757d842e92aea052924211fb7cb80f4",
@@ -4321,7 +4321,7 @@
     "coachSavedPages20261210": "Coach Android and iOS render encrypted, scoped saved page data while live refresh runs. Match actions, Formation and Development drafts keep their existing durable storage. New snapshots use the current committed revision and existing permission checks. No new dependencies, migrations or native inputs.",
     "coachSmoothStartupReveal20261210": "Use three artwork stages from Steve-approved Coach clip and native animated transforms and fades. Preserve cold-start only behavior, silent playback, Reduce Motion and immediate handoff when Home is ready."
   },
-  "releasePreparationSha256": "32138c62848eab96acd6ae4ae174fc6dbeffc66908f10de2a8de8097df71886f",
+  "releasePreparationSha256": "84395e0590ff62d01da255f0d55b4cacb695c9b7ec8457c06ff9b8eb2bab7da4",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
