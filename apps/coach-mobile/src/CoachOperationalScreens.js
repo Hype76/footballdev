@@ -493,7 +493,11 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
       const dependenciesStale = playerResult.status === 'rejected' || resourceResult.status === 'rejected'
       setStale(dependenciesStale)
       if (dependenciesStale) setError('Some Calendar information could not be refreshed. Try again before making changes.')
-      if (!dependenciesStale) await saveCoachOfflineResources(user.id, context, { calendar: rows, calendarPlayers: playerRows, calendarResourceOptions: resourceRows }).catch(() => { if (isCurrent()) setCacheWarning('Calendar is up to date, but this phone could not save an offline copy.') })
+      if (!dependenciesStale) await saveCoachOfflineResources(user.id, context, {
+        calendar: rows, calendarPlayers: playerRows, calendarResourceOptions: resourceRows,
+      }, { skipUnchangedCalendar: true }).catch(() => {
+        if (isCurrent()) setCacheWarning('Calendar is up to date, but this phone could not save an offline copy.')
+      })
     } catch (loadError) {
       if (!isCurrent()) return
       if (operationalAccessDenied(loadError)) {

@@ -99,6 +99,7 @@ export function AuthProvider({
   const profileGenerationRef = useRef(0)
   const sessionUserIdRef = useRef('')
   const currentUserRef = useRef(null)
+  const pendingCoachBrandingRef = useRef(null)
   const requiresSignInRef = useRef(false)
   currentUserRef.current = user
 
@@ -120,9 +121,10 @@ export function AuthProvider({
     }
   }, [])
 
-  const loadProfile = useCallback(async (nextSession) => {
+  const loadProfile = useCallback(async (nextSession, { deferCoachBranding = false } = {}) => {
     const generation = ++profileGenerationRef.current
     const isCurrent = () => !requiresSignInRef.current && generation === profileGenerationRef.current
+    if (appRole === 'coach') pendingCoachBrandingRef.current = null
     if (!nextSession?.user) {
       setUser(null)
       return
@@ -142,8 +144,21 @@ export function AuthProvider({
       }
     }
 
-    const readLiveProfile = () => observeStartup('liveProfile', () => withStartupTimeout(() => fetchMobileProfile(nextSession.user, appRole), DEFAULT_MOBILE_STARTUP_TIMEOUT_MS, `${getMobileStartupDiagnosticPrefix(appRole)}_PROFILE_LOAD_TIMEOUT`))
-    const savedRequest = readSavedProfile()
+    let savedForBranding = null
+    const savedRequest = readSavedProfile().then(profile => {
+      savedForBranding = profile
+      return profile
+    })
+    const coachBranding = appRole === 'coach' && deferCoachBranding ? {
+      getSavedProfile: () => savedForBranding || currentUserRef.current,
+      defer: (profile, load) => {
+        if (isCurrent()) pendingCoachBrandingRef.current = { profile, load, isCurrent }
+      },
+    } : undefined
+    const readLiveProfile = () => observeStartup('liveProfile', () => withStartupTimeout(
+      () => fetchMobileProfile(nextSession.user, appRole, { coachBranding }),
+      DEFAULT_MOBILE_STARTUP_TIMEOUT_MS, `${getMobileStartupDiagnosticPrefix(appRole)}_PROFILE_LOAD_TIMEOUT`,
+    ))
     // Coach's encrypted workspace can be large. Its read and optional write
     // must not delay a verified profile that is already available online.
     let coachLiveDenial = false
@@ -268,13 +283,27 @@ export function AuthProvider({
     }
   }, [appRole, observeStartup, offlineProfileStore])
 
+  const refreshCoachBranding = useCallback(async () => {
+    const pending = pendingCoachBrandingRef.current
+    if (!pending?.isCurrent() || currentUserRef.current !== pending.profile) return
+    pendingCoachBrandingRef.current = null
+    try {
+      const profile = await withStartupTimeout(pending.load, DEFAULT_MOBILE_STARTUP_TIMEOUT_MS, 'COACH_BRANDING_TIMEOUT')
+      if (!pending.isCurrent() || currentUserRef.current !== pending.profile || profile === pending.profile) return
+      setUser(profile)
+      if (offlineProfileStore?.write) void offlineProfileStore.write(profile).catch(console.warn)
+    } catch {
+      // Coach remains ready if the optional display request fails.
+    }
+  }, [offlineProfileStore])
+
   useEffect(() => {
     if (!user?.isOfflineProfile || !session?.user) return undefined
     let running = false
     const retry = async () => {
       if (running || AppState.currentState !== 'active') return
       running = true
-      try { await loadProfile(session) } catch { /* Existing recovery UI handles confirmed access failures. */ }
+      try { await loadProfile(session, { deferCoachBranding: true }) } catch { /* Existing recovery UI handles confirmed access failures. */ }
       finally { running = false }
     }
     const timer = setInterval(() => void retry(), 15000)
@@ -309,7 +338,7 @@ export function AuthProvider({
         getBiometricEnabled: () => getBiometricEnabled(appRole),
         getSession: () => observeStartup('session', () => supabase.auth.getSession()),
         getSavedSession: () => observeStartup('savedSession', readSavedMobileSession),
-        loadProfile: (nextSession) => isBootstrapCurrent() ? loadProfile(nextSession) : null,
+        loadProfile: (nextSession) => isBootstrapCurrent() ? loadProfile(nextSession, { deferCoachBranding: true }) : null,
         onLock: (locked) => {
           if (isBootstrapCurrent()) setIsLocked(locked)
         },
@@ -395,7 +424,7 @@ export function AuthProvider({
             if (!isMounted || requiresSignInRef.current || eventGeneration !== authEventGeneration) return
             setIsLocked(Boolean(biometricEnabled))
           }
-          return loadProfile(nextSession)
+          return loadProfile(nextSession, { deferCoachBranding: !hasProfile || Boolean(currentUserRef.current?.isOfflineProfile) })
         }, DEFAULT_MOBILE_STARTUP_TIMEOUT_MS + 3000,
           `${getMobileStartupDiagnosticPrefix(appRole)}_PROFILE_LOAD_TIMEOUT`).then(() => {
           if (isMounted && !requiresSignInRef.current && eventGeneration === authEventGeneration) setStartupState(MOBILE_STARTUP_STATES.READY_SIGNED_IN)
@@ -671,6 +700,7 @@ export function AuthProvider({
     ].includes(startupState),
     isLocked,
     isProfileLoading,
+    refreshCoachBranding,
     refreshUserProfile,
     replaceCurrentUserProfile,
     requestPasswordReset,
@@ -689,6 +719,7 @@ export function AuthProvider({
     authError,
     isLocked,
     isProfileLoading,
+    refreshCoachBranding,
     refreshUserProfile,
     replaceCurrentUserProfile,
     requestPasswordReset,

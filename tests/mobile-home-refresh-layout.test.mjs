@@ -506,37 +506,52 @@ test('failed refresh is unavailable, then recovers, and offline profiles make no
   assert.equal(h.reads.length, before)
 })
 
-test('Home re-entry, foreground timer and trusted-app notification refresh availability; cleanup and background stop polling', () => {
+test('Home re-entry reuses fresh availability and cancels refreshes while switching routes', () => {
   const calls = [], timers = []
-  let notification, removed = false
+  const deferredWork = []
   let now = 60000
+  let cachedAvailability
   const dependencies = {
     activeRoute: 'home', previousHomeRouteRef: { current: 'more' }, contextOwnedByCurrentUser: true,
     selectedMobileUser: { activeTeamId: 'team' }, appStateRef: { current: 'active' },
     Date: { now: () => now }, lastHomeRefreshAtRef: { current: now },
     loadHome: async options => { calls.push(options) }, HOME_REFRESH_MIN_INTERVAL_MS: 30000,
-    Notifications: { addNotificationReceivedListener: listener => { notification = listener; return { remove: () => { removed = true } } } },
+    homeStateRef: { current: { homeSources: { invites: true } } },
+    peekMobileResource: () => cachedAvailability,
+    refreshHomeAttention: () => { if (dependencies.appStateRef.current === 'active') calls.push('attention') },
+    InteractionManager: { runAfterInteractions: callback => {
+      const work = { run: callback, cancel() { this.run = () => {} } }
+      deferredWork.push(work)
+      return work
+    } },
     setInterval: (callback, delay) => { assert.equal(delay, 30000); timers.push(callback); return 1 },
     clearInterval: id => { assert.equal(id, 1); timers.length = 0 },
   }
-  const cleanup = evaluate(effect, dependencies)()
+  let cleanup = evaluate(effect, dependencies)()
+  assert.deepEqual(calls, [], 'Return renders before refresh work starts')
+  cleanup()
+  deferredWork.shift().run()
+  assert.deepEqual(calls, [], 'Leaving Home cancels queued work')
+  dependencies.previousHomeRouteRef.current = 'more'
+  cleanup = evaluate(effect, dependencies)()
+  cachedAvailability = []
+  deferredWork.shift().run()
+  assert.deepEqual(calls, [], 'Fresh displayed availability does not trigger another refresh')
+  cleanup()
+  dependencies.previousHomeRouteRef.current = 'more'
+  cachedAvailability = undefined
+  cleanup = evaluate(effect, dependencies)()
+  deferredWork.shift().run()
   assert.deepEqual(calls, [{ availabilityOnly: true, reuseFreshAvailability: true }])
   timers[0]()
-  notification({ request: { content: { data: { app: 'coach', count: 999 } } } })
-  assert.deepEqual(calls.filter(call => call.availabilityOnly), [
-    { availabilityOnly: true, reuseFreshAvailability: true },
-    { availabilityOnly: true },
-    { availabilityOnly: true },
-  ])
+  assert.equal(calls.at(-1), 'attention')
   now += 30000
   timers[0]()
-  assert.equal(calls.length, 6)
-  assert.equal(calls.at(-1), undefined, 'stale Home refreshes the full workspace')
+  assert.equal(calls.at(-1), undefined, 'Stale Home refreshes the full workspace')
   dependencies.appStateRef.current = 'background'
   timers[0]()
-  assert.equal(calls.length, 6)
+  assert.equal(calls.length, 3)
   cleanup()
-  assert.equal(removed, true)
   assert.equal(timers.length, 0)
 })
 

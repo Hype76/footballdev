@@ -30,12 +30,14 @@ assert.equal(readReadiness({ ...state, contextOwnerUserId: 'other-coach' }), fal
 assert.equal(readReadiness({ ...state, startupAuthorityPending: true }), false)
 assert.equal(readReadiness({ ...state, verifyingSavedProfile: true }), false)
 const savedHome = { ...state, hasUsableHome: true, homeState: { hasSnapshot: true }, startupAuthorityPending: true }
-assert.equal(readReadiness(savedHome), true)
+assert.equal(readReadiness(savedHome), false, 'Saved rows do not signal that Home actions are ready')
+assert.equal(readReadiness({ ...savedHome, startupAuthorityPending: false }), true)
+assert.equal(readReadiness({ ...savedHome, startupAuthorityPending: false, verifyingSavedProfile: true }), false)
 assert.equal(readReadiness({ ...savedHome, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true, workspaceChecked: true }), false)
 assert.equal(readReadiness({ ...state, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), false)
-assert.equal(readReadiness({ ...savedHome, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), true)
+assert.equal(readReadiness({ ...savedHome, startupAuthorityPending: false, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), true)
 
 const modules = path.resolve('apps/coach-mobile/node_modules')
 const entry = `
