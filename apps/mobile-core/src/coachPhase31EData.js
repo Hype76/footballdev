@@ -657,7 +657,6 @@ export async function sendCoachChatMessage(user, room, body) {
       baseUrl: config.apiBaseUrl,
     }))
     .catch(() => {})
-  return getCoachChatMessages(user, room)
 }
 
 export async function markCoachChatRead(user, room) {
