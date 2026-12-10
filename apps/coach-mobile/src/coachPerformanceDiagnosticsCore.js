@@ -14,6 +14,12 @@ export const COACH_STARTUP_PHASES = Object.freeze({
   liveProfile: 'Live Coach profile verification',
   workspace: 'Live workspace verification',
   archive: 'First encrypted archive open',
+  archiveCurrent: 'Current encrypted archive read',
+  archiveCurrentDecrypt: 'Current archive decrypt',
+  archiveLegacy: 'Legacy encrypted archive read',
+  archiveLegacyDecrypt: 'Legacy archive decrypt',
+  archiveSerialize: 'Legacy archive serialization',
+  archiveFingerprint: 'Legacy archive fingerprint',
 })
 
 export function createCoachStartupPhaseTiming({ record, now = coachTimingClock, start = bundleStartedAt, runId = `startup-${Date.now().toString(36)}` }) {

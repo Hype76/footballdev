@@ -11,10 +11,10 @@ function memory(initial = null) {
     async update(value, updater) { const current = (await this.read(value)).document, next = await updater(current); if (!next || next === current) return current; return this.write(value, next) },
     async clear() { document = null }, mutate(value) { document = value }, peek() { return document } }
 }
-function fixture(initial = { userScope: 'coach-a', pending: [{ id: 'unsent' }] }, checkpointKey) {
+function fixture(initial = { userScope: 'coach-a', pending: [{ id: 'unsent' }] }, checkpointKey, observeOpenStep) {
   const old = memory(initial), markers = new Map(), stores = new Map()
   const markerStorage = { async getAllKeys() { return [...markers.keys()] }, async getItem(k) { return markers.get(k) || null }, async setItem(k,v) { markers.set(k,v) }, async removeItem(k) { markers.delete(k) } }
-  const store = createCoachVersionedOfflineStore({ legacyStore: old, markerStorage, markerPrefix: 'migration', checkpointKey, createScopedStore(key) { if (!stores.has(key)) stores.set(key,memory()); return stores.get(key) }, fingerprint: async value => createHash('sha256').update(value).digest('hex') })
+  const store = createCoachVersionedOfflineStore({ legacyStore: old, markerStorage, markerPrefix: 'migration', checkpointKey, observeOpenStep, createScopedStore(key) { if (!stores.has(key)) stores.set(key,memory()); return stores.get(key) }, fingerprint: async value => createHash('sha256').update(value).digest('hex') })
   return { old, markers, stores, store, markerStorage }
 }
 
@@ -36,6 +36,21 @@ test('migration keeps the legacy encrypted snapshot and preserves pending work',
   assert.equal(read.document.pending[0].id, 'unsent'); assert.equal(f.old.peek().pending[0].id, 'unsent')
   await f.store.update('coach-a', current => ({ ...current, pending: [...current.pending, { id: 'new' }] }))
   assert.equal((await f.store.read('coach-a')).document.pending.length, 2); assert.equal(f.old.peek().pending.length, 1)
+})
+
+test('archive diagnostics cover the current read, legacy read, serialization and fingerprint in order', async () => {
+  const steps = []
+  const f = fixture(undefined, undefined, async (name, operation) => {
+    steps.push(name)
+    return operation()
+  })
+  f.store.activate('coach-a')
+  await f.store.read('coach-a')
+  assert.deepEqual(steps, ['archiveCurrent', 'archiveLegacy', 'archiveSerialize', 'archiveFingerprint'])
+  f.store.activate('coach-b')
+  f.store.activate('coach-a')
+  assert.equal((await f.store.read('coach-a')).document.pending[0].id, 'unsent')
+  assert.deepEqual(steps.slice(4), ['archiveCurrent', 'archiveLegacy', 'archiveSerialize', 'archiveFingerprint'])
 })
 
 test('old-binary writes or sign-out stop reactivation without clearing either account copy', async () => {
