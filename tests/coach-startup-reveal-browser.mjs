@@ -12,14 +12,20 @@ const home = functions.find(node => node.id?.name === 'CoachHome')
 const launchReady = home.body.body.find(node => node.declarations?.[0]?.id.name === 'launchReady')
 const readReadiness = new Function('state', `
   const { user, contextReady, contextOwnerUserId, startupAuthorityPending, verifyingSavedProfile,
-    activeContext, contextAuthorityOffline, workspaceChecked, isProfileLoading, hasUsableHome = false, homeState = {} } = state
+    activeContext, contextAuthorityOffline, workspaceChecked, isProfileLoading, hasUsableHome = false,
+    activeRoute = 'home', contextResolution = { allowed: true }, homeState = { loading: true } } = state
   ${source.slice(launchReady.start, launchReady.end)}
   return launchReady
 `)
 const state = { user: { id: 'coach' }, contextReady: true, contextOwnerUserId: 'coach',
   startupAuthorityPending: false, verifyingSavedProfile: false, activeContext: { id: 'team' },
   contextAuthorityOffline: false, workspaceChecked: false, isProfileLoading: false }
-assert.equal(readReadiness(state), true)
+assert.equal(readReadiness(state), false, 'Workspace access alone must not expose a loading Home')
+assert.equal(readReadiness({ ...state, hasUsableHome: true, homeState: { loading: false } }), true)
+assert.equal(readReadiness({ ...state, homeState: { error: 'Overview unavailable', loading: false } }), true)
+assert.equal(readReadiness({ ...state, contextResolution: { allowed: false } }), true)
+assert.equal(readReadiness({ ...state, activeContext: null }), true)
+assert.equal(readReadiness({ ...state, activeRoute: 'calendar' }), true)
 assert.equal(readReadiness({ ...state, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, startupAuthorityPending: true }), false)
 assert.equal(readReadiness({ ...state, verifyingSavedProfile: true }), false)
@@ -27,8 +33,9 @@ const savedHome = { ...state, hasUsableHome: true, homeState: { hasSnapshot: tru
 assert.equal(readReadiness(savedHome), true)
 assert.equal(readReadiness({ ...savedHome, contextOwnerUserId: 'other-coach' }), false)
 assert.equal(readReadiness({ ...state, contextAuthorityOffline: true }), false)
-assert.equal(readReadiness({ ...state, contextAuthorityOffline: true, workspaceChecked: true }), true)
-assert.equal(readReadiness({ ...state, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), true)
+assert.equal(readReadiness({ ...state, contextAuthorityOffline: true, workspaceChecked: true }), false)
+assert.equal(readReadiness({ ...state, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), false)
+assert.equal(readReadiness({ ...savedHome, user: { id: 'coach', isOfflineProfile: true }, contextAuthorityOffline: true }), true)
 
 const modules = path.resolve('apps/coach-mobile/node_modules')
 const entry = `
@@ -44,8 +51,8 @@ const entry = `
   const LockedScreen = () => <p>Unlock Coach</p>
   const StartupRecoveryScreen = () => <p>Recovery</p>
   function CoachHome({ onStartupReady }) {
-    useLayoutEffect(() => { if (window.workspaceReady) onStartupReady() })
-    return <p>Coach Home</p>
+    useLayoutEffect(() => { onStartupReady(Boolean(window.workspaceReady)) })
+    return <p>{window.workspaceReady ? 'Coach Home' : 'Loading Home'}</p>
   }
   ${source.slice(appContent.start, appContent.end).replace('./assets/football-player-logo.png', './apps/coach-mobile/assets/football-player-logo.png')}
   const root = createRoot(document.getElementById('root'))
@@ -62,12 +69,13 @@ const result = await build({
   },
   define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis' },
 })
+const markup = '<style>html,body,#root{width:100%;height:100%;margin:0}#root{display:flex}</style><div id="root"></div>'
 const browser = await chromium.launch({ headless: true })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.setContent('<div id="root"></div>')
+  await page.setContent(markup)
   await page.evaluate(() => { window.auth = { startupState: 'BOOTING' } })
   await page.addScriptTag({ content: result.outputFiles[0].text })
   const reveal = page.getByTestId('coach-startup-reveal')
@@ -82,8 +90,9 @@ try {
     window.render()
   })
   const homeText = page.getByText('Coach Home')
-  await homeText.waitFor({ state: 'attached' })
-  assert.equal(await homeText.locator('xpath=..').getAttribute('aria-hidden'), 'true')
+  const loadingHome = page.getByText('Loading Home', { exact: true })
+  await loadingHome.waitFor({ state: 'attached' })
+  assert.equal(await loadingHome.locator('xpath=..').getAttribute('aria-hidden'), 'true')
   assert.equal(await reveal.count(), 1)
   await page.evaluate(() => {
     window.workspaceReady = true
@@ -102,7 +111,7 @@ try {
     [{ startupState: 'RECOVERABLE_ERROR' }, 'Recovery'],
   ]) {
     await page.reload()
-    await page.setContent('<div id="root"></div>')
+    await page.setContent(markup)
     await page.evaluate(() => { window.auth = { startupState: 'BOOTING' } })
     await page.addScriptTag({ content: result.outputFiles[0].text })
     await reveal.waitFor()
@@ -112,9 +121,13 @@ try {
   }
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.reload()
-  await page.setContent('<div id="root"></div>')
+  await page.setContent(markup)
   await page.evaluate(() => { window.auth = { startupState: 'BOOTING' } })
   await page.addScriptTag({ content: result.outputFiles[0].text })
+  await page.evaluate(() => {
+    window.auth = { startupState: 'READY_SIGNED_IN', session: { user: { id: 'coach' } } }
+    window.render()
+  })
   const crest = page.getByTestId('coach-startup-crest')
   await crest.waitFor({ state: 'attached', timeout: 2000 })
   const animation = await crest.evaluate(node => new Promise(resolve => {
@@ -138,9 +151,28 @@ try {
   assert.ok(animation.poses > 8, 'The crest moves continuously through the reveal')
   assert.ok(animation.fades > 8, 'The artwork fades through intermediate opacity values')
   assert.equal(animation.finalOpacity, '1')
-  assert.equal(await reveal.count(), 1, 'A completed animation holds the finished mark while startup continues')
+  assert.equal(await reveal.count(), 1, 'A completed reveal covers Home until there is useful data')
+  assert.equal(await loadingHome.locator('xpath=..').getAttribute('aria-hidden'), 'true')
+  await page.evaluate(() => { window.workspaceReady = true; window.render() })
+  await reveal.waitFor({ state: 'detached', timeout: 500 })
+  await homeText.waitFor()
+
+  await page.reload()
+  await page.setContent(markup)
+  await page.evaluate(() => {
+    window.auth = { startupState: 'READY_SIGNED_IN', session: { user: { id: 'coach' } } }
+    window.workspaceReady = true
+  })
+  const fastStart = Date.now()
+  await page.addScriptTag({ content: result.outputFiles[0].text })
+  await reveal.waitFor()
+  await homeText.waitFor({ state: 'attached' })
+  assert.equal(await homeText.locator('xpath=..').getAttribute('aria-hidden'), 'true')
+  await reveal.waitFor({ state: 'detached', timeout: 3000 })
+  await homeText.waitFor()
+  assert.ok(Date.now() - fastStart >= 950, 'A fast cached Home lets the cold-start reveal finish')
   assert.deepEqual(errors, [])
-  console.log('PASS: one cold-start reveal covers restored access, leaves immediately on readiness, and yields to sign-in, unlock and recovery.')
+  console.log('PASS: cold-start motion stays visible on a fast Home, covers a slow Home, honors Reduce Motion, and yields to sign-in, unlock and recovery.')
 } finally {
   await browser.close()
 }
