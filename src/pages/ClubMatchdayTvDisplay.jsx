@@ -8,7 +8,7 @@ import { activeTvSponsors, clubTvDate, newTvGoals, normalizeTvMatchDetails, TV_P
 import { getServerSyncedNowMs } from '../lib/matchday-timer.js'
 import fpLogo from '../assets/football-player-logo.webp'
 import { isClubTvLocked, setClubTvLocked } from '../lib/club-tv-lock.js'
-import { SeasonalSnow, SeasonDribble } from './ClubMatchdayTvChristmas.jsx'
+import { SeasonalSnow, SeasonDribble, SeasonSleigh } from './ClubMatchdayTvChristmas.jsx'
 import './club-matchday-tv.css'
 import './club-matchday-tv-christmas.css'
 import './club-matchday-tv-weather.css'
@@ -465,6 +465,7 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
       <div className="club-tv-clock"><strong>{timeLabel(now)}</strong><span>{new Date(now).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short' })} · UK time</span></div>
       {christmasTheme ? <SeasonalSnow /> : null}
     </header>
+    {christmasTheme ? <SeasonSleigh /> : null}
     <div className="club-tv-day"><h2>{weekAhead ? 'Week ahead' : period === 'weekend' ? 'Weekend' : period === 'week' ? 'Week' : period === 'month' ? 'Month' : dayLabel(date)}</h2>{rangeView && feed?.window ? <span className="club-tv-period">{fixtureDayLabel(feed.window.startDate)} to {fixtureDayLabel(feed.window.endDate)}</span> : null}<span>{fixtures.length} matches · {liveCount} live</span><span className={error ? 'club-tv-warning' : 'club-tv-feed-state'} role="status">{error ? `${error}${feed ? ` Last updated ${timeLabel(feed.refreshedAt)}.` : ''}` : feed ? `Scores updated ${timeLabel(feed.refreshedAt)}` : 'Connecting to your club…'}</span></div>
     <div className={`club-tv-content club-tv-centre${fixturesOnly ? ' club-tv-centre-fixtures-only' : ''}${hasMap || preferences.showPitchsideOrdering ? ' club-tv-centre-with-info' : ''}`}>
       {!fixturesOnly ? <section className="club-tv-fixtures" aria-label="Live scores and results">
