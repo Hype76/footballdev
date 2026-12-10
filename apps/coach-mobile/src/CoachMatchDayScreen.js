@@ -955,6 +955,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const reconciliationPendingRef = useRef(false)
   const contextRef = useRef(context)
   const loadInFlight = useRef(false)
+  const firstListLoad = useRef(true)
   const hasMatchListSnapshot = useRef(false)
   const accessDeniedRef = useRef(false)
   const playersStaleRef = useRef(false)
@@ -1010,6 +1011,12 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     matchDayPlayers: nextPlayers,
   }, { skipUnchangedMatchDay: true }), [])
   const clearDenied = useCallback(() => {
+    const deniedUser = userRef.current
+    const deniedContext = contextRef.current
+    invalidateMobileResource(deniedUser, 'coach:match-list')
+    void saveCoachOfflineResources(deniedUser.id, deniedContext, {
+      matchDayList: null, matchDayDetail: null, matchDayPlayers: null,
+    }).catch(() => {})
     accessDeniedRef.current = true
     setAccessDenied(true)
     hasMatchListSnapshot.current = false; playersStaleRef.current = true
@@ -1020,7 +1027,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     hasScopedFormationRoster.current = false
     setMatches([]); setPlayers([]); setMatch(null); setFixtureFormOpen(false); setFixtureFormMatch(null); setPending(null); setPanel('overview'); setBusy(false); setStale(true)
   }, [])
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ reuseFreshList = false } = {}) => {
     if (loadInFlight.current || (busyRef.current && !reconciliationPendingRef.current) || appState.current !== 'active') return
     loadInFlight.current = true
     matchListGeneration.current += 1
@@ -1046,8 +1053,12 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       onOverviewReady: detail => showSelectedOverview(fixtureId, detail),
     })).then(value => ({ value }), error => ({ error }))
     const targetedDetail = selectionBeforeLoad && !currentUser.isOfflineProfile ? getSelectedDetail(selectionBeforeLoad) : null
+    const recentList = reuseFreshList && !selectionBeforeLoad && !accessDeniedRef.current && !currentUser.isOfflineProfile
+      ? peekMobileResource(currentUser, 'coach:match-list') : undefined
+    const reuseList = Array.isArray(recentList) && !filterCoachMatchDays(recentList, 'current').length
     const remoteMatches = currentUser.isOfflineProfile ? null : Promise.allSettled([
-      readMobileResource(currentUser, 'coach:match-list', () => withMobileAsyncTimeout(() => getCoachMatchDayList(currentUser)), { force: true }),
+      reuseList ? Promise.resolve(recentList)
+        : readMobileResource(currentUser, 'coach:match-list', () => withMobileAsyncTimeout(() => getCoachMatchDayList(currentUser)), { force: true }),
     ]).then(([result]) => result)
     const remotePlayers = currentUser.isOfflineProfile ? null : Promise.allSettled([
       readMobileResource(currentUser, 'coach:players', () => withMobileAsyncTimeout(() => getCoachPlayerList(currentUser))),
@@ -1061,7 +1072,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       return savedRequest
     }
     const warmList = !selectionBeforeLoad && !currentUser.isOfflineProfile && !accessDeniedRef.current && !hasMatchListSnapshot.current
-      ? peekMobileResource(currentUser, 'coach:match-list')
+      ? reuseList ? recentList : peekMobileResource(currentUser, 'coach:match-list')
       : undefined
     if (warmList !== undefined) {
       hasMatchListSnapshot.current = true
@@ -1120,7 +1131,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       // The list is independently authorised, but edits must wait for the roster.
       playersStaleRef.current = true
       setStale(true)
-      setMatches(nextMatches); setLoading(false); setTabDataStatus('success')
+      setMatches(nextMatches); setLoading(false); setTabDataStatus(reuseList ? 'cached' : 'success')
       const activeSelectionId = selectedMatchId.current
       let nextMatch = null
       if (activeSelectionId) {
@@ -1257,7 +1268,11 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       loadInFlight.current = false
     }
   }, [clearDenied, load])
-  useEffect(() => { void load() }, [load, user.isOfflineProfile])
+  useEffect(() => {
+    const reuseFreshList = firstListLoad.current
+    firstListLoad.current = false
+    void load({ reuseFreshList })
+  }, [load, user.isOfflineProfile])
   useEffect(() => {
     if (!matchDayTarget?.fromMatchDayTab || lastTabRequestId.current === matchDayTarget.requestId || loading || refreshing || busy) return
     lastTabRequestId.current = matchDayTarget.requestId
@@ -1434,6 +1449,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     setBusy(true); setError(''); setNotice(''); setReconciling(false)
     try {
       const detail = await operation()
+      invalidateMobileResource(user, 'coach:match-list')
       const nextMatches = matches.map((item) => item.id === detail.id ? detail : item)
       matchRef.current = detail
       setMatch(detail); setMatches(nextMatches); setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) }); setStale(false)
@@ -1462,6 +1478,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       void cache(nextMatches, detail, players).catch(() => {})
       setReconciling(false)
       if (verify?.(detail) === true) {
+        invalidateMobileResource(user, 'coach:match-list')
         setNotice('The server confirmed that the Match Day change was saved. No retry is needed.')
         return detail
       }

@@ -407,7 +407,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
           await removeCoachCancelledFixture(user, event.sourceId, current)
           if (!current()) return
           invalidateMobileResource(user, 'coach:calendar')
-          invalidateMobileResource(user, 'coach:matchday')
+          invalidateMobileResource(user, 'coach:match-list')
           setEvents(previous => previous.filter(item => item.id !== event.id)); setSelected(null)
           setSaveConfirmation('Cancelled fixture removed.')
           await load()
@@ -671,6 +671,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
       const attachmentOccurrenceDate = selected?.occurrenceDate || selected?.calendarDate || form?.date
       const savedEvent = await saveCoachCalendarEvent(user, form, selected)
       invalidateMobileResource(user, 'coach:calendar')
+      invalidateMobileResource(user, 'coach:match-list')
       if (!isCurrentSave()) return
       let attachmentMessage = ''
       if (savedEvent.teamId && Number(user.roleRank || 0) >= 50) {

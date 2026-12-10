@@ -13,7 +13,8 @@ import { isCoachFixtureEditable } from './coachFixtureEditCore.js'
 import { COACH_MATCH_DAY_PAGE_SIZE } from './coachMatchDayCore.js'
 import { settleCoachFixtureAudit } from './coachFixtureAuditCore.js'
 import { getMobileRuntimeConfig } from './config'
-import { fetchJsonWithTimeout, joinApiPath } from './http'
+import { fetchJsonWithTimeout, joinApiPath, withMobileAsyncTimeout } from './http'
+import { invalidateMobileResource } from './mobileResourceCache'
 import { assertCoachOperationalMutation, assertCoachOperationalRead, recordCoachOperationalAudit } from './coachOperationalData'
 import { getAccessToken, supabase } from './supabase'
 import { saveCoachTeamNotificationDisplayName } from './coachTeamNotificationData'
@@ -184,6 +185,7 @@ export async function createCoachMatchDayFixture(user, form, { calendarOnly = fa
     .select(LIST_SELECT)
     .single()
   if (error) throw error
+  invalidateMobileResource(user, 'coach:match-list')
   const match = normalizeCoachMatchDay({ ...data, clubName: user.clubName })
   const auditWarning = await settleCoachFixtureAudit(
     recordCoachOperationalAudit({
@@ -324,6 +326,7 @@ export async function updateCoachMatchDayFixture(user, match, form) {
     p_team_id: user.activeTeamId,
   })
   if (error) throw error
+  invalidateMobileResource(user, 'coach:match-list')
   return normalizeCoachMatchDay({ ...data, clubName: user.clubName })
 }
 
@@ -334,6 +337,7 @@ export async function deleteCoachMatchDayFixture(user, match) {
     p_team_id: user.activeTeamId,
   })
   if (result?.deleted !== true) throw new Error('Match deletion could not be confirmed. Refresh Game Day before retrying.')
+  invalidateMobileResource(user, 'coach:match-list')
   return result
 }
 
@@ -346,6 +350,7 @@ export async function removeCoachCancelledFixture(user, matchDayId, isCurrent = 
   const { data, error } = await supabase.rpc('delete_previous_match_day_v2', { match_day_id_value: match.id })
   if (error) throw error
   if (data?.deleted !== true) throw new Error('Fixture removal could not be confirmed. Refresh Calendar before retrying.')
+  invalidateMobileResource(user, 'coach:match-list')
   return data
 }
 
@@ -360,6 +365,7 @@ export async function cancelCoachMatchDayFixture(user, match, cancellationReason
     p_reason: normalize(cancellationReason),
   })
   if (error) throw error
+  invalidateMobileResource(user, 'coach:match-list')
   return normalizeCoachMatchDay({ ...data, clubName: user.clubName })
 }
 
@@ -376,30 +382,40 @@ export async function getCoachMatchDayDetail(user, matchDayId, { includeVoluntee
   const canLoadContacts = upcoming && Number(user.roleRank || 0) >= 20
   const loadEligibility = async () => {
     try {
+      const timeoutMs = 4000
+      const deadline = Date.now() + timeoutMs
       const config = getMobileRuntimeConfig('coach')
-      const accessToken = await getAccessToken()
+      const accessToken = await withMobileAsyncTimeout(getAccessToken, { timeoutMs })
       if (!config.apiBaseUrl || !accessToken) throw new Error('Login is required to load volunteer eligibility.')
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) throw new Error('Volunteer eligibility timed out. Try again in the volunteers panel.')
       const url = `${joinApiPath(config.apiBaseUrl, '.netlify/functions/select-match-day-volunteer')}?matchDayId=${encodeURIComponent(matchDayId)}`
-      const response = await fetchJsonWithTimeout(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+      const response = await fetchJsonWithTimeout(url, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        timeoutMs: remaining,
+      })
       if (!response.ok || response.result?.success !== true) throw new Error(response.result?.message || 'Volunteer eligibility could not be loaded.')
       return response.result
     } catch (eligibilityError) {
       return { volunteerEligibilityError: normalize(eligibilityError?.message) || 'Volunteer eligibility could not be loaded.' }
     }
   }
-  const presentationRequest = upcoming
+  const presentationRequest = Promise.resolve(upcoming
     ? supabase.rpc('get_match_day_presentation_states', { match_day_ids_value: [matchDayId] })
-    : null
-  const [contacts, eligibility, presentation] = await Promise.all([
+    : null).then(presentation => {
+    if (presentation?.error) throw presentation.error
+    const overview = normalizeCoachMatchDay({ ...data, ...(presentation?.data?.[0] || {}), clubName: user.clubName })
+    if (upcoming) onOverviewReady?.(overview)
+    return { overview, presentation }
+  })
+  const rosterRequest = presentationRequest.then(({ overview }) => isMatchDayParticipantRosterCurrent(overview)
+    ? supabase.rpc('get_match_day_event_participants', { match_day_id_value: overview.id, parent_link_id_value: null })
+    : null)
+  const [contacts, eligibility, { presentation }, roster] = await Promise.all([
     canLoadContacts ? supabase.rpc('get_match_day_squad_notification_contacts', { match_id: matchDayId }) : null,
     includeVolunteerEligibility && upcoming ? loadEligibility() : null,
-    Promise.resolve(presentationRequest).then(value => {
-      if (value?.error) throw value.error
-      if (upcoming && onOverviewReady) {
-        onOverviewReady(normalizeCoachMatchDay({ ...data, ...(value?.data?.[0] || {}), clubName: user.clubName }))
-      }
-      return value
-    }),
+    presentationRequest,
+    rosterRequest,
   ])
   const result = { ...data }
   // Missing contact metadata disables Notify without blocking the fixture or live controller.
@@ -415,8 +431,7 @@ export async function getCoachMatchDayDetail(user, matchDayId, { includeVoluntee
     })
   }
   const match = { ...normalizeCoachMatchDay({ ...result, ...(presentation?.data?.[0] || {}), clubName: user.clubName }), volunteerEligibilityError: normalize(eligibility?.volunteerEligibilityError) }
-  if (isMatchDayParticipantRosterCurrent(match)) {
-    const roster = await supabase.rpc('get_match_day_event_participants', { match_day_id_value: match.id, parent_link_id_value: null })
+  if (roster) {
     if (roster.error) throw roster.error
     match.eventParticipants = normalizeMatchDayParticipantRoster(roster.data, match)
     match.substitutionParticipants = normalizeMatchDayParticipantRoster(roster.data, match, 'substitutionPlayers')
@@ -466,6 +481,7 @@ export async function syncCoachMatchDayCommand(user, command, baseMatch) {
     kind_value: command.kind, payload_value: command.payload, captured_at_value: command.capturedAt,
     expected_updated_at_value: command.expectedUpdatedAt, previous_command_id_value: command.previousCommandId,
   })
+  invalidateMobileResource(user, 'coach:match-list')
   const config = getMobileRuntimeConfig('coach')
   const token = await getAccessToken()
   if (config.apiBaseUrl && token) {
