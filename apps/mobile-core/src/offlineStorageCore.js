@@ -178,6 +178,7 @@ export function createEncryptedOfflineStore({
   namespaceSuffix = '',
   preserveOnFailure = false,
   trackRevision = false,
+  observeDecrypt = operation => operation(),
   yieldDuringLargeWork,
 }) {
   if (namespaceSuffix && (!['coach', 'parent'].includes(appRole) || !new RegExp(`^${appRole}2\\.[A-Za-z0-9_-]{1,180}$`).test(namespaceSuffix))) throw offlineError('offline_storage_namespace_invalid')
@@ -294,7 +295,8 @@ export function createEncryptedOfflineStore({
       const ciphertext = base64ToBytes(envelope.ciphertext)
       if (nonce.length !== MOBILE_OFFLINE_NONCE_BYTES || ciphertext.length < 17) throw offlineError('offline_storage_corrupt')
       await yieldForLargeValue(ciphertext.length, transaction, 'crypto_decrypt')
-      const plaintext = await transaction.wait('crypto_decrypt', () => cryptoProvider.open({ aad, ciphertext, key, nonce }))
+      const plaintext = await transaction.wait('crypto_decrypt', () =>
+        observeDecrypt(() => cryptoProvider.open({ aad, ciphertext, key, nonce })))
       if (expectedPlaintext !== undefined && plaintext !== expectedPlaintext) return invalid
       await yieldForLargeValue(plaintext.length, transaction, 'generation_read')
       const document = JSON.parse(plaintext)

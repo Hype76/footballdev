@@ -324,7 +324,7 @@ try {
     await page.waitForFunction(()=>Boolean(window.finishDetail && window.finishPlayers))
     await page.evaluate(()=>window.finishDetail())
     await choose.click({timeout:5000})
-    await page.getByRole('button',{name:'Parent Example (Sample Player)',exact:true}).click()
+    await page.getByRole('button',{name:'Select Parent Example (Sample)',exact:true}).click()
     assert.deepEqual(await page.evaluate(()=>window.volunteerSelection),{fixture:'fixture',parent:'eligible-parent',role:'scorer',selected:true})
     assert.deepEqual(errors,[])
     console.log('PASS Coach volunteers wait for an authorised fixture and can be assigned while the separate roster is still loading.')

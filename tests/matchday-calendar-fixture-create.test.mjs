@@ -134,6 +134,7 @@ test('the fixture save path persists a real match and supplies the Calendar matc
   const source = await readFile(new URL('../apps/mobile-core/src/coachMatchDayData.js', import.meta.url), 'utf8')
   const body = source.match(/export async function createCoachMatchDayFixture\([^]*?\n\}/)[0].replace(/^export /, '')
   const writes = []
+  const invalidated = []
   const supabase = {
     rpc: async () => ({ data: null, error: null }),
     from: table => ({ insert(payload) {
@@ -142,11 +143,12 @@ test('the fixture save path persists a real match and supplies the Calendar matc
       return query
     } }),
   }
-  const dependencies = { assertCoachOperationalMutation: () => {}, validateCoachFixtureForm, normalize: value => String(value || '').trim(), saveCoachTeamNotificationDisplayName: async () => {}, supabase, normalizeTeamNotificationDisplayName: value => value, LIST_SELECT: '*', normalizeCoachMatchDay, settleCoachFixtureAudit, recordCoachOperationalAudit: async () => {}, sendCoachFixtureInvitations: async () => { throw new Error('test must not send invitations') } }
+  const dependencies = { assertCoachOperationalMutation: () => {}, invalidateMobileResource: (_user, key) => invalidated.push(key), validateCoachFixtureForm, normalize: value => String(value || '').trim(), saveCoachTeamNotificationDisplayName: async () => {}, supabase, normalizeTeamNotificationDisplayName: value => value, LIST_SELECT: '*', normalizeCoachMatchDay, settleCoachFixtureAudit, recordCoachOperationalAudit: async () => {}, sendCoachFixtureInvitations: async () => { throw new Error('test must not send invitations') } }
   const create = new Function(...Object.keys(dependencies), `return (${body})`)(...Object.values(dependencies))
   const form = { ...createCoachFixtureForm({ defaultMatchDate: '2099-10-15' }), opponent: 'Visitors', fixtureType: 'friendly', rememberNotificationTeamName: false, parentVisible: false }
-  const result = await create({ id: 'coach', clubId: 'club', activeTeamId: 'team' }, form)
+  const result = await create({ id: 'coach', clubId: 'club', activeTeamId: 'team' }, form, { calendarOnly: true })
   assert.equal(result.match.id, 'fixture')
+  assert.deepEqual(invalidated, ['coach:match-list'])
   const record = writes.find(write => write.table === 'match_days')
   assert.ok(record)
   assert.equal(record.payload.match_date, '2099-10-15')

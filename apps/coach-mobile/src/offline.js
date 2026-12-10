@@ -74,6 +74,7 @@ function createLegacyStore(environment, ref) {
     keyStore: SecureStore,
     keyStoreOptions: { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, requireAuthentication: false },
     storage: AsyncStorage, preserveOnFailure: true,
+    observeDecrypt: operation => observeCoachStartupPhase('archiveLegacyDecrypt', operation),
   })
 }
 
@@ -82,6 +83,7 @@ function createStore(environment, ref) {
   return createCoachVersionedOfflineStore({
     legacyStore, markerStorage: AsyncStorage,
     observeOpen: operation => observeCoachStartupPhase('archive', operation),
+    observeOpenStep: observeCoachStartupPhase,
     markerPrefix: `fp.mobile.offline.v1.coach.${environment}.${ref}.coach2.migration`,
     fingerprint: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
     createScopedStore: key => createEncryptedOfflineStore({
@@ -90,6 +92,7 @@ function createStore(environment, ref) {
       keyStoreOptions: { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, requireAuthentication: false },
       namespaceSuffix: `coach2.${key}`, preserveOnFailure: true,
       trackRevision: true,
+      observeDecrypt: operation => observeCoachStartupPhase('archiveCurrentDecrypt', operation),
       operationTimeoutMs: 60_000, storage: coachStorage,
       yieldDuringLargeWork: () => new Promise(resolve => setTimeout(resolve, 0)),
     }),

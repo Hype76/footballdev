@@ -1,6 +1,6 @@
 // Each account gets a new encrypted namespace. The legacy store remains intact
 // until an explicit sign-out, and an interrupted migration never overwrites it.
-export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, markerPrefix, createScopedStore, fingerprint, checkpointKey = '__coachLegacyCheckpoint', observeOpen = operation => operation() }) {
+export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, markerPrefix, createScopedStore, fingerprint, checkpointKey = '__coachLegacyCheckpoint', observeOpen = operation => operation(), observeOpenStep = (_stage, operation) => operation() }) {
   if (!['__coachLegacyCheckpoint', '__parentLegacyCheckpoint'].includes(checkpointKey)) throw new Error('offline_checkpoint_invalid')
   const stores = new Map(), markerWrites = new Set(), activeKey = `${markerPrefix}.active`
   async function writeMarker(key, value) {
@@ -27,10 +27,11 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
     return () => { if (captured !== epoch || active !== scope) throw new Error('offline_scope_invalidated') }
   }
   async function legacyCheckpoint(scope, guard) {
-    const result = await legacyStore.read(scope); guard()
+    const result = await observeOpenStep('archiveLegacy', () => legacyStore.read(scope)); guard()
     if (result.status === 'missing' || result.status === 'scope_mismatch') return { checkpoint: result.status, document: null }
     if (result.status !== 'ready' || !result.document) throw new Error('offline_legacy_recovery_required')
-    const digest = await fingerprint(JSON.stringify(result.document)); guard()
+    const serialized = await observeOpenStep('archiveSerialize', () => JSON.stringify(result.document)); guard()
+    const digest = await observeOpenStep('archiveFingerprint', () => fingerprint(serialized)); guard()
     if (!/^[a-f0-9]{64}$/i.test(digest || '')) throw new Error('offline_legacy_checkpoint_invalid')
     return { checkpoint: `sha256:${digest.toLowerCase()}`, document: result.document }
   }
@@ -41,7 +42,7 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
     const promise = observeOpen(async () => {
       await activationReady; guard()
       const target = storeFor(scope)
-      const saved = await target.read(scope); guard()
+      const saved = await observeOpenStep('archiveCurrent', () => target.read(scope)); guard()
       let marker = await markerStorage.getItem(markerKey(scope)); guard()
       const legacy = await legacyCheckpoint(scope, guard)
       const preparing = `preparing:${legacy.checkpoint}`, committed = `committed:${legacy.checkpoint}`

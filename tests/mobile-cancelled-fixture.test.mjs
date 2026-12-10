@@ -16,7 +16,7 @@ test('native removal rechecks cancellation and current session before using the 
   const body = data.slice(data.indexOf('export async function removeCoachCancelledFixture'), data.indexOf('export async function cancelCoachMatchDayFixture')).replace('export ', '')
   let match = { id: 'fixture', status: 'cancelled' }, actor = 'coach', calls = []
   const supabase = { auth: { getSession: async () => ({ data: { session: { user: { id: actor } } } }) }, rpc: async (name, parameters) => { calls.push({ name, parameters }); return { data: { deleted: true } } } }
-  const remove = new Function('getCoachMatchDayDetail', 'prepareMutation', 'supabase', `${body}; return removeCoachCancelledFixture`)(async () => match, async (_user, _match, rank) => assert.equal(rank, 50), supabase)
+  const remove = new Function('getCoachMatchDayDetail', 'prepareMutation', 'supabase', 'invalidateMobileResource', `${body}; return removeCoachCancelledFixture`)(async () => match, async (_user, _match, rank) => assert.equal(rank, 50), supabase, (_user, key) => assert.equal(key, 'coach:match-list'))
   await remove({ id: 'coach' }, 'fixture')
   assert.deepEqual(calls, [{ name: 'delete_previous_match_day_v2', parameters: { match_day_id_value: 'fixture' } }])
   calls = []; match = { ...match, status: 'scheduled' }

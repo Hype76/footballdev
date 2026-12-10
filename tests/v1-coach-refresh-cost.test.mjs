@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { withMobileAsyncTimeout } from '../apps/mobile-core/src/http.js'
 import { isMatchDayParticipantRosterCurrent, mergeMatchDayParticipantEventIdentities, normalizeMatchDayParticipantRoster } from '../apps/mobile-core/src/matchDayParticipantRoster.js'
 import { attachPlayerTypeRules, normalizeClubPlayerType } from '../src/lib/player-participation.js'
 
@@ -25,7 +26,7 @@ test('instrumented live Coach refresh includes authorised roster and player type
     assertCoachMatchDayAccess: () => {}, assertCoachOperationalRead: () => {},
     normalize: (value) => String(value || '').trim(), normalizeCoachMatchDay: (value) => value,
     normalizePlayerForUser: (value) => value, attachPlayerTypeRules, normalizeClubPlayerType,
-    getMobileRuntimeConfig: () => ({ apiBaseUrl: 'https://fixture.invalid' }), getAccessToken: async () => 'synthetic',
+    getMobileRuntimeConfig: () => ({ apiBaseUrl: 'https://fixture.invalid' }), getAccessToken: async () => 'synthetic', withMobileAsyncTimeout,
     joinApiPath: (base, path) => `${base}/${path}`,
     fetchJsonWithTimeout: async () => { calls.push('volunteer eligibility'); return { ok: true, result: { success: true, eligibility: [] } } },
   }
