@@ -29,14 +29,25 @@ const useSafeAreaInsets = () => ({ top: 44 })
 const getCoachFriendlyError = error => error.message
 const readMobileResource = (_user, _key, load) => load()
 const getCoachParentChatUnread = async () => [{ id: 'closed-room', kind: 'parent', unreadCount: 1 }]
-const getCoachChatMessages = async () => window.historyRows
-const sendCoachChatMessage = async (_user, room, body) => {
-  window.sent.push({ room: room.id, body })
-  window.historyRows = [...window.historyRows, { id: 'sent', senderId: 'coach', senderName: 'Demo Coach', body, createdAt: '2026-11-17T10:00:00Z' }]
+const getCoachChatMessages = async () => {
+  window.historyReads += 1
+  if (window.failHistory) throw new Error('History unavailable')
   return window.historyRows
 }
+const sendCoachChatMessage = async (_user, room, body) => {
+  if (window.failSend) throw new Error('Message could not be sent')
+  const readsBeforeRefresh = window.historyReads
+  await window.refreshRoom()
+  window.refreshedDuringSend = window.historyReads > readsBeforeRefresh
+  window.sent.push({ room: room.id, body })
+  window.historyRows = [...window.historyRows, { id: 'sent', senderId: 'coach', senderName: 'Demo Coach', body, createdAt: '2026-11-17T10:00:00Z' }]
+  window.failHistory = true
+}
 const markCoachChatRead = async (_user, room) => { window.marked.push(room.id) }
-const subscribeToCoachChatRoom = () => () => {}
+const subscribeToCoachChatRoom = (_user, _room, { onChange }) => {
+  window.refreshRoom = onChange
+  return () => { delete window.refreshRoom }
+}
 const invalidateMobileResource = () => {}
 const saveCoachOfflineResources = async () => {}
 const readCoachOfflineResources = async () => ({ resources: {} })
@@ -55,6 +66,7 @@ const data = {
 }
 window.marked = []
 window.sent = []
+window.historyReads = 0
 window.historyRows = [{ id: 'first', senderId: 'coach', senderName: 'Demo Coach', body: 'First message', createdAt: '2026-11-16T18:00:00Z' }]
 COMPONENTS
 function App() {
@@ -114,8 +126,20 @@ try {
   await page.getByRole('button', { name: /Demo Player.*Chat with Coaches/ }).click()
   await page.getByText('First message', { exact: true }).waitFor()
   const message = page.getByRole('textbox', { name: 'Chat message' })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
   await message.fill('Synthetic reply')
-  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.evaluate(() => { window.failSend = true })
+  await send.click()
+  await page.getByText('Message could not be sent', { exact: true }).waitFor()
+  assert.equal(await message.inputValue(), 'Synthetic reply')
+  assert.deepEqual(await page.evaluate(() => window.sent), [])
+  await page.evaluate(() => { window.failSend = false })
+  await send.click()
+  await page.waitForFunction(() => document.querySelector('[aria-label="Chat message"]')?.value === '')
+  assert.equal(await send.isDisabled(), true)
+  assert.equal(await page.evaluate(() => window.refreshedDuringSend), true)
+  assert.equal(await page.getByText('History unavailable', { exact: true }).count(), 0)
+  await page.evaluate(async () => { window.failHistory = false; await window.refreshRoom() })
   await page.getByText('Synthetic reply', { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.sent), [{ room: 'parent-room', body: 'Synthetic reply' }])
   await page.screenshot({ path: `${out}/open-thread.png` })
