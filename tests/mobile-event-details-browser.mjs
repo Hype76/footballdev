@@ -50,7 +50,7 @@ import {getCoachFormationAuthorityScope} from './apps/coach-mobile/src/coachForm
 import {TeamLeagueLinkRow} from './apps/mobile-core/src/TeamLeagueLink.js';
 import {coachTeamLeagueScope} from './src/lib/team-league-link.js';
 const coachSupabase={rpc:async()=>({data:null})};
-import {formatUkDate} from './src/lib/date-format.js';
+import {formatUkDate,formatUkDateTime} from './src/lib/date-format.js';
 import {PitchTypeIcon} from './apps/parent-mobile/src/PitchTypeIcon.js';
 import {MatchTypeIcon} from './apps/parent-mobile/src/MatchTypeIcon.js';
 import {HomeAwayIcon} from './apps/parent-mobile/src/HomeAwayIcon.js';
@@ -69,7 +69,7 @@ const ClubKitDisplay=()=>null, link={id:'parent-link',linkType:'parent',playerId
 const CoachOfflineReadiness=()=>null; // Readiness download is covered by its dedicated browser journey.
 const BrandLoader=()=>null, useConfirmedConnectionIssue=v=>v,useConfirmedConnectionMessage=v=>v,getMobileIconName=()=> 'event';
 const deriveTeamNotificationDisplayName=v=>v,getCoachTeamNotificationDisplayName=async()=> 'FP TEST',message=e=>e.message;
-const readCoachOfflineResources=async()=>null,saveCoachOfflineResources=async()=>{},peekMobileResource=()=>undefined,readMobileResource=async(u,k,fn)=>fn(),getCoachPlayerList=async()=>[],getCoachResources=async()=>{if(window.failResourceLoad)throw Error('Resource load failed');return window.resources};
+const readCoachOfflineResources=async()=>window.calendarUser?.isOfflineProfile?{resources:{calendar:window.events},savedAt:'2099-09-09T17:00:00Z'}:null,saveCoachOfflineResources=async()=>{},peekMobileResource=()=>undefined,readMobileResource=async(u,k,fn)=>fn(),getCoachPlayerList=async()=>[],getCoachResources=async()=>{if(window.failResourceLoad)throw Error('Resource load failed');return window.resources};
 const invalidateMobileResource=()=>{},syncCoachCalendarEventResources=async(u,event,ids,date)=>{if(window.failResourceSave)throw Error('Resource save failed');window.resourceSaves.push({eventId:event.sourceId,ids,date})};
 const Alert={alert:(title,copy,actions)=>{window.review={title,copy,labels:actions.map(action=>action.text)};window.chooseReview=label=>actions.find(action=>action.text===label)?.onPress()}};
 window.changeCalls=[];
@@ -77,7 +77,7 @@ const previewCoachCalendarChangeNotification=async()=>{window.changeCalls.push('
 const prepareCoachCalendarChangeNotification=async()=>{window.changeCalls.push('prepare');return {preparationId:'test-preparation',recipientCount:2}};
 const saveCoachCalendarEvent=async(_,form,event)=>{window.changeCalls.push('save');return {...event,teamId:null,notes:form.notes}};
 const commitCoachCalendarChangeNotification=async()=>{window.changeCalls.push('commit');return {recipientCount:2}};
-const CoachDateTimeField=()=>null;const getCoachCalendarResources=async()=>{await new Promise(r=>setTimeout(r,window.calendarDelay||30));return window.events};
+window.calendarReads=0;const CoachDateTimeField=()=>null;const getCoachCalendarResources=async()=>{window.calendarReads++;await new Promise(r=>setTimeout(r,window.calendarDelay||30));return window.events};
 ${calendar}
 const useCoachTheme=()=>({palette:createCoachTheme({mode:'light'}).tokens,styles:{}}),formatDateTime=v=>v,HomeNextRow=({label,onPress,value})=><Pressable accessibilityRole="button" onPress={onPress}><Text>{label}</Text><Text>{value}</Text></Pressable>,IconSection=({children})=><View>{children}</View>,IconAction=()=>null,IconStat=()=>null,EmptyPanel=()=>null,LoadingPanel=()=>null,StatePanel=()=>null;
 ${homeScreen}
@@ -170,12 +170,14 @@ try {
  await page.getByText('Event saved. Notification requested for 2 parent contacts.',{exact:true}).waitFor()
  assert.deepEqual(await page.evaluate(()=>window.changeCalls.slice(2)),['preview','prepare','save','commit'])
  for(const change of [{roleRank:30},{payment:false},{offline:true}]){
+   const reads = await page.evaluate(() => window.calendarReads)
    await page.evaluate(change=>{
      window.calendarContext.roleRank=change.roleRank??90;window.calendarUser.roleRank=change.roleRank??90
      window.calendarContext.paymentAccess.canMutate=change.payment!==false;window.calendarUser.isOfflineProfile=Boolean(change.offline)
      window.target({sourceId:'repeat',sourceType:'calendar_event',occurrenceDate:'2099-09-10'})
    },change)
    await page.getByText('First notes',{exact:true}).waitFor()
+   if (change.offline) assert.equal(await page.evaluate(() => window.calendarReads), reads)
    assert.equal(await page.getByRole('button',{name:'Add resource',exact:true}).count(),0)
  }
  await page.evaluate(()=>{window.calendarContext.roleRank=90;window.calendarUser.roleRank=90;window.calendarContext.paymentAccess.canMutate=true;window.calendarUser.isOfflineProfile=false})

@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "8ea257783d771ba5fa38e8cbcf6fd8744aeb80cd258472b7824c4d6d017ecfec",
+    "scripts/security-verify-reviewed-backports.mjs": "12ca6c91f0c78d7b177b5403d0debdb4c33d2f0fad07d2b1789f9408ad31e478",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2007,7 +2007,7 @@
       "tests/mobile-development-background.test.mjs": "2e0fd4661f00fd181437fe2a481aeec61e736bf0fd309b0ac261a95e8f86ed97",
       "tests/mobile-development-unfinished-drafts.test.mjs": "e4355b8381830bbbfb2ed40f77b83b62008562d02a9ad6f2500761119428ee34",
       "tests/mobile-eas-test-boundary-07.test.mjs": "7b006768b746380b07d708588c4edcaf4b30ad66e4ae5364d9e086c51498433d",
-      "tests/mobile-event-details-browser.mjs": "ea1c8bbe412462bf20a2691a3d762c0896b9c7c9ddf8162450e59afbbcd7371d",
+      "tests/mobile-event-details-browser.mjs": "54af403eba8b04b0feb86a757c40799a66b14896697b030a4eea8be595f4dd57",
       "tests/mobile-feedback-art-browser.mjs": "6450fa15547f9a8c69eebc1a547c8a610d0e7ec04d5999a875b64d0a36b173a1",
       "tests/mobile-feedback-corrective-61.test.mjs": "7e276df943ee9209f804a08b606cb8549fddb833efac7c0b47e23414e61a5e38",
       "tests/mobile-header-activity-browser.mjs": "c831aeae067dbbbab44f15e651827b493f9d40d62a8b1d9c794bd77a73fdd60e",
@@ -4321,7 +4321,7 @@
     "coachSavedPages20261210": "Coach Android and iOS render encrypted, scoped saved page data while live refresh runs. Match actions, Formation and Development drafts keep their existing durable storage. New snapshots use the current committed revision and existing permission checks. No new dependencies, migrations or native inputs.",
     "coachSmoothStartupReveal20261210": "Use three artwork stages from Steve-approved Coach clip and native animated transforms and fades. Preserve cold-start only behavior, silent playback, Reduce Motion and immediate handoff when Home is ready."
   },
-  "releasePreparationSha256": "84395e0590ff62d01da255f0d55b4cacb695c9b7ec8457c06ff9b8eb2bab7da4",
+  "releasePreparationSha256": "8f1461d9f82c386b8b4945f9771784981e4361707a8913fa5bb7eb038cafe01e",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
