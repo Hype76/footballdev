@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "d9713d5b69294d745061a679bdd34c6672168d8fe13eb0854eeeacc3bb5fdd37",
+    "scripts/security-verify-reviewed-backports.mjs": "37c7602da92a90658c39624d27212b6c566275f46f607dc68ae11bf2a2c66094",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2582,7 +2582,7 @@
       "netlify/functions/coach-mobile-push-installation.js": "f145bf2c42bc72b7446099410b15227f66d4f85713bd2b93d13ed876bf36f8a1",
       "supabase/migrations/20261117211430_adult_player_parent_access_coexistence.sql": "b624b4df1faeaea469386c5d33ff2e7d7d7f41fc2e708c1e5acaa80f573bc54d",
       "apps/coach-mobile/src/coachContextAuthorityCore.js": "84f4627f080ce33656d07996e251d4b14118193b3600244c0eccd278bdd61db3",
-      "tests/coach-context-authority.test.mjs": "3242b29587990c91d8c40399466236788de69bd7d8175e5f2254696965136cc4",
+      "tests/coach-context-authority.test.mjs": "2ddb44a73e66abe67f0aca6ed767fc80ac98c5d9cab3ce594c49a2d2e8be2018",
       "tests/coach-push-linked-context.test.mjs": "d040cbc7fb540a53b969d194dd48db1414e03a5afada656b6a7bc3ecab1c78d1",
       "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
       "tests/coach-push-linked-delivery.test.mjs": "c000d2c8912e7395be6e1a96fc311726c53130b35e0a898d402c5af9da7694af",
@@ -4324,7 +4324,7 @@
     "coachStartupHandoff20261210": "Complete the short silent Coach reveal and wait for authorised, usable Home data or a recoverable destination before handing off. Preserve Reduce Motion, cold-start-only behavior and immediate access to sign-in, unlock and recovery.",
     "coachLiveStartup20261210": "Coach defers scoped team branding until after workspace verification and waits for actionable Home before hiding the cold-start reveal. Home reuses displayed availability and Formation Boards opens directly from fresh scoped fixture and roster data. Server authority and durable draft handling are preserved."
   },
-  "releasePreparationSha256": "e7c9bb207574ed1538f509bf0319aa2f94d60e0aff3e28eb7cc0237a386acbc3",
+  "releasePreparationSha256": "eb029a832b29edf39c432b319739b6e5e17a5b6e0368830a0507cd8b41e45d26",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
