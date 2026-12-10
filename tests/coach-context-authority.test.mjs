@@ -74,7 +74,7 @@ test('resume uses the real App callback without changing the mounted draft gate'
  assert.ok(start >= 0 && end > start)
  const pending = deferred()
  const readyChanges = []
- const dependencies = { authorityRequestRef: { current: 0 }, user, authorityUserIdRef: { current: user.id }, contextAuthorityReadyRef: { current: true }, setContextReady: value => readyChanges.push(value), requestIdRef: { current: 0 }, contextAuthority: { synchronize: () => pending.promise }, observeCoachStartupPhase: (_stage, operation) => operation(), setContextAuthorityOffline() {}, setIsRefreshing() {}, setHomeSectionRetries() {}, allowVerifiedCoachWorkspace: async () => {} }
+ const dependencies = { authorityRequestRef: { current: 0 }, user, authorityUserIdRef: { current: user.id }, contextAuthorityReadyRef: { current: true }, setContextReady: value => readyChanges.push(value), requestIdRef: { current: 0 }, contextAuthority: { synchronize: () => pending.promise }, observeCoachStartupPhase: (_stage, operation) => operation(), setContextAuthorityOffline() {}, setCheckedLiveWorkspace() {}, setIsRefreshing() {}, setHomeSectionRetries() {}, allowVerifiedCoachWorkspace: async () => {} }
  const synchronize = new Function(...Object.keys(dependencies), 'return (' + source.slice(start, end + 1) + ')')(...Object.values(dependencies))
  const resume = synchronize(context, { preserveView: true })
  assert.deepEqual(readyChanges, [])
