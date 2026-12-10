@@ -195,7 +195,7 @@ function LoginScreen() {
   )
 }
 
-function CoachHome({ onStartupReady }) {
+function CoachHome({ onStartupReady, startupVisible }) {
   const { authError, isProfileLoading, refreshUserProfile, signOut, user } = useMobileAuth()
   const verifyingSavedProfile = Boolean(user?.isOfflineProfile && isProfileLoading)
   const requestSignOut = () => void signOut().catch(() => {
@@ -1568,16 +1568,18 @@ function CoachHome({ onStartupReady }) {
   }, [activeRoute, hasUsableHome, homeState])
   const startupDestination = user && contextReady && (!startupAuthorityPending || hasUsableHome) && contextOwnerUserId === user.id && contextResolution.allowed
     ? (!activeContext ? 'choose' : activeRoute === 'home' && hasUsableHome ? 'home' : null) : null
-  useCoachStartupScreen(startupDestination)
+  useCoachStartupScreen(startupVisible ? startupDestination : null)
   const launchReady = user?.id
     ? contextReady && contextOwnerUserId === user.id && (
       Boolean(activeContext && hasUsableHome && homeState.hasSnapshot)
       || (!startupAuthorityPending && !verifyingSavedProfile
-        && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked))
+        && (!activeContext || user.isOfflineProfile || !contextAuthorityOffline || workspaceChecked)
+        && (!activeContext || !contextResolution.allowed || activeRoute !== 'home'
+          || hasUsableHome || Boolean(!homeState.loading && homeState.error)))
     )
     : !isProfileLoading
   useLayoutEffect(() => {
-    if (launchReady) onStartupReady?.()
+    onStartupReady?.(launchReady)
   }, [launchReady, onStartupReady])
 
   if (isProfileLoading && !user?.id) return <LoadingScreen message="Resolving Coach access..." />
@@ -2668,10 +2670,12 @@ function AppContent() {
   const starting = [MOBILE_STARTUP_STATES.BOOTING, MOBILE_STARTUP_STATES.RESTORING_SESSION, MOBILE_STARTUP_STATES.RESOLVING_STAFF_CONTEXT].includes(startupState)
   const startupDestination = startupState === MOBILE_STARTUP_STATES.RECOVERABLE_ERROR ? 'recovery' : !session?.user ? 'signin' : isLocked ? 'unlock' : null
   const [coldStartup, setColdStartup] = useState(true)
-  const finishStartup = useCallback(() => setColdStartup(false), [])
-  const showReveal = coldStartup && (starting || !startupDestination)
+  const [coachReady, setCoachReady] = useState(false)
+  const [revealFinished, setRevealFinished] = useState(false)
+  const finishReveal = useCallback(() => setRevealFinished(true), [])
+  const showReveal = coldStartup && (starting || (!startupDestination && !(coachReady && revealFinished)))
   useCoachStartupScreen(starting ? null : startupDestination)
-  if (coldStartup && !starting && startupDestination) setColdStartup(false)
+  if (coldStartup && !showReveal) setColdStartup(false)
 
   let screen
   if (starting) {
@@ -2683,7 +2687,7 @@ function AppContent() {
   } else if (isLocked) {
     screen = <LockedScreen errorMessage={authError} logoSource={require('./assets/football-player-logo.png')} onUnlock={unlockWithBiometrics} />
   } else {
-    screen = <CoachHome onStartupReady={finishStartup} />
+    screen = <CoachHome onStartupReady={setCoachReady} startupVisible={!showReveal} />
   }
   return (
     <View style={{ flex: 1 }}>
@@ -2691,7 +2695,7 @@ function AppContent() {
         importantForAccessibility={showReveal ? 'no-hide-descendants' : 'auto'} pointerEvents={showReveal ? 'none' : 'auto'}>
         {screen}
       </View>
-      {showReveal ? <CoachStartupReveal /> : null}
+      {showReveal ? <CoachStartupReveal onComplete={finishReveal} /> : null}
     </View>
   )
 }

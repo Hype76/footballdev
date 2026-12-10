@@ -1,28 +1,37 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, AppState, Easing, Image, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 
 const artwork = require('../assets/coach-startup-reveal.jpg')
 const frameCount = 3
+const REVEAL_DURATION_MS = 1100
+const REVEAL_FALLBACK_MS = 1800
 
-function ArtworkLayer({ frame, width, height, motion, testID, onLoad }) {
+function ArtworkLayer({ frame, width, height, motion, testID, onLoad, onError }) {
   return (
     <Animated.View style={[styles.layer, motion]} testID={testID}>
-      <Image accessible={false} fadeDuration={0} onLoad={onLoad}
+      <Image accessible={false} fadeDuration={0} onLoad={onLoad} onError={onError}
         resizeMode="stretch" resizeMethod="scale" source={artwork}
         style={{ width: width * frameCount, height, transform: [{ translateX: -frame * width }] }} />
     </Animated.View>
   )
 }
 
-export function CoachStartupReveal() {
+export function CoachStartupReveal({ onComplete }) {
   const { width, height } = useWindowDimensions()
   const frameWidth = Math.min(328, Math.max(1, width - 48), height * 0.65)
   const frameHeight = frameWidth * 36 / 41
   const [progress] = useState(() => new Animated.Value(0))
-  const [artworkLoaded, setArtworkLoaded] = useState(false)
+  const [artworkStatus, setArtworkStatus] = useState('loading')
   const [reduceMotion, setReduceMotion] = useState(null)
   const [active, setActive] = useState(AppState.currentState === 'active' || !AppState.currentState)
   const started = useRef(false)
+  const completed = useRef(false)
+  const finish = useCallback(() => {
+    if (completed.current) return
+    completed.current = true
+    progress.setValue(1)
+    onComplete?.()
+  }, [onComplete, progress])
   const motion = useMemo(() => {
     const animate = (inputRange, outputRange) => progress.interpolate({ inputRange, outputRange, extrapolate: 'clamp' })
     return {
@@ -61,19 +70,34 @@ export function CoachStartupReveal() {
     return () => { mounted = false; subscription?.remove(); appState?.remove() }
   }, [])
 
+  useEffect(() => {
+    if (!active || completed.current) return undefined
+    const timeout = setTimeout(() => {
+      if (completed.current) return
+      setReduceMotion(value => value ?? true)
+      finish()
+    }, REVEAL_FALLBACK_MS)
+    return () => clearTimeout(timeout)
+  }, [active, finish])
+
   useLayoutEffect(() => {
-    if (!artworkLoaded || !active || reduceMotion !== false || started.current) return undefined
+    if (!active || completed.current) return undefined
+    if (reduceMotion === true || artworkStatus === 'failed' || started.current) {
+      finish()
+      return undefined
+    }
+    if (artworkStatus !== 'loaded' || reduceMotion !== false) return undefined
     started.current = true
     const animation = Animated.timing(progress, {
-      duration: 1500,
+      duration: REVEAL_DURATION_MS,
       toValue: 1,
       easing: Easing.inOut(Easing.cubic),
       isInteraction: false,
       useNativeDriver: true,
     })
-    animation.start()
-    return () => { animation.stop(); progress.setValue(1) }
-  }, [active, artworkLoaded, progress, reduceMotion])
+    animation.start(({ finished }) => { if (finished) finish() })
+    return () => animation.stop()
+  }, [active, artworkStatus, finish, progress, reduceMotion])
 
   const showMotion = reduceMotion === false
   return (
@@ -86,7 +110,7 @@ export function CoachStartupReveal() {
           <ArtworkLayer frame={1} width={frameWidth} height={frameHeight} motion={motion.crest} testID="coach-startup-crest" />
         </> : null}
         <ArtworkLayer frame={2} width={frameWidth} height={frameHeight} motion={showMotion ? motion.logo : undefined}
-          onLoad={() => setArtworkLoaded(true)} testID="coach-startup-logo" />
+          onLoad={() => setArtworkStatus('loaded')} onError={() => setArtworkStatus('failed')} testID="coach-startup-logo" />
       </View>
       <Text accessibilityLabel="Checking connection" accessibilityLiveRegion="polite" accessibilityRole="progressbar"
         accessibilityState={{ busy: true }} style={styles.status}>Checking connection…</Text>
