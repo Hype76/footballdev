@@ -2,8 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { requireOptionalNativeModule } from 'expo'
 import { createCoachFileStorage } from '../../mobile-core/src/coachFileStorage'
 import { createCoachVersionedOfflineStore } from '../../mobile-core/src/coachVersionedOfflineStore'
-import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
-import { bytesToUtf8, utf8ToBytes } from '@noble/ciphers/utils.js'
 import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import {
@@ -30,6 +28,7 @@ import { createCoachPageSnapshots } from './coachPageSnapshots'
 import { withCoachOfflineStorageLock } from './coachOfflineStorageBudget'
 import { validateCoachAccountOfflineStatus } from './coachAccountOfflinePreparation'
 import { activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount } from './coachOfflineAccountSession'
+import { openCoachArchive, sealCoachArchive } from './coachArchiveCrypto'
 
 const config = getMobileRuntimeConfig('coach')
 const projectRef = config.isUsable ? new URL(config.supabaseUrl).hostname.split('.')[0] : ''
@@ -40,15 +39,11 @@ async function reportRecoveryFailure(operation) {
 }
 
 const cryptoProvider = {
-  async open({ aad, ciphertext, key, nonce }) {
-    return bytesToUtf8(xchacha20poly1305(key, nonce, utf8ToBytes(aad)).decrypt(ciphertext))
-  },
+  open: openCoachArchive,
   async randomBytes(length) {
     return Crypto.getRandomBytesAsync(length)
   },
-  async seal({ aad, key, nonce, plaintext }) {
-    return xchacha20poly1305(key, nonce, utf8ToBytes(aad)).encrypt(utf8ToBytes(plaintext))
-  },
+  seal: sealCoachArchive,
 }
 
 function unavailableStore() {

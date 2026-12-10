@@ -6,6 +6,8 @@ const GENERATIONS = ['a', 'b']
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 // Keep Base64 padding in the final batch by starting batches on three-byte boundaries.
 const BASE64_WRITE_BATCH_BYTES = 768 * 1024
+const BASE64_READ_BATCH_CHARS = 128 * 1024
+const CRYPTO_WORK_SLICE_MS = 8
 const BASE64_CODE = Uint8Array.from(BASE64_ALPHABET, char => char.charCodeAt(0))
 const BASE64_VALUE = new Uint8Array(128)
 for (let index = 0; index < BASE64_ALPHABET.length; index++) {
@@ -60,7 +62,7 @@ export function bytesToBase64(bytes) {
   return chunks.join('')
 }
 
-export function base64ToBytes(value) {
+function prepareBase64Decode(value) {
   const input = normalize(value)
   if (!input || input.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(input)) {
     throw offlineError('offline_storage_corrupt')
@@ -69,9 +71,12 @@ export function base64ToBytes(value) {
   // Padding is verified once and its lookup value is zero.
   const padding = input.endsWith('==') ? 2 : input.endsWith('=') ? 1 : 0
   if (input.slice(0, input.length - padding).includes('=')) throw offlineError('offline_storage_corrupt')
-  const output = new Uint8Array(input.length / 4 * 3 - padding)
-  let offset = 0
-  for (let index = 0; index < input.length; index += 4) {
+  return { input, output: new Uint8Array(input.length / 4 * 3 - padding) }
+}
+
+function decodeBase64Into(input, output, start, end) {
+  let offset = start / 4 * 3
+  for (let index = start; index < end; index += 4) {
     const a = BASE64_VALUE[input.charCodeAt(index)]
     const b = BASE64_VALUE[input.charCodeAt(index + 1)]
     const c = BASE64_VALUE[input.charCodeAt(index + 2)]
@@ -81,6 +86,11 @@ export function base64ToBytes(value) {
     if (offset < output.length) output[offset++] = (packed >> 8) & 255
     if (offset < output.length) output[offset++] = packed & 255
   }
+}
+
+export function base64ToBytes(value) {
+  const { input, output } = prepareBase64Decode(value)
+  decodeBase64Into(input, output, 0, input.length)
   return output
 }
 
@@ -212,6 +222,29 @@ export function createEncryptedOfflineStore({
     }
   }
 
+  async function decodeCiphertext(ciphertext, transaction) {
+    if (!yieldDuringLargeWork || typeof ciphertext !== 'string' || ciphertext.length <= BASE64_READ_BATCH_CHARS) return base64ToBytes(ciphertext)
+    const { input, output } = prepareBase64Decode(ciphertext)
+    for (let start = 0; start < input.length; start += BASE64_READ_BATCH_CHARS) {
+      await transaction.wait('generation_read', yieldDuringLargeWork)
+      decodeBase64Into(input, output, start, Math.min(start + BASE64_READ_BATCH_CHARS, input.length))
+    }
+    return output
+  }
+
+  function cryptoYield(transaction) {
+    if (!yieldDuringLargeWork) return undefined
+    const now = () => globalThis.performance?.now() ?? Date.now()
+    let nextYieldAt = 0
+    return async () => {
+      if (now() >= nextYieldAt) {
+        await yieldDuringLargeWork()
+        nextYieldAt = now() + CRYPTO_WORK_SLICE_MS
+      }
+      transaction.check()
+    }
+  }
+
   function encodeCiphertext(ciphertext, transaction) {
     if (!yieldDuringLargeWork || ciphertext.length <= BASE64_WRITE_BATCH_BYTES) return bytesToBase64(ciphertext)
     return transaction.wait('ciphertext_encode', async () => {
@@ -292,11 +325,11 @@ export function createEncryptedOfflineStore({
 
     try {
       const nonce = base64ToBytes(envelope.nonce)
-      const ciphertext = base64ToBytes(envelope.ciphertext)
+      const ciphertext = await decodeCiphertext(envelope.ciphertext, transaction)
       if (nonce.length !== MOBILE_OFFLINE_NONCE_BYTES || ciphertext.length < 17) throw offlineError('offline_storage_corrupt')
       await yieldForLargeValue(ciphertext.length, transaction, 'crypto_decrypt')
       const plaintext = await transaction.wait('crypto_decrypt', () =>
-        observeDecrypt(() => cryptoProvider.open({ aad, ciphertext, key, nonce })))
+        observeDecrypt(() => cryptoProvider.open({ aad, ciphertext, key, nonce, checkAndYield: cryptoYield(transaction) })))
       if (expectedPlaintext !== undefined && plaintext !== expectedPlaintext) return invalid
       await yieldForLargeValue(plaintext.length, transaction, 'generation_read')
       const document = JSON.parse(plaintext)
@@ -398,7 +431,7 @@ export function createEncryptedOfflineStore({
     const plaintext = JSON.stringify(document)
     await yieldForLargeValue(plaintext.length, transaction, 'crypto_encrypt')
     const ciphertext = await transaction.wait('crypto_encrypt', () => cryptoProvider.seal({
-      aad, key, nonce, plaintext,
+      aad, key, nonce, plaintext, checkAndYield: cryptoYield(transaction),
     }))
     const encodedCiphertext = await encodeCiphertext(ciphertext, transaction)
     await yieldForLargeValue(encodedCiphertext.length, transaction, 'ciphertext_encode')
