@@ -365,7 +365,10 @@ test('Coach operational screens expose real Calendar, Players, and Sessions rout
 
 test('Coach offline cache uses authenticated encryption, SecureStore key ownership, and app-role isolation', async () => {
   const source = await readFile(new URL('../apps/coach-mobile/src/offline.js', import.meta.url), 'utf8')
-  assert.match(source, /xchacha20poly1305/)
+  const crypto = await readFile(new URL('../apps/coach-mobile/src/coachArchiveCrypto.js', import.meta.url), 'utf8')
+  assert.match(source, /open: openCoachArchive/)
+  assert.match(source, /seal: sealCoachArchive/)
+  assert.match(crypto, /xchacha20poly1305/)
   assert.match(source, /SecureStore\.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY/)
   assert.match(source, /appRole: 'coach'/)
   assert.match(source, /APPROVED_MOBILE_TEST/)

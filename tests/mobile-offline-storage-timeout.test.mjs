@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { xchacha20poly1305 } from '../apps/coach-mobile/node_modules/@noble/ciphers/chacha.js'
+import { openCoachArchive, sealCoachArchive } from '../apps/coach-mobile/src/coachArchiveCrypto.js'
 import { base64ToBytes, bytesToBase64, createEncryptedOfflineStore } from '../apps/mobile-core/src/offlineStorageCore.js'
 import { developmentSaveStatus } from '../apps/mobile-core/src/developmentSaveStatusCore.js'
 
@@ -65,6 +67,55 @@ test('encrypted storage reads existing base64 envelopes and rejects malformed al
   }
 })
 
+test('large Coach archives remain byte-compatible across updates and yield while opening and sealing', async () => {
+  const textEncoder = new TextEncoder()
+  const aad = 'coach|scoped archive|live'
+  const key = Uint8Array.from({ length: 32 }, (_, index) => index + 1)
+  const nonce = new Uint8Array(24).fill(15)
+  const plaintext = `${'a'.repeat(131_071)}🌱${'é漢'.repeat(61_000)}`
+  const reference = () => xchacha20poly1305(key, nonce, textEncoder.encode(aad))
+  const existing = reference().encrypt(textEncoder.encode(plaintext))
+  let yields = 0
+  const checkAndYield = async () => { yields++; await new Promise(resolve => setImmediate(resolve)) }
+  const options = { aad, key, nonce, checkAndYield }
+
+  assert.equal(await openCoachArchive({ ...options, ciphertext: existing }), plaintext)
+  const openYields = yields
+  assert.ok(openYields >= 4)
+  const saved = await sealCoachArchive({ ...options, plaintext })
+  assert.deepEqual(saved, existing)
+  assert.equal(new TextDecoder().decode(reference().decrypt(saved)), plaintext)
+  assert.ok(yields > openYields)
+
+  for (const size of [32_767, 32_768, 32_769, 65_535, 65_536, 65_537]) {
+    const sample = 'a'.repeat(size)
+    const ciphertext = reference().encrypt(textEncoder.encode(sample))
+    assert.equal(await openCoachArchive({ ...options, ciphertext }), sample)
+    assert.deepEqual(await sealCoachArchive({ ...options, plaintext: sample }), ciphertext)
+  }
+
+  const changed = existing.slice()
+  changed[131_100] ^= 1
+  yields = 0
+  await assert.rejects(openCoachArchive({ ...options, ciphertext: changed }), /invalid tag/)
+  assert.equal(yields * 2, openYields, 'An invalid archive stops after authentication')
+  await assert.rejects(openCoachArchive({ ...options, aad: 'other account', ciphertext: existing }), /invalid tag/)
+  await assert.rejects(openCoachArchive({ ...options, ciphertext: existing.subarray(0, -1) }), /invalid tag/)
+  const firstSlice = deferred(), continueOpen = deferred()
+  let completed = false
+  const opening = openCoachArchive({ ...options, ciphertext: existing, checkAndYield: () => {
+    firstSlice.resolve()
+    return continueOpen.promise
+  } }).then(value => { completed = true; return value })
+  await firstSlice.promise
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(completed, false, 'Deferred work leaves the event loop free before returning plaintext')
+  continueOpen.resolve()
+  assert.equal(await opening, plaintext)
+  const checkCancelled = () => { throw Object.assign(new Error('Scope invalidated'), { code: 'offline_scope_invalidated' }) }
+  await assert.rejects(openCoachArchive({ ...options, checkAndYield: checkCancelled, ciphertext: existing }), { code: 'offline_scope_invalidated' })
+})
+
 test('large ciphertext encoding yields before writing and produces the existing envelope format', async () => {
   const entered = deferred()
   const continueEncoding = deferred()
@@ -84,6 +135,7 @@ test('large ciphertext encoding yields before writing and produces the existing 
   assert.ok(batches >= 3)
   const generation = [...f.values.entries()].find(([key]) => /\.g\.[ab]$/.test(key))
   assert.equal(JSON.parse(generation[1]).ciphertext, Buffer.from(JSON.stringify(saved)).toString('base64'))
+  assert.deepEqual((await f.restart().read('coach')).document, saved)
 })
 
 test('storage invalidation during a large encoding yield cancels it before writing a generation', async () => {

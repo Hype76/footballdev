@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { xchacha20poly1305 } from '../apps/parent-mobile/node_modules/@noble/ciphers/chacha.js'
+import { openCoachArchive, sealCoachArchive } from '../apps/coach-mobile/src/coachArchiveCrypto.js'
 import { bytesToUtf8, utf8ToBytes } from '../apps/parent-mobile/node_modules/@noble/ciphers/utils.js'
 import { withMobileAsyncTimeout } from '../apps/mobile-core/src/http.js'
 import { createEncryptedOfflineStore } from '../apps/mobile-core/src/offlineStorageCore.js'
@@ -31,7 +32,7 @@ function fixture(role, options = {}) {
   const dependencies = { ...coach, ...parent, ...links, applyParentNotificationAction, createEncryptedOfflineStore, createCoachFileStorage, createCoachVersionedOfflineStore, createCoachRecoveryNotice, createCoachPageSnapshots, getScopedTeamBranding,
     createCoachFormationDraftStore, mergeFormationPendingSaves, formationContentKey, updateFormationLocalDraft,
     withMobileAsyncTimeout, withCoachOfflineStorageLock, activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount, getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES,
-    AsyncStorage: storage, SecureStore:keyStore, Crypto:{randomUUID, CryptoDigestAlgorithm:{SHA256:'SHA256'}, digestStringAsync:async (_, value)=>createHash('sha256').update(value).digest('hex'), getRandomBytesAsync:async (n)=>new Uint8Array(randomBytes(n))}, xchacha20poly1305,bytesToUtf8,utf8ToBytes,
+    AsyncStorage: storage, SecureStore:keyStore, Crypto:{randomUUID, CryptoDigestAlgorithm:{SHA256:'SHA256'}, digestStringAsync:async (_, value)=>createHash('sha256').update(value).digest('hex'), getRandomBytesAsync:async (n)=>new Uint8Array(randomBytes(n))}, xchacha20poly1305,bytesToUtf8,utf8ToBytes,openCoachArchive,sealCoachArchive,
     requireOptionalNativeModule:()=>null, observeCoachStartupPhase:(_stage, operation)=>operation(),
     getMobileRuntimeConfig:()=>({isUsable:true,isProduction:false,supabaseUrl:`https://${projectRef}.supabase.co`}),
     APPROVED_MOBILE_PRODUCTION:{supabaseRef:'production'}, APPROVED_MOBILE_TEST:{supabaseRef:projectRef},
