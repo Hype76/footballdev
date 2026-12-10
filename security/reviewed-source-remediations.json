@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "e597f8e51e8d7aeff3a8f75e93f57c1a7ce4527396818cb5551b0689a030645c",
+    "scripts/security-verify-reviewed-backports.mjs": "d924bab88c5282c7d72e1e537d860177a1746611d8bac03b7eb1a5648a0496bd",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2115,7 +2115,7 @@
       "tests/training-rsvp-chat-dnd-73.test.mjs": "8ac926ea06eec576ac540498aa9768b6240fe897d34b06c78a2d68816b15c809",
       "tests/user-theme-api.test.mjs": "90072030e2649f3ad52469683292977e46a24eba5258e906370ebe2cde7d2031",
       "tests/user-theme-save-browser.mjs": "cbab563088cdd5450e1b81cc1bc7c8274e18e266729ec805ed69c5061ece41d9",
-      "tests/v1-coach-refresh-cost.test.mjs": "897e1bf09030c41e5f0369d20c110f14d18bad255f1321ba3ff1ce5c7bee9642",
+      "tests/v1-coach-refresh-cost.test.mjs": "25119d7948fc3e1484777034ed4e2b9e307e5b74fc2942afda8a83d9fca13000",
       "tests/v1-hardening-migration-scope.test.mjs": "8cb957f8e119f0ef4438f096c4aec920754f8be4f98eaf47b8fcdcd3ba8901ea",
       "tests/v1-offline-transactions.test.mjs": "90decfd9a1e5dac914abac2fa9f243f5d6cc9a07f8115f8e1b7446c62b37bb82",
       "tests/website-help-browser.mjs": "7bdcd91b6d044998a767f7cce979d7bb418b8eb06bc4caf582dffee406799fc8",
@@ -4327,7 +4327,7 @@
     "coachMatchDayResponse20261210": "Coach Match Day reuses fresh scoped lists on ordinary visits while preserving forced refresh and live match updates. Fixture roster loading proceeds independently of bounded volunteer eligibility. Existing permissions and offline drafts are preserved.",
     "coachArchiveTiming20261210": "Coach Speed diagnostics separates current and legacy archive reads and decrypts from legacy serialization and fingerprinting. Timings remain on the device. Encryption, migration qualification, recovery and write behavior are unchanged."
   },
-  "releasePreparationSha256": "e2a3159c43e72131cfe72f2df942bf5c006ffebe717811a6c553146cb29c0d47",
+  "releasePreparationSha256": "e931e9a3ea4a699750f9098b2733c118720841a60b2fa0dc8f524146befb5af8",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
