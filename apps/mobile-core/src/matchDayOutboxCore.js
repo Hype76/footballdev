@@ -168,13 +168,14 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
         }
       }
     },
-    async kickoffOnline(id, match, sendOnline) {
+    async kickoffOnline(id, match, sendOnline, guardArchive = () => {}) {
       if (!key || stopped || activeKickoffs.has(key) || pendingCaptures.has(key) || activeSyncs.has(key)) {
         throw new Error('Wait for the current saved Match Day action before starting.')
       }
       activeKickoffs.add(key)
       try {
         const current = await (readForKickoff || readCommitted || read)()
+        guardArchive()
         if (stopped) throw new Error('The selected match changed. Reopen the fixture.')
         if (current?.pending?.length) throw new Error('Sync saved Match Day actions before starting the match.')
         if (Date.parse(current?.baseMatch?.updatedAt) > Date.parse(match?.updatedAt)) {
@@ -187,10 +188,12 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
         try {
           receipt = await sendOnline(command, match)
         } catch (error) {
-          if (stopped || ['42501', '40001', '22023', 'P0001'].includes(error?.code)) throw error
+          if (['42501', '40001', '22023', 'P0001'].includes(error?.code)) throw error
           // An interrupted response might already have committed. Retry the same
-          // identifier, payload and original revision through the encrypted queue.
+          // command even if the view closed, while the original archive is valid.
+          guardArchive()
           const saved = await update(previous => {
+            guardArchive()
             if (previous?.pending?.length) throw new Error('The saved action queue changed. Reopen this fixture.')
             return queued
           })

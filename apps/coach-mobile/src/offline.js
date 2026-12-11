@@ -898,6 +898,10 @@ function outboxAuthority(context) {
   return JSON.stringify(['id', 'authorityId', 'authoritySource', 'clubId', 'role', 'teamId'].map(field => normalize(context[field])))
 }
 
+export function captureCoachMatchDayArchiveGuard(userId) {
+  return store.captureScopeGuard(userId)
+}
+
 export async function readCoachMatchDayOutbox(userId, context, matchId, { committedSnapshot = false, requireVerifiedArchive = false } = {}) {
   const select = document => {
     assertOutboxContext(document, userId, context)

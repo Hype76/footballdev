@@ -74,6 +74,31 @@ test('an in-flight kickoff holds other kickoff and capture calls for the same fi
   await first
 })
 
+for (const archiveChanged of [false, true]) {
+  test(`an uncertain kickoff after leaving the view ${archiveChanged ? 'cannot write after the archive scope changes' : 'is still queued for the original account'}`, async () => {
+    let journal = { ...initial(), baseMatch: preMatch }
+    let reject, sent, scopeCurrent = true
+    const sentPromise = new Promise(resolve => { sent = resolve })
+    const network = new Promise((_resolve, fail) => { reject = fail })
+    const box = createMatchDayOutbox({ key: 'kickoff-unmount-test', read: async () => journal,
+      update: async change => (journal = change(journal)), onChange: () => assert.fail('The closed view must not receive the receipt') })
+    const result = box.kickoffOnline('kickoff-leave-view', preMatch, command => { sent(command); return network }, () => {
+      if (!scopeCurrent) throw new Error('Archive scope changed')
+    })
+    const command = await sentPromise
+    box.stop()
+    scopeCurrent = !archiveChanged
+    reject(new Error('Response was lost'))
+    if (archiveChanged) {
+      await assert.rejects(result, /Archive scope changed/)
+      assert.deepEqual(journal.pending, [])
+    } else {
+      assert.equal((await result).queued, true)
+      assert.deepEqual(journal.pending, [command])
+    }
+  })
+}
+
 test('header sync activity covers the actual send and stops once the durable queue is empty', async () => {
   let journal = { ...initial(), pending: [{ id: 'pending-one', kind: 'score', payload: { homeScore: 1, awayScore: 0 } }] }
   const activity = []

@@ -147,6 +147,7 @@ const mocks = [
   [/coachMatchDayData(?:\.js)?$/, dataMock],
   [/coachPlayersData$/, `export async function getCoachPlayerList(){window.matchDayReads.players++;if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
   [/\/offline$/, `export async function readCoachOfflineResources(){window.matchDayReads.offline++;if(window.formationCachedDetailTest)await new Promise(resolve=>setTimeout(resolve,150));return JSON.parse(localStorage.getItem('resources')||'null')}
+    export function captureCoachMatchDayArchiveGuard(){return ()=>{}}
     export async function saveCoachOfflineResources(user,context,resources){localStorage.setItem('resources',JSON.stringify({resources}));}
     export async function readCoachMatchDayOutbox(){if(window.formationCachedDetailTest||window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
     export async function getPendingCoachMatchDays(){return window.readJournal()?.pending.length?[{contextId:'context',matchId:'fixture'}]:[]}

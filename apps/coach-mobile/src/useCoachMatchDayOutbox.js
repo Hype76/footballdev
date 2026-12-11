@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createMatchDayOutbox, projectMatchDayOutbox } from '../../mobile-core/src/matchDayOutboxCore'
 import { createCoachMatchDayCommandId, syncCoachMatchDayCommand } from '../../mobile-core/src/coachMatchDayData'
 import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
-import { readCoachMatchDayOutbox, updateCoachMatchDayOutbox } from './offline'
+import { captureCoachMatchDayArchiveGuard, readCoachMatchDayOutbox, updateCoachMatchDayOutbox } from './offline'
 import { AppState } from 'react-native'
 
 export function useCoachMatchDayOutbox({ user, context, matchId }) {
@@ -52,8 +52,10 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
   }, [controller])
   const kickoffOnline = useCallback(async match => {
     if (!controller) throw new Error('Choose a fixture first.')
-    const receipt = await controller.kickoffOnline(createCoachMatchDayCommandId(), match, (command, baseMatch) =>
-      withMobileAsyncTimeout(signal => syncCoachMatchDayCommand(stableUser, command, baseMatch, { signal }), { abort: true, timeoutMs: 4000 }))
+    const sendOnline = (command, baseMatch) => withMobileAsyncTimeout(
+      signal => syncCoachMatchDayCommand(stableUser, command, baseMatch, { signal }), { abort: true, timeoutMs: 4000 })
+    const receipt = await controller.kickoffOnline(createCoachMatchDayCommandId(), match, sendOnline,
+      captureCoachMatchDayArchiveGuard(stableUser.id))
     if (receipt.queued) void controller.sync().catch(() => {})
     return receipt
   }, [controller, stableUser])
