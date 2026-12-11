@@ -89,7 +89,7 @@ import { useConfirmedConnectionIssue, useConfirmedConnectionMessage } from '../.
 import { createCoachOfflineResourceSaver, peekCoachOfflineResource, readCoachDevelopmentDrafts, readCoachOfflineResources, saveCoachOfflineResources } from './offline'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
 import { useAttendanceOutbox, useAttendanceUiGuard } from '../../mobile-core/src/useAttendanceOutbox'
-import { attendanceTargetKey, hasUnsettledAttendanceChoice } from '../../mobile-core/src/attendanceOutboxCore'
+import { attendanceTargetKey, hasUnsettledAttendanceChoice, withCoachAttendanceResponse } from '../../mobile-core/src/attendanceOutboxCore'
 import { AttendancePendingRows } from '../../mobile-core/src/AttendancePendingRows'
 import { readCoachAttendanceCommands, updateCoachAttendanceCommands } from './offline'
 import { expiryDurationToIso } from '../../../src/lib/expiry-duration.js'
@@ -1536,7 +1536,7 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
   const checkUnsettledResponse = async (invite, current) => {
     const commands = await readCoachAttendanceCommands(user, context)
     if (!current()) throw new Error('The attendance workspace changed. Reopen this invitation.')
-    if (hasUnsettledAttendanceChoice(commands, attendanceScope, getCoachInviteAttendanceChoice(invite))) {
+    if (hasUnsettledAttendanceChoice([...commands, ...attendanceOutbox.commands], attendanceScope, getCoachInviteAttendanceChoice(invite))) {
       throw new Error('A saved response still needs confirmation. Check its status before changing it again.')
     }
   }
@@ -1633,13 +1633,20 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
   const resendContext = JSON.stringify([user.id, user.clubId, user.activeTeamId])
   const currentResendContext = useRef(resendContext)
   currentResendContext.current = resendContext
-  const respondToTrainingAsCoach = async (attendance, status) => {
+  const respondToTrainingAsCoach = (attendance, status) => withCoachAttendanceResponse(attendanceScope, getCoachInviteAttendanceChoice(attendance), async () => {
     const current = captureAttendanceScope()
     if (attendance.coachUserId !== user.id || attendance.teamId !== user.activeTeamId || attendance.attendancePending) throw new Error('Choose your own current Training invitation.')
     if (attendance.cancelled || Date.parse(attendance.occurrenceStartsAt) <= Date.now()) throw new Error('This Training response window has closed.')
     if (attendance.attendancePreparation) {
-      await attendanceOutbox.enqueue(attendance.attendancePreparation, status, attendance.title || 'Training attendance')
-      return current() ? { durable: true } : { stale: true }
+      const result = await attendanceOutbox.enqueue(attendance.attendancePreparation, status, attendance.title || 'Training attendance', { preferOnline: !stale && !user.isOfflineProfile })
+      if (!current()) return { stale: true }
+      if (result.status === 'saved') {
+        const label = result.receipt.current.status === 'available' ? 'Attending' : 'Not attending'
+        setNotice(`Your Training response is now ${label}.`)
+      } else if (result.status === 'conflict') {
+        setNotice(result.error)
+      }
+      return result
     }
     if (stale || user.isOfflineProfile) throw new Error('Reconnect and refresh Training Invites before changing your response.')
     await checkUnsettledResponse(attendance, current)
@@ -1650,7 +1657,7 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
     const label = result.status === 'available' ? 'Attending' : 'Not attending'
     setNotice(result.changed ? `Your Training response is now ${label}.` : `Your Training response is already ${label}.`)
     return result
-  }
+  })
   const sendFollowUp = async () => {
     if (bulkAction || stale || !followUp?.length || !followUpMessage.trim()) return
     setBulkAction('follow_up')
@@ -1834,27 +1841,31 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
     setBulkAction(status)
     setNotice('Saving availability...')
     try {
-      const results = await Promise.allSettled(invites.map(async invite => {
+      const results = await Promise.allSettled(invites.map(invite => withCoachAttendanceResponse(attendanceScope, getCoachInviteAttendanceChoice(invite), async () => {
         if (!liveScope() || !canRespondToCoachInviteOnBehalf(user, invite) || invite.attendancePending || (stale && !invite.attendancePreparation)) {
           throw new Error('Refresh invitations for your current team before changing this response.')
         }
         if (invite.attendancePreparation) {
-          await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance')
+          const result = await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance', { preferOnline: !stale && !user.isOfflineProfile })
+          if (result.status === 'saved') return 'saved'
+          if (result.status === 'conflict') return 'review'
           return 'queued'
         }
         await checkUnsettledResponse(invite, liveScope)
         const receipt = await setCoachInviteAvailabilityOnBehalf(user, invite, status)
         if (liveScope()) rememberResponse(invite, receipt.responseStatus, receipt.respondedAt)
         return 'saved'
-      }))
+      })))
       if (!liveScope()) return
       const failed = results.flatMap((result, index) => result.status === 'rejected' ? [invites[index].playerId] : [])
       const saved = results.filter(result => result.status === 'fulfilled' && result.value === 'saved').length
-      const queued = invites.length - saved - failed.length
+      const queued = results.filter(result => result.status === 'fulfilled' && result.value === 'queued').length
+      const review = invites.length - saved - queued - failed.length
       const label = status === 'available' ? 'Available' : 'Unavailable'
       const messages = [
         saved ? `Recorded ${label} for ${saved} player${saved === 1 ? '' : 's'}.` : '',
         queued ? `Queued ${label} for ${queued} player${queued === 1 ? '' : 's'} on this device.` : '',
+        review ? `Review ${review} response${review === 1 ? '' : 's'} because the invitation or answer changed.` : '',
         failed.length ? `${failed.length} could not be saved and remain selected. ${getCoachFriendlyError(results.find(result => result.status === 'rejected').reason)}` : '',
       ].filter(Boolean)
       if (focusedEvent.current === eventKey) setSelectedPlayerIds(failed)

@@ -1,5 +1,6 @@
 const routes = new Set(['parent_match', 'parent_training', 'coach_player_match', 'coach_player_training', 'coach_self_training'])
 const active = new Set(['persisting', 'pending', 'sending', 'retryable'])
+const coachResponseLocks = new Set()
 const obsoleteInvitationMessages = new Set([
   'This player does not have an active training availability invitation.',
   'This player does not have an active Match Day availability invitation.',
@@ -26,6 +27,15 @@ function matchesAttendanceRow(command, choice) {
 export function hasUnsettledAttendanceChoice(commands, scope, choice) {
   return commands.some(command => command.scope === scope && matchesAttendanceRow(command, choice)
     && (active.has(command.status) || ['rejected', 'conflict'].includes(command.status)))
+}
+
+export async function withCoachAttendanceResponse(scope, choice, operation) {
+  if (!choice?.target || !choice.route?.startsWith('coach_')) throw new Error('Refresh this attendance request before choosing an answer.')
+  const { eventId, playerId, occurrenceDate, attendanceId } = choice.target
+  const key = JSON.stringify([scope, choice.route, eventId, playerId, occurrenceDate, attendanceId])
+  if (coachResponseLocks.has(key)) throw new Error('This response is still being saved. Check its status before trying again.')
+  coachResponseLocks.add(key)
+  try { return await operation() } finally { coachResponseLocks.delete(key) }
 }
 
 export function createAttendanceCommand({ id, scope, preparation, response, label = 'Attendance', now = Date.now() }) {
@@ -95,7 +105,7 @@ export function projectAttendanceChoice(item, commands, scope, fallbackChoice) {
 
 // Storage supplies encrypted, serialized updates and checks the account/authority epoch.
 // An accepted receipt means that the command is durable, never that it reached the server.
-export function createAttendanceOutbox({ scope, read, update, execute, notify, canSend, isCurrent, onChange = () => {}, onReaction = () => {}, onDiscard = () => {}, makeId, now = Date.now }) {
+export function createAttendanceOutbox({ scope, read, update, execute, notify, canSend, isCurrent, onChange = () => {}, onReaction = () => {}, onDiscard = () => {}, onReceipt = () => {}, makeId, now = Date.now }) {
   let syncPromise = null
   let syncAgain = false
   const accepting = new Set()
@@ -117,14 +127,37 @@ export function createAttendanceOutbox({ scope, read, update, execute, notify, c
     } else publish(commands)
     return commands.filter(entry => entry.scope === scope)
   }
-  async function enqueue(preparation, response, label) {
+  async function enqueue(preparation, response, label, { preferOnline = false } = {}) {
     const key = attendanceTargetKey(preparation)
     if (accepting.has(key)) throw new Error('This answer is being saved on this phone.')
     const command = createAttendanceCommand({ id: makeId(), scope, preparation, response, label, now: now() })
     accepting.add(key)
     try {
-      // Visible reaction precedes storage/network awaits. Closure still requires the durable receipt.
-      if (isCurrent()) onReaction({ ...command, status: 'persisting' })
+      const sendOnline = preferOnline && preparation.route.startsWith('coach_') && isCurrent() && canSend()
+      // Closure requires either a server receipt or a durable local command.
+      if (isCurrent()) onReaction({ ...command, status: sendOnline ? 'sending' : 'persisting' })
+      if (sendOnline) {
+        const existing = await read()
+        if (!isCurrent()) throw new Error('The attendance account changed. Reopen the original workspace.')
+        appendAttendanceCommand(existing, command)
+        if (canSend()) {
+          let receipt
+          try {
+            const result = await execute(command)
+            if (['saved', 'conflict'].includes(result?.outcome) && result.current) receipt = result
+          } catch (error) {
+            if (['42501', 'P0001', '22023'].includes(error?.code)) throw error
+          }
+          if (receipt) {
+            const settled = { ...command, status: receipt.outcome, receipt, error: receipt.outcome === 'conflict'
+              ? 'A newer answer or changed invitation was found. Refresh and review before choosing again.' : '' }
+            if (isCurrent()) onReceipt(settled)
+            return settled
+          }
+        }
+        if (isCurrent()) onReaction({ ...command, status: 'persisting' })
+      }
+      // Retry a missing or ambiguous online receipt using the original ID and baseline.
       await change(commands => appendAttendanceCommand(commands, command))
       if (isCurrent()) {
         if (syncPromise) syncAgain = true
