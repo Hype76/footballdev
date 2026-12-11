@@ -40,6 +40,30 @@ test('visible pending callback <=1 second precedes blocked encrypted write and a
   assert.equal(f.read()[0].status,'saved')
 })
 
+test('Coach rows available before enrichment retain queued and server-confirmed responses for their exact target', () => {
+  const choice = { route: 'coach_player_match', target: { eventId: 'synthetic-event', playerId: 'synthetic-player' } }
+  const baseline = { revision: '0', status: 'pending', respondedAt: null }
+  const scope = 'coach-test-scope'
+  const target = { ...choice.target, clubId: 'synthetic-club', teamId: 'synthetic-team' }
+  const command = core.createAttendanceCommand({ id: 'command', scope, preparation: { ...choice, target, baseline }, response: 'available' })
+  const earlyRow = { status: 'pending', respondedAt: '' }
+  assert.equal(core.projectAttendanceChoice(earlyRow, [command], scope, choice).attendancePending, true)
+  assert.equal(core.projectAttendanceChoice(earlyRow, [command], 'another-scope', choice), earlyRow)
+  assert.equal(core.hasUnsettledAttendanceChoice([command], scope, choice), true)
+  assert.equal(core.hasUnsettledAttendanceChoice([command], scope, { ...choice, target: { ...choice.target, playerId: 'another-player' } }), false)
+  const confirmed = { ...command, status: 'saved', receipt: saved }
+  assert.equal(core.hasUnsettledAttendanceChoice([confirmed], scope, choice), false)
+  const shown = core.projectAttendanceChoice(earlyRow, [confirmed], scope, choice)
+  assert.equal(shown.status, 'available')
+  assert.equal(shown.attendancePreparation, undefined, 'A display-only receipt cannot authorise a new offline response')
+  const later = { status: 'unavailable', respondedAt: '2026-10-06T00:00:00Z' }
+  assert.equal(core.projectAttendanceChoice(later, [confirmed], scope, choice), later)
+  const review = { ...command, status: 'conflict', receipt: { current: { ...saved.current, status: 'unavailable' } } }
+  const conflicted = core.projectAttendanceChoice(earlyRow, [review], scope, choice)
+  assert.equal(conflicted.status, 'unavailable')
+  assert.equal(conflicted.attendancePendingStatus, 'conflict')
+})
+
 test('safe closure does not wait for delayed network and remains visibly pending', async () => {
   const network=deferred(), f=harness({ online:true, execute:()=>network.promise })
   const command=await f.engine.enqueue(prep,'available')

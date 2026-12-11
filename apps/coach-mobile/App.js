@@ -245,7 +245,6 @@ function CoachHome({ onStartupReady, startupVisible }) {
   const markCoachInteraction = useCallback(() => { lastCoachInteraction.current = Date.now() }, [])
   const [lastUpdatedAt, setLastUpdatedAt] = useState('')
   const [matchDayTarget, setMatchDayTarget] = useState(null)
-  const lastMatchDayFixtures = useMemo(() => new Map(), [user?.id])
   const [calendarTarget, setCalendarTarget] = useState(null)
   const [moreRoute, setMoreRoute] = useState('')
   const [notice, setNotice] = useState('')
@@ -362,17 +361,9 @@ function CoachHome({ onStartupReady, startupVisible }) {
   useCoachMatchDayBackgroundSync({ user: selectedMobileUser, contexts: contextResolution.contexts, enabled: contextOwnedByCurrentUser && !selectedMobileUser?.isOfflineProfile && activeRoute !== 'matchday' })
   useCoachDevelopmentSync({ user: selectedMobileUser, contexts: contextResolution.contexts, enabled: contextOwnedByCurrentUser && !selectedMobileUser?.isOfflineProfile })
   const handleChatNotificationTargetHandled = useCallback(() => setChatNotificationTarget(null), [])
-  const matchDaySessionScope = JSON.stringify([activeContext?.id, activeContext?.clubId, activeContext?.teamId,
-    activeContext?.authorityId, activeContext?.authoritySource, activeContext?.role, activeContext?.roleRank])
   const handleMatchDayTargetHandled = useCallback((requestId) => {
     setMatchDayTarget(current => current?.requestId === requestId ? null : current)
   }, [])
-  const rememberMatchDayFixture = useCallback((fixtureId) => {
-    lastMatchDayFixtures.set(matchDaySessionScope, fixtureId)
-  }, [lastMatchDayFixtures, matchDaySessionScope])
-  const forgetMatchDayFixture = useCallback((fixtureId) => {
-    if (lastMatchDayFixtures.get(matchDaySessionScope) === fixtureId) lastMatchDayFixtures.delete(matchDaySessionScope)
-  }, [lastMatchDayFixtures, matchDaySessionScope])
 
   const scrollContentToTop = useCallback(() => {
     if (!scrollBounds.isActive()) return
@@ -1068,13 +1059,11 @@ function CoachHome({ onStartupReady, startupVisible }) {
 
   const navigateFromTab = useCallback((route, start = coachTimingClock()) => {
     markCoachInteraction()
-    const target = route === 'matchday'
-      ? { fixtureId: lastMatchDayFixtures.get(matchDaySessionScope), fromMatchDayTab: true }
-      : null
+    const target = route === 'matchday' ? { fromMatchDayTab: true } : null
     if (!navigate(route, target) || (route === activeRoute && !moreRoute)) return
     const timing = tabTracker.begin(route, start)
     if (timing) setTabVisit({ key: `${user?.id || ''}:${activeContext?.id || ''}:${route}:`, timing, homeBaseline: homeStateRef.current.timingOutcome })
-  }, [activeContext?.id, activeRoute, lastMatchDayFixtures, markCoachInteraction, matchDaySessionScope, moreRoute, navigate, tabTracker, user?.id])
+  }, [activeContext?.id, activeRoute, markCoachInteraction, moreRoute, navigate, tabTracker, user?.id])
 
   const closeFormationWorkspace = useCallback(() => {
     const target = formationReturnRef.current
@@ -1734,8 +1723,6 @@ function CoachHome({ onStartupReady, startupVisible }) {
       onChatNotificationTargetHandled={handleChatNotificationTargetHandled}
       onFormationBack={closeFormationWorkspace}
       onMatchDayTargetHandled={handleMatchDayTargetHandled}
-      onMatchDayViewed={rememberMatchDayFixture}
-      onMatchDayUnavailable={forgetMatchDayFixture}
       onNavigate={navigate}
       onOpenNotification={openCoachTarget}
       onNotificationModeChange={updateNotificationMode}

@@ -878,7 +878,7 @@ function isMatchDayAccessDenied(error) {
   return error?.code === '42501' || error?.status === 403 || error?.statusCode === 403 || /permission denied|row.level security|not authori[sz]ed/i.test(String(error?.message || ''))
 }
 
-function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition, onMatchDayTargetHandled, onMatchDayViewed, onMatchDayUnavailable, onNavigate, onQuickActionHandled, onRequestScrollTo, onRequestScrollTop, onTabActionReady, onTabData, palette, quickAction, renderMatchDayViewport, user }) {
+function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition, onMatchDayTargetHandled, onNavigate, onQuickActionHandled, onRequestScrollTo, onRequestScrollTop, onTabActionReady, onTabData, palette, quickAction, renderMatchDayViewport, user }) {
   const templateStore = useMemo(() => createCoachSquadTemplateStore(user), [user])
   const styles = useMemo(() => createStyles(palette), [palette])
   const [busy, setBusy] = useState(false)
@@ -967,11 +967,11 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const openRequest = useRef(0)
   const openingDetail = useRef(null)
   const targetRequestId = useRef('')
-  const unavailableResume = useRef('')
+  const loadedTargetRequestId = useRef(matchDayTarget?.requestId)
   const mounted = useRef(true)
   const lastTabRequestId = useRef(matchDayTarget?.requestId)
   const targetRef = useRef(null)
-  targetRef.current = { target: matchDayTarget, onMatchDayUnavailable, onMatchDayTargetHandled }
+  targetRef.current = matchDayTarget
   const userRef = useRef(user)
   const formationReturnPanelRef = useRef('overview')
   const closeFormationWorkspace = useCallback(() => setPanel(formationReturnPanelRef.current || 'overview'), [])
@@ -998,12 +998,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   useEffect(() => {
     matchRef.current = match
     selectedMatchId.current = requestedFixtureId || match?.id || ''
-    if (selectedMatchId.current === unavailableResume.current) selectedMatchId.current = ''
   }, [match, requestedFixtureId])
-
-  useEffect(() => {
-    if (match?.id && (!requestedFixtureId || match.id === requestedFixtureId)) onMatchDayViewed?.(match.id)
-  }, [match?.id, onMatchDayViewed, requestedFixtureId])
 
   const cache = useCallback(async (nextMatches, nextMatch, nextPlayers) => saveCoachOfflineResources(userRef.current.id, contextRef.current, {
     ...(nextMatch === undefined ? {} : { matchDayDetail: nextMatch }),
@@ -1142,38 +1137,21 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
           if (!isCurrentScope()) return
         } catch (detailError) {
           if (!isCurrentScope() || selectedMatchId.current !== activeSelectionId) return
-          const { target, onMatchDayUnavailable, onMatchDayTargetHandled } = targetRef.current
-          const resumeUnavailable = target?.fromMatchDayTab && target.fixtureId === activeSelectionId
-            && (isMatchDayAccessDenied(detailError) || detailError.code === 'P0002'
-              || /not linked to your active team|fixture not found/i.test(String(detailError.message || '')))
-          if (resumeUnavailable) {
-            unavailableResume.current = activeSelectionId
-            selectedMatchId.current = ''
+          if (isMatchDayAccessDenied(detailError)) { clearDenied(); setError(errorMessage(detailError, 'Fixture access was denied.')); return }
+          setStale(true)
+          setFixtureStale(true)
+          setError(errorMessage(detailError, 'Fixture details could not be refreshed.'))
+          const fallbackDetail = cachedMatch || (await readSavedMatchDay())?.resources?.matchDayDetail
+          if (!isCurrentScope() || selectedMatchId.current !== activeSelectionId) return
+          const exactCachedMatch = fallbackDetail?.id === activeSelectionId ? normalizeCoachMatchDay(fallbackDetail) : null
+          if (exactCachedMatch) {
+            matchRef.current = exactCachedMatch
+            setMatch(exactCachedMatch)
+          } else if (matchRef.current?.id !== activeSelectionId) {
             matchRef.current = null
             setMatch(null)
-            setFixtureStale(true)
-            setPanel('overview')
-            setFilter('upcoming')
-            setFilterChosen(true)
-            onMatchDayUnavailable?.(activeSelectionId)
-            onMatchDayTargetHandled?.(target.requestId)
-          } else {
-            if (isMatchDayAccessDenied(detailError)) { clearDenied(); setError(errorMessage(detailError, 'Fixture access was denied.')); return }
-            setStale(true)
-            setFixtureStale(true)
-            setError(errorMessage(detailError, 'Fixture details could not be refreshed.'))
-            const fallbackDetail = cachedMatch || (await readSavedMatchDay())?.resources?.matchDayDetail
-            if (!isCurrentScope() || selectedMatchId.current !== activeSelectionId) return
-            const exactCachedMatch = fallbackDetail?.id === activeSelectionId ? normalizeCoachMatchDay(fallbackDetail) : null
-            if (exactCachedMatch) {
-              matchRef.current = exactCachedMatch
-              setMatch(exactCachedMatch)
-            } else if (matchRef.current?.id !== activeSelectionId) {
-              matchRef.current = null
-              setMatch(null)
-            }
-            return
           }
+          return
         }
       }
       if (nextMatch && selectedMatchId.current === nextMatch.id) {
@@ -1230,7 +1208,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     const currentContext = contextRef.current
     if (!current?.id || selectedMatchId.current !== current.id || loadInFlight.current
       || busyRef.current || openingDetail.current || currentUser.isOfflineProfile || appState.current !== 'active') return
-    const target = targetRef.current.target
+    const target = targetRef.current
     if (target?.intent === 'edit-fixture' && target.fixtureId === current.id) return
     if (playersStaleRef.current) { void load(); return }
 
@@ -1274,13 +1252,9 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     void load({ reuseFreshList })
   }, [load, user.isOfflineProfile])
   useEffect(() => {
-    if (!matchDayTarget?.fromMatchDayTab || lastTabRequestId.current === matchDayTarget.requestId || loading || refreshing || busy) return
-    lastTabRequestId.current = matchDayTarget.requestId
-    if (requestedFixtureId && requestedFixtureId !== unavailableResume.current && match?.id !== requestedFixtureId) void load()
-    if (!requestedFixtureId) {
-      setFilter('upcoming')
-      setFilterChosen(true)
-    }
+    if (!requestedFixtureId || loadedTargetRequestId.current === matchDayTarget.requestId || loading || refreshing || busy) return
+    loadedTargetRequestId.current = matchDayTarget.requestId
+    if (match?.id !== requestedFixtureId) void load()
   }, [busy, load, loading, match?.id, matchDayTarget, refreshing, requestedFixtureId])
   useEffect(() => {
     if (matchDayTarget?.intent !== 'create-fixture' || loading) return
@@ -1300,7 +1274,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   }, [context, loading, matchDayTarget, onMatchDayTargetHandled, onRequestScrollTop, stale, user.isOfflineProfile])
   useEffect(() => {
     if (!requestedFixtureId || loading || match?.id !== requestedFixtureId) return
-    if (matchDayTarget?.fromMatchDayTab && loadInFlight.current) return
     if (matchDayTarget?.intent === 'edit-fixture') {
       // Wait for the fresh result to render as well as for the request to finish.
       if (refreshing || loadInFlight.current) return
@@ -1367,8 +1340,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     setFixtureEditFeedback(null)
     const request = ++openRequest.current
     openingDetail.current = { request, matchId: summary.id }
-    const previouslyUnavailable = unavailableResume.current === summary.id
-    unavailableResume.current = ''
     selectedMatchId.current = summary.id
     setFixtureStale(true)
     setBusy(true); setError('')
@@ -1394,14 +1365,14 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       if (summaryOnly) summaryShown = true
       else previewShown = true
     }
-    if (!userRef.current.isOfflineProfile && !previouslyUnavailable && !accessDeniedRef.current) showPreview(summary, true)
+    if (!userRef.current.isOfflineProfile && !accessDeniedRef.current) showPreview(summary, true)
     const remoteDetail = userRef.current.isOfflineProfile ? null : withMobileAsyncTimeout(
       () => getCoachMatchDayDetail(user, summary.id, { onOverviewReady: detail => {
         authorised = true
         showPreview(detail)
       } }),
     ).then(value => ({ value }), error => ({ error }))
-    const savedDetail = previouslyUnavailable || accessDeniedRef.current ? Promise.resolve(null) : (async () => {
+    const savedDetail = accessDeniedRef.current ? Promise.resolve(null) : (async () => {
       const journal = await readCoachMatchDayOutbox(user.id, context, summary.id, { committedSnapshot: true }).catch(() => null)
       if (journal?.baseMatch) return journal.baseMatch
       const saved = await readCoachOfflineResources(user.id, context, ['matchDayDetail']).catch(() => null)
@@ -1702,7 +1673,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     onRequestScrollTop?.()
   }
 
-  const closeFixture = () => {
+  const closeFixture = useCallback(() => {
     setFixtureEditFeedback(null)
     if (pendingSquadCount) {
       setPanel('squad')
@@ -1716,7 +1687,16 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     setSquadOpenedFor('')
     setFixtureStale(true)
     setPanel('overview')
-  }
+  }, [pendingSquadCount])
+
+  useEffect(() => {
+    if (!matchDayTarget?.fromMatchDayTab || lastTabRequestId.current === matchDayTarget.requestId || busy || reconciling) return
+    lastTabRequestId.current = matchDayTarget.requestId
+    if (match?.id) closeFixture()
+    setFilter('upcoming')
+    setFilterChosen(true)
+    onMatchDayTargetHandled?.(matchDayTarget.requestId)
+  }, [busy, closeFixture, match?.id, matchDayTarget, onMatchDayTargetHandled, reconciling])
 
   const loadOlderMatches = async () => {
     if (olderMatchOffset === null || loadingOlder || loadInFlight.current) return
@@ -1753,7 +1733,6 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       const remaining = matches.filter((item) => item.id !== fixture.id)
       if (remaining.length < matches.length) setOlderMatchOffset(offset => offset === null ? null : offset - 1)
       setMatches(remaining)
-      onMatchDayUnavailable?.(fixture.id)
       closeFixture()
       invalidateMobileResource(user, 'coach:calendar')
       invalidateMobileResource(user, 'coach:match-list')

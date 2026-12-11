@@ -91,7 +91,7 @@ export function useAttendanceOutbox({ scope, read, update, notify, onConfirmed, 
     return token.engine.reconcile(preparations).catch(() => {})
   }, [scope])
   return { commands, error: state.scope === scope ? state.error : '',
-    project: item => projectAttendanceChoice(item, commands, scope),
+    project: (item, fallbackChoice) => projectAttendanceChoice(item, commands, scope, fallbackChoice),
     enqueue: async (preparation, response, label) => {
       const token = capture()
       try { return await token.engine.enqueue(preparation, response, label) }

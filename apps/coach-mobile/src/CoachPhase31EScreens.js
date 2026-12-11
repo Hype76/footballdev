@@ -17,7 +17,7 @@ import { CoachMatchInviteTable } from './CoachMatchInviteTable'
 import { useCoachMatchInvites } from './useCoachMatchInvites'
 import { CoachNativeResourceUpload as CoachResourceUploadAction } from './CoachNativeResourceUpload'
 import { InviteStatusBadge } from '../../mobile-core/src/InviteStatusBadge'
-import { canRespondToCoachInviteOnBehalf, getCoachInviteAvailabilityTargets } from '../../mobile-core/src/coachPhase31ECore'
+import { canRespondToCoachInviteOnBehalf, getCoachInviteAttendanceChoice, getCoachInviteAvailabilityTargets, projectCoachInviteReceipt } from '../../mobile-core/src/coachPhase31ECore'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { invalidateMobileResource, peekMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
 import { hasCompleteCoachAvailabilitySnapshot, restoreCoachAvailabilitySnapshot } from '../../mobile-core/src/coachAvailabilityCache.js'
@@ -89,6 +89,7 @@ import { useConfirmedConnectionIssue, useConfirmedConnectionMessage } from '../.
 import { createCoachOfflineResourceSaver, peekCoachOfflineResource, readCoachDevelopmentDrafts, readCoachOfflineResources, saveCoachOfflineResources } from './offline'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
 import { useAttendanceOutbox, useAttendanceUiGuard } from '../../mobile-core/src/useAttendanceOutbox'
+import { attendanceTargetKey, hasUnsettledAttendanceChoice } from '../../mobile-core/src/attendanceOutboxCore'
 import { AttendancePendingRows } from '../../mobile-core/src/AttendancePendingRows'
 import { readCoachAttendanceCommands, updateCoachAttendanceCommands } from './offline'
 import { expiryDurationToIso } from '../../../src/lib/expiry-duration.js'
@@ -350,6 +351,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
     if (domain === 'invites') setInvitesRefreshing(true)
     const cacheWarning = 'Loaded, but this section could not be saved on this device. Stay online and try again later.'
     let acceptingMatches = true
+    let liveInviteRowsPublished = false
     try {
       const next = await readMobileResource(user, memoryKey, () => withMobileAsyncTimeout(async () => {
         const loaded = await loader(user, domain === 'development' ? {
@@ -372,7 +374,9 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
           onAvailabilityReady(snapshot) {
             if (!current() || !acceptingMatches || deniedAtStart) return
             onlinePublished = true
+            liveInviteRowsPublished = true
             setData(previous => ({ ...previous, ...snapshot, availabilityCacheVersion: 1 }))
+            setStale(false)
             setLoading(false)
             setError('')
             // These sources are complete. Save them before optional player and
@@ -436,7 +440,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
       }
       if (domain === 'chat') setData(previous => previous?.parentLoading ? { ...previous, parentLoading: false } : previous)
       if (onlinePublished || dataRef.current || recent !== undefined || hasCachedValue) {
-        setStale(true)
+        setStale(!liveInviteRowsPublished)
       }
       if (!silent && !onlinePublished && !hasCachedValue && recent === undefined && !dataRef.current) setError(getCoachFriendlyError(loadError, `${TITLES[domain]} could not be loaded.`))
       return false
@@ -1494,23 +1498,53 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
   const stale = focusedFixture ? focusedInvites.stale : domainStale
   const refreshFocusedInvites = focusedInvites.refresh
   const load = useCallback(options => focusedFixture ? refreshFocusedInvites() : loadDomain(options), [focusedFixture, refreshFocusedInvites, loadDomain])
+  const attendanceScope = JSON.stringify(['coach', user.id, context.id, context.authorityId, context.authoritySource, context.clubId, context.role, context.teamId])
+  const captureAttendanceScope = useAttendanceUiGuard(attendanceScope)
+  const [confirmedResponses, setConfirmedResponses] = useState({ scope: '', values: {} })
   const attendanceRefresh = useRef(null)
+  const latestAttendanceLoad = useRef(load)
+  useLayoutEffect(() => { latestAttendanceLoad.current = load }, [load])
+  const refreshConfirmedAttendance = () => {
+    invalidateMobileResource(user, 'coach:home-availability-summary')
+    clearTimeout(attendanceRefresh.current)
+    const current = captureAttendanceScope()
+    attendanceRefresh.current = setTimeout(() => {
+      if (!current()) return
+      void Promise.resolve(latestAttendanceLoad.current({ silent: true })).catch(() => {})
+    }, 300)
+  }
   const attendanceOutbox = useAttendanceOutbox({
-    scope: JSON.stringify(['coach', user.id, context.id, context.authorityId, context.authoritySource, context.clubId, context.role, context.teamId]),
+    scope: attendanceScope,
     read: () => readCoachAttendanceCommands(user, context),
     update: change => updateCoachAttendanceCommands(user, context, change),
-    onConfirmed: () => {
-      clearTimeout(attendanceRefresh.current)
-      attendanceRefresh.current = setTimeout(() => void load({ silent: true }), 300)
-    },
+    onConfirmed: refreshConfirmedAttendance,
   })
+  const projectResponse = invite => {
+    const choice = getCoachInviteAttendanceChoice(invite)
+    const projected = attendanceOutbox.project(invite, choice)
+    const receipt = confirmedResponses.scope === attendanceScope ? confirmedResponses.values[attendanceTargetKey(choice)] : null
+    return projectCoachInviteReceipt(projected, receipt)
+  }
+  const rememberResponse = (invite, status, respondedAt) => {
+    const key = attendanceTargetKey(getCoachInviteAttendanceChoice(invite))
+    if (!key || !['available', 'unavailable'].includes(status)) return
+    setConfirmedResponses(current => ({ scope: attendanceScope, values: {
+      ...(current.scope === attendanceScope ? current.values : {}),
+      [key]: { status, respondedAt: respondedAt || new Date().toISOString() },
+    } }))
+  }
+  const checkUnsettledResponse = async (invite, current) => {
+    const commands = await readCoachAttendanceCommands(user, context)
+    if (!current()) throw new Error('The attendance workspace changed. Reopen this invitation.')
+    if (hasUnsettledAttendanceChoice(commands, attendanceScope, getCoachInviteAttendanceChoice(invite))) {
+      throw new Error('A saved response still needs confirmation. Check its status before changing it again.')
+    }
+  }
   // Choose the request using its original response time before attendance
   // enrichment replaces duplicate timestamps with a shared baseline.
-  const data = { ...serverData, match: collapseCoachInvitesByPlayer(matchRows).map(attendanceOutbox.project), training: (serverData.training || []).map(attendanceOutbox.project), trainingCoaches: (serverData.trainingCoaches || []).map(attendanceOutbox.project) }
+  const data = { ...serverData, match: collapseCoachInvitesByPlayer(matchRows).map(projectResponse), training: (serverData.training || []).map(projectResponse), trainingCoaches: (serverData.trainingCoaches || []).map(projectResponse) }
   const loadInviteHistory = useCallback((invite) => getCoachInviteHistory(user, invite), [user])
   const [availabilityConfirm, setAvailabilityConfirm] = useState(null)
-  const attendanceScope = JSON.stringify([user.id, context.id, context.authorityId, context.authoritySource, context.clubId, context.teamId, context.role])
-  const captureAttendanceScope = useAttendanceUiGuard(attendanceScope)
   useEffect(() => () => clearTimeout(attendanceRefresh.current), [attendanceScope])
   const focusedEvent = useRef('')
   focusedEvent.current = matchId || trainingKey
@@ -1600,16 +1634,19 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
   const currentResendContext = useRef(resendContext)
   currentResendContext.current = resendContext
   const respondToTrainingAsCoach = async (attendance, status) => {
+    const current = captureAttendanceScope()
+    if (attendance.coachUserId !== user.id || attendance.teamId !== user.activeTeamId || attendance.attendancePending) throw new Error('Choose your own current Training invitation.')
+    if (attendance.cancelled || Date.parse(attendance.occurrenceStartsAt) <= Date.now()) throw new Error('This Training response window has closed.')
     if (attendance.attendancePreparation) {
-      if (attendance.coachUserId !== user.id || attendance.teamId !== user.activeTeamId || attendance.attendancePending) throw new Error('Choose your own current Training invitation.')
-      const current = captureAttendanceScope()
-      if (attendance.cancelled || Date.parse(attendance.occurrenceStartsAt) <= Date.now()) throw new Error('This Training response window has closed.')
       await attendanceOutbox.enqueue(attendance.attendancePreparation, status, attendance.title || 'Training attendance')
       return current() ? { durable: true } : { stale: true }
     }
+    if (stale || user.isOfflineProfile) throw new Error('Reconnect and refresh Training Invites before changing your response.')
+    await checkUnsettledResponse(attendance, current)
     const result = await submitOwnTrainingCoachAttendance(user, attendance, status)
-    await load()
-    await reloadHome?.()
+    if (!current()) return { stale: true }
+    rememberResponse(attendance, result.status, result.respondedAt)
+    refreshConfirmedAttendance()
     const label = result.status === 'available' ? 'Attending' : 'Not attending'
     setNotice(result.changed ? `Your Training response is now ${label}.` : `Your Training response is already ${label}.`)
     return result
@@ -1805,7 +1842,9 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
           await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance')
           return 'queued'
         }
-        await setCoachInviteAvailabilityOnBehalf(user, invite, status)
+        await checkUnsettledResponse(invite, liveScope)
+        const receipt = await setCoachInviteAvailabilityOnBehalf(user, invite, status)
+        if (liveScope()) rememberResponse(invite, receipt.responseStatus, receipt.respondedAt)
         return 'saved'
       }))
       if (!liveScope()) return
@@ -1820,10 +1859,7 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
       ].filter(Boolean)
       if (focusedEvent.current === eventKey) setSelectedPlayerIds(failed)
       setNotice(messages.join(' '))
-      if (saved) {
-        try { await refreshAfterBulkAction() }
-        catch (error) { if (liveScope()) setNotice([...messages, getCoachFriendlyError(error)].join(' ')) }
-      }
+      if (saved) refreshConfirmedAttendance()
     } finally {
       if (liveScope()) { availabilitySaving.current = false; setBulkAction('') }
     }

@@ -498,6 +498,32 @@ export function getCoachInviteAvailabilityTargets(user, invites, status, stale =
     && !invite.attendancePending && (!stale || invite.attendancePreparation) && invite.status !== status)
 }
 
+// Identify the same response before optional offline preparation completes.
+export function getCoachInviteAttendanceChoice(invite) {
+  if (invite?.coachUserId && invite.id) return { route: 'coach_self_training', target: { attendanceId: invite.id } }
+  if (!invite?.eventId || !invite.playerId) return null
+  const target = { eventId: invite.eventId, playerId: invite.playerId }
+  if (invite.kind === 'match') return { route: 'coach_player_match', target }
+  return invite.kind === 'training' && invite.occurrenceDate
+    ? { route: 'coach_player_training', target: { ...target, occurrenceDate: invite.occurrenceDate, ...(invite.requestId ? { requestId: invite.requestId } : {}) } } : null
+}
+
+export function projectCoachInviteReceipt(invite, receipt) {
+  if (!receipt || invite.attendancePending || invite.cancelled || invite.stale || isCoachInviteParticipationRemoved(invite)) return invite
+  const displayedAt = Date.parse(invite.attendanceResponseAt || invite.lastRespondedAt || invite.respondedAt)
+  if (displayedAt >= Date.parse(receipt.respondedAt)) return invite
+  return { ...invite, status: receipt.status, responseState: receipt.status,
+    respondedAt: receipt.respondedAt, lastRespondedAt: receipt.respondedAt, attendanceResponseAt: receipt.respondedAt, attendanceSaved: true,
+    attendancePreparation: undefined }
+}
+
+export function getCoachInvitePendingLabel(invite) {
+  if (!invite?.attendancePending) return ''
+  if (['conflict', 'rejected'].includes(invite.attendancePendingStatus)) return 'Review'
+  if (invite.attendancePendingStatus === 'retryable') return 'Sync needed'
+  return invite.attendancePendingStatus === 'pending' ? 'Queued' : 'Saving'
+}
+
 export function isCoachInviteParticipationRemoved(invite) {
   return invite?.kind === 'match' && (invite.allParticipationRemoved ?? invite.participationRemoved) === true
 }
@@ -542,6 +568,7 @@ export function normalizeCoachInvite(row = {}, kind = 'calendar') {
   const recurrenceFrequency = normalize(row.recurrence_frequency ?? row.recurrenceFrequency).toLowerCase() || 'none'
   return Object.freeze({
     id: normalize(row.id), kind, eventId, clubId: normalize(row.club_id ?? row.clubId),
+    ...(kind === 'training' ? { requestId: normalize(row.request_id ?? row.requestId) } : {}),
     occurrenceDate: normalize(row.occurrence_date ?? row.occurrenceDate),
     eventAt: normalize(row.occurrence_starts_at ?? row.event_at ?? row.eventAt),
     eventDate: normalize(row.match_date ?? row.event_date ?? row.eventDate ?? row.occurrence_date ?? row.occurrenceDate),
@@ -549,6 +576,7 @@ export function normalizeCoachInvite(row = {}, kind = 'calendar') {
     teamId: normalize(row.team_id ?? row.teamId), playerId: normalize(row.player_id ?? row.playerId), playerName: normalize(row.player_name ?? row.playerName) || 'Player',
     title: normalize(row.title ?? row.event_title ?? row.session_title ?? row.opponent) || 'Invitation', status,
     response: normalize(row.response ?? row.response_state ?? row.availability_status), sentAt, respondedAt,
+    ...(row.attendance_response_at || row.attendanceResponseAt ? { attendanceResponseAt: normalize(row.attendance_response_at ?? row.attendanceResponseAt) } : {}),
     transportCanOfferLift: Boolean(row.transport_can_offer_lift ?? row.transportCanOfferLift),
     transportNeedsLift: Boolean(row.transport_needs_lift ?? row.transportNeedsLift),
     transportSeatsOffered: Number(row.transport_seats_offered ?? row.transportSeatsOffered ?? 0) || 0,

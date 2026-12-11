@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { xchacha20poly1305 } from '../apps/parent-mobile/node_modules/@noble/ciphers/chacha.js'
 import { openCoachArchive, sealCoachArchive } from '../apps/coach-mobile/src/coachArchiveCrypto.js'
+import { createCoachAttendanceJournal } from '../apps/coach-mobile/src/coachAttendanceJournal.js'
 import { bytesToUtf8, utf8ToBytes } from '../apps/parent-mobile/node_modules/@noble/ciphers/utils.js'
 import { withMobileAsyncTimeout } from '../apps/mobile-core/src/http.js'
 import { createEncryptedOfflineStore } from '../apps/mobile-core/src/offlineStorageCore.js'
@@ -30,7 +31,7 @@ function fixture(role, options = {}) {
   const storage = { fail: false, async getItem(key) { return values.get(key) ?? null }, async removeItem(key) { values.delete(key) }, async setItem(key,value) { if (this.fail) throw new Error('synthetic_write_failure'); values.set(key,value) }, async getAllKeys() { return [...values.keys()] } }
   const keyStore = { async getItemAsync(key) { return keys.get(key) ?? null }, async setItemAsync(key,value) {keys.set(key,value)}, async deleteItemAsync(key) {keys.delete(key)} }
   const dependencies = { ...coach, ...parent, ...links, applyParentNotificationAction, createEncryptedOfflineStore, createCoachFileStorage, createCoachVersionedOfflineStore, createCoachRecoveryNotice, createCoachPageSnapshots, getScopedTeamBranding,
-    createCoachFormationDraftStore, mergeFormationPendingSaves, formationContentKey, updateFormationLocalDraft,
+    createCoachFormationDraftStore, createCoachAttendanceJournal, mergeFormationPendingSaves, formationContentKey, updateFormationLocalDraft,
     withMobileAsyncTimeout, withCoachOfflineStorageLock, activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount, getCoachCacheByteLength, COACH_PHASE_31F_MAX_CACHE_BYTES,
     AsyncStorage: storage, SecureStore:keyStore, Crypto:{randomUUID, CryptoDigestAlgorithm:{SHA256:'SHA256'}, digestStringAsync:async (_, value)=>createHash('sha256').update(value).digest('hex'), getRandomBytesAsync:async (n)=>new Uint8Array(randomBytes(n))}, xchacha20poly1305,bytesToUtf8,utf8ToBytes,openCoachArchive,sealCoachArchive,
     requireOptionalNativeModule:()=>null, observeCoachStartupPhase:(_stage, operation)=>operation(),
@@ -89,6 +90,67 @@ test('Parent simultaneous queued reads are all retained and a sync completion pr
   assert.equal(document.journal.length,4)
   assert.ok(document.journal.every((command)=>command.status==='permanently_rejected'))
 })
+
+test('Coach attendance changes survive a restart without rewriting the account archive', async () => {
+  const f = fixture('coach')
+  const context = f.profile.coachContexts[0]
+  await f.profileStore.read(f.profile.id)
+  await f.profileStore.write(f.profile)
+  await f.save({ calendar: [{ id: 'saved-calendar' }] })
+  const archive = () => [...f.values].filter(([key]) => /\.coach2\.user\.g\.[ab]$/.test(key))
+  const before = archive()
+  assert.ok(before.length)
+  const command = { id: 'synthetic-invitation-command', status: 'pending' }
+  const saved = await f.api.updateCoachAttendanceCommands(f.profile, context, commands => [...commands, command])
+  assert.deepEqual(saved, [command])
+  assert.deepEqual(archive(), before)
+  assert.ok([...f.values].some(([key, value]) => key.includes('.coach2.startup-attendance.g.') && !value.includes(command.id)))
+
+  const restarted = f.load()
+  await restarted.coachOfflineProfileStore.read(f.profile.id)
+  assert.deepEqual(await restarted.readCoachAttendanceCommands(f.profile, context), [command])
+  await assert.rejects(restarted.readCoachAttendanceCommands(f.profile, { ...context, teamId: 'another-team' }), /Refresh access/)
+  await restarted.coachOfflineProfileStore.clear()
+  assert.ok([...f.values.keys()].every(key => !key.includes('.coach2.startup-attendance.')))
+})
+
+test('Coach attendance recovers an interrupted first copy and never reimports a committed journal', async () => {
+  let saved = null, phase = '', hasGeneration = false, fail = true, readCount = 0
+  const before = [{ id: 'original-command', status: 'sending' }]
+  const guard = () => {}
+  const create = () => createCoachAttendanceJournal({
+    storage: {
+      activate() {}, async inspectArtifacts() { return { hasPointer: Boolean(saved), hasGeneration } },
+      async readSnapshot(_, select) { return { document: saved ? select(saved) : null, status: saved ? 'ready' : 'missing' } },
+      async update(_, change) {
+        const next = change(saved)
+        hasGeneration = true
+        if (fail) throw new Error('Interrupted before pointer write')
+        saved = next
+        return saved
+      },
+    },
+    capture: () => guard, authorize: async () => guard,
+    marker: { read: async () => phase, write: async next => { phase = next } },
+    readLegacy: async () => { readCount++; return before },
+    createDocument: userScope => ({ userScope }), checkSize() {},
+  })
+  await assert.rejects(create().read('user', {}), /Interrupted/)
+  assert.equal(phase, 'user:copying')
+  fail = false
+  const recovered = create()
+  const [first, second] = await Promise.all([recovered.read('user', {}), recovered.read('user', {})])
+  assert.deepEqual(first, before)
+  assert.deepEqual(second, before)
+  assert.equal(phase, 'user:active')
+  assert.equal(readCount, 2)
+  await recovered.update('user', {}, commands => commands.map(command => ({ ...command, status: 'saved' })))
+  assert.equal((await create().read('user', {}))[0].status, 'saved')
+  assert.equal(readCount, 2)
+  saved = null
+  await assert.rejects(create().read('user', {}), /needs recovery/)
+})
+
 test('clear invalidates an update already inside its transaction',async()=>{
   const f=fixture('coach'), gate=deferred(),started=deferred()
   const store=createEncryptedOfflineStore({appRole:'coach',environment:'test',projectRef,storage:f.storage,keyStore:{getItemAsync:async()=>null,setItemAsync:async()=>{},deleteItemAsync:async()=>{}},cryptoProvider:{open:async()=>'',seal:async()=>new Uint8Array(),randomBytes:async()=>new Uint8Array(32)}})

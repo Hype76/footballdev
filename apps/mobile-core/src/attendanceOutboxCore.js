@@ -15,7 +15,17 @@ const copy = value => JSON.parse(JSON.stringify(value))
 const stable = value => JSON.stringify(value, Object.keys(value).sort())
 
 export function attendanceTargetKey(preparation) {
-  return preparation ? `${preparation.route}:${stable(preparation.target)}` : ''
+  return preparation?.route && preparation.target ? `${preparation.route}:${stable(preparation.target)}` : ''
+}
+
+function matchesAttendanceRow(command, choice) {
+  return Boolean(choice?.target && choice.route === command.preparation?.route
+    && Object.entries(choice.target).every(([key, value]) => command.preparation.target?.[key] === value))
+}
+
+export function hasUnsettledAttendanceChoice(commands, scope, choice) {
+  return commands.some(command => command.scope === scope && matchesAttendanceRow(command, choice)
+    && (active.has(command.status) || ['rejected', 'conflict'].includes(command.status)))
 }
 
 export function createAttendanceCommand({ id, scope, preparation, response, label = 'Attendance', now = Date.now() }) {
@@ -41,7 +51,7 @@ export function appendAttendanceCommand(commands, command) {
   return [...commands.filter(entry => !(entry.scope === command.scope && entry.targetKey === command.targetKey && !entry.notifyPending)), command]
 }
 
-export function projectAttendanceChoice(item, commands, scope) {
+export function projectAttendanceChoice(item, commands, scope, fallbackChoice) {
   const preparation = item?.attendancePreparation
   // Preparation is read after resource rows and carries the authoritative answer.
   // Reconcile the displayed row to that baseline before applying a local choice.
@@ -49,22 +59,32 @@ export function projectAttendanceChoice(item, commands, scope) {
     status: preparation.baseline.status, lastRespondedAt: preparation.baseline.respondedAt,
     respondedAt: preparation.baseline.respondedAt }
   const key = attendanceTargetKey(preparation)
-  const matching = commands.filter(entry => entry.scope === scope && entry.targetKey === key)
+  const matching = commands.filter(entry => entry.scope === scope && (key ? entry.targetKey === key : matchesAttendanceRow(entry, fallbackChoice)))
+  // Old Training snapshots may predate the request ID. Show unsettled work
+  // for that occurrence, but don't project a receipt from a replaced request.
+  const canProjectSaved = Boolean(preparation || fallbackChoice?.route !== 'coach_player_training' || fallbackChoice.target?.requestId)
   const command = [...matching].reverse().find(entry => active.has(entry.status) || ['conflict', 'rejected'].includes(entry.status))
-    || matching.filter(entry => entry.status === 'saved').reduce((latest, entry) =>
-      !latest || Number(entry.receipt?.current?.revision ?? -1) >= Number(latest.receipt?.current?.revision ?? -1) ? entry : latest, null)
+    || (canProjectSaved && matching.filter(entry => entry.status === 'saved').reduce((latest, entry) =>
+      !latest || Number(entry.receipt?.current?.revision ?? -1) >= Number(latest.receipt?.current?.revision ?? -1) ? entry : latest, null))
   if (!command) return item
+  const compareResponse = baseline => {
+    if (preparation?.baseline) return Number(preparation.baseline.revision) - Number(baseline.revision)
+    const shown = Date.parse(item.attendanceResponseAt || item.lastRespondedAt || item.respondedAt)
+    const recorded = Date.parse(baseline.respondedAt)
+    if (!Number.isFinite(shown)) return -1
+    return Number.isFinite(recorded) ? shown - recorded : 1
+  }
   if (command.status === 'saved') {
     const confirmed = command.receipt?.current
-    if (!confirmed || Number(preparation.baseline.revision) >= Number(confirmed.revision)) return item
+    if (!confirmed || compareResponse(confirmed) >= 0) return item
     return { ...item, responseState: confirmed.status, status: confirmed.status, lastRespondedAt: confirmed.respondedAt,
       respondedAt: confirmed.respondedAt, attendanceSaved: true,
-      attendancePreparation: { ...preparation, baseline: confirmed } }
+      ...(preparation ? { attendancePreparation: { ...preparation, baseline: confirmed } } : {}) }
   }
-  const newer = Number(preparation.baseline.revision) > Number(command.preparation.baseline.revision)
+  const newer = compareResponse(command.preparation.baseline) > 0
   const needsReview = ['conflict', 'rejected'].includes(command.status)
   const reviewed = command.receipt?.current
-  if (needsReview && reviewed && Number(reviewed.revision) >= Number(preparation.baseline.revision)) {
+  if (needsReview && reviewed && compareResponse(reviewed) <= 0) {
     item = { ...item, responseState: reviewed.status, status: reviewed.status,
       lastRespondedAt: reviewed.respondedAt, respondedAt: reviewed.respondedAt }
   }

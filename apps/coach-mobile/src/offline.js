@@ -29,6 +29,7 @@ import { withCoachOfflineStorageLock } from './coachOfflineStorageBudget'
 import { validateCoachAccountOfflineStatus } from './coachAccountOfflinePreparation'
 import { activateCoachOfflineAccount, captureCoachOfflineAccount, invalidateCoachOfflineAccount } from './coachOfflineAccountSession'
 import { openCoachArchive, sealCoachArchive } from './coachArchiveCrypto'
+import { createCoachAttendanceJournal } from './coachAttendanceJournal'
 
 const config = getMobileRuntimeConfig('coach')
 const projectRef = config.isUsable ? new URL(config.supabaseUrl).hostname.split('.')[0] : ''
@@ -144,6 +145,37 @@ const pageSnapshots = config.isUsable && projectRef === expectedRef
   ? createOfflinePageCache(config.isProduction ? 'live' : 'test', projectRef)
   : null
 const formationJournalOptions = { storage: coachStorage, preserveOnFailure: true }
+function attendanceStorageFor(environment, ref) {
+  return createCoachStartupProfileStore(environment, ref, 'attendance', {
+    storage: coachStorage, preserveOnFailure: true, operationTimeoutMs: 60_000,
+    yieldDuringLargeWork: () => new Promise(resolve => setTimeout(resolve, 0)),
+  })
+}
+
+function attendanceMarkerFor(environment, ref) {
+  const key = `fp.coach.attendance-journal.${environment}.${ref}`
+  return {
+    read: () => AsyncStorage.getItem(key),
+    async write(phase) {
+      await AsyncStorage.setItem(key, phase)
+      if (await AsyncStorage.getItem(key) !== phase) throw new Error('Saved attendance could not be verified on this phone.')
+    },
+    clear: () => AsyncStorage.removeItem(key),
+  }
+}
+
+const attendanceJournal = createCoachAttendanceJournal({
+  storage: config.isUsable && projectRef === expectedRef
+    ? attendanceStorageFor(config.isProduction ? 'live' : 'test', projectRef) : unavailableStore(),
+  marker: attendanceMarkerFor(config.isProduction ? 'live' : 'test', projectRef),
+  capture: captureCoachOfflineAccount,
+  authorize: authorizeCoachAttendanceJournal,
+  readLegacy: readLegacyCoachAttendanceCommands,
+  createDocument: userScope => createCoachOfflineDocument({ userScope }),
+  checkSize: document => {
+    if (getCoachCacheByteLength(document) > COACH_PHASE_31F_MAX_CACHE_BYTES) throw new Error('This answer could not be saved on the phone. Sync existing work first.')
+  },
+})
 const formationJournalStore = config.isUsable && projectRef === expectedRef
   ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'formation', formationJournalOptions)
   : unavailableStore()
@@ -429,7 +461,8 @@ export async function quarantineIncompatibleCoachOfflineState() {
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'home').clear(),
     createOfflinePageCache('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'formation', formationJournalOptions).clear(),
-    formationDraftStoreFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear()])
+    formationDraftStoreFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
+    attendanceStorageFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear().then(() => attendanceMarkerFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear())])
   return { previousEnvironment: 'test', quarantined: true }
 }
 
@@ -437,7 +470,7 @@ export async function clearCoachOfflineState() {
   const previousUserId = invalidateCoachOfflineAccount()
   const clearFormation = () => Promise.all([formationJournalStore.clear(), formationDraftStore?.clear()])
   const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(),
-    pageSnapshots?.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
+    pageSnapshots?.clear(), attendanceJournal.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
   const failed = results.find(result => result.status === 'rejected')
   if (failed) throw failed.reason
 }
@@ -1059,23 +1092,37 @@ export async function readCoachOfflineReadiness(userId, context) {
   }
 }
 
-export async function readCoachAttendanceCommands(user, context) {
-  const guard = store.captureScopeGuard(user.id)
-  const { document } = await store.read(user.id)
+async function authorizeCoachAttendanceJournal(userId, context) {
+  const accountGuard = captureCoachOfflineAccount(userId)
+  const matches = document => matchesOfflineContext(document, userId, context)
+  const deniedError = () => new Error('Refresh access to the selected workspace before changing attendance.')
+  const guard = () => {
+    accountGuard()
+    if (revokedStartupProfiles.has(userId) || peekCoachWorkspaceDenied(userId, context.clubId)
+      || startupProfileStore.peekSnapshot?.(userId, matches) === false) throw deniedError()
+  }
   guard()
-  assertOutboxContext(document, user.id, context)
-  return document.attendanceCommands || []
+  const [revoked, denied, profile] = await Promise.all([
+    readStartupRevocation(userId), isCoachWorkspaceDenied(userId, context.clubId), startupProfileStore.readSnapshot(userId, matches),
+  ])
+  guard()
+  if (revoked || denied) throw deniedError()
+  if (profile.status !== 'ready') {
+    const legacy = await store.readSnapshot(userId, matches)
+    if (legacy.document !== true) throw deniedError()
+  } else if (profile.document !== true) throw deniedError()
+  guard()
+  return guard
 }
 
-export async function updateCoachAttendanceCommands(user, context, change) {
-  const guard = store.captureScopeGuard(user.id)
-  const document = await store.update(user.id, previous => {
-    guard()
-    assertOutboxContext(previous, user.id, context)
-    const next = { ...previous, attendanceCommands: change(previous.attendanceCommands || []) }
-    if (getCoachCacheByteLength(next) > COACH_PHASE_31F_MAX_CACHE_BYTES) throw new Error('This answer could not be saved on the phone. Sync existing work first.')
-    return next
+async function readLegacyCoachAttendanceCommands(userId, context) {
+  const { document } = await store.readSnapshot(userId, saved => {
+    assertOutboxContext(saved, userId, context)
+    return saved.attendanceCommands || []
   })
-  guard()
-  return document.attendanceCommands
+  if (!Array.isArray(document)) throw new Error('Saved attendance needs recovery before changing a response.')
+  return document
 }
+
+export const readCoachAttendanceCommands = (user, context) => attendanceJournal.read(user.id, context)
+export const updateCoachAttendanceCommands = (user, context, change) => attendanceJournal.update(user.id, context, change)
