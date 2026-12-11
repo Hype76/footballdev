@@ -73,6 +73,20 @@ test('a queued Coach answer keeps priority when the device reconnects', async ()
   assert.equal(f.calls.length, 0)
 })
 
+test('a new Training request retains the previous unsettled command without showing its answer', async () => {
+  const original = { ...coachPrep, route: 'coach_player_training', target: { ...coachPrep.target, occurrenceDate: '2026-12-11', requestId: 'original' } }
+  const replacement = { ...original, target: { ...original.target, requestId: 'replacement' } }
+  const scope = 'coach-test-scope'
+  const f = harness({ scope })
+  await f.engine.enqueue(original, 'available')
+  const shown = core.projectAttendanceChoice({ attendancePreparation: replacement }, f.read(), scope, replacement)
+  assert.equal(shown.attendancePending, true)
+  assert.equal(shown.status, 'pending')
+  f.connect()
+  await assert.rejects(f.engine.enqueue(replacement, 'unavailable', 'Training', preferOnline), /already pending/)
+  assert.equal(f.calls.length, 0)
+})
+
 test('an online Coach conflict and a permission rejection are never confirmed or queued', async () => {
   const conflict = { outcome: 'conflict', current: { ...saved.current, status: 'unavailable' } }
   const f = harness({ online: true, execute: async () => conflict })
@@ -95,6 +109,16 @@ test('a second Coach screen cannot send the same response while the first still 
   network.resolve()
   await response
   await core.withCoachAttendanceResponse(scope, raw, async () => {})
+})
+
+test('Coach self attendance uses the same lock before and after server preparation', async () => {
+  const network = deferred(), scope = 'coach-test-scope'
+  const raw = { route: 'coach_self_training', target: { attendanceId: 'attendance' } }
+  const canonical = { ...raw, target: { ...raw.target, eventId: 'event', requestId: 'request', occurrenceDate: '2026-12-11' } }
+  const response = core.withCoachAttendanceResponse(scope, canonical, () => network.promise)
+  await assert.rejects(core.withCoachAttendanceResponse(scope, raw, () => assert.fail('Second write')), /still being saved/)
+  network.resolve()
+  await response
 })
 
 test('visible pending callback <=1 second precedes blocked encrypted write and any network call', async () => {

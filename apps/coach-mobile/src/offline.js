@@ -1065,7 +1065,7 @@ export async function readCoachAttendanceCommands(user, context) {
     assertOutboxContext(archive, user.id, context)
     return archive.attendanceCommands || []
   }
-  const commands = store.peekSnapshot(user.id, select, { requireIdle: true })
+  const commands = store.peekSnapshot?.(user.id, select, { requireIdle: true })
     ?? select((await store.read(user.id)).document)
   guard()
   return commands

@@ -24,15 +24,27 @@ function matchesAttendanceRow(command, choice) {
     && Object.entries(choice.target).every(([key, value]) => command.preparation.target?.[key] === value))
 }
 
+function coachAttendanceRowKey(choice) {
+  if (!choice?.target || !choice.route?.startsWith('coach_')) return ''
+  const { eventId, playerId, occurrenceDate, attendanceId } = choice.target
+  if (choice.route === 'coach_self_training') return attendanceId ? JSON.stringify([choice.route, attendanceId]) : ''
+  return eventId && playerId ? JSON.stringify([choice.route, eventId, playerId, occurrenceDate]) : ''
+}
+
+function isUnsettled(command) {
+  return active.has(command.status) || ['rejected', 'conflict'].includes(command.status)
+}
+
 export function hasUnsettledAttendanceChoice(commands, scope, choice) {
-  return commands.some(command => command.scope === scope && matchesAttendanceRow(command, choice)
-    && (active.has(command.status) || ['rejected', 'conflict'].includes(command.status)))
+  const key = coachAttendanceRowKey(choice)
+  return Boolean(key && commands.some(command => command.scope === scope && isUnsettled(command)
+    && coachAttendanceRowKey(command.preparation) === key))
 }
 
 export async function withCoachAttendanceResponse(scope, choice, operation) {
-  if (!choice?.target || !choice.route?.startsWith('coach_')) throw new Error('Refresh this attendance request before choosing an answer.')
-  const { eventId, playerId, occurrenceDate, attendanceId } = choice.target
-  const key = JSON.stringify([scope, choice.route, eventId, playerId, occurrenceDate, attendanceId])
+  const rowKey = coachAttendanceRowKey(choice)
+  if (!rowKey) throw new Error('Refresh this attendance request before choosing an answer.')
+  const key = JSON.stringify([scope, rowKey])
   if (coachResponseLocks.has(key)) throw new Error('This response is still being saved. Check its status before trying again.')
   coachResponseLocks.add(key)
   try { return await operation() } finally { coachResponseLocks.delete(key) }
@@ -53,7 +65,8 @@ export function createAttendanceCommand({ id, scope, preparation, response, labe
 
 export function appendAttendanceCommand(commands, command) {
   const scoped = commands.filter(entry => entry.scope === command.scope)
-  if (scoped.some(entry => entry.targetKey === command.targetKey && (active.has(entry.status) || ['conflict', 'rejected'].includes(entry.status)))) {
+  if (scoped.some(entry => entry.targetKey === command.targetKey && isUnsettled(entry))
+    || hasUnsettledAttendanceChoice(scoped, command.scope, command.preparation)) {
     throw new Error('This answer is already pending. Check its saved status first.')
   }
   if (commands.some(entry => entry.id === command.id)) throw new Error('This saved command already exists.')
@@ -69,12 +82,15 @@ export function projectAttendanceChoice(item, commands, scope, fallbackChoice) {
     status: preparation.baseline.status, lastRespondedAt: preparation.baseline.respondedAt,
     respondedAt: preparation.baseline.respondedAt }
   const key = attendanceTargetKey(preparation)
-  const matching = commands.filter(entry => entry.scope === scope && (key ? entry.targetKey === key : matchesAttendanceRow(entry, fallbackChoice)))
-  // Old Training snapshots may predate the request ID. Show unsettled work
-  // for that occurrence, but don't project a receipt from a replaced request.
+  const matchesReceipt = entry => key ? entry.targetKey === key : matchesAttendanceRow(entry, fallbackChoice)
+  const scoped = commands.filter(entry => entry.scope === scope)
+  const coachRowKey = coachAttendanceRowKey(preparation || fallbackChoice)
+  // Keep earlier work visible for this occurrence when Training replaces a
+  // request. Only an exact request owns the confirmed value and revision.
   const canProjectSaved = Boolean(preparation || fallbackChoice?.route !== 'coach_player_training' || fallbackChoice.target?.requestId)
-  const command = [...matching].reverse().find(entry => active.has(entry.status) || ['conflict', 'rejected'].includes(entry.status))
-    || (canProjectSaved && matching.filter(entry => entry.status === 'saved').reduce((latest, entry) =>
+  const command = [...scoped].reverse().find(entry => isUnsettled(entry) && (matchesReceipt(entry)
+    || (coachRowKey && coachAttendanceRowKey(entry.preparation) === coachRowKey)))
+    || (canProjectSaved && scoped.filter(entry => entry.status === 'saved' && matchesReceipt(entry)).reduce((latest, entry) =>
       !latest || Number(entry.receipt?.current?.revision ?? -1) >= Number(latest.receipt?.current?.revision ?? -1) ? entry : latest, null))
   if (!command) return item
   const compareResponse = baseline => {
@@ -91,10 +107,11 @@ export function projectAttendanceChoice(item, commands, scope, fallbackChoice) {
       respondedAt: confirmed.respondedAt, attendanceSaved: true,
       ...(preparation ? { attendancePreparation: { ...preparation, baseline: confirmed } } : {}) }
   }
-  const newer = compareResponse(command.preparation.baseline) > 0
+  const sameRequest = canProjectSaved && matchesReceipt(command)
+  const newer = !sameRequest || compareResponse(command.preparation.baseline) > 0
   const needsReview = ['conflict', 'rejected'].includes(command.status)
   const reviewed = command.receipt?.current
-  if (needsReview && reviewed && compareResponse(reviewed) <= 0) {
+  if (sameRequest && needsReview && reviewed && compareResponse(reviewed) <= 0) {
     item = { ...item, responseState: reviewed.status, status: reviewed.status,
       lastRespondedAt: reviewed.respondedAt, respondedAt: reviewed.respondedAt }
   }
@@ -143,7 +160,7 @@ export function createAttendanceOutbox({ scope, read, update, execute, notify, c
         if (canSend()) {
           let receipt
           try {
-            const result = await execute(command)
+            const result = await execute(command, { foreground: true })
             if (['saved', 'conflict'].includes(result?.outcome) && result.current) receipt = result
           } catch (error) {
             if (['42501', 'P0001', '22023'].includes(error?.code)) throw error

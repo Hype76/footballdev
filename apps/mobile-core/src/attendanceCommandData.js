@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { withMobileAsyncTimeout } from './http'
 
 export async function prepareAttendanceChoices(choices) {
   const positions = choices.map((choice, index) => choice ? index : -1).filter(index => index >= 0)
@@ -13,12 +14,15 @@ export async function prepareAttendanceChoices(choices) {
   return prepared
 }
 
-export async function executeAttendanceCommand(command) {
+export async function executeAttendanceCommand(command, { foreground = false } = {}) {
   const { route, target, baseline } = command.preparation
-  const { data, error } = await supabase.rpc('apply_mobile_attendance_command', {
+  const request = supabase.rpc('apply_mobile_attendance_command', {
     command_id_value: command.id, route_value: route, target_value: target,
     expected_value: baseline, response_value: command.response,
   })
+  const { data, error } = foreground
+    ? await withMobileAsyncTimeout(signal => request.abortSignal(signal), { abort: true, timeoutMs: 4000 })
+    : await request
   if (error) throw error
   return data
 }
