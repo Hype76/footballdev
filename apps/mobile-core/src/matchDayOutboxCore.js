@@ -4,7 +4,7 @@ export const MATCH_DAY_OUTBOX_LIMIT = 200
 export const MATCH_DAY_OFFLINE_MAX_AGE = 24 * 60 * 60 * 1000
 export const OFFLINE_MATCH_TIMER_ACTIONS = new Set(['start', 'pause', 'hydration', 'half_time', 'resume', 'full_time', 'conclude'])
 const activeSyncs = new Set()
-const activeKickoffs = new Set()
+const activeOnlineCaptures = new Set()
 const pendingCaptures = new Map()
 const goalValidationErrors = new Set([
   'Choose a linked scorer or explicitly choose Other.',
@@ -43,7 +43,13 @@ export function mergeMatchDayCommandSnapshot(baseMatch, result) {
   return { ...previous, ...result }
 }
 
+export function matchDayEventCommandConfirmed(match, command) {
+  return (command?.kind === 'event' || command?.kind === 'score') && command.matchId === match?.id && Boolean(command.id)
+    && Boolean(match?.events?.some(event => event.requestId === command.id && !event.pendingSync))
+}
+
 export function projectMatchDayCommand(match, command) {
+  if (matchDayEventCommandConfirmed(match, command)) return match
   const next = { ...match, events: [...(match.events || [])] }
   const { kind, payload, capturedAt, id } = command
   if (kind === 'timer') {
@@ -111,7 +117,7 @@ function verifiedMatchDayJournal(match) {
 }
 
 // Persist before showing success. Reuse each command ID after an uncertain response.
-export function createMatchDayOutbox({ read, readCommitted, readForKickoff, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
+export function createMatchDayOutbox({ read, readCommitted, readForOnlineCapture, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
   let syncing = false
   let stopped = false
   let revision = 0
@@ -132,10 +138,12 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
       publish(journal)
       return journal
     },
-    async refresh(match) {
+    async refresh(match, guardArchive = () => {}) {
+      guardArchive()
       if (readCommitted) {
         const started = revision
         const snapshot = await readCommitted()
+        guardArchive()
         const current = started === revision ? snapshot : publishedJournal
         if (keepMatchDayOutbox(current, match)) {
           if (started === revision) publish(current)
@@ -143,6 +151,7 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
         }
       }
       const journal = await update(current => {
+        guardArchive()
         if (keepMatchDayOutbox(current, match)) return current
         return verifiedMatchDayJournal(match)
       })
@@ -150,7 +159,7 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
       return journal
     },
     async enqueue(input, verifiedMatch) {
-      if (key && activeKickoffs.has(key)) throw new Error('Kick-off is still being confirmed.')
+      if (key && activeOnlineCaptures.has(key)) throw new Error('A Match Day action is still being confirmed.')
       if (key) pendingCaptures.set(key, (pendingCaptures.get(key) || 0) + 1)
       try {
         const journal = await update(current => {
@@ -168,21 +177,41 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
         }
       }
     },
-    async kickoffOnline(id, match, sendOnline, guardArchive = () => {}) {
-      if (!key || stopped || activeKickoffs.has(key) || pendingCaptures.has(key) || activeSyncs.has(key)) {
+    kickoffOnline(id, match, sendOnline, guardArchive) {
+      return this.captureOnline({ id, kind: 'timer', payload: { action: 'start' } }, match, sendOnline, guardArchive)
+    },
+    async captureOnline(input, match, sendOnline, guardArchive = () => {}) {
+      const kickoff = input.kind === 'timer' && input.payload.action === 'start'
+      if (!key || stopped || activeOnlineCaptures.has(key)) {
+        throw new Error('Wait for the current Match Day action before trying again.')
+      }
+      if (pendingCaptures.has(key) || activeSyncs.has(key)) {
+        if (!kickoff) return null
         throw new Error('Wait for the current saved Match Day action before starting.')
       }
-      activeKickoffs.add(key)
+      activeOnlineCaptures.add(key)
       try {
-        const current = await (readForKickoff || readCommitted || read)()
+        let current
+        try {
+          current = await (readForOnlineCapture ? readForOnlineCapture(kickoff) : (readCommitted || read)())
+        } catch (error) {
+          if (kickoff) throw error
+          guardArchive()
+          if (stopped) throw error
+          return null
+        }
         guardArchive()
         if (stopped) throw new Error('The selected match changed. Reopen the fixture.')
-        if (current?.pending?.length) throw new Error('Sync saved Match Day actions before starting the match.')
+        if (!kickoff && current === undefined) return null
+        if (current?.pending?.length) {
+          if (!kickoff) return null
+          throw new Error('Sync saved Match Day actions before starting the match.')
+        }
         if (Date.parse(current?.baseMatch?.updatedAt) > Date.parse(match?.updatedAt)) {
-          throw Object.assign(new Error('The match changed. Refresh the fixture before starting.'), { code: '40001' })
+          throw Object.assign(new Error('The match changed. Refresh the fixture before trying again.'), { code: '40001' })
         }
         const base = verifiedMatchDayJournal(match)
-        const queued = appendMatchDayCommand(base, { id, kind: 'timer', payload: { action: 'start' } })
+        const queued = appendMatchDayCommand(base, input)
         const command = queued.pending[0]
         let receipt
         try {
@@ -201,10 +230,10 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
           return { match: projectMatchDayOutbox(saved), queued: true }
         }
         return { match: receipt, queued: false }
-      } finally { activeKickoffs.delete(key) }
+      } finally { activeOnlineCaptures.delete(key) }
     },
     async correctRejected({ commandId, id, payload }) {
-      if (syncing || key && activeSyncs.has(key)) throw new Error('Wait for sync to finish before correcting this action.')
+      if (syncing || key && (activeSyncs.has(key) || activeOnlineCaptures.has(key))) throw new Error('Wait for sync to finish before correcting this action.')
       syncing = true
       if (key) activeSyncs.add(key)
       try {
@@ -233,13 +262,13 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
       }
     },
     async discardPending(match) {
-      if (syncing || key && activeSyncs.has(key)) throw new Error('A saved action is being checked. Wait for sync to finish before discarding.')
+      if (syncing || key && (activeSyncs.has(key) || activeOnlineCaptures.has(key))) throw new Error('A saved action is being checked. Wait for sync to finish before discarding.')
       const journal = await update(current => ({ ...current, baseMatch: match || current.baseMatch, pending: [], error: '', errorCode: '' }))
       publish(journal)
       return journal
     },
     async reviewAgainstLatest(match, { removeRedundantStart = false, expectedIds } = {}) {
-      if (syncing || key && activeSyncs.has(key)) throw new Error('Wait for the current sync to finish before reviewing saved actions.')
+      if (syncing || key && (activeSyncs.has(key) || activeOnlineCaptures.has(key))) throw new Error('Wait for the current sync to finish before reviewing saved actions.')
       const journal = await update(current => {
         if (!canReviewCoachMatchDayActions(current) || !current.pending?.length) throw new Error('Sync saved actions first so the server can confirm whether they were applied.')
         if (expectedIds && (current.pending.length !== expectedIds.length || current.pending.some((command, index) => command.id !== expectedIds[index]))) throw new Error('The saved actions changed. Review them again.')
@@ -254,7 +283,7 @@ export function createMatchDayOutbox({ read, readCommitted, readForKickoff, upda
       return journal
     },
     async sync({ retryRejected = false } = {}) {
-      if (syncing || stopped || key && (activeSyncs.has(key) || activeKickoffs.has(key))) return
+      if (syncing || stopped || key && (activeSyncs.has(key) || activeOnlineCaptures.has(key))) return
       syncing = true
       if (key) activeSyncs.add(key)
       let reportedSync = false

@@ -927,7 +927,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   useMobileOffline(stale)
   const pendingCount = accessDenied ? 0 : outbox.journal?.pending?.length || 0
   const pendingAction = outbox.journal?.pending?.[0]
-  const match = accessDenied ? null : selectCoachMatchDayDisplayMatch(serverMatch, outbox.projected, pendingCount, pendingAction)
+  const match = accessDenied ? null : selectCoachMatchDayDisplayMatch(serverMatch, outbox.projected, pendingCount, pendingAction, outbox.journal?.pending)
   const kickoffNeedsReview = pendingCount > 0 && match === serverMatch && pendingAction?.kind === 'timer' && pendingAction.payload?.action === 'start'
   const showFixtureList = !fixtureFormOpen && !match
   const listOffsetBeforeOpening = useRef(0)
@@ -1153,7 +1153,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
           const fallbackDetail = cachedMatch || (await readSavedMatchDay())?.resources?.matchDayDetail
           if (!isCurrentScope() || selectedMatchId.current !== activeSelectionId) return
           const exactCachedMatch = fallbackDetail?.id === activeSelectionId ? normalizeCoachMatchDay(fallbackDetail) : null
-          if (exactCachedMatch) {
+          if (exactCachedMatch && (matchRef.current?.id !== activeSelectionId
+            || !matchRef.current.updatedAt || Date.parse(exactCachedMatch.updatedAt) > Date.parse(matchRef.current.updatedAt))) {
             matchRef.current = exactCachedMatch
             setMatch(exactCachedMatch)
           } else if (matchRef.current?.id !== activeSelectionId) {
@@ -1512,7 +1513,10 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   else if (pendingCount > 0) volunteerStatus = 'Sync saved Match Day actions before changing volunteers.'
   else if (fixtureStale) volunteerStatus = refreshing ? 'Checking the latest fixture…' : 'Refresh the fixture to check volunteer options.'
   else if (!match?.volunteerEligibilityError && !actions.canSelectVolunteers && !reconciling) volunteerStatus = 'Volunteer changes are unavailable for this fixture or role.'
-  const finishControl = getCoachMatchDayFinishControl({ context, match, fixtureStale: fixtureStale || user.isOfflineProfile, pendingCount, reconciling })
+  const savedActionsNeedReview = kickoffNeedsReview || canReviewCoachMatchDayActions(outbox.journal)
+    || ['42501', '22023', 'P0001'].includes(outbox.journal?.errorCode)
+  const finishControl = getCoachMatchDayFinishControl({ context, match, fixtureStale: fixtureStale || user.isOfflineProfile,
+    pendingCount, savedActionsNeedReview, reconciling, syncing: outbox.syncing })
   finishRef.current = { userId: user.id, contextId: context.id, match, action: finishControl?.action }
   const resolveFinish = async (recovery) => {
     if (recovery === 'saved-actions') {
@@ -1577,16 +1581,38 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       && userRef.current.id === user.id && contextRef.current.id === context.id
       && user.getCoachAuthorityGeneration?.() === authority
   }
+  const publishConfirmedAction = detail => {
+    if (Date.parse(detail.updatedAt) < Date.parse(matchRef.current?.updatedAt)) return
+    matchRef.current = detail
+    setMatch(detail)
+    setFixtureStale(false)
+    setMatches(items => items.map(item => item.id === detail.id ? detail : item))
+    setScoreDraft({ home: String(detail.homeScore), away: String(detail.awayScore) })
+  }
   const capture = async (kind, payload) => {
     if (busyRef.current) return
+    const current = captureFixtureScope()
     busyRef.current = true
     setBusy(true); setError('')
+    let refreshAfterConflict = false
     try {
-      const detail = await outbox.enqueue(kind, payload, !fixtureStale && !user.isOfflineProfile ? serverMatch : undefined)
-      setScoreDraft({ home: String(detail.homeScore), away: String(detail.awayScore) })
-      return detail
-    } catch (captureError) { setError(errorMessage(captureError, 'This action was not saved.')); throw captureError }
-    finally { busyRef.current = false; setBusy(false) }
+      const verifiedMatch = !fixtureStale && !user.isOfflineProfile ? (pendingCount ? serverMatch : match) : undefined
+      const receipt = await outbox.enqueue(kind, payload, verifiedMatch, !pendingCount && payload.action !== 'start')
+      if (!current()) return
+      if (!receipt.queued) publishConfirmedAction(receipt.match)
+      else setScoreDraft({ home: String(receipt.match.homeScore), away: String(receipt.match.awayScore) })
+      return receipt.queued ? receipt.match : matchRef.current
+    } catch (captureError) {
+      if (!current()) return
+      if (isMatchDayAccessDenied(captureError)) clearDenied()
+      refreshAfterConflict = captureError?.code === '40001'
+      setError(errorMessage(captureError, 'This action was not saved.'))
+      throw captureError
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setBusy(false)
+      if (refreshAfterConflict && current()) void refreshLiveFixture({ quiet: true })
+    }
   }
   const kickoff = async () => {
     if (busyRef.current || !actions.timerActions.some(item => item.action === 'start')) return
@@ -1596,18 +1622,10 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       if (fixtureStale || user.isOfflineProfile || pendingCount) return await capture('timer', { action: 'start' })
       busyRef.current = true
       setBusy(true); setError(''); setNotice('')
-      const publish = detail => {
-        if (Date.parse(detail.updatedAt) < Date.parse(matchRef.current?.updatedAt)) return
-        matchRef.current = detail
-        setMatch(detail)
-        setFixtureStale(false)
-        setMatches(items => items.map(item => item.id === detail.id ? detail : item))
-        setScoreDraft({ home: String(detail.homeScore), away: String(detail.awayScore) })
-      }
       try {
         const receipt = await outbox.kickoffOnline(serverMatch)
         if (!current()) return
-        if (!receipt.queued) publish(receipt.match)
+        if (!receipt.queued) publishConfirmedAction(receipt.match)
         return receipt.match
       } catch (startError) {
         if (!current()) return
@@ -1616,7 +1634,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
           try {
             const latest = await withMobileAsyncTimeout(() => getCoachMatchDayDetail(user, match.id), { timeoutMs: 6000 })
             if (!current()) return
-            publish(latest)
+            publishConfirmedAction(latest)
             if (isLiveMatch(latest) || latest.status === 'full_time') return latest
           } catch (failure) {
             if (!current()) return
@@ -1892,7 +1910,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     {reconciling && !activity ? <View accessibilityLiveRegion="assertive" style={styles.warning}><BrandLoader /><Text style={styles.cardTitle}>Reconciling the last action</Text><Text style={styles.body}>The current fixture remains visible, but changes are blocked until the server result is known.</Text></View> : null}
     {notice && !activity ? <View accessibilityLiveRegion="polite" style={styles.card}><Text style={styles.body}>{notice}</Text></View> : null}
     {activity ? <MobileFailureNotice scopeKey={`${user.id}:${context.id}:${match?.id || ''}`} message={error || (/unavailable|could not|failed|too long/i.test(notice) ? notice : '') || (reconciling ? 'The last action is still being checked. Your fixture remains visible; refresh before making more changes.' : '')} onRetry={load} /> : null}
-    {activity ? <MobileFailureNotice scopeKey={`${user.id}:${context.id}:${match?.id || ''}:pending`} message={accessDenied ? '' : outbox.journal?.error || ''} actionLabel="Review saved actions" onRetry={() => setPanel('saved-actions')} /> : null}
+    {activity ? <MobileFailureNotice scopeKey={`${user.id}:${context.id}:${match?.id || ''}:pending`} message={accessDenied ? '' : outbox.journal?.error || ''} actionLabel={savedActionsNeedReview ? 'Review saved actions' : 'View saved actions'} onRetry={() => setPanel('saved-actions')} /> : null}
     {error && !visibleError ? <MobileLoadingStatus message="Checking Match Day" /> : null}
     {visibleError && !activity ? <View style={styles.warning}><Text style={styles.dangerText}>{visibleError}</Text><Button label="Refresh" onPress={load} secondary styles={styles} /></View> : null}
     {confirmedStale && !activity ? <View style={styles.warning}><Text style={styles.cardTitle}>{offlineReady ? 'Recording on this device' : 'Saved fixture'}</Text><Text style={styles.body}>{offlineReady ? 'Goals, cards, substitutions and clock actions save here while you are offline. Parents receive updates after your connection returns and the actions sync.' : 'Connect and open this fixture once to prepare offline recording.'}</Text></View> : null}

@@ -902,13 +902,19 @@ export function captureCoachMatchDayArchiveGuard(userId) {
   return store.captureScopeGuard(userId)
 }
 
+function selectCoachMatchDayOutbox(document, userId, context, matchId) {
+  assertOutboxContext(document, userId, context)
+  const journal = document.matchDayOutboxes?.[context.id]?.[matchId] || null
+  if (journal && journal.authority !== outboxAuthority(context)) throw new Error('Your access to this saved fixture changed. The saved actions need review.')
+  return journal
+}
+
+export function peekCoachMatchDayOutbox(userId, context, matchId) {
+  return store.peekSnapshot?.(userId, document => selectCoachMatchDayOutbox(document, userId, context, matchId))
+}
+
 export async function readCoachMatchDayOutbox(userId, context, matchId, { committedSnapshot = false, requireVerifiedArchive = false } = {}) {
-  const select = document => {
-    assertOutboxContext(document, userId, context)
-    const journal = document.matchDayOutboxes?.[context.id]?.[matchId] || null
-    if (journal && journal.authority !== outboxAuthority(context)) throw new Error('Your access to this saved fixture changed. The saved actions need review.')
-    return journal
-  }
+  const select = document => selectCoachMatchDayOutbox(document, userId, context, matchId)
   if (committedSnapshot && store.readSnapshot) {
     const snapshot = await store.readSnapshot(userId, select)
     if (requireVerifiedArchive && snapshot.status !== 'ready') {

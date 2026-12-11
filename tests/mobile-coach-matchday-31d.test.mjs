@@ -128,7 +128,9 @@ test('extended-time actions preserve extra time and shootout gates', () => {
 test('Coach finish resolves stale and saved-action states before applying the current phase action', () => {
   const match = { ...baseMatch, conclusionRule: 'extra_time', currentMatchPhase: 'second_half', status: 'second_half' }
   assert.deepEqual(getCoachMatchDayFinishControl({ context, match, fixtureStale: true }), { label: 'Refresh to finish', recovery: 'refresh' })
-  assert.deepEqual(getCoachMatchDayFinishControl({ context, match, pendingCount: 1, fixtureStale: true }), { label: 'Review saved actions', recovery: 'saved-actions' })
+  assert.deepEqual(getCoachMatchDayFinishControl({ context, match, pendingCount: 1, fixtureStale: true }), { label: 'View saved actions', recovery: 'saved-actions' })
+  assert.deepEqual(getCoachMatchDayFinishControl({ context, match, pendingCount: 1, syncing: true }), { label: 'Syncing saved actions', recovery: 'saved-actions' })
+  assert.deepEqual(getCoachMatchDayFinishControl({ context, match, pendingCount: 1, savedActionsNeedReview: true }), { label: 'Review saved actions', recovery: 'saved-actions' })
   assert.deepEqual(getCoachMatchDayFinishControl({ context, match, reconciling: true }), { label: 'Refresh to finish', recovery: 'refresh' })
   assert.deepEqual(getCoachMatchDayFinishControl({ context, match }), { label: 'End normal time', action: 'normal_time_complete' })
   assert.equal(getCoachMatchDayFinishControl({ context, match: baseMatch }).action, 'full_time')

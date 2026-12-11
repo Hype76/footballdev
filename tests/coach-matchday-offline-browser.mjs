@@ -148,6 +148,7 @@ const mocks = [
   [/coachPlayersData$/, `export async function getCoachPlayerList(){window.matchDayReads.players++;if(window.performanceTest||window.volunteerRefreshTest||window.formationRosterTest)await new Promise(resolve=>window.finishPlayers=resolve);return [{id:'squad-a',playerName:'Squad Alex'},{id:'squad-b',playerName:'Squad Bailey'}]}`],
   [/\/offline$/, `export async function readCoachOfflineResources(){window.matchDayReads.offline++;if(window.formationCachedDetailTest)await new Promise(resolve=>setTimeout(resolve,150));return JSON.parse(localStorage.getItem('resources')||'null')}
     export function captureCoachMatchDayArchiveGuard(){return ()=>{}}
+    export function peekCoachMatchDayOutbox(){return window.readJournal()}
     export async function saveCoachOfflineResources(user,context,resources){localStorage.setItem('resources',JSON.stringify({resources}));}
     export async function readCoachMatchDayOutbox(){if(window.formationCachedDetailTest||window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
     export async function getPendingCoachMatchDays(){return window.readJournal()?.pending.length?[{contextId:'context',matchId:'fixture'}]:[]}
@@ -172,7 +173,7 @@ const result = await build({ stdin: { contents: entry, resolveDir: rootDir, load
     for(const [index,[filter]] of mocks.entries()) builder.onResolve({filter},()=>({path:String(index),namespace:'mock'}));
     builder.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[Number(args.path)][1],loader:'jsx',resolveDir:rootDir}));
   }}] })
-const browser = await (process.argv.includes('--fixture-scroll-webkit') ? webkit : chromium).launch({headless:true})
+const browser = await (process.argv.includes('--fixture-scroll-webkit') || process.argv.includes('--webkit') ? webkit : chromium).launch({headless:true})
 function interceptLiveFixturePolls(calendarEditOnly = false) {
   if (calendarEditOnly && !localStorage.getItem('entryTarget')?.includes('edit-fixture')) return
   const start = window.setInterval.bind(window)
@@ -369,6 +370,34 @@ try {
     assert.equal(await page.evaluate(()=>window.calls.length),0)
     assert.deepEqual(errors,[])
     console.log('PASS Coach confirms kickoff ahead of blocked archive writes and picks up the Parent clock and score on a quick app return.')
+  } else if(process.argv.includes('--goal-save-only')) {
+    const goal = page.getByRole('button', { name: 'Goal', exact: true })
+    const recordGoal = page.getByRole('button', { name: 'Record goal', exact: true })
+    await goal.waitFor()
+    await page.evaluate(() => { window.holdJournalWrite = true })
+    await goal.click()
+    await page.getByLabel('Scorer', { exact: true }).fill('FP TEST')
+    await recordGoal.click()
+    await page.getByText('0 - 1', { exact: true }).first().waitFor({ timeout: 3500 })
+    await recordGoal.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => window.calls.length), 1)
+    await page.evaluate(() => {
+      window.holdJournalWrite = false
+      window.finishJournalWrite?.()
+      window.loseResponse = true
+    })
+    await goal.click()
+    await page.getByLabel('Scorer', { exact: true }).fill('FP TEST Second')
+    await recordGoal.click()
+    await page.getByText('0 - 2', { exact: true }).first().waitFor()
+    await page.waitForFunction(() => window.readJournal()?.pending.length === 0 && window.calls.length === 3)
+    const result = await page.evaluate(() => ({ calls: window.calls, score: window.server.awayScore, events: window.server.events }))
+    assert.notEqual(result.calls[0], result.calls[1])
+    assert.equal(result.calls[1], result.calls[2])
+    assert.equal(result.score, 2)
+    assert.equal(result.events.length, 2)
+    assert.deepEqual(errors, [])
+    console.log('PASS Coach goal receipt updates the score with archive writes blocked and a lost response does not create an extra goal.')
   } else if(process.argv.includes('--volunteers-only')) {
     await page.getByRole('button',{name:'Volunteers',exact:true}).click()
     const choose=page.getByText('Choose another parent',{exact:true}).first().locator('..')
@@ -524,7 +553,7 @@ try {
       localStorage.setItem('offline','1');
     });
     await mount();
-    const reviewSaved=page.getByRole('button',{name:'Review saved actions',exact:true}).last();
+    const reviewSaved=page.getByRole('button',{name:'View saved actions',exact:true}).last();
     await reviewSaved.waitFor();
     assert.equal(await reviewSaved.isEnabled(),true,'Saved actions must not hide the route to review them');
     await reviewSaved.click();
