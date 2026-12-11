@@ -369,6 +369,15 @@ export async function cancelCoachMatchDayFixture(user, match, cancellationReason
   return normalizeCoachMatchDay({ ...data, clubName: user.clubName })
 }
 
+export async function getCoachMatchDayRevision(user, matchDayId) {
+  assertCoachMatchDayAccess(user)
+  const { data, error } = await supabase.from('match_days').select('updated_at')
+    .eq('id', matchDayId).eq('club_id', user.clubId).eq('team_id', user.activeTeamId).is('deleted_at', null).maybeSingle()
+  if (error) throw error
+  if (!data?.updated_at) throw Object.assign(new Error('This fixture is no longer available in your workspace.'), { code: '42501' })
+  return data.updated_at
+}
+
 export async function getCoachMatchDayDetail(user, matchDayId, { includeVolunteerEligibility = true, onOverviewReady } = {}) {
   assertCoachMatchDayAccess(user)
   if (!normalize(matchDayId)) throw new Error('Choose a Match Day fixture.')
@@ -474,20 +483,29 @@ async function sendCoachMatchDayPush(match, type, eventId = '') {
 
 export function createCoachMatchDayCommandId() { return requestId() }
 
-export async function syncCoachMatchDayCommand(user, command, baseMatch) {
-  await prepareMutation(user, baseMatch)
-  const result = await rpc(command.payload?.participantRosterVersion === 1 ? 'apply_coach_match_day_command_v2' : 'apply_coach_match_day_command', {
+export async function syncCoachMatchDayCommand(user, command, baseMatch, { signal } = {}) {
+  try { await prepareMutation(user, baseMatch) }
+  catch (error) {
+    if (signal && !error?.code) error.code = '42501'
+    throw error
+  }
+  const request = supabase.rpc(command.payload?.participantRosterVersion === 1 ? 'apply_coach_match_day_command_v2' : 'apply_coach_match_day_command', {
     command_id_value: command.id, match_day_id_value: command.matchId,
     kind_value: command.kind, payload_value: command.payload, captured_at_value: command.capturedAt,
     expected_updated_at_value: command.expectedUpdatedAt, previous_command_id_value: command.previousCommandId,
   })
+  const { data: result, error } = await (signal ? request.abortSignal(signal) : request)
+  if (error) throw error
+  if (result?.id !== command.matchId || !result?.updated_at) throw new Error('The Match Day result could not be confirmed.')
   invalidateMobileResource(user, 'coach:match-list')
   const config = getMobileRuntimeConfig('coach')
-  const token = await getAccessToken()
-  if (config.apiBaseUrl && token) {
+  if (config.apiBaseUrl) {
     // The saved server command also has a scheduled retry if this immediate request is lost.
-    void fetchJsonWithTimeout(joinApiPath(config.apiBaseUrl, '.netlify/functions/send-coach-match-day-command-notification'), {
-      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId: command.id }),
+    void getAccessToken().then(token => {
+      if (!token || signal?.aborted) return
+      return fetchJsonWithTimeout(joinApiPath(config.apiBaseUrl, '.netlify/functions/send-coach-match-day-command-notification'), {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ commandId: command.id }),
+      })
     }).catch(() => {})
   }
   const events = result.savedEvent
@@ -667,7 +685,18 @@ export async function selectCoachMatchDayVolunteer(user, match, request, role, s
   const accessToken = await getAccessToken()
   if (!config.apiBaseUrl || !accessToken) throw new Error('Login is required.')
   const response = await fetchJsonWithTimeout(joinApiPath(config.apiBaseUrl, '.netlify/functions/select-match-day-volunteer'), { method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify(request.directParentLinkId ? { matchDayId: match.id, directParentLinkId: request.directParentLinkId, role, selected: true } : { matchDayId: match.id, parentLinkId: request.parentLinkId, requestId: request.requestId || '', role, selected: selected !== false }) })
-  if (!response.ok || response.result?.success === false) throw new Error(response.result?.message || 'Volunteer selection could not be updated.')
-  const detail = await getCoachMatchDayDetail(user, match.id)
-  return { ...detail, volunteerSelectionWarning: normalize(response.result?.warning) }
+  const receipt = response.result
+  if (!response.ok || receipt?.success !== true) throw new Error(receipt?.message || 'Volunteer selection could not be updated.')
+  const selecting = selected !== false
+  const parentLinkId = request.directParentLinkId || request.parentLinkId
+  const assignment = receipt.assignment
+  if (receipt.role !== role || receipt.selected !== selecting
+    || (selecting ? !assignment?.id || assignment.matchDayId !== match.id || assignment.role !== role
+      || (parentLinkId && assignment.parentLinkId !== parentLinkId)
+      : receipt.removedRole !== role || receipt.parentLinkId !== parentLinkId)) {
+    throw new Error('The volunteer assignment could not be confirmed. Refresh the fixture before retrying.')
+  }
+  const roleAssignments = (match.roleAssignments || []).filter(item => item.role !== role)
+  if (selecting) roleAssignments.push(assignment)
+  return { ...match, roleAssignments, volunteerSelectionWarning: normalize(receipt.warning) }
 }

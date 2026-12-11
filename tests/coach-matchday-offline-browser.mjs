@@ -31,6 +31,9 @@ const entry = `
       eligibleParents:[{parentLinkId:'eligible-parent',recipientName:'Parent Example',playerName:'Sample Player'}]};
     localStorage.setItem('resources',JSON.stringify({resources:{matchDayList:[window.server],matchDayDetail:window.server,matchDayPlayers:[]}}));
   }
+  if(window.kickoffTest) {
+    window.server={...base,status:'scheduled',currentMatchPhase:'pre_match',timerStatus:'not_started',timerStartedAt:null};
+  }
   localStorage.setItem('server',JSON.stringify(window.server));
   window.online=localStorage.getItem('offline')!=='1'; window.listeners=[]; window.calls=[];
   window.setSignal=value=>{window.online=value;localStorage.setItem('offline',value?'0':'1');window.listeners.forEach(fn=>fn({isConnected:value,isInternetReachable:value}));};
@@ -61,7 +64,7 @@ const entry = `
       renderMatchDayViewport={window.fixtureScrollTest ? renderViewport : undefined} onCaptureScrollPosition={()=>viewport.current?.getScrollableNode()?.scrollTop||0}/></View>:<div>Home</div>;}
   createRoot(document.getElementById('root')).render(<App/>);
 `
-const implemented = new Set(['resetCoachMatchDayStart','createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
+const implemented = new Set(['resetCoachMatchDayStart','createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','getCoachMatchDayRevision','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
 const dataMock = `
   import {projectMatchDayCommand} from './apps/mobile-core/src/matchDayOutboxCore.js';
   export const createCoachMatchDayCommandId=()=>crypto.randomUUID();
@@ -75,9 +78,11 @@ const dataMock = `
   const requireSignal=()=>{if(!window.online){window.failedRefresh=(window.failedRefresh||0)+1;throw new Error('Waiting for a connection.');}};
   export async function getCoachMatchDayList(){window.matchDayReads.list++;requireSignal();if(window.formationCachedDetailTest)throw new Error('Fixture list could not refresh');if(window.startListOnly)await new Promise(resolve=>window.finishList=resolve);return window.scrollFixtures||[window.server]}
   export async function getCoachMatchDayDetail(_user,id){window.matchDayReads.detail++;window.detailStarted=true;requireSignal();await new Promise(resolve=>setTimeout(resolve,50));if(window.detailDelay)await new Promise(resolve=>window.finishDetail=resolve);if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return window.scrollFixtures?.find(fixture=>fixture.id===id)||window.server}
+  export async function getCoachMatchDayRevision(_user,id){requireSignal();window.revisionReads=(window.revisionReads||0)+1;if(window.detailFailure)throw new Error(window.detailFailureMessage||'Could not connect');return (window.scrollFixtures?.find(fixture=>fixture.id===id)||window.server).updatedAt}
   export async function selectCoachMatchDayVolunteer(user,match,parent,role,selected) {
     requireSignal()
     window.volunteerSelection={fixture:match.id,parent:parent.directParentLinkId,role,selected}
+    if(window.holdVolunteer) await new Promise(resolve=>window.finishVolunteer=resolve)
     window.server={...window.server,roleAssignments:[{id:'assignment',parentLinkId:parent.directParentLinkId,recipientName:parent.recipientName,role}]}
     return window.server
   }
@@ -115,6 +120,7 @@ const dataMock = `
   export async function notifyCoachMatchDaySquadDecisions(user,match,choices){window.squadNotifyCalls=(window.squadNotifyCalls||0)+1;return choices.map(p=>({playerId:p.id,revision:p.decisionRevision,sent:true}));}
   export async function syncCoachMatchDayCommand(user,command){
     requireSignal();window.calls.push(command.id); if(localStorage.getItem('conflict')==='1') throw Object.assign(new Error('Match changed on another device'),{code:'40001'});
+    if(window.holdKickoff && command.payload.action==='start') await new Promise(resolve=>window.finishKickoff=resolve);
     if(command.id==='rejected-goal') throw Object.assign(new Error('Choose a linked scorer or explicitly choose Other.'),{code:'P0001'});
     if(command.kind==='event' && command.payload.eventType==='substitution' && command.payload.playerName==='Paul') throw Object.assign(new Error('Choose one eligible Match Player from this fixture Team.'),{code:'22023'});
     const accepted=JSON.parse(localStorage.getItem('accepted')||'{}');
@@ -144,7 +150,7 @@ const mocks = [
     export async function saveCoachOfflineResources(user,context,resources){localStorage.setItem('resources',JSON.stringify({resources}));}
     export async function readCoachMatchDayOutbox(){if(window.formationCachedDetailTest||window.performanceTest&&window.delayJournal)await new Promise(resolve=>window.finishJournal=resolve);return window.readJournal()}
     export async function getPendingCoachMatchDays(){return window.readJournal()?.pending.length?[{contextId:'context',matchId:'fixture'}]:[]}
-    export async function updateCoachMatchDayOutbox(user,context,match,change){if(window.failJournalWrites) throw new Error('Device storage is unavailable');const value=change(window.readJournal());if(value && localStorage.getItem('unprepared')==='1')value.verifiedAt='2000-01-01T00:00:00.000Z';localStorage.setItem('journal',JSON.stringify(value));return value;}`],
+    export async function updateCoachMatchDayOutbox(user,context,match,change){if(window.failJournalWrites) throw new Error('Device storage is unavailable');if(window.holdJournalWrite)await new Promise(resolve=>window.finishJournalWrite=resolve);const value=change(window.readJournal());if(value && localStorage.getItem('unprepared')==='1')value.verifiedAt='2000-01-01T00:00:00.000Z';localStorage.setItem('journal',JSON.stringify(value));return value;}`],
   [/\/config$/, 'export const getMobileRuntimeConfig=()=>({isProduction:true,isUsable:true});'],
   [/BrandLoader$/, 'export const BrandLoader=()=>null;'],
   [/CoachFormationBoard$/, `export const CoachFormationBoard=({hasScopedRoster,localMatchDraft,onBack,players,stale})=>window.formationRosterTest
@@ -156,7 +162,7 @@ const mocks = [
   [/CoachGuestScorer$/, 'export const CoachGuestScorer=()=>null;'],
   [/LiveMatchFollowAction(?:\.js)?$/, 'export const LiveMatchFollowAction=()=>null;'],
   [/^expo-keep-awake$/, 'export const isAvailableAsync=async()=>false;export const activateKeepAwakeAsync=async()=>{};export const deactivateKeepAwake=async()=>{};'],
-  [/^react-native$/, `export * from 'rn-web';export const AppState={currentState:'active',addEventListener(){return {remove(){}}}};`],
+  [/^react-native$/, `export * from 'rn-web';const listeners=new Set();export const AppState={currentState:'active',addEventListener(_name,listener){listeners.add(listener);return {remove:()=>listeners.delete(listener)}}};window.setCoachAppState=state=>{AppState.currentState=state;listeners.forEach(listener=>listener(state))};`],
 ]
 const result = await build({ stdin: { contents: entry, resolveDir: rootDir, loader: 'jsx' }, bundle: true, write: false, jsx: 'automatic', loader: {'.js':'jsx','.ttf':'dataurl','.png':'dataurl'}, platform:'browser',conditions:['browser'],mainFields:['browser','module','main'],nodePaths:[modules],resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.jsx','.js','.json'], banner:{js:'globalThis.process={env:{NODE_ENV:"production"}};'},
   alias:{'rn-web':path.join(modules,'react-native-web'),react:path.join(modules,'react'),'react-dom':path.join(modules,'react-dom')},
@@ -172,7 +178,7 @@ function interceptLiveFixturePolls(calendarEditOnly = false) {
   const cancel = window.clearInterval.bind(window)
   const polls = new Map()
   window.setInterval = (callback, interval, ...args) => {
-    if (interval !== 15000) return start(callback, interval, ...args)
+    if (interval !== 15000 && !(window.kickoffTest && interval === 5000)) return start(callback, interval, ...args)
     const timer = start(() => {}, interval)
     polls.set(timer, () => callback(...args))
     return timer
@@ -328,6 +334,40 @@ try {
     console.log(formationCachedDetail
       ? 'PASS Match Day opens saved fixture detail after list failure while the committed journal read is pending.'
       : 'PASS Match Day opens the scoped committed fixture and saved roster while online fixture and roster requests are pending.')
+  } else if(process.argv.includes('--kickoff-only')) {
+    await page.addInitScript(interceptLiveFixturePolls)
+    const startFixture = async () => {
+      await page.goto('http://localhost:9876/')
+      await page.evaluate(() => { localStorage.clear(); window.kickoffTest=true })
+      await page.addScriptTag({content:result.outputFiles[0].text})
+      await page.waitForFunction(()=>window.readJournal()?.baseMatch?.id==='fixture')
+      await page.getByRole('button',{name:'Live',exact:true}).click()
+      await page.getByRole('button',{name:'Start match',exact:true}).waitFor()
+    }
+    await startFixture()
+    await page.evaluate(()=>{window.holdKickoff=true;window.holdJournalWrite=true})
+    await page.getByRole('button',{name:'Start match',exact:true}).click()
+    await page.getByRole('button',{name:'Start match',exact:true}).last().click()
+    await page.getByRole('button',{name:'Starting...',exact:true}).waitFor()
+    await page.waitForFunction(()=>Boolean(window.finishKickoff))
+    assert.equal(await page.evaluate(()=>window.calls.length),1)
+    assert.deepEqual(await page.evaluate(()=>window.readJournal().pending),[])
+    await page.evaluate(()=>window.finishKickoff())
+    await page.getByText('Match timer',{exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Start match',exact:true}).count(),0)
+    await page.evaluate(()=>{window.holdJournalWrite=false;window.finishJournalWrite?.()})
+    await startFixture()
+    await page.evaluate(()=>{
+      window.setCoachAppState('background')
+      window.server={...window.server,status:'live',currentMatchPhase:'first_half',timerStatus:'running',
+        timerStartedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),homeScore:1,awayScore:1}
+      window.setCoachAppState('active')
+    })
+    await page.getByText('Match timer',{exact:true}).waitFor()
+    await page.getByText('1 - 1',{exact:true}).first().waitFor()
+    assert.equal(await page.evaluate(()=>window.calls.length),0)
+    assert.deepEqual(errors,[])
+    console.log('PASS Coach confirms kickoff ahead of blocked archive writes and picks up the Parent clock and score on a quick app return.')
   } else if(process.argv.includes('--volunteers-only')) {
     await page.getByRole('button',{name:'Volunteers',exact:true}).click()
     const choose=page.getByText('Choose another parent',{exact:true}).first().locator('..')
@@ -335,10 +375,14 @@ try {
     await page.waitForFunction(()=>Boolean(window.finishDetail && window.finishPlayers))
     await page.evaluate(()=>window.finishDetail())
     await choose.click({timeout:5000})
+    await page.evaluate(()=>window.holdVolunteer=true)
     await page.getByRole('button',{name:'Select Parent Example (Sample)',exact:true}).click()
+    await page.getByText('Assigning...',{exact:true}).waitFor()
     assert.deepEqual(await page.evaluate(()=>window.volunteerSelection),{fixture:'fixture',parent:'eligible-parent',role:'scorer',selected:true})
+    await page.evaluate(()=>window.finishVolunteer())
+    await page.getByRole('button',{name:'Remove assignment',exact:true}).waitFor()
     assert.deepEqual(errors,[])
-    console.log('PASS Coach volunteers wait for an authorised fixture and can be assigned while the separate roster is still loading.')
+    console.log('PASS Coach volunteers wait for an authorised fixture, show progress, and confirm while the separate roster refresh is still loading.')
   } else if(process.argv.includes('--performance-only')) {
     await page.waitForFunction(()=>Boolean(window.finishPlayers))
     await page.getByText(/Visitors/).first().waitFor()

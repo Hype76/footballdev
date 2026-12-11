@@ -230,6 +230,28 @@ test('Match Day live operations and fixture edits use canonical RPC mutations', 
   assert.match(source, /archived or unavailable/)
 })
 
+test('Coach applies the exact volunteer assignment or removal receipt without waiting for fixture detail', async () => {
+  const source = await readFile(new URL('../apps/mobile-core/src/coachMatchDayData.js', import.meta.url), 'utf8')
+  const implementation = source.match(/export (async function selectCoachMatchDayVolunteer[\s\S]*?\n})/)?.[1]
+  assert.ok(implementation)
+  const assignment = { id: 'saved-assignment', matchDayId: baseMatch.id, role: 'scorer', parentLinkId: 'eligible-parent' }
+  let receipt = { success: true, selected: true, role: 'scorer', assignment, warning: 'The email could not be queued.' }
+  const select = new Function('prepareMutation', 'getMobileRuntimeConfig', 'getAccessToken', 'joinApiPath', 'fetchJsonWithTimeout', 'normalize', `${implementation}; return selectCoachMatchDayVolunteer`)(
+    async () => {}, () => ({ apiBaseUrl: 'https://example.invalid' }), async () => 'test-token', () => 'test-endpoint',
+    async () => ({ ok: true, result: receipt }), value => String(value || ''),
+  )
+  const match = { ...baseMatch, roleAssignments: [{ role: 'referee', parentLinkId: 'another-parent' }] }
+  const target = { directParentLinkId: assignment.parentLinkId }
+  const confirmed = await select({}, match, target, 'scorer')
+  assert.deepEqual(confirmed.roleAssignments, [...match.roleAssignments, assignment])
+  assert.equal(confirmed.volunteerSelectionWarning, receipt.warning)
+  receipt.assignment = { ...assignment, matchDayId: 'another-fixture' }
+  await assert.rejects(select({}, match, target, 'scorer'), /could not be confirmed/)
+  receipt = { success: true, selected: false, role: 'scorer', removedRole: 'scorer', parentLinkId: assignment.parentLinkId }
+  const cleared = await select({}, confirmed, { parentLinkId: assignment.parentLinkId }, 'scorer', false)
+  assert.deepEqual(cleared.roleAssignments, match.roleAssignments)
+})
+
 test('legacy pilot Match Day direct writes and Match Day push side effects are removed', async () => {
   const source = await readFile(new URL('../apps/mobile-core/src/data.js', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /updateCoachMatchStatus|addCoachMatchGoal|undoCoachLastMatchGoal/)
@@ -252,7 +274,7 @@ test('Coach Match Day exposes Start match on Overview and keeps confirmation in 
   assert.match(overview, /Ready for kick-off\?/)
   assert.match(overview, /Not available to start today/)
   assert.match(overview, /edit the fixture date first/)
-  assert.match(overview, /label="Start match"/)
+  assert.match(overview, /label=\{starting \? 'Starting\.\.\.' : 'Start match'\}/)
   assert.match(overview, /runTimer\('start'\)/)
   assert.match(source, /visible=\{Boolean\(pending\)\}/)
   assert.match(source, /accessibilityViewIsModal/)

@@ -18,6 +18,9 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
     key: `${stableUser.id}:${stableContext.id}:${matchId}`,
     read: () => readCoachMatchDayOutbox(stableUser.id, stableContext, matchId),
     readCommitted: () => readCoachMatchDayOutbox(stableUser.id, stableContext, matchId, { committedSnapshot: true }),
+    readForKickoff: () => withMobileAsyncTimeout(() => readCoachMatchDayOutbox(stableUser.id, stableContext, matchId,
+      { committedSnapshot: true, requireVerifiedArchive: true }),
+      { timeoutMs: 4000, timeoutMessage: 'Saved Match Day actions are still loading. Try Start match again shortly.' }),
     update: change => updateCoachMatchDayOutbox(stableUser.id, stableContext, matchId, change),
     send: (command, baseMatch) => withMobileAsyncTimeout(() => syncCoachMatchDayCommand(stableUser, command, baseMatch), { timeoutMs: 35000 }),
     onChange: journal => setState({ scopeKey, journal }),
@@ -41,12 +44,19 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
     const interval = setInterval(sync, 15000)
     return () => { controller?.stop(); appState.remove(); clearInterval(interval) }
   }, [controller, matchId, stableContext, stableUser.id])
-  const enqueue = useCallback(async (kind, payload) => {
+  const enqueue = useCallback(async (kind, payload, verifiedMatch) => {
     if (!controller) throw new Error('Choose a fixture first.')
-    const journal = await controller.enqueue({ id: createCoachMatchDayCommandId(), kind, payload })
+    const journal = await controller.enqueue({ id: createCoachMatchDayCommandId(), kind, payload }, verifiedMatch)
     void controller.sync().catch(() => {})
     return projectMatchDayOutbox(journal)
   }, [controller])
+  const kickoffOnline = useCallback(async match => {
+    if (!controller) throw new Error('Choose a fixture first.')
+    const receipt = await controller.kickoffOnline(createCoachMatchDayCommandId(), match, (command, baseMatch) =>
+      withMobileAsyncTimeout(signal => syncCoachMatchDayCommand(stableUser, command, baseMatch, { signal }), { abort: true, timeoutMs: 4000 }))
+    if (receipt.queued) void controller.sync().catch(() => {})
+    return receipt
+  }, [controller, stableUser])
   const refresh = useCallback(async match => {
     if (!controller) return null
     const journal = await controller.refresh(match)
@@ -54,7 +64,7 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
     return journal
   }, [controller])
   const journal = state?.scopeKey === scopeKey ? state.journal : null
-  return { enqueue, refresh, syncing: syncState?.scopeKey === scopeKey && syncState.active, correct: async (commandId, payload) => {
+  return { enqueue, kickoffOnline, refresh, syncing: syncState?.scopeKey === scopeKey && syncState.active, correct: async (commandId, payload) => {
     await controller?.correctRejected({ commandId, payload, id: createCoachMatchDayCommandId() })
     await controller?.sync()
   }, discard: match => controller?.discardPending(match), review: (match, options) => controller?.reviewAgainstLatest(match, options), retry: () => controller?.sync({ retryRejected: true }), journal, projected: journal ? projectMatchDayOutbox(journal) : null }

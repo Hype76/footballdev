@@ -14,6 +14,65 @@ const iso = minutes => new Date(at + minutes * 60000).toISOString()
 const match = { id: 'fixture', clubId: 'club', teamId: 'team', updatedAt: iso(0), status: 'live', currentMatchPhase: 'first_half',
   timerStatus: 'running', timerStartedAt: iso(0), timerElapsedSeconds: 0, homeAway: 'away', homeScore: 0, awayScore: 0, matchDurationMinutes: 70, clockMode: 'fixed', events: [] }
 const initial = () => ({ baseMatch: structuredClone(match), pending: [], verifiedAt: iso(0), error: '' })
+const preMatch = { ...match, status: 'scheduled', currentMatchPhase: 'pre_match', timerStatus: 'not_started', timerStartedAt: null }
+
+test('online kickoff uses the verified revision and confirms before any journal writes', async () => {
+  let journal = { ...initial(), baseMatch: preMatch }
+  let writes = 0
+  const calls = []
+  const box = createMatchDayOutbox({ key: 'kickoff-online-test', readCommitted: async () => journal,
+    update: async change => { writes++; return (journal = change(journal)) } })
+  const accepted = { ...match, updatedAt: iso(3) }
+  const receipt = await box.kickoffOnline('kickoff-1', preMatch, async command => { calls.push(command); return accepted })
+  assert.deepEqual(receipt, { match: accepted, queued: false })
+  assert.equal(calls[0].expectedUpdatedAt, preMatch.updatedAt)
+  assert.equal(writes, 0)
+  const next = await box.enqueue({ id: 'score-1', kind: 'score', payload: { homeScore: 1, awayScore: 0 } }, accepted)
+  assert.equal(next.pending[0].expectedUpdatedAt, accepted.updatedAt, 'The next local action uses the confirmed clock without waiting for background cache')
+})
+
+test('an uncertain kickoff keeps the same action ID, clock and revision when it syncs', async () => {
+  let journal = { ...initial(), baseMatch: preMatch }
+  let first, retried
+  const box = createMatchDayOutbox({ key: 'kickoff-ambiguous-test', read: async () => journal,
+    update: async change => (journal = change(journal)),
+    send: async command => { retried = command; return { ...match, updatedAt: iso(3) } } })
+  const receipt = await box.kickoffOnline('kickoff-2', preMatch, async command => {
+    first = command
+    throw new Error('The reply was lost')
+  })
+  assert.equal(receipt.queued, true)
+  assert.equal(receipt.match.timerStartedAt, first.capturedAt)
+  assert.deepEqual(journal.pending, [first])
+  await box.sync()
+  assert.deepEqual(retried, first)
+  assert.equal(journal.pending.length, 0)
+})
+
+test('an earlier queued action prevents online kickoff and a verified server conflict is not queued', async () => {
+  let journal = { ...initial(), baseMatch: preMatch, pending: [{ id: 'prior' }] }
+  const box = createMatchDayOutbox({ key: 'kickoff-sequence-test', read: async () => journal,
+    update: async () => assert.fail('The archive must not change') })
+  await assert.rejects(box.kickoffOnline('kickoff-3', preMatch, async () => assert.fail('The request must not be sent')), /Sync saved/)
+  journal = { ...journal, pending: [] }
+  await assert.rejects(box.kickoffOnline('kickoff-4', preMatch, async () => {
+    throw Object.assign(new Error('Match changed'), { code: '40001' })
+  }), /Match changed/)
+})
+
+test('an in-flight kickoff holds other kickoff and capture calls for the same fixture only', async () => {
+  let resolve
+  const wait = new Promise(done => { resolve = done })
+  const create = key => createMatchDayOutbox({ key, read: async () => ({ ...initial(), baseMatch: preMatch }),
+    update: async () => assert.fail('The archive must not change') })
+  const first = create('fixture-key').kickoffOnline('first', preMatch, async () => wait)
+  const sameFixture = create('fixture-key')
+  await assert.rejects(sameFixture.kickoffOnline('duplicate', preMatch, async () => assert.fail('Duplicate kickoff')), /Wait for/)
+  await assert.rejects(sameFixture.enqueue({ id: 'score' }), /still being confirmed/)
+  assert.equal((await create('other-fixture-key').kickoffOnline('other', preMatch, async () => match)).queued, false)
+  resolve(match)
+  await first
+})
 
 test('header sync activity covers the actual send and stops once the durable queue is empty', async () => {
   let journal = { ...initial(), pending: [{ id: 'pending-one', kind: 'score', payload: { homeScore: 1, awayScore: 0 } }] }
