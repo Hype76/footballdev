@@ -960,6 +960,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const appState = useRef(AppState.currentState)
   const backgroundedAt = useRef(0)
   const busyRef = useRef(false)
+  const confirmedActionRef = useRef(null)
   const reconciliationPendingRef = useRef(false)
   const contextRef = useRef(context)
   const loadInFlight = useRef(false)
@@ -1581,8 +1582,9 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       && userRef.current.id === user.id && contextRef.current.id === context.id
       && user.getCoachAuthorityGeneration?.() === authority
   }
-  const publishConfirmedAction = detail => {
+  const publishConfirmedAction = (detail, isCurrent) => {
     if (Date.parse(detail.updatedAt) < Date.parse(matchRef.current?.updatedAt)) return
+    confirmedActionRef.current = { match: detail, verifiedAt: new Date().toISOString(), isCurrent }
     matchRef.current = detail
     setMatch(detail)
     setFixtureStale(false)
@@ -1596,10 +1598,18 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     setBusy(true); setError('')
     let refreshAfterConflict = false
     try {
-      const verifiedMatch = !fixtureStale && !user.isOfflineProfile ? (pendingCount ? serverMatch : match) : undefined
-      const receipt = await outbox.enqueue(kind, payload, verifiedMatch, !pendingCount && payload.action !== 'start')
+      const online = !fixtureStale && !user.isOfflineProfile
+      const confirmed = confirmedActionRef.current
+      // A cached write can still be pending when the connection drops after a receipt.
+      const offlineBase = !online && confirmed?.isCurrent()
+        && Date.now() - Date.parse(confirmed.verifiedAt) < MATCH_DAY_OFFLINE_MAX_AGE ? confirmed : null
+      const receipt = await outbox.enqueue(kind, payload, {
+        verifiedMatch: online ? (pendingCount ? serverMatch : match) : offlineBase?.match,
+        verifiedAt: offlineBase?.verifiedAt,
+        tryOnline: online && !pendingCount && payload.action !== 'start',
+      })
       if (!current()) return
-      if (!receipt.queued) publishConfirmedAction(receipt.match)
+      if (!receipt.queued) publishConfirmedAction(receipt.match, current)
       else setScoreDraft({ home: String(receipt.match.homeScore), away: String(receipt.match.awayScore) })
       return receipt.queued ? receipt.match : matchRef.current
     } catch (captureError) {
@@ -1625,7 +1635,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       try {
         const receipt = await outbox.kickoffOnline(serverMatch)
         if (!current()) return
-        if (!receipt.queued) publishConfirmedAction(receipt.match)
+        if (!receipt.queued) publishConfirmedAction(receipt.match, current)
         return receipt.match
       } catch (startError) {
         if (!current()) return
@@ -1634,7 +1644,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
           try {
             const latest = await withMobileAsyncTimeout(() => getCoachMatchDayDetail(user, match.id), { timeoutMs: 6000 })
             if (!current()) return
-            publishConfirmedAction(latest)
+            publishConfirmedAction(latest, current)
             if (isLiveMatch(latest) || latest.status === 'full_time') return latest
           } catch (failure) {
             if (!current()) return

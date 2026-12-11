@@ -55,14 +55,14 @@ export function useCoachMatchDayOutbox({ user, context, matchId }) {
     else if (receipt) void controller.refresh(receipt.match, guardArchive).catch(() => {})
     return receipt
   }, [controller, stableUser])
-  const enqueue = useCallback(async (kind, payload, verifiedMatch, tryOnline = false) => {
+  const enqueue = useCallback(async (kind, payload, { verifiedMatch, verifiedAt, tryOnline } = {}) => {
     if (!controller) throw new Error('Choose a fixture first.')
     const input = { id: createCoachMatchDayCommandId(), kind, payload, capturedAt: new Date().toISOString() }
     if (tryOnline && verifiedMatch) {
       const receipt = await captureOnline(input, verifiedMatch)
       if (receipt) return receipt
     }
-    const journal = await controller.enqueue(input, verifiedMatch)
+    const journal = await controller.enqueue(input, verifiedMatch, verifiedAt)
     void controller.sync().catch(() => {})
     return { match: projectMatchDayOutbox(journal), queued: true }
   }, [captureOnline, controller])

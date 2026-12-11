@@ -112,8 +112,8 @@ function keepMatchDayOutbox(current, match) {
     && Date.now() - Date.parse(current.verifiedAt) < 60000
 }
 
-function verifiedMatchDayJournal(match) {
-  return { baseMatch: match, pending: [], verifiedAt: new Date().toISOString(), error: '' }
+function verifiedMatchDayJournal(match, verifiedAt = new Date().toISOString()) {
+  return { baseMatch: match, pending: [], verifiedAt, error: '' }
 }
 
 // Persist before showing success. Reuse each command ID after an uncertain response.
@@ -158,14 +158,14 @@ export function createMatchDayOutbox({ read, readCommitted, readForOnlineCapture
       publish(journal)
       return journal
     },
-    async enqueue(input, verifiedMatch) {
+    async enqueue(input, verifiedMatch, verifiedAt) {
       if (key && activeOnlineCaptures.has(key)) throw new Error('A Match Day action is still being confirmed.')
       if (key) pendingCaptures.set(key, (pendingCaptures.get(key) || 0) + 1)
       try {
         const journal = await update(current => {
           const useFreshMatch = verifiedMatch && !current?.pending?.length
             && (!current?.baseMatch || Date.parse(verifiedMatch.updatedAt) > Date.parse(current.baseMatch.updatedAt))
-          return appendMatchDayCommand(useFreshMatch ? verifiedMatchDayJournal(verifiedMatch) : current, input)
+          return appendMatchDayCommand(useFreshMatch ? verifiedMatchDayJournal(verifiedMatch, verifiedAt) : current, input)
         })
         publish(journal)
         return journal
