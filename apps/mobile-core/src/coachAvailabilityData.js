@@ -9,6 +9,7 @@ export function normalizeCoachMatchAvailability({ matchResult, matchAvailability
     const fixture = Array.isArray(row.match_days) ? row.match_days[0] : row.match_days
     const response = responses.get(`${row.match_day_id}:${row.player_id}`)
     return normalizeCoachInvite({ ...row, availability_status: response?.status,
+      attendance_response_at: response?.selected_at,
       match_date: fixture?.match_date, title: fixture?.opponent,
       cancelled_at: fixture?.status === 'cancelled' ? new Date(0).toISOString() : '',
       deleted_at: fixture?.deleted_at }, 'match')

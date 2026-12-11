@@ -1061,10 +1061,14 @@ export async function readCoachOfflineReadiness(userId, context) {
 
 export async function readCoachAttendanceCommands(user, context) {
   const guard = store.captureScopeGuard(user.id)
-  const { document } = await store.read(user.id)
+  const select = archive => {
+    assertOutboxContext(archive, user.id, context)
+    return archive.attendanceCommands || []
+  }
+  const commands = store.peekSnapshot?.(user.id, select, { requireIdle: true })
+    ?? select((await store.read(user.id)).document)
   guard()
-  assertOutboxContext(document, user.id, context)
-  return document.attendanceCommands || []
+  return commands
 }
 
 export async function updateCoachAttendanceCommands(user, context, change) {

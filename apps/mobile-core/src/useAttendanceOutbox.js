@@ -18,7 +18,7 @@ export function useAttendanceUiGuard(scope) {
 }
 
 export function useAttendanceOutbox({ scope, read, update, notify, onConfirmed, subscribeNetwork }) {
-  const [state, setState] = useState({ scope, commands: [], provisional: [], error: '' })
+  const [state, setState] = useState({ scope, commands: [], provisional: [], receipts: [], error: '' })
   const current = useRef(null)
   // Scope ownership changes only when React commits. An abandoned render must
   // never invalidate the committed account or revive an earlier scope's work.
@@ -32,20 +32,32 @@ export function useAttendanceOutbox({ scope, read, update, notify, onConfirmed, 
       notify: (command, receipt) => token.notify?.(command, receipt),
       canSend: () => isCurrent() && token.online && AppState.currentState === 'active',
       onReaction: command => {
-        if (isCurrent()) setState(previous => ({ ...previous, scope, provisional: [...(previous.scope === scope ? previous.provisional : []), command], error: '' }))
+        if (!isCurrent()) return
+        setState(previous => {
+          const sameScope = previous.scope === scope
+          const provisional = sameScope ? previous.provisional.filter(entry => entry.id !== command.id) : []
+          return { scope, commands: sameScope ? previous.commands : [], receipts: sameScope ? previous.receipts : [], provisional: [...provisional, command], error: '' }
+        })
       },
       onDiscard: command => {
         if (isCurrent()) setState(previous => ({ ...previous, provisional: previous.provisional.filter(entry => entry.id !== command.id) }))
       },
       onChange: commands => {
         if (!isCurrent()) return
-        setState(previous => ({ scope, commands, provisional: previous.scope === scope
+        setState(previous => ({ scope, commands, receipts: previous.scope === scope ? previous.receipts : [], provisional: previous.scope === scope
           ? previous.provisional.filter(command => !commands.some(entry => entry.id === command.id)) : [], error: '' }))
         const settled = commands.filter(command => ['saved', 'conflict', 'obsolete'].includes(command.status)).map(command => `${command.status}:${command.id}`).join(':')
         if (settled && token.lastSettled !== settled) {
           token.lastSettled = settled
           Promise.resolve(token.onConfirmed?.()).catch(() => {})
         }
+      },
+      onReceipt: command => {
+        if (!isCurrent()) return
+        setState(previous => ({ scope, commands: previous.scope === scope ? previous.commands : [],
+          provisional: previous.scope === scope ? previous.provisional.filter(entry => entry.id !== command.id) : [],
+          receipts: [...(previous.scope === scope ? previous.receipts.filter(entry => entry.targetKey !== command.targetKey) : []), command], error: '' }))
+        void Promise.resolve().then(() => { if (isCurrent()) return token.onConfirmed?.() }).catch(() => {})
       },
     })
     current.current = token
@@ -84,17 +96,17 @@ export function useAttendanceOutbox({ scope, read, update, notify, onConfirmed, 
     if (!token?.isCurrent() || token.scope !== scope) throw new Error('The attendance account changed. Reopen the original workspace.')
     return token
   }
-  const commands = state.scope === scope ? [...state.commands, ...state.provisional] : []
+  const commands = state.scope === scope ? [...state.commands, ...state.provisional, ...state.receipts] : []
   const reconcile = useCallback(preparations => {
     const token = current.current
     if (!token?.isCurrent() || token.scope !== scope) return Promise.resolve()
     return token.engine.reconcile(preparations).catch(() => {})
   }, [scope])
   return { commands, error: state.scope === scope ? state.error : '',
-    project: item => projectAttendanceChoice(item, commands, scope),
-    enqueue: async (preparation, response, label) => {
+    project: (item, fallbackChoice) => projectAttendanceChoice(item, commands, scope, fallbackChoice),
+    enqueue: async (preparation, response, label, options) => {
       const token = capture()
-      try { return await token.engine.enqueue(preparation, response, label) }
+      try { return await token.engine.enqueue(preparation, response, label, options) }
       catch (error) {
         if (token.isCurrent()) setState(previous => ({ ...previous, scope, error: error.message || 'This answer could not be saved on the phone. The screen remains open.' }))
         throw error
@@ -108,6 +120,10 @@ export function useAttendanceOutbox({ scope, read, update, notify, onConfirmed, 
     },
     review: id => {
       const token = capture()
+      if (state.scope === scope && state.receipts.some(command => command.id === id)) {
+        setState(previous => previous.scope === scope ? { ...previous, receipts: previous.receipts.filter(command => command.id !== id) } : previous)
+        return Promise.resolve()
+      }
       return token.engine.review(id).catch(error => {
         if (token.isCurrent()) setState(previous => ({ ...previous, error: error.message || 'This answer still needs review.' }))
       })

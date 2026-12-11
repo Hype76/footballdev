@@ -7,6 +7,9 @@ import { chromium, webkit } from 'playwright'
 const rootDir = process.cwd()
 const modules = path.join(rootDir, 'apps/coach-mobile/node_modules')
 const dataSource = await readFile('apps/mobile-core/src/coachMatchDayData.js', 'utf8')
+const appSource = await readFile('apps/coach-mobile/App.js', 'utf8')
+const tabTarget = appSource.match(/const navigateFromTab[\s\S]+?(const target = route === 'matchday'[^\r\n]+)/)?.[1]
+assert.ok(tabTarget, 'Use the Coach App tab target in the browser host')
 const names = [...dataSource.matchAll(/export (?:async )?function (\w+)/g)].map(match => match[1])
 const entry = `
   import React from 'react'; import {createRoot} from 'react-dom/client'; import {View,Alert,ScrollView} from 'react-native';
@@ -46,16 +49,15 @@ const entry = `
     localStorage.setItem('journal',JSON.stringify({baseMatch:window.server,pending:[],verifiedAt:new Date().toISOString()}));
   }
   function App(){const [mode,setMode]=React.useState('dark');window.setMode=setMode;const [show,setShow]=React.useState(!window.fixtureScrollTest);const [target,setTarget]=React.useState(window.tabResumeTest?{fromMatchDayTab:true,requestId:'initial-tab'}:(window.startListOnly||window.performanceTest||window.fixtureScrollTest)?null:JSON.parse(localStorage.getItem('entryTarget')||'null')||{fixtureId:'fixture',requestId:'one'});window.leaveMatch=()=>setShow(false);
-    const lastFixture=React.useRef('');
     const tabPress=React.useRef(0);
     const viewport=React.useRef(null);
     const renderViewport=(children,{viewportKey,initialOffset})=><ScrollView key={viewportKey} ref={viewport} testID="fixture-scroll" onLayout={()=>{if(initialOffset)viewport.current?.scrollTo({y:initialOffset,animated:false})}} style={{height:640}}>{children}</ScrollView>;
     const openFromHome=id=>{setTarget({fixtureId:id,requestId:'home-'+(++tabPress.current)});setShow(true)};
-    window.openMatchDayTab=()=>{setTarget({fromMatchDayTab:true,fixtureId:lastFixture.current,requestId:'tab-'+(++tabPress.current)});setShow(true)};
+    window.openMatchDayTab=()=>{const route='matchday'; ${tabTarget}; setTarget({...target,requestId:'tab-'+(++tabPress.current)});setShow(true)};
     window.openFromHome=openFromHome;
     useCoachMatchDayBackgroundSync({user,contexts,enabled:!show});
     return show?<View style={{padding:16,backgroundColor:createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens.background,minHeight:'100vh'}}><CoachMatchDayScreen user={user} context={context} palette={createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens}
-      matchDayTarget={target} onMatchDayViewed={id=>{lastFixture.current=id}} onMatchDayUnavailable={id=>{window.unavailableFixture=id;if(lastFixture.current===id)lastFixture.current=''}} onMatchDayTargetHandled={id=>setTarget(current=>current?.requestId===id?null:current)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}
+      matchDayTarget={target} onMatchDayTargetHandled={id=>setTarget(current=>current?.requestId===id?null:current)} onNavigate={(route,target)=>{window.navigations.push({route,target});setShow(false)}}
       renderMatchDayViewport={window.fixtureScrollTest ? renderViewport : undefined} onCaptureScrollPosition={()=>viewport.current?.getScrollableNode()?.scrollTop||0}/></View>:<div>Home</div>;}
   createRoot(document.getElementById('root')).render(<App/>);
 `
@@ -189,7 +191,7 @@ try {
   const formationCachedDetail = process.argv.includes('--formation-cached-detail-only')
   const formationRoster = formationCachedDetail || process.argv.includes('--formation-roster-only')
   const mount = async()=>{await page.goto('http://localhost:9876/');if(process.argv.includes('--layout-only'))await page.evaluate(()=>window.startListOnly=true);if(process.argv.includes('--performance-only'))await page.evaluate(()=>window.performanceTest=true);if(formationRoster)await page.evaluate(cached=>{window.formationRosterTest=true;window.detailDelay=true;window.formationCachedDetailTest=cached},formationCachedDetail);if(process.argv.includes('--volunteers-only'))await page.evaluate(()=>{window.volunteerRefreshTest=true;window.detailDelay=true});if(process.argv.includes('--denial-only'))await page.evaluate(()=>{if(localStorage.getItem('denyFixture')==='1'){window.detailFailure=true;window.detailFailureMessage='permission denied'}});await page.addScriptTag({content:result.outputFiles[0].text})}
-  const verifyTabResume = async () => {
+  const verifyTabList = async () => {
     await page.goto('http://localhost:9876/')
     await page.evaluate(() => {
       localStorage.clear()
@@ -215,21 +217,30 @@ try {
     await back.click()
     await row.waitFor()
     assert.equal(await page.evaluate(() => window.matchDayReads.list),listRequests,'Returning to fixtures reuses the loaded list')
-    await page.evaluate(()=>window.openMatchDayTab())
+    await page.evaluate(()=>window.openFromHome('fixture'))
     await back.waitFor()
     await page.evaluate(()=>window.leaveMatch())
     await page.getByText('Home',{exact:true}).waitFor()
-    await page.evaluate(()=>window.openMatchDayTab())
-    await back.waitFor()
-    await page.evaluate(()=>{window.detailFailure=true;window.detailFailureMessage='This match day is not linked to your active Team.';window.leaveMatch()})
-    await page.getByText('Home',{exact:true}).waitFor()
-    await page.evaluate(()=>window.openMatchDayTab())
-    await page.waitForFunction(()=>window.unavailableFixture==='fixture', undefined, {timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>({failure:window.detailFailure, detailStarted:window.detailStarted, unavailable:window.unavailableFixture, body:document.body.innerText.slice(0,900)})));throw error})
-    await upcoming.waitFor({timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>({failure:window.detailFailure, unavailable:window.unavailableFixture, body:document.body.innerText.slice(0,1500)})));throw error})
+    const detailReads = await page.evaluate(()=>window.matchDayReads.detail)
+    await page.evaluate(()=>{
+      window.flashedDetail=false
+      window.watchTabEntry=new MutationObserver(()=>{
+        if(document.getElementById('root').textContent.includes('Back to fixtures'))window.flashedDetail=true
+      })
+      window.watchTabEntry.observe(document.getElementById('root'),{childList:true,subtree:true})
+      window.openMatchDayTab()
+    })
+    await upcoming.waitFor()
+    await row.waitFor()
     assert.equal(await upcoming.getAttribute('aria-selected'),'true')
-    assert.equal(await back.count(),0,'An unavailable remembered fixture must leave the list open')
+    assert.deepEqual(await page.evaluate(()=>{window.watchTabEntry.disconnect();return [window.flashedDetail,window.matchDayReads.detail]}),[false,detailReads])
+    await row.click()
+    await back.waitFor()
+    await page.evaluate(()=>window.openMatchDayTab())
+    await row.waitFor()
+    assert.equal(await back.count(),0,'Reselecting the tab returns to the list from an open fixture')
     assert.deepEqual(errors,[])
-    console.log('PASS Matchday tab starts on Upcoming without a session fixture, resumes the last viewed fixture, and returns to Upcoming when access is gone.')
+    console.log('PASS Match Day tab shows Upcoming without flashing or requesting old detail, and explicit fixture links still open.')
   }
   const verifyFixtureScroll = async () => {
     await page.goto('http://localhost:9876/')
@@ -300,8 +311,8 @@ try {
     assert.deepEqual(errors, [])
   } else if(process.argv.includes('--minutes-and-reset-only')) {
     await page.goto('http://localhost:9876/')
-  } else if(process.argv.includes('--tab-resume-only')) {
-    await verifyTabResume()
+  } else if(process.argv.includes('--tab-list-only') || process.argv.includes('--tab-resume-only')) {
+    await verifyTabList()
   } else {
   await mount()
   if(formationRoster) {
@@ -838,7 +849,7 @@ try {
     assert.equal(await page.getByText('Unavailable',{exact:true}).count(),0);
     console.log('PASS Coach displays a specific Match minutes reason once, beside the lineup action.');
     if (process.argv.length === 2) {
-      await verifyTabResume()
+      await verifyTabList()
       await verifyFixtureScroll()
     }
   }

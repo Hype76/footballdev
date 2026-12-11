@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
-import { attendanceTargetKey, createAttendanceOutbox, projectAttendanceChoice } from '../apps/mobile-core/src/attendanceOutboxCore.js'
-import { canRespondToCoachInviteOnBehalf } from '../apps/mobile-core/src/coachPhase31ECore.js'
+import { attendanceTargetKey, createAttendanceOutbox, projectAttendanceChoice, withCoachAttendanceResponse } from '../apps/mobile-core/src/attendanceOutboxCore.js'
+import { canRespondToCoachInviteOnBehalf, getCoachInviteAttendanceChoice } from '../apps/mobile-core/src/coachPhase31ECore.js'
+import { withMobileAsyncTimeout } from '../apps/mobile-core/src/http.js'
 import { isParentAccessDenied, shouldClearParentChatOnSettlement } from '../apps/parent-mobile/src/parentRefreshCore.js'
 import { createRequire } from 'node:module'
 const {parse}=createRequire(import.meta.url)('@babel/parser')
@@ -12,7 +13,7 @@ function extracted(file,name) {
   const visit=node=>{ if(!node||typeof node!=='object')return; if(node.type==='FunctionDeclaration'&&node.id?.name===name)result=source.slice(node.start,node.end); if(node.type==='ObjectMethod'&&node.key?.name===name)result=`function ${source.slice(node.start,node.end)}`; if(node.type==='VariableDeclarator'&&node.id?.name===name)result=`const ${name} = ${source.slice(node.init.start,node.init.end)}`; Object.values(node).forEach(value=>Array.isArray(value)?value.forEach(visit):visit(value)) }
   visit(ast); assert.ok(result,`${name} exists`); return result
 }
-function bind(source,name,dependencies) { const values={adultLink:null,canRespondToCoachInviteOnBehalf,...dependencies}; return new Function(...Object.keys(values),`${source}; return ${name}`)(...Object.values(values)) }
+function bind(source,name,dependencies) { const values={adultLink:null,canRespondToCoachInviteOnBehalf,getCoachInviteAttendanceChoice,withCoachAttendanceResponse,...dependencies}; return new Function(...Object.keys(values),`${source}; return ${name}`)(...Object.values(values)) }
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
 
 test('actual attendance view guard rejects uncommitted, switched, returned and unmounted callback tokens', () => {
@@ -108,9 +109,9 @@ test('actual Parent inline durable failure reports storage failure without claim
   const receipt=await result;assert.equal(Boolean(receipt.saved||receipt.durable),false);assert.equal(typeof receipt.error,'string');assert.equal(f.notices.length,0)
 })
 test('actual Coach late durable write cannot close a newer confirmation',async()=>{
-  const gate=deferred(), confirm={invites:[{id:'invite',playerId:'player',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}}],status:'available'},focusedEvent={current:'match-1'},saving={current:false},closed=[],bulk=[],selections=[]
+  const gate=deferred(), confirm={invites:[{id:'invite',eventId:'match-1',playerId:'player',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}}],status:'available'},focusedEvent={current:'match-1'},saving={current:false},closed=[],bulk=[],selections=[]
   const run=bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js','recordAvailabilityOnBehalf'),'recordAvailabilityOnBehalf',{
-    availabilityConfirm:confirm,bulkAction:'',availabilitySaving:saving,stale:false,captureAttendanceScope:()=>()=>true,focusedEvent,
+    attendanceScope:'coach-test-scope',availabilityConfirm:confirm,bulkAction:'',availabilitySaving:saving,stale:false,captureAttendanceScope:()=>()=>true,focusedEvent,
     user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:value=>closed.push(value),setSelectedPlayerIds:value=>selections.push(value),getCoachFriendlyError:(_e,m)=>m,setNotice:()=>{},setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
   })
   const response=run();assert.deepEqual(closed,[null]);assert.equal(saving.current,true)
@@ -118,9 +119,9 @@ test('actual Coach late durable write cannot close a newer confirmation',async()
   assert.deepEqual(closed,[null]);assert.deepEqual(selections,[]);assert.equal(saving.current,false)
 })
 test('actual Coach scope change suppresses stale failure and final UI changes',async()=>{
-  const gate=deferred();let current=true;const confirm={invites:[{id:'invite',playerId:'player',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}}],status:'available'},notices=[],bulk=[]
+  const gate=deferred();let current=true;const confirm={invites:[{id:'invite',eventId:'match-1',playerId:'player',kind:'match',teamId:'team',clubId:'club',attendancePreparation:{}}],status:'available'},notices=[],bulk=[]
   const run=bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js','recordAvailabilityOnBehalf'),'recordAvailabilityOnBehalf',{
-    availabilityConfirm:confirm,bulkAction:'',availabilitySaving:{current:false},stale:false,captureAttendanceScope:()=>()=>current,focusedEvent:{current:'match-1'},user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:()=>{},setSelectedPlayerIds:()=>{},getCoachFriendlyError:(_e,m)=>m,setNotice:value=>notices.push(value),setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
+    attendanceScope:'coach-test-scope',availabilityConfirm:confirm,bulkAction:'',availabilitySaving:{current:false},stale:false,captureAttendanceScope:()=>()=>current,focusedEvent:{current:'match-1'},user:{id:'coach',roleRank:20,activeTeamId:'team',clubId:'club'},attendanceOutbox:{enqueue:()=>gate.promise},setAvailabilityError:()=>{},setBulkAction:value=>bulk.push(value),setAvailabilityConfirm:()=>{},setSelectedPlayerIds:()=>{},getCoachFriendlyError:(_e,m)=>m,setNotice:value=>notices.push(value),setCoachInviteAvailabilityOnBehalf:async()=>{},refreshAfterBulkAction:async()=>{}
   })
   const response=run();assert.deepEqual(notices,['Saving availability...']);current=false;gate.reject(new Error('Synthetic storage error'));await response
   assert.deepEqual(notices,['Saving availability...']);assert.deepEqual(bulk,['available'])
@@ -128,17 +129,43 @@ test('actual Coach scope change suppresses stale failure and final UI changes',a
 test('actual own-Coach handler rejects known closed occurrence before local enqueue',async()=>{
   let calls=0
   const run=bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js','respondToTrainingAsCoach'),'respondToTrainingAsCoach',{
-    user:{id:'coach',activeTeamId:'team'},captureAttendanceScope:()=>()=>true,attendanceOutbox:{enqueue:async()=>{calls++}},submitOwnTrainingCoachAttendance:async()=>{},load:async()=>{},reloadHome:async()=>{},setNotice:()=>{}
+    attendanceScope:'coach-test-scope',stale:false,user:{id:'coach',activeTeamId:'team'},captureAttendanceScope:()=>()=>true,attendanceOutbox:{enqueue:async()=>{calls++}},submitOwnTrainingCoachAttendance:async()=>{},load:async()=>{},reloadHome:async()=>{},setNotice:()=>{}
   })
-  await assert.rejects(run({coachUserId:'coach',teamId:'team',attendancePreparation:{},cancelled:true,occurrenceStartsAt:'2099-01-01T12:00:00Z'},'available'),/closed/)
+  await assert.rejects(run({id:'attendance',coachUserId:'coach',teamId:'team',attendancePreparation:{},cancelled:true,occurrenceStartsAt:'2099-01-01T12:00:00Z'},'available'),/closed/)
   assert.equal(calls,0)
 })
 test('actual own-Coach handler returns stale receipt after local completion in different authority',async()=>{
   const gate=deferred();let current=true
   const run=bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js','respondToTrainingAsCoach'),'respondToTrainingAsCoach',{
-    user:{id:'coach',activeTeamId:'team'},captureAttendanceScope:()=>()=>current,attendanceOutbox:{enqueue:()=>gate.promise},submitOwnTrainingCoachAttendance:async()=>{},load:async()=>{},reloadHome:async()=>{},setNotice:()=>{}
+    attendanceScope:'coach-test-scope',stale:false,user:{id:'coach',activeTeamId:'team'},captureAttendanceScope:()=>()=>current,attendanceOutbox:{enqueue:()=>gate.promise},submitOwnTrainingCoachAttendance:async()=>{},load:async()=>{},reloadHome:async()=>{},setNotice:()=>{}
   })
-  const result=run({coachUserId:'coach',teamId:'team',attendancePreparation:{},occurrenceStartsAt:'2099-01-01T12:00:00Z'},'available');current=false;gate.resolve({});assert.deepEqual(await result,{stale:true})
+  const result=run({id:'attendance',coachUserId:'coach',teamId:'team',attendancePreparation:{},occurrenceStartsAt:'2099-01-01T12:00:00Z'},'available');current=false;gate.resolve({});assert.deepEqual(await result,{stale:true})
+})
+
+test('Coach foreground confirmation aborts a stalled RPC and queues the original command', async () => {
+  const requests = []
+  const execute = bind(extracted('../apps/mobile-core/src/attendanceCommandData.js', 'executeAttendanceCommand'), 'executeAttendanceCommand', {
+    supabase: { rpc: (_name, parameters) => {
+      const request = { parameters, signal: null, abortSignal(signal) { this.signal = signal; return new Promise(() => {}) } }
+      requests.push(request)
+      return request
+    } },
+    withMobileAsyncTimeout: (operation, options) => {
+      assert.deepEqual(options, { abort: true, timeoutMs: 4000 })
+      return withMobileAsyncTimeout(operation, { ...options, timeoutMs: 5 })
+    },
+  })
+  let commands = []
+  const outbox = createAttendanceOutbox({
+    scope: 'coach-test-scope', read: async () => commands, update: async change => (commands = change(commands)),
+    execute, isCurrent: () => true, canSend: () => requests.length === 0, makeId: () => 'synthetic-uuid',
+  })
+  const preparation = { route: 'coach_player_match', target: { eventId: 'fixture', playerId: 'player' }, baseline: { revision: '0', status: 'pending', respondedAt: null } }
+  const queued = await outbox.enqueue(preparation, 'available', 'Fixture', { preferOnline: true })
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(requests[0].parameters.command_id_value, queued.id)
+  assert.deepEqual(requests[0].parameters.expected_value, queued.preparation.baseline)
+  assert.equal(commands[0].status, 'pending')
 })
 
 function attendanceHookFixture(execute = async () => { throw new Error('Unexpected network execution') }) {

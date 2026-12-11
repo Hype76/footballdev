@@ -14,14 +14,112 @@ function deferred() { let resolve, reject; const promise = new Promise((a,b) => 
 const flush = async () => { for (let i=0; i<20; i++) await Promise.resolve() }
 function harness(options={}) {
   let commands = clone(options.commands || []), current=true, online=options.online ?? false, id=0
-  const reactions=[], changes=[], calls=[]
+  const reactions=[], changes=[], calls=[], receipts=[]
   const engine=core.createAttendanceOutbox({ scope: options.scope || 'synthetic-user:synthetic-parent',
     read: async () => clone(commands), update: async change => { if (options.storageGate) await options.storageGate.promise; if (options.storageError) throw options.storageError; commands=clone(change(commands)); return clone(commands) },
     makeId: () => `synthetic-command-${++id}`, now: options.now || (() => 100), canSend: () => online, isCurrent: () => current,
     execute: async command => { calls.push(clone(command)); return options.execute ? options.execute(command) : clone(saved) },
-    notify: options.notify, onReaction: command => reactions.push({ command, at: performance.now() }), onChange: value => changes.push(clone(value)) })
-  return { engine, reactions, changes, calls, read: () => commands, offline: () => { online=false }, connect: () => { online=true }, invalidate: () => { current=false } }
+    notify: options.notify, onReaction: command => reactions.push({ command, at: performance.now() }), onChange: value => changes.push(clone(value)),
+    onReceipt: command => receipts.push(clone(command)) })
+  return { engine, reactions, changes, calls, receipts, read: () => commands, offline: () => { online=false }, connect: () => { online=true }, invalidate: () => { current=false } }
 }
+
+const coachPrep = { ...prep, route: 'coach_player_match', target: { eventId: prep.target.eventId, playerId: prep.target.playerId, clubId: prep.target.clubId, teamId: prep.target.teamId } }
+const preferOnline = { preferOnline: true }
+
+test('a current Coach online answer closes on its server receipt without writing the encrypted archive', async () => {
+  const network = deferred(), f = harness({ online: true, execute: () => network.promise, storageError: new Error('Unexpected archive write') })
+  const acceptance = f.engine.enqueue(coachPrep, 'available', 'Synthetic fixture', preferOnline)
+  await flush()
+  assert.equal(f.reactions[0].command.status, 'sending')
+  assert.equal(f.calls.length, 1)
+  assert.deepEqual(f.receipts, [])
+  network.resolve(saved)
+  const confirmed = await acceptance
+  assert.equal(confirmed.status, 'saved')
+  assert.deepEqual(confirmed.receipt, saved)
+  assert.deepEqual(f.receipts, [confirmed])
+  assert.deepEqual(f.read(), [])
+})
+
+test('an ambiguous Coach reply retry preserves the command ID, target and original baseline', async () => {
+  const retry = deferred()
+  let attempts = 0
+  const f = harness({ online: true, execute: () => {
+    if (++attempts === 1) throw new Error('Response was lost')
+    return retry.promise
+  } })
+  const queued = await f.engine.enqueue(coachPrep, 'available', 'Synthetic fixture', preferOnline)
+  await flush()
+  assert.equal(queued.status, 'pending')
+  assert.equal(f.reactions[1].command.status, 'persisting')
+  assert.equal(f.read()[0].id, queued.id)
+  assert.equal(f.calls.length, 2)
+  assert.equal(f.calls[1].id, f.calls[0].id)
+  assert.equal(f.calls[1].response, f.calls[0].response)
+  assert.deepEqual(f.calls[1].preparation, f.calls[0].preparation)
+  retry.resolve({ ...saved, duplicate: true })
+  await f.engine.sync()
+  assert.equal(f.read()[0].status, 'saved')
+})
+
+test('a queued Coach answer keeps priority when the device reconnects', async () => {
+  const f = harness()
+  const queued = await f.engine.enqueue(coachPrep, 'available', 'Synthetic fixture', preferOnline)
+  assert.equal(queued.status, 'pending')
+  assert.equal(f.calls.length, 0)
+  f.connect()
+  await assert.rejects(f.engine.enqueue(coachPrep, 'unavailable', 'Synthetic fixture', preferOnline), /already pending/)
+  assert.equal(f.calls.length, 0)
+})
+
+test('a new Training request retains the previous unsettled command without showing its answer', async () => {
+  const original = { ...coachPrep, route: 'coach_player_training', target: { ...coachPrep.target, occurrenceDate: '2026-12-11', requestId: 'original' } }
+  const replacement = { ...original, target: { ...original.target, requestId: 'replacement' } }
+  const scope = 'coach-test-scope'
+  const f = harness({ scope })
+  await f.engine.enqueue(original, 'available')
+  const shown = core.projectAttendanceChoice({ attendancePreparation: replacement }, f.read(), scope, replacement)
+  assert.equal(shown.attendancePending, true)
+  assert.equal(shown.status, 'pending')
+  f.connect()
+  await assert.rejects(f.engine.enqueue(replacement, 'unavailable', 'Training', preferOnline), /already pending/)
+  assert.equal(f.calls.length, 0)
+})
+
+test('an online Coach conflict and a permission rejection are never confirmed or queued', async () => {
+  const conflict = { outcome: 'conflict', current: { ...saved.current, status: 'unavailable' } }
+  const f = harness({ online: true, execute: async () => conflict })
+  const result = await f.engine.enqueue(coachPrep, 'available', 'Synthetic fixture', preferOnline)
+  assert.equal(result.status, 'conflict')
+  assert.deepEqual(f.receipts, [result])
+  assert.deepEqual(f.read(), [])
+  const denied = harness({ online: true, execute: async () => { throw Object.assign(new Error('Access changed'), { code: '42501' }) } })
+  await assert.rejects(denied.engine.enqueue(coachPrep, 'available', 'Synthetic fixture', preferOnline), /Access changed/)
+  assert.deepEqual(denied.read(), [])
+  assert.deepEqual(denied.receipts, [])
+})
+
+test('a second Coach screen cannot send the same response while the first still owns the target', async () => {
+  const network = deferred(), scope = 'coach-test-scope'
+  const response = core.withCoachAttendanceResponse(scope, coachPrep, () => network.promise)
+  const raw = { route: coachPrep.route, target: { eventId: prep.target.eventId, playerId: prep.target.playerId } }
+  await assert.rejects(core.withCoachAttendanceResponse(scope, raw, () => assert.fail('Second write')), /still being saved/)
+  await core.withCoachAttendanceResponse(scope, { ...raw, target: { ...raw.target, playerId: 'another-player' } }, async () => {})
+  network.resolve()
+  await response
+  await core.withCoachAttendanceResponse(scope, raw, async () => {})
+})
+
+test('Coach self attendance uses the same lock before and after server preparation', async () => {
+  const network = deferred(), scope = 'coach-test-scope'
+  const raw = { route: 'coach_self_training', target: { attendanceId: 'attendance' } }
+  const canonical = { ...raw, target: { ...raw.target, eventId: 'event', requestId: 'request', occurrenceDate: '2026-12-11' } }
+  const response = core.withCoachAttendanceResponse(scope, canonical, () => network.promise)
+  await assert.rejects(core.withCoachAttendanceResponse(scope, raw, () => assert.fail('Second write')), /still being saved/)
+  network.resolve()
+  await response
+})
 
 test('visible pending callback <=1 second precedes blocked encrypted write and any network call', async () => {
   const gate=deferred(), f=harness({ storageGate: gate, online:true }), start=performance.now()
@@ -38,6 +136,30 @@ test('visible pending callback <=1 second precedes blocked encrypted write and a
   assert.equal(closed,true)
   await f.engine.sync()
   assert.equal(f.read()[0].status,'saved')
+})
+
+test('Coach rows available before enrichment retain queued and server-confirmed responses for their exact target', () => {
+  const choice = { route: 'coach_player_match', target: { eventId: 'synthetic-event', playerId: 'synthetic-player' } }
+  const baseline = { revision: '0', status: 'pending', respondedAt: null }
+  const scope = 'coach-test-scope'
+  const target = { ...choice.target, clubId: 'synthetic-club', teamId: 'synthetic-team' }
+  const command = core.createAttendanceCommand({ id: 'command', scope, preparation: { ...choice, target, baseline }, response: 'available' })
+  const earlyRow = { status: 'pending', respondedAt: '' }
+  assert.equal(core.projectAttendanceChoice(earlyRow, [command], scope, choice).attendancePending, true)
+  assert.equal(core.projectAttendanceChoice(earlyRow, [command], 'another-scope', choice), earlyRow)
+  assert.equal(core.hasUnsettledAttendanceChoice([command], scope, choice), true)
+  assert.equal(core.hasUnsettledAttendanceChoice([command], scope, { ...choice, target: { ...choice.target, playerId: 'another-player' } }), false)
+  const confirmed = { ...command, status: 'saved', receipt: saved }
+  assert.equal(core.hasUnsettledAttendanceChoice([confirmed], scope, choice), false)
+  const shown = core.projectAttendanceChoice(earlyRow, [confirmed], scope, choice)
+  assert.equal(shown.status, 'available')
+  assert.equal(shown.attendancePreparation, undefined, 'A display-only receipt cannot authorise a new offline response')
+  const later = { status: 'unavailable', respondedAt: '2026-10-06T00:00:00Z' }
+  assert.equal(core.projectAttendanceChoice(later, [confirmed], scope, choice), later)
+  const review = { ...command, status: 'conflict', receipt: { current: { ...saved.current, status: 'unavailable' } } }
+  const conflicted = core.projectAttendanceChoice(earlyRow, [review], scope, choice)
+  assert.equal(conflicted.status, 'unavailable')
+  assert.equal(conflicted.attendancePendingStatus, 'conflict')
 })
 
 test('safe closure does not wait for delayed network and remains visibly pending', async () => {

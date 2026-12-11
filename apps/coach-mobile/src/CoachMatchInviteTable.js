@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAttendanceUiGuard } from '../../mobile-core/src/useAttendanceOutbox'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { getCoachInviteDeliveryProgress, getCoachInviteStatusLabel, isCoachInviteParticipationRemoved } from '../../mobile-core/src/coachPhase31ECore'
+import { getCoachInviteDeliveryProgress, getCoachInvitePendingLabel, getCoachInviteStatusLabel, isCoachInviteParticipationRemoved } from '../../mobile-core/src/coachPhase31ECore'
 import { contrastSafeColor, themeForeground } from '../../mobile-core/src/themeContrast'
 import { formatUkDateTime } from '../../../src/lib/date-format.js'
 import { useMobileActivity } from '../../mobile-core/src/MobileActivityContext'
@@ -80,11 +80,12 @@ export function CoachMatchInviteTable({ coachAttendance = [], currentCoachId = '
       </View>
       {visible.map(invite => {
         const item = response(invite), progress = getCoachInviteDeliveryProgress(invite), selected = selectedPlayerIds.includes(invite.playerId)
+        const pendingLabel = getCoachInvitePendingLabel(invite)
         return <View key={invite.id} style={[styles.row, selected && styles.selected]}>
-          <Pressable accessibilityRole="checkbox" accessibilityLabel={`${invite.playerName}, ${item.label}, ${progressLabels(invite)}`} accessibilityState={{ checked: selected, disabled: selectionDisabled }} disabled={selectionDisabled} onPress={() => onToggleSelection(invite.playerId)} style={styles.selectRow}>
+          <Pressable accessibilityRole="checkbox" accessibilityLabel={`${invite.playerName}, ${pendingLabel ? `${pendingLabel} ${item.label}` : item.label}, ${progressLabels(invite)}`} accessibilityState={{ checked: selected, disabled: selectionDisabled }} disabled={selectionDisabled} onPress={() => onToggleSelection(invite.playerId)} style={styles.selectRow}>
             <View style={[styles.number, largeText && styles.numberLargeText]}>{selected ? <MaterialIcons name="check-box" size={18} color={palette.accentText} /> : <Text style={styles.numberText}>{playerById.get(invite.playerId)?.shirtNumber || ''}</Text>}</View>
             <View style={styles.player}><Text numberOfLines={1} style={styles.playerName}>{invite.playerName}</Text>{invite.transportNeedsLift || invite.transportCanOfferLift ? <MaterialIcons name="directions-car" size={15} color={invite.transportNeedsLift ? palette.danger : palette.accentText} accessibilityLabel={invite.transportNeedsLift ? 'Needs a lift' : 'Offering a lift'} /> : null}</View>
-            <View style={[styles.response, largeText && styles.responseLargeText]}><MaterialIcons name={item.icon} size={18} color={item.color} accessible={false} /><Text numberOfLines={1} style={[styles.responseText, { color: item.color }]}>{item.label}</Text></View>
+            <View style={[styles.response, largeText && styles.responseLargeText]}><MaterialIcons name={pendingLabel ? 'schedule' : item.icon} size={18} color={pendingLabel ? palette.textSecondary : item.color} accessible={false} /><Text accessibilityLiveRegion="polite" numberOfLines={1} style={[styles.responseText, { color: pendingLabel ? palette.textSecondary : item.color }]}>{pendingLabel || item.label}</Text></View>
             <View accessibilityLabel={progressLabels(invite)} style={[styles.message, largeText && styles.messageLargeText]}>{[progress.sent, progress.seen].map((active, index) => <MaterialIcons key={index} name={active ? 'check' : 'radio-button-unchecked'} size={17} color={active ? palette.success : palette.textMuted} accessible={false} />)}</View>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={`${invite.playerName} invitation details`} onPress={() => setDetailsId(invite.id)} style={styles.info}><MaterialIcons name="info-outline" size={19} color={palette.textSecondary} /></Pressable>
@@ -107,6 +108,7 @@ export function CoachMatchInviteTable({ coachAttendance = [], currentCoachId = '
           {historyError ? <Pressable accessibilityRole="button" onPress={() => setHistoryRetry(value => value + 1)} style={styles.close}><Text style={styles.allText}>Retry invite history</Text></Pressable> : null}
         </View> : null}
         {details ? <><Text style={styles.detailText}>Response: {response(details).label}</Text>{details.lastError ? <Text style={styles.detailText}>Delivery issue: {details.lastError}</Text> : null}{details.note ? <Text style={styles.detailText}>Note: {details.note}</Text> : null}{details.transportNeedsLift ? <Text style={styles.detailText}>Needs a lift</Text> : details.transportCanOfferLift ? <Text style={styles.detailText}>Offering a lift</Text> : null}</> : null}
+        {details?.attendancePending ? <Text accessibilityLiveRegion="polite" style={styles.detailText}>{details.attendancePendingError || `${getCoachInvitePendingLabel(details)}. Waiting for confirmation.`}</Text> : null}
         {detailsId === 'legend' ? <><Text style={styles.detailText}>Sent: The message was sent.</Text><Text style={styles.detailText}>Seen: A parent or player has replied.</Text><Text style={styles.detailText}>An empty circle means we do not have confirmation.</Text></> : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Close invitation details" onPress={() => setDetailsId(null)} style={styles.close}><Text style={styles.allText}>Close</Text></Pressable>
       </ScrollView></View></View>
@@ -117,6 +119,7 @@ export function CoachMatchInviteTable({ coachAttendance = [], currentCoachId = '
 function TrainingCoachAttendanceTable({ attendance, currentCoachId, onRespond, palette, styles }) {
   const [detailsId, setDetailsId] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [error, setError] = useState('')
   const activity = useMobileActivity(saving, 'Saving Training attendance')
   const details = attendance.find((row) => row.id === detailsId)
@@ -127,10 +130,11 @@ function TrainingCoachAttendanceTable({ attendance, currentCoachId, onRespond, p
       : { color: contrastSafeColor('#38a3ff', [palette.surface, palette.surfaceRaised], themeForeground(palette.background) === '#000000' ? 'light' : 'dark', 4.5), icon: 'schedule', label: 'Awaiting' }
   const responseViewScope = JSON.stringify([currentCoachId, details?.id, details?.teamId, details?.occurrenceDate])
   const captureResponseView = useAttendanceUiGuard(responseViewScope)
-  useEffect(() => { setSaving(false); setError('') }, [responseViewScope])
+  useEffect(() => { savingRef.current = false; setSaving(false); setError('') }, [responseViewScope])
   const respond = async status => {
-    if (!details || saving || !onRespond || details.attendancePending) return
+    if (!details || savingRef.current || !onRespond || details.attendancePending || details.status === status) return
     const current = captureResponseView()
+    savingRef.current = true
     setSaving(true)
     setError('')
     try {
@@ -139,7 +143,7 @@ function TrainingCoachAttendanceTable({ attendance, currentCoachId, onRespond, p
     } catch (responseError) {
       if (current()) setError(responseError?.message || 'Your Training attendance could not be saved.')
     } finally {
-      if (current()) setSaving(false)
+      if (current()) { savingRef.current = false; setSaving(false) }
     }
   }
   return <View style={styles.section}>
@@ -153,14 +157,14 @@ function TrainingCoachAttendanceTable({ attendance, currentCoachId, onRespond, p
         <View style={styles.info} />
       </View>
       {attendance.map(row => {
-        const item = row.attendancePending ? { ...response(row), label: 'Pending' } : response(row)
+        const item = row.attendancePending ? { color: palette.textSecondary, icon: 'schedule', label: getCoachInvitePendingLabel(row) } : response(row)
         const sent = Boolean(row.notificationSentAt || row.notificationStatus === 'sent')
         const seen = Boolean(row.respondedAt || row.status !== 'pending')
         return <View key={row.id} style={styles.row}>
           <View style={styles.selectRow} accessibilityLabel={`${row.coachName}, ${item.label}, Sent ${sent ? 'yes' : 'no'}, seen ${seen ? 'yes' : 'no'}`}>
             <View style={styles.number}><Text style={styles.numberText}>-</Text></View>
             <View style={styles.player}><Text numberOfLines={1} style={styles.playerName}>{row.coachName}</Text></View>
-            <View style={styles.response}><MaterialIcons name={item.icon} size={18} color={item.color} /><Text style={[styles.responseText, { color: item.color }]}>{item.label}</Text></View>
+            <View style={styles.response}><MaterialIcons name={item.icon} size={18} color={item.color} /><Text accessibilityLiveRegion="polite" style={[styles.responseText, { color: item.color }]}>{item.label}</Text></View>
             <View style={styles.message}>{[sent, seen].map((active, index) => <MaterialIcons key={index} name={active ? 'check' : 'radio-button-unchecked'} size={17} color={active ? palette.success : palette.textMuted} />)}</View>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={`${row.coachName} attendance details`} onPress={() => { setError(''); setDetailsId(row.id) }} style={styles.info}><MaterialIcons name="info-outline" size={19} color={palette.textSecondary} /></Pressable>
@@ -172,11 +176,12 @@ function TrainingCoachAttendanceTable({ attendance, currentCoachId, onRespond, p
       <View style={styles.modalBackdrop}><View accessibilityViewIsModal style={styles.modalCard}>
         <Text accessibilityRole="header" style={styles.detailTitle}>{details?.coachName || 'Coach attendance'}</Text>
         <Text style={styles.detailText}>Response: {details ? response(details).label : ''}</Text>
+        {saving || details?.attendancePending ? <Text accessibilityLiveRegion="polite" style={styles.detailText}>{saving ? 'Saving your response...' : details.attendancePendingError || `${getCoachInvitePendingLabel(details)}. Waiting for confirmation.`}</Text> : null}
         {details?.coachUserId === currentCoachId ? <>
           <Text style={styles.detailText}>Confirm your own attendance for this Training session.</Text>
           <View style={styles.choiceRow}>
-            <Pressable accessibilityRole="button" disabled={saving} onPress={() => void respond('available')} style={styles.choice}><Text style={styles.allText}>Attending</Text></Pressable>
-            <Pressable accessibilityRole="button" disabled={saving} onPress={() => void respond('unavailable')} style={styles.choice}><Text style={styles.allText}>Not attending</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={saving || details.attendancePending || details.status === 'available'} onPress={() => void respond('available')} style={styles.choice}><Text style={styles.allText}>Attending</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={saving || details.attendancePending || details.status === 'unavailable'} onPress={() => void respond('unavailable')} style={styles.choice}><Text style={styles.allText}>Not attending</Text></Pressable>
           </View>
         </> : <Text style={styles.detailText}>Only this Coach can change their response.</Text>}
         {details?.notificationError ? <Text style={styles.detailText}>Notification: {details.notificationError}</Text> : null}
