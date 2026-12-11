@@ -565,3 +565,62 @@ test('queued conclusion survives relaunch after earlier actions and closes local
   assert.equal(journal.baseMatch.homeScore, 2)
   assert.equal(journal.baseMatch.concludedAt, iso(3))
 })
+
+test('consecutive online goals use their confirmed revisions ahead of blocked archive writes', async () => {
+  const journal = initial()
+  const box = createMatchDayOutbox({ key: 'goals-online-fast', readCommitted: async () => journal,
+    update: async () => assert.fail('The score must not wait for an archive write') })
+  const send = async (command, base) => {
+    assert.equal(command.expectedUpdatedAt, base.updatedAt)
+    return { ...base, updatedAt: iso(base.awayScore + 1), awayScore: base.awayScore + 1,
+      events: [...base.events, { id: 'event-' + command.id, requestId: command.id }] }
+  }
+  const goal = { id: 'first', kind: 'event', payload: { eventType: 'goal', teamSide: 'club' }, capturedAt: iso(4) }
+  const first = await box.captureOnline(goal, match, send)
+  assert.equal(first.queued, false)
+  assert.equal(first.match.awayScore, 1)
+  const second = await box.captureOnline({ ...goal, id: 'second' }, first.match, send)
+  assert.equal(second.match.awayScore, 2)
+  assert.deepEqual(second.match.events.map(event => event.requestId), ['first', 'second'])
+})
+
+test('a lost goal response is retried unchanged and a later clock action stays behind it', async () => {
+  let journal = initial()
+  const calls = []
+  const goal = { id: 'goal', kind: 'event', payload: { eventType: 'goal', teamSide: 'club' }, capturedAt: iso(3) }
+  const confirmed = { ...match, awayScore: 1, updatedAt: iso(3), events: [{ id: 'one-goal', requestId: goal.id }] }
+  const box = createMatchDayOutbox({ key: 'goals-ambiguous', read: async () => journal,
+    update: async change => (journal = change(journal)), send: async (command, base) => {
+      calls.push(command)
+      return command.id === goal.id ? confirmed : { ...base, status: 'half_time', updatedAt: iso(5) }
+    } })
+  const result = await box.captureOnline(goal, match, async command => { calls.push(command); throw new Error('Response lost') })
+  assert.equal(result.match.awayScore, 1)
+  assert.equal(result.queued, true)
+  const timer = { id: 'ht', kind: 'timer', payload: { action: 'half_time' }, capturedAt: iso(4) }
+  assert.equal(await box.captureOnline(timer, match, async () => assert.fail('Must respect prior goal')), null)
+  await box.enqueue(timer, match)
+  await box.sync()
+  assert.deepEqual(calls[0], calls[1])
+  assert.equal(calls[2].previousCommandId, goal.id)
+  assert.equal(journal.baseMatch.awayScore, 1)
+  assert.deepEqual(journal.baseMatch.events, confirmed.events)
+  assert.equal(journal.baseMatch.status, 'half_time')
+  assert.deepEqual(journal.pending, [])
+})
+
+test('an offline action can follow a confirmed goal before its archive refresh finishes', async () => {
+  let journal = initial()
+  const box = createMatchDayOutbox({ key: 'goal-to-offline', read: async () => journal,
+    update: async change => (journal = change(journal)) })
+  const goal = { id: 'goal', kind: 'event', payload: { eventType: 'goal', teamSide: 'club' }, capturedAt: iso(3) }
+  const confirmed = { ...match, awayScore: 1, updatedAt: iso(3), events: [{ id: 'goal-event', requestId: goal.id }] }
+  await box.captureOnline(goal, match, async () => confirmed)
+  assert.equal(journal.baseMatch.awayScore, 0, 'The archive has not yet cached the receipt')
+  const pause = { id: 'pause-offline', kind: 'timer', payload: { action: 'pause' }, capturedAt: iso(4) }
+  await box.enqueue(pause, confirmed, iso(3))
+  assert.equal(journal.verifiedAt, iso(3))
+  assert.equal(journal.pending[0].expectedUpdatedAt, confirmed.updatedAt)
+  assert.equal(projectMatchDayOutbox(journal).awayScore, 1)
+  assert.equal(projectMatchDayOutbox(journal).timerStatus, 'paused')
+})

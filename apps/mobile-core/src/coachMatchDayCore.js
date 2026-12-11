@@ -240,13 +240,16 @@ export function getCoachMatchDayActions({ context, match, reconciling = false, s
   })
 }
 
-export function getCoachMatchDayFinishControl({ context, match, fixtureStale, pendingCount, reconciling } = {}) {
+export function getCoachMatchDayFinishControl({ context, match, fixtureStale, pendingCount, savedActionsNeedReview, reconciling, syncing } = {}) {
   const actions = getCoachMatchDayActions({ context, match })
   if (!actions.canMutate) return null
   const shootout = match.currentMatchPhase === 'penalties'
   const finish = getMatchDayFinishAction(match, actions.timerActions)
   if (!finish) return null
-  if (pendingCount > 0) return { label: 'Review saved actions', recovery: 'saved-actions' }
+  if (pendingCount > 0) {
+    const label = savedActionsNeedReview ? 'Review saved actions' : syncing ? 'Syncing saved actions' : 'View saved actions'
+    return { label, recovery: 'saved-actions' }
+  }
   if (fixtureStale || reconciling) return { label: 'Refresh to finish', recovery: 'refresh' }
   if (shootout && finish.disabled) return { label: 'End match', action: 'end_shootout_without_result' }
   if (finish.disabled) return null

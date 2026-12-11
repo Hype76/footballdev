@@ -34,3 +34,15 @@ test('missing, invalid and other-fixture snapshots do not hide authoritative sta
   assert.equal(selectCoachMatchDayDisplayMatch(null, before), before)
   assert.equal(selectCoachMatchDayDisplayMatch(null, null), null)
 })
+
+test('a goal whose reply was lost is counted once when the live fixture already includes its request', () => {
+  const confirmedEvent = { id: 'server-goal', requestId: 'first-goal', eventType: 'goal' }
+  const server = { ...concluded, concludedAt: '', status: 'live', homeScore: 4, events: [confirmedEvent] }
+  const first = { id: 'first-goal', matchId: server.id, kind: 'event', payload: { eventType: 'goal', teamSide: 'club' } }
+  const next = { ...first, id: 'next-goal', previousCommandId: first.id }
+  const projected = { ...before, homeScore: 3 }
+  const display = selectCoachMatchDayDisplayMatch(server, projected, 2, first, [first, next])
+  assert.equal(display.homeScore, 5)
+  assert.deepEqual(display.events.map(event => event.id), ['server-goal', 'next-goal'])
+  assert.equal(selectCoachMatchDayDisplayMatch(concluded, projected, 2, first, [first, next]), projected)
+})

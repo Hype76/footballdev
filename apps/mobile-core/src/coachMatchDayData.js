@@ -497,6 +497,9 @@ export async function syncCoachMatchDayCommand(user, command, baseMatch, { signa
   const { data: result, error } = await (signal ? request.abortSignal(signal) : request)
   if (error) throw error
   if (result?.id !== command.matchId || !result?.updated_at) throw new Error('The Match Day result could not be confirmed.')
+  if (signal && command.kind === 'event' && (result.savedEvent?.request_id ?? result.savedEvent?.requestId) !== command.id) {
+    throw new Error('The saved Match Day event could not be confirmed.')
+  }
   invalidateMobileResource(user, 'coach:match-list')
   const config = getMobileRuntimeConfig('coach')
   if (config.apiBaseUrl) {
