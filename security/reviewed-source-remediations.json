@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "c9748bf756f8b18eb5caa3f2e1fbe0d0b74e07927e3f7afab9109e4788b68db8",
-    "scripts/security-verify-reviewed-backports.mjs": "ad0bd769acd782494ca4aa8697a1d9f365135c6cbfd6b86e92731757782352ea",
+    "scripts/security-verify-reviewed-backports.mjs": "3269c018754089becb09d2d246f842c6fc6f43046a51b282ae73fabd72f20688",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2661,7 +2661,7 @@
       "netlify/functions/lib/_match-day-notification-copy.js": "e96440975e21c614fb9bd64db587e2933328354400cb6c1c8689831675b47950",
       "supabase/migrations/20261119155655_matchday_active_scoring_roster.sql": "9ff5c48654846d5eb51dcd945cd2d7de671015b3796443180c5769172348aee0",
       "supabase/migrations/20261119162428_coach_offline_conclude.sql": "b06ac382018085afad09ae8c707e89f6ffe59ce609a95a5dfbffdac0a551dca5",
-      "tests/mobile-gameday-polls-directions-93.test.mjs": "0b3014ca74278078bd9545d223359caea45ca5df5e05b7e9381758e029d933db",
+      "tests/mobile-gameday-polls-directions-93.test.mjs": "63ae333847cd41de860c53aca9b73d1f05776d8e8cd0d868e970adad2edcb7bb",
       "apps/parent-mobile/src/AdultPlayerEntry.js": "bb5fcc3c577a1e088b8042e3c4a84149b8a48bb8253ec57488ca91ade871d267",
       "apps/parent-mobile/src/AdultPlayerScreen.js": "f02a9b21e5fbecc817d75fea394b8deb2e86eb00c7fb3e21d18c2166b8a0642c",
       "apps/parent-mobile/src/UnlinkedParentScreen.js": "3c4ff81498479273cf7a1da5db3262188d661a6522c17809f910544059a9b054",
@@ -4333,7 +4333,7 @@
     "coachInviteSave20261211": "Coach confirms prepared online responses with an authoritative receipt and retains the original encrypted outbox and command IDs for offline or uncertain responses. Regular Match Day tab visits open the fixture list; explicit links still open fixtures.",
     "coachMatchDayKickoff20261211": "Coach confirms online kickoff using its existing authoritative command, preserves the encrypted queue for uncertain and offline actions, refreshes the open score across app switches, and applies exact volunteer assignment receipts."
   },
-  "releasePreparationSha256": "11e4fbe87b9451baad80be3884b0a87ef03d4ba247d9ef291e1e95d2f742e96f",
+  "releasePreparationSha256": "eb1832d8716563c679703a2302f83e1d3da7334959999ac2119f7d85767771b3",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
