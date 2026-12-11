@@ -8,6 +8,7 @@ import { formatUkDate } from '../../../src/lib/date-format.js'
 import { invalidateMobileResource, peekMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
 import { canDeleteCoachFixture, canEditCoachFixture } from '../../mobile-core/src/coachFixtureEditCore'
 import { ClubKitDisplay } from '../../mobile-core/src/ClubKitDisplay'
+import { getDateInTimeZone } from '../../mobile-core/src/parentCalendarCore.js'
 import { getGoalScorerSide, setGoalOwnGoal } from '../../../src/lib/matchday-goal-credit.js'
 import { createMatchDayGoalCorrectionDraft, getMatchDaySubstitutionPlayers } from '../../mobile-core/src/matchDayParticipantRoster.js'
 import { getMatchClockDescription } from '../../../src/lib/matchday-event-time.js'
@@ -61,6 +62,7 @@ import {
   deleteCoachMatchDayFixture,
   endCoachMatchDayWithoutShootoutResult,
   getCoachMatchDayDetail,
+  getCoachMatchDayRevision,
   getCoachMatchDayList,
   normalizeCoachMatchDay,
   recordCoachMatchDayShootoutKick,
@@ -367,7 +369,7 @@ function FixtureHero({ clubLogoUrl, match, now, styles }) {
   </View>
 }
 
-function VolunteerPanel({ actions, busy, match, onSelect, onDirectSelect, onRefresh, status, styles }) {
+function VolunteerPanel({ actions, busy, match, onSelect, onDirectSelect, onRefresh, saving, status, styles }) {
   const [openRole, setOpenRole] = useState('')
   const assignmentByRole = new Map((match.roleAssignments || []).map((item) => [item.role, item]))
   return <View style={styles.stack}>
@@ -385,7 +387,9 @@ function VolunteerPanel({ actions, busy, match, onSelect, onDirectSelect, onRefr
       const otherParents = getCoachOtherEligibleParents(match.eligibleParents, volunteers, assignment)
       return <View key={role} style={[styles.card, styles.volunteerRole]}>
         <Text style={styles.cardTitle}>{role.charAt(0).toUpperCase() + role.slice(1)}</Text>
-        <Text style={styles.body}>{getCoachVolunteerAssignmentLabel(assignment, requests)}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.body}>{saving?.role === role
+          ? saving.selected ? 'Assigning...' : 'Removing assignment...'
+          : getCoachVolunteerAssignmentLabel(assignment, requests)}</Text>
         {removalTarget ? <Button disabled={busy || !actions.canSelectVolunteers} label="Remove assignment" onPress={() => onSelect(removalTarget, role, false)} secondary styles={styles} /> : null}
         {volunteers.map((request) => <Button disabled={busy || !actions.canSelectVolunteers} key={`${role}-${request.id}`} iconKey="settings.account" volunteer label={`${assignment ? 'Change to' : 'Select'} ${getCoachVolunteerSelectionLabel(request)}`} onPress={() => onSelect(request, role, true)} secondary styles={styles} />)}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: openRole === role, disabled: busy || !actions.canSelectVolunteers }} disabled={busy || !actions.canSelectVolunteers} onPress={() => setOpenRole(openRole === role ? '' : role)} style={[styles.row, { minHeight: 44 }]}>
@@ -481,7 +485,7 @@ function SavedEventCorrection({ command, selectedPlayers, onCorrect, styles }) {
   </View>
 }
 
-function LivePanel({ actions, busy, canReviewConclude, eventForm, finishControl, match, onEventForm, onExit, onFinish, onPrepare, onResetStart, onResolveEnd, onReviewConclude, onScore, onShootout, onTimer, players, scoreDraft, setScoreDraft, styles }) {
+function LivePanel({ actions, busy, canReviewConclude, eventForm, finishControl, match, onEventForm, onExit, onFinish, onPrepare, onResetStart, onResolveEnd, onReviewConclude, onScore, onShootout, onTimer, players, scoreDraft, setScoreDraft, starting, styles }) {
   const [now, setNow] = useState(() => Date.now())
   const [actionSheet, setActionSheet] = useState(null)
   const [actionError, setActionError] = useState('')
@@ -605,7 +609,7 @@ function LivePanel({ actions, busy, canReviewConclude, eventForm, finishControl,
         <View style={styles.quickAction}><Button disabled={busy || !timerAction('hydration')} iconKey="match.hydration" label="Hydration" onPress={() => runTimer('hydration', 'Hydration')} secondary styles={styles} /></View>
         <View style={styles.quickAction}><Button disabled={busy || !halfTimeAction || halfTimeAction.disabled} iconKey="match.half-time" label="HT" onPress={() => runTimer(halfTimeAction.action, halfTimeAction.label)} secondary styles={styles} /></View>
         <View style={styles.quickAction}><Button danger disabled={busy || !finishControl} iconKey="match.full-time" label={finishControl?.label || 'FT'} onPress={finishMatch} styles={styles} /></View>
-        {timerAction('start') ? <View style={styles.quickAction}><Button disabled={busy} label="Start match" onPress={() => runTimer('start', 'Start match')} styles={styles} /></View> : null}
+        {timerAction('start') ? <View style={styles.quickAction}><Button disabled={busy} label={starting ? 'Starting...' : 'Start match'} onPress={() => runTimer('start', 'Start match')} styles={styles} /></View> : null}
         {timerAction('resume') ? <View style={styles.quickAction}><Button disabled={busy} label="Resume" onPress={() => runTimer('resume', 'Resume')} secondary styles={styles} /></View> : null}
       </View>
       {nextPhaseActions.map((item) => <Button key={item.action} disabled={busy || item.disabled} label={item.label} onPress={() => runTimer(item.action, item.label)} secondary styles={styles} />)}
@@ -882,6 +886,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const templateStore = useMemo(() => createCoachSquadTemplateStore(user), [user])
   const styles = useMemo(() => createStyles(palette), [palette])
   const [busy, setBusy] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [savingVolunteer, setSavingVolunteer] = useState(null)
   const [error, setError] = useState('')
   const [eventForm, setEventForm] = useState(createCoachMatchDayEventForm())
   const [filter, setFilter] = useState(matchDayTarget?.fromMatchDayTab ? 'upcoming' : matchDayTarget?.fixtureId ? 'all' : 'current')
@@ -920,7 +926,9 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const activity = useMobileActivity(busy || reconciling || loading || outbox.syncing)
   useMobileOffline(stale)
   const pendingCount = accessDenied ? 0 : outbox.journal?.pending?.length || 0
-  const match = accessDenied ? null : selectCoachMatchDayDisplayMatch(serverMatch, outbox.projected, pendingCount)
+  const pendingAction = outbox.journal?.pending?.[0]
+  const match = accessDenied ? null : selectCoachMatchDayDisplayMatch(serverMatch, outbox.projected, pendingCount, pendingAction)
+  const kickoffNeedsReview = pendingCount > 0 && match === serverMatch && pendingAction?.kind === 'timer' && pendingAction.payload?.action === 'start'
   const showFixtureList = !fixtureFormOpen && !match
   const listOffsetBeforeOpening = useRef(0)
   const [listReturn, setListReturn] = useState(null)
@@ -1128,6 +1136,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       setStale(true)
       setMatches(nextMatches); setLoading(false); setTabDataStatus(reuseList ? 'cached' : 'success')
       const activeSelectionId = selectedMatchId.current
+      const selectedBeforeDetail = matchRef.current
       let nextMatch = null
       if (activeSelectionId) {
         try {
@@ -1155,6 +1164,10 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
         }
       }
       if (nextMatch && selectedMatchId.current === nextMatch.id) {
+        // A background list load can finish after a confirmed action. Keep
+        // the receipt if this detail request started before that change.
+        if (matchRef.current !== selectedBeforeDetail && matchRef.current?.id === nextMatch.id
+          && Date.parse(nextMatch.updatedAt) <= Date.parse(matchRef.current.updatedAt)) nextMatch = matchRef.current
         matchRef.current = nextMatch
         setMatch(nextMatch)
         setFixtureStale(false)
@@ -1202,7 +1215,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       if (isCurrentScope()) setLoading(false)
     }
   }, [cache, clearDenied])
-  const refreshLiveFixture = useCallback(async () => {
+  const refreshLiveFixture = useCallback(async ({ checkRevision = false, quiet = false } = {}) => {
     const current = matchRef.current
     const currentUser = userRef.current
     const currentContext = contextRef.current
@@ -1210,7 +1223,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       || busyRef.current || openingDetail.current || currentUser.isOfflineProfile || appState.current !== 'active') return
     const target = targetRef.current
     if (target?.intent === 'edit-fixture' && target.fixtureId === current.id) return
-    if (playersStaleRef.current) { void load(); return }
+    if (playersStaleRef.current && !checkRevision && !quiet) { void load(); return }
 
     const authority = currentUser.getCoachAuthorityGeneration?.()
     const request = openRequest.current
@@ -1222,13 +1235,18 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
 
     loadInFlight.current = true
     try {
+      if (checkRevision) {
+        const revision = await withMobileAsyncTimeout(() => getCoachMatchDayRevision(currentUser, current.id), { timeoutMs: 6000 })
+        if (!isCurrent() || revision === current.updatedAt) return
+      }
       const detail = await withMobileAsyncTimeout(() => getCoachMatchDayDetail(currentUser, current.id))
       if (!isCurrent()) return
+      if (Date.parse(detail.updatedAt) < Date.parse(current.updatedAt)) return
       matchRef.current = detail
       setMatch(detail)
       setFixtureStale(false)
-      setStale(false)
-      setError('')
+      setStale(playersStaleRef.current)
+      if (!quiet) setError('')
       setScoreDraft({ away: String(detail.awayScore), home: String(detail.homeScore) })
       setMatches(list => list.map(item => item.id === detail.id ? {
         ...item, status: detail.status, homeScore: detail.homeScore, awayScore: detail.awayScore,
@@ -1239,6 +1257,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     } catch (failure) {
       if (!isCurrent()) return
       if (isMatchDayAccessDenied(failure)) clearDenied()
+      else if (quiet) return
       setFixtureStale(true)
       setStale(true)
       setError(errorMessage(failure, 'Fixture details could not be refreshed.'))
@@ -1317,23 +1336,31 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       const previousState = appState.current
       if (nextState === 'background' && previousState !== 'background') backgroundedAt.current = Date.now()
       appState.current = nextState
-      const returnedFromBackground = previousState === 'background' && nextState === 'active'
-      if (returnedFromBackground && Date.now() - backgroundedAt.current >= 2500 && !busyRef.current) void load()
+      const returnedFromBackground = ['background', 'inactive'].includes(previousState) && nextState === 'active'
+      if (returnedFromBackground && !busyRef.current) {
+        if (matchRef.current?.id && selectedMatchId.current === matchRef.current.id) {
+          void refreshLiveFixture({ checkRevision: true, quiet: true })
+        } else if (Date.now() - backgroundedAt.current >= 2500) void load()
+      }
     })
     return () => subscription.remove()
-  }, [load])
+  }, [load, refreshLiveFixture])
   useEffect(() => {
     const volunteersNeedRefresh = panel === 'volunteers' && fixtureStale && !user.isOfflineProfile && !accessDenied
       && openingDetail.current?.matchId !== match?.id
-    if ((!selectedMatchIsLive && !volunteersNeedRefresh) || reconciling) return undefined
+    const isFixtureToday = match?.hasPresentationState ? match.isToday === true : match?.matchDate === getDateInTimeZone()
+    const waitingForKickoff = !fixtureFormOpen && ['live', 'overview'].includes(panel) && match?.id && isFixtureToday
+      && ['scheduled', 'scorer_request'].includes(match.status)
+    if ((!selectedMatchIsLive && !volunteersNeedRefresh && !waitingForKickoff) || reconciling || user.isOfflineProfile || accessDenied) return undefined
     if (volunteersNeedRefresh) void load()
     const refreshId = setInterval(() => {
       if (busyRef.current || appState.current !== 'active') return
       if (volunteersNeedRefresh) void load()
-      else void refreshLiveFixture()
-    }, volunteersNeedRefresh ? 5000 : 15000)
+      else void refreshLiveFixture({ checkRevision: !fixtureStale, quiet: waitingForKickoff })
+    }, volunteersNeedRefresh || waitingForKickoff ? 5000 : 15000)
     return () => clearInterval(refreshId)
-  }, [accessDenied, fixtureStale, load, match?.id, panel, reconciling, refreshLiveFixture, selectedMatchIsLive, user.isOfflineProfile])
+  }, [accessDenied, fixtureFormOpen, fixtureStale, load, match?.hasPresentationState, match?.id, match?.isToday, match?.matchDate, match?.status,
+    panel, reconciling, refreshLiveFixture, selectedMatchIsLive, user.isOfflineProfile])
 
   const open = useCallback(async (summary) => {
     listOffsetBeforeOpening.current = onCaptureScrollPosition?.() || 0
@@ -1478,7 +1505,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     } finally { busyRef.current = false; setBusy(false) }
   }
   const volunteerStale = user.isOfflineProfile || fixtureStale || Boolean(match?.volunteerEligibilityError) || pendingCount > 0
-  const actions = getCoachMatchDayActions({ context, match, reconciling, stale: stale || pendingCount > 0, offlineReady, volunteerStale })
+  const actions = getCoachMatchDayActions({ context, match, reconciling, stale: stale || pendingCount > 0,
+    offlineReady: offlineReady && !kickoffNeedsReview, volunteerStale })
   let volunteerStatus = ''
   if (user.isOfflineProfile) volunteerStatus = 'Reconnect to check volunteer options.'
   else if (pendingCount > 0) volunteerStatus = 'Sync saved Match Day actions before changing volunteers.'
@@ -1541,20 +1569,90 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     finally { setBusy(false) }
   }
   const reportMatch = match
+  const captureFixtureScope = () => {
+    const fixtureId = match?.id
+    const request = openRequest.current
+    const authority = user.getCoachAuthorityGeneration?.()
+    return () => mounted.current && request === openRequest.current && selectedMatchId.current === fixtureId
+      && userRef.current.id === user.id && contextRef.current.id === context.id
+      && user.getCoachAuthorityGeneration?.() === authority
+  }
   const capture = async (kind, payload) => {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true); setError('')
     try {
-      const detail = await outbox.enqueue(kind, payload)
+      const detail = await outbox.enqueue(kind, payload, !fixtureStale && !user.isOfflineProfile ? serverMatch : undefined)
       setScoreDraft({ home: String(detail.homeScore), away: String(detail.awayScore) })
       return detail
     } catch (captureError) { setError(errorMessage(captureError, 'This action was not saved.')); throw captureError }
     finally { busyRef.current = false; setBusy(false) }
   }
-  const runTimer = action => OFFLINE_MATCH_TIMER_ACTIONS.has(action) && (action !== 'full_time' || offlineReady && !stale) && (action !== 'conclude' || offlineReady)
-    ? capture('timer', { action })
-    : replace(() => runCoachMatchDayTimerAction(user, match, action), detail => isCoachMatchDayTimerActionApplied(detail, action))
+  const kickoff = async () => {
+    if (busyRef.current || !actions.timerActions.some(item => item.action === 'start')) return
+    const current = captureFixtureScope()
+    setStarting(true)
+    try {
+      if (fixtureStale || user.isOfflineProfile || pendingCount) return await capture('timer', { action: 'start' })
+      busyRef.current = true
+      setBusy(true); setError(''); setNotice('')
+      const publish = detail => {
+        if (Date.parse(detail.updatedAt) < Date.parse(matchRef.current?.updatedAt)) return
+        matchRef.current = detail
+        setMatch(detail)
+        setFixtureStale(false)
+        setMatches(items => items.map(item => item.id === detail.id ? detail : item))
+        setScoreDraft({ home: String(detail.homeScore), away: String(detail.awayScore) })
+      }
+      try {
+        const receipt = await outbox.kickoffOnline(serverMatch)
+        if (!current()) return
+        if (!receipt.queued) publish(receipt.match)
+        return receipt.match
+      } catch (startError) {
+        if (!current()) return
+        if (isMatchDayAccessDenied(startError)) clearDenied()
+        if (startError?.code === '40001') {
+          try {
+            const latest = await withMobileAsyncTimeout(() => getCoachMatchDayDetail(user, match.id), { timeoutMs: 6000 })
+            if (!current()) return
+            publish(latest)
+            if (isLiveMatch(latest) || latest.status === 'full_time') return latest
+          } catch (failure) {
+            if (!current()) return
+            if (isMatchDayAccessDenied(failure)) clearDenied()
+          }
+        }
+        setError(errorMessage(startError, 'Kick-off could not be confirmed. Refresh the fixture before trying again.'))
+        throw startError
+      } finally {
+        if (current()) { busyRef.current = false; setBusy(false) }
+      }
+    } finally {
+      if (mounted.current) setStarting(false)
+    }
+  }
+  const runTimer = action => {
+    if (action === 'start') return kickoff()
+    if (OFFLINE_MATCH_TIMER_ACTIONS.has(action) && (action !== 'full_time' || offlineReady && !stale) && (action !== 'conclude' || offlineReady)) {
+      return capture('timer', { action })
+    }
+    return replace(() => runCoachMatchDayTimerAction(user, match, action), detail => isCoachMatchDayTimerActionApplied(detail, action))
+  }
+  const saveVolunteer = async (request, role, selected) => {
+    if (busyRef.current || !actions.canSelectVolunteers) return
+    const current = captureFixtureScope()
+    setSavingVolunteer({ role, selected })
+    try {
+      const detail = await replace(() => selectCoachMatchDayVolunteer(user, match, request, role, selected),
+        next => isCoachMatchDayVolunteerSelectionApplied(next, request, role, selected))
+      if (!current()) return
+      if (detail.volunteerSelectionWarning) setNotice(message => [message, detail.volunteerSelectionWarning].filter(Boolean).join(' '))
+      void refreshLiveFixture({ quiet: true })
+    } finally {
+      if (mounted.current) setSavingVolunteer(null)
+    }
+  }
   const endWithoutShootoutResult = () => {
     if (busyRef.current || reconciling || fixtureStale || pendingCount > 0) {
       const message = 'Sync saved actions and refresh Match Day before ending the shootout.'
@@ -1776,6 +1874,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       if (stale && !refreshing && !user.isOfflineProfile && openingDetail.current?.matchId !== match?.id) void load()
     }
     setPanel(nextPanel)
+    if (nextPanel === 'live') void refreshLiveFixture({ checkRevision: true, quiet: true })
   }
 
   const focusedLiveMode = Boolean(match && !fixtureFormOpen && panel === 'live')
@@ -1799,6 +1898,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
     {confirmedStale && !activity ? <View style={styles.warning}><Text style={styles.cardTitle}>{offlineReady ? 'Recording on this device' : 'Saved fixture'}</Text><Text style={styles.body}>{offlineReady ? 'Goals, cards, substitutions and clock actions save here while you are offline. Parents receive updates after your connection returns and the actions sync.' : 'Connect and open this fixture once to prepare offline recording.'}</Text></View> : null}
     {pendingCount > 0 && (!activity || panel === 'saved-actions') ? <View accessibilityLiveRegion="polite" style={styles.stack}>
       <Text style={styles.cardTitle}>{pendingCount} {pendingCount === 1 ? 'action' : 'actions'} saved on this device</Text>
+      {kickoffNeedsReview ? <Text style={styles.body}>The latest match is shown. Review the saved start before making more changes.</Text> : null}
       <Text style={styles.body}>The score and clock include your pending actions. Keep this account signed in until they sync.</Text>
       {match?.status === 'full_time' ? <Text style={styles.body}>Full time is saved on this device. Saved actions will sync when your connection returns.</Text> : null}
       {outbox.journal.error ? <><Text style={styles.body}>{outbox.journal.error}</Text>
@@ -1822,7 +1922,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       </View><FixtureHero clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} match={match} styles={styles} /><FixtureNavigation key={match.id} panel={panel} deleteDisabled={busy} onDelete={canDeleteCurrentFixture ? prepareFixtureDeletion : undefined} onChange={openFixturePanel} styles={styles} /></> : null}
       {reportMatch.status === 'full_time' && !reportMatch.concludedAt && panel === 'overview' ? <View style={styles.stack}><Text style={styles.cardTitle}>Ready for coach review</Text><Text style={styles.body}>Full time has been recorded. Review the result and conclude this match.</Text><Button disabled={busy || reconciling} label="Review and conclude" onPress={() => { setPanel('report'); onRequestScrollTop?.() }} styles={styles} /></View> : null}
       {canCorrectConcludedMatch && panel === 'overview' ? <Button compact disabled={busy} iconKey="action.edit" label="Edit match timeline" onPress={() => { setPanel('timeline'); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
-      {panel === 'overview' ? <View style={styles.stack}><View style={styles.card}><Text style={styles.cardTitle}>Fixture details</Text><CoachSavedFormationBoards key={`${user.id}:${context.id}:${match.id}`} context={context} match={match} onEdit={(boardId) => { formationReturnPanelRef.current = 'overview'; setFormationBoardId(boardId); setPanel('formation') }} palette={palette} user={user} /><FixtureDetailRow icon="calendar-month" styles={styles}>{formatFixtureDate(match.matchDate)}</FixtureDetailRow><FixtureDetailRow icon="schedule" styles={styles}>Kick-off: {match.kickoffTimeTbc ? 'TBC' : match.kickoffTime?.slice(0, 5) || 'TBC'}{!match.kickoffTimeTbc && match.arrivalTime ? ` (Arrival ${match.arrivalTime.slice(0, 5)})` : ''}</FixtureDetailRow><FixtureDetailRow icon="place" styles={styles}>{match.venueAddress || match.venueName || 'Venue TBC'}</FixtureDetailRow><ClubKitDisplay clubId={context.clubId || user.clubId} teamId={context.teamId || user.activeTeamId} shirtChoice={match.shirtChoice} textStyle={styles.body} />{match.notes ? <><Text style={styles.fieldLabel}>Match notes</Text><Text selectable style={styles.body}>{match.notes}</Text></> : null}<Text style={styles.meta}>Clock {match.clockMode}, {match.matchDurationMinutes} minutes | Rule {label(match.conclusionRule, 'normal time')}</Text></View>{actions.timerActions.some((item) => item.action === 'start') ? <View style={styles.card}><Text style={styles.cardTitle}>Ready for kick-off?</Text><Text style={styles.body}>Start the match clock and open the live controller.</Text><Button disabled={busy || reconciling} label="Start match" onPress={() => setPending({ kind: 'start-match', label: 'Start match', run: async () => { const detail = await runTimer('start'); setPanel('live'); return detail } })} styles={styles} /></View> : actions.startBlockedReason ? <View style={styles.warning}><Text style={styles.cardTitle}>Not available to start today</Text><Text style={styles.body}>This fixture is scheduled for {formatFixtureDate(match.matchDate)}. It can only be started on that date. If the match has moved, edit the fixture date first.</Text></View> : <Button label="Open Game Mode" onPress={() => setPanel('live')} styles={styles} />}</View> : null}
+      {panel === 'overview' ? <View style={styles.stack}><View style={styles.card}><Text style={styles.cardTitle}>Fixture details</Text><CoachSavedFormationBoards key={`${user.id}:${context.id}:${match.id}`} context={context} match={match} onEdit={(boardId) => { formationReturnPanelRef.current = 'overview'; setFormationBoardId(boardId); setPanel('formation') }} palette={palette} user={user} /><FixtureDetailRow icon="calendar-month" styles={styles}>{formatFixtureDate(match.matchDate)}</FixtureDetailRow><FixtureDetailRow icon="schedule" styles={styles}>Kick-off: {match.kickoffTimeTbc ? 'TBC' : match.kickoffTime?.slice(0, 5) || 'TBC'}{!match.kickoffTimeTbc && match.arrivalTime ? ` (Arrival ${match.arrivalTime.slice(0, 5)})` : ''}</FixtureDetailRow><FixtureDetailRow icon="place" styles={styles}>{match.venueAddress || match.venueName || 'Venue TBC'}</FixtureDetailRow><ClubKitDisplay clubId={context.clubId || user.clubId} teamId={context.teamId || user.activeTeamId} shirtChoice={match.shirtChoice} textStyle={styles.body} />{match.notes ? <><Text style={styles.fieldLabel}>Match notes</Text><Text selectable style={styles.body}>{match.notes}</Text></> : null}<Text style={styles.meta}>Clock {match.clockMode}, {match.matchDurationMinutes} minutes | Rule {label(match.conclusionRule, 'normal time')}</Text></View>{actions.timerActions.some((item) => item.action === 'start') ? <View style={styles.card}><Text style={styles.cardTitle}>Ready for kick-off?</Text><Text style={styles.body}>Start the match clock and open the live controller.</Text><Button disabled={busy || reconciling} label={starting ? 'Starting...' : 'Start match'} onPress={() => setPending({ kind: 'start-match', label: 'Start match', run: async () => { const detail = await runTimer('start'); setPanel('live'); return detail } })} styles={styles} /></View> : actions.startBlockedReason ? <View style={styles.warning}><Text style={styles.cardTitle}>Not available to start today</Text><Text style={styles.body}>This fixture is scheduled for {formatFixtureDate(match.matchDate)}. It can only be started on that date. If the match has moved, edit the fixture date first.</Text></View> : <Button label="Open Game Mode" onPress={() => setPanel('live')} styles={styles} />}</View> : null}
       {squadOpenedFor === match.id || panel === 'squad' ? <View style={panel === 'squad' ? undefined : { display: 'none' }}><CoachSquadPanel key={`${user.id}:${user.activeTeamId}:${match.id}`} templateStore={templateStore} actions={actions} busy={busy || reconciling} match={match} palette={palette} onPendingChange={setPendingSquadCount}
         onSetDecisions={(choices) => replace(() => setCoachMatchDaySquadDecisions(user, matchRef.current || match, choices), (detail) => choices.every(({ player, decision }) => isCoachMatchDaySquadDecisionApplied(detail, player.id, decision)))}
         onNotify={notifySquad}
@@ -1854,18 +1954,15 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       {panel === 'volunteers' ? <View style={styles.stack}>
         <CoachGuestScorer key={match.id} match={match} buttonComponent={Button} styles={styles} disabled={stale || busy || reconciling} />
         <VolunteerPanel actions={actions} busy={busy || reconciling || (refreshing && volunteerStale)} match={match}
-          status={volunteerStatus} onRefresh={!user.isOfflineProfile && (fixtureStale || match.volunteerEligibilityError) ? () => void load() : undefined}
-          onDirectSelect={(parent, role) => {
-            replace(() => selectCoachMatchDayVolunteer(user, match, parent, role, true), detail => isCoachMatchDayVolunteerSelectionApplied(detail, parent, role, true))
-              .then(detail => { if (detail.volunteerSelectionWarning) setNotice(current => [current, detail.volunteerSelectionWarning].filter(Boolean).join(' ')) }).catch(() => {})
-          }}
+          saving={savingVolunteer} status={volunteerStatus} onRefresh={!user.isOfflineProfile && (fixtureStale || match.volunteerEligibilityError) ? () => void load() : undefined}
+          onDirectSelect={(parent, role) => void saveVolunteer(parent, role, true).catch(() => {})}
           onSelect={(request, role, selected) => setPending({
             label: (selected ? 'Assign ' : 'Remove ') + role,
-            run: () => replace(() => selectCoachMatchDayVolunteer(user, match, request, role, selected), detail => isCoachMatchDayVolunteerSelectionApplied(detail, request, role, selected)),
+            run: () => saveVolunteer(request, role, selected),
           })}
           styles={styles} />
       </View> : null}
-      {panel === 'live' ? <LivePanel actions={actions} busy={busy} canReviewConclude={!reconciling} eventForm={eventForm} finishControl={finishControl} match={match} onEventForm={setEventForm} onFinish={runFinish} onExit={() => setPanel('overview')} onPrepare={setPending} onResetStart={canResetStart ? prepareResetStart : undefined} onResolveEnd={resolveFinish} onReviewConclude={() => { setPanel('report'); onRequestScrollTop?.() }} onScore={(kind) => kind === 'event' ? submitEvent() : capture('score', { homeScore: Number(scoreDraft.home), awayScore: Number(scoreDraft.away) })} onShootout={() => { setPanel('shootout'); onRequestScrollTop?.() }} onTimer={runTimer} players={players} scoreDraft={scoreDraft} setScoreDraft={setScoreDraft} styles={styles} /> : null}
+      {panel === 'live' ? <LivePanel actions={actions} busy={busy || reconciling} canReviewConclude={!reconciling} eventForm={eventForm} finishControl={finishControl} match={match} onEventForm={setEventForm} onFinish={runFinish} onExit={() => setPanel('overview')} onPrepare={setPending} onResetStart={canResetStart ? prepareResetStart : undefined} onResolveEnd={resolveFinish} onReviewConclude={() => { setPanel('report'); onRequestScrollTop?.() }} onScore={(kind) => kind === 'event' ? submitEvent() : capture('score', { homeScore: Number(scoreDraft.home), awayScore: Number(scoreDraft.away) })} onShootout={() => { setPanel('shootout'); onRequestScrollTop?.() }} onTimer={runTimer} players={players} scoreDraft={scoreDraft} setScoreDraft={setScoreDraft} starting={starting} styles={styles} /> : null}
       {panel === 'minutes' ? <CoachMatchMinutesPanel key={`${context.id}:${match.id}`} match={match} players={players} user={user}
         canEdit={context.paymentAccess?.canMutate === true && !fixtureStale && !busy && !reconciling && !pendingCount}
         offline={stale || user.isOfflineProfile} buttonComponent={Button} styles={styles} palette={palette} /> : null}

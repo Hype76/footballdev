@@ -4,6 +4,8 @@ export const MATCH_DAY_OUTBOX_LIMIT = 200
 export const MATCH_DAY_OFFLINE_MAX_AGE = 24 * 60 * 60 * 1000
 export const OFFLINE_MATCH_TIMER_ACTIONS = new Set(['start', 'pause', 'hydration', 'half_time', 'resume', 'full_time', 'conclude'])
 const activeSyncs = new Set()
+const activeKickoffs = new Set()
+const pendingCaptures = new Map()
 const goalValidationErrors = new Set([
   'Choose a linked scorer or explicitly choose Other.',
   'This scorer is no longer eligible for this fixture.',
@@ -104,8 +106,12 @@ function keepMatchDayOutbox(current, match) {
     && Date.now() - Date.parse(current.verifiedAt) < 60000
 }
 
+function verifiedMatchDayJournal(match) {
+  return { baseMatch: match, pending: [], verifiedAt: new Date().toISOString(), error: '' }
+}
+
 // Persist before showing success. Reuse each command ID after an uncertain response.
-export function createMatchDayOutbox({ read, readCommitted, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
+export function createMatchDayOutbox({ read, readCommitted, readForKickoff, update, send, key = '', onChange = () => {}, onSyncStateChange = () => {} }) {
   let syncing = false
   let stopped = false
   let revision = 0
@@ -138,15 +144,64 @@ export function createMatchDayOutbox({ read, readCommitted, update, send, key = 
       }
       const journal = await update(current => {
         if (keepMatchDayOutbox(current, match)) return current
-        return { baseMatch: match, pending: [], verifiedAt: new Date().toISOString(), error: '' }
+        return verifiedMatchDayJournal(match)
       })
       publish(journal)
       return journal
     },
-    async enqueue(input) {
-      const journal = await update(current => appendMatchDayCommand(current, input))
-      publish(journal)
-      return journal
+    async enqueue(input, verifiedMatch) {
+      if (key && activeKickoffs.has(key)) throw new Error('Kick-off is still being confirmed.')
+      if (key) pendingCaptures.set(key, (pendingCaptures.get(key) || 0) + 1)
+      try {
+        const journal = await update(current => {
+          const useFreshMatch = verifiedMatch && !current?.pending?.length
+            && (!current?.baseMatch || Date.parse(verifiedMatch.updatedAt) > Date.parse(current.baseMatch.updatedAt))
+          return appendMatchDayCommand(useFreshMatch ? verifiedMatchDayJournal(verifiedMatch) : current, input)
+        })
+        publish(journal)
+        return journal
+      } finally {
+        if (key) {
+          const remaining = pendingCaptures.get(key) - 1
+          if (remaining) pendingCaptures.set(key, remaining)
+          else pendingCaptures.delete(key)
+        }
+      }
+    },
+    async kickoffOnline(id, match, sendOnline, guardArchive = () => {}) {
+      if (!key || stopped || activeKickoffs.has(key) || pendingCaptures.has(key) || activeSyncs.has(key)) {
+        throw new Error('Wait for the current saved Match Day action before starting.')
+      }
+      activeKickoffs.add(key)
+      try {
+        const current = await (readForKickoff || readCommitted || read)()
+        guardArchive()
+        if (stopped) throw new Error('The selected match changed. Reopen the fixture.')
+        if (current?.pending?.length) throw new Error('Sync saved Match Day actions before starting the match.')
+        if (Date.parse(current?.baseMatch?.updatedAt) > Date.parse(match?.updatedAt)) {
+          throw Object.assign(new Error('The match changed. Refresh the fixture before starting.'), { code: '40001' })
+        }
+        const base = verifiedMatchDayJournal(match)
+        const queued = appendMatchDayCommand(base, { id, kind: 'timer', payload: { action: 'start' } })
+        const command = queued.pending[0]
+        let receipt
+        try {
+          receipt = await sendOnline(command, match)
+        } catch (error) {
+          if (['42501', '40001', '22023', 'P0001'].includes(error?.code)) throw error
+          // An interrupted response might already have committed. Retry the same
+          // command even if the view closed, while the original archive is valid.
+          guardArchive()
+          const saved = await update(previous => {
+            guardArchive()
+            if (previous?.pending?.length) throw new Error('The saved action queue changed. Reopen this fixture.')
+            return queued
+          })
+          publish(saved)
+          return { match: projectMatchDayOutbox(saved), queued: true }
+        }
+        return { match: receipt, queued: false }
+      } finally { activeKickoffs.delete(key) }
     },
     async correctRejected({ commandId, id, payload }) {
       if (syncing || key && activeSyncs.has(key)) throw new Error('Wait for sync to finish before correcting this action.')
@@ -199,7 +254,7 @@ export function createMatchDayOutbox({ read, readCommitted, update, send, key = 
       return journal
     },
     async sync({ retryRejected = false } = {}) {
-      if (syncing || stopped || key && activeSyncs.has(key)) return
+      if (syncing || stopped || key && (activeSyncs.has(key) || activeKickoffs.has(key))) return
       syncing = true
       if (key) activeSyncs.add(key)
       let reportedSync = false

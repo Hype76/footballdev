@@ -19,6 +19,14 @@ test('unsynced actions keep their projected score and events', () => {
   assert.equal(selectCoachMatchDayDisplayMatch(concluded, projected, 1), projected)
 })
 
+test('the live scorer snapshot wins over a pending kickoff from pre-match', () => {
+  const live = { ...concluded, status: 'live', timerStatus: 'running', awayScore: 1, concludedAt: '' }
+  const projected = { ...live, updatedAt: before.updatedAt, awayScore: 0 }
+  const command = { kind: 'timer', payload: { action: 'start' } }
+  assert.equal(selectCoachMatchDayDisplayMatch(live, projected, 1, command), live)
+  assert.equal(selectCoachMatchDayDisplayMatch(concluded, projected, 1, command), concluded)
+  assert.equal(selectCoachMatchDayDisplayMatch({ ...live, status: 'scheduled' }, projected, 1, command), projected)
+})
 test('missing, invalid and other-fixture snapshots do not hide authoritative state', () => {
   assert.equal(selectCoachMatchDayDisplayMatch(concluded, null), concluded)
   assert.equal(selectCoachMatchDayDisplayMatch(concluded, { ...before, id: 'other-fixture' }, 1), concluded)

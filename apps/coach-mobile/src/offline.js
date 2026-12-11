@@ -898,14 +898,24 @@ function outboxAuthority(context) {
   return JSON.stringify(['id', 'authorityId', 'authoritySource', 'clubId', 'role', 'teamId'].map(field => normalize(context[field])))
 }
 
-export async function readCoachMatchDayOutbox(userId, context, matchId, { committedSnapshot = false } = {}) {
+export function captureCoachMatchDayArchiveGuard(userId) {
+  return store.captureScopeGuard(userId)
+}
+
+export async function readCoachMatchDayOutbox(userId, context, matchId, { committedSnapshot = false, requireVerifiedArchive = false } = {}) {
   const select = document => {
     assertOutboxContext(document, userId, context)
     const journal = document.matchDayOutboxes?.[context.id]?.[matchId] || null
     if (journal && journal.authority !== outboxAuthority(context)) throw new Error('Your access to this saved fixture changed. The saved actions need review.')
     return journal
   }
-  if (committedSnapshot && store.readSnapshot) return (await store.readSnapshot(userId, select)).document
+  if (committedSnapshot && store.readSnapshot) {
+    const snapshot = await store.readSnapshot(userId, select)
+    if (requireVerifiedArchive && snapshot.status !== 'ready') {
+      throw new Error('Saved Match Day actions could not be verified. Reopen the fixture before starting.')
+    }
+    return snapshot.document
+  }
   return select((await store.read(userId)).document)
 }
 
