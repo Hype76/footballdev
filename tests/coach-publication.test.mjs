@@ -100,6 +100,42 @@ test('nine-goal cup ties tell the story through stoppage time and protect saved 
   previous.push({...match,fixture_type:'league',home_score:2})
   assert.doesNotMatch(preview().text,/first competitive defeat|perfect league record/)
 })
+test('performances link contributions, interval, late set pieces and competition form without disclosing notes', () => {
+  const game = { home_away:'home',home_score:8,away_score:1,opponent:'Visitors U16',fixture_type:'league',match_duration_minutes:80,match_date:'2026-10-31' }
+  const goalsFor = ['Alex A','Jamie B','Chris C','Jamie B','Jamie B','Ryan D','Alec E','Alec E']
+  const helpers = ['Chris C','James F','Alex A','Harry','Harry G','','Sam H','Chris C']
+  const events = [20,39,40,47,52,53,56,74,79].map((minute,i)=>({
+    minute, stoppage_minute:i===2?2:null, match_phase:i<3?'first_half':'second_half',event_type:'goal',
+    team_side:i===8?'opponent':'club',scorer_name:goalsFor[i],assist_name:helpers[i],
+    scorer_player_id:i===4?null:goalsFor[i]?.at(-1), assist_player_id:[3,4].includes(i)?null:helpers[i]?.at(-1),
+    notes:i===8?'Free kick':'private note'
+  }))
+  const previous = Array.from({length:7},(_,i)=>({...game,fixture_type:i<4?'league':'cup'}))
+  previous.push({...game,fixture_type:'friendly',away_score:9})
+  const preview = (timeline=events,policy=policyFor([],team),saved=row) => publication({row:saved,team:{...team,name:'U14'},club:{name:'Hilltown FC'},
+    match:game,goals:timeline,previous,policy,awards:['Chris C'],parents:true,facts:factsFor(game,timeline,'',previous)})
+  const {text,key} = preview()
+  assert.match(text,/Jamie scored a hat-trick and Alec scored twice/)
+  assert.match(text,/Chris set up Alex .*Alex returned the favour.*3-0 at half-time/)
+  assert.match(text,/Harry provided both assists as Jamie struck twice in five minutes.*52nd minute/)
+  assert.match(text,/Ryan added another.*Alec scored.*Sam and Chris providing the assists/)
+  assert.match(text,/Chris and Harry finished with two assists each/)
+  assert.match(text,/free kick in the 79th minute/)
+  assert.match(text,/Parents’ Player of the Match: Chris/)
+  assert.match(text,/all eight league and cup games.*five in the league and three in the cup/)
+  assert.doesNotMatch(text,/private note|Captain|debut|thank you|Goalscorers:|Harry G/i)
+  const original = events.map(e=>{ const g={...e}; delete g.notes;delete g.assist_player_id;delete g.scorer_player_id;return g })
+  assert.equal(preview(original).key,key)
+  assert.equal(preview(events,policyFor([],team),{...row,edit_key:key,edit:'My saved report'}).text,'My saved report')
+  assert.doesNotMatch(preview(original).text,/free kick|training/)
+  const restricted = preview(events,policyFor([],team,true)).text
+  assert.doesNotMatch(restricted,/Jamie|Chris|free kick|[0-9]|private note/i)
+  assert.doesNotMatch(JSON.stringify(modelRequest(factsFor(game,events,'',previous))),/Chris|private note|Harry|Alex|Jamie|Free kick/i)
+  const changed = events.map((e,i)=>i===4 ? {...e,scorer_player_id:'different'} : e)
+  assert.doesNotMatch(preview(changed).text,/hat-trick/)
+  previous.push({...game,home_score:0})
+  assert.doesNotMatch(preview().text,/all eight league and cup/)
+})
 test('inconsistent scoreboard drops timeline and later changes invalidate previous drafts', () => {
   const revised = factsFor({ ...match, away_score: 3 }, goals, '', [])
   assert.deepEqual(revised.goals, [])
