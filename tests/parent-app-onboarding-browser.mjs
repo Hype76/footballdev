@@ -15,6 +15,9 @@ const link = { id: '20000000-0000-4000-8000-000000000001', email, auth_user_id: 
   players: { player_name: invite.playerName, section: 'squad' }, clubs: { name: invite.clubName, plan_key: 'team', plan_status: 'active' } }
 const part = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 const token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture`
+const remembered = { ...user, id: '10000000-0000-4000-8000-000000000002', email: 'other-account@example.test' }
+const rememberedToken = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: remembered.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture`
+const sessionHash = value => `#access_token=${value}&refresh_token=synthetic&expires_in=3600&token_type=bearer&type=signup`
 process.env.VITE_SUPABASE_URL = 'https://onboarding.example.test'
 process.env.VITE_SUPABASE_ANON_KEY = 'fixture-key'
 const live = process.env.PARENT_ONBOARDING_LIVE === '1'
@@ -26,9 +29,9 @@ const base = 'https://parent.footballplayer.online'
 const origins = [base, 'https://footballplayer.online']
 const staticFiles = new Map()
 const cases = [
-  ['desktop', chromium, { viewport: { width: 1366, height: 820 } }],
   ['iphone', webkit, devices['iPhone 13']],
   ['android', chromium, { ...devices['Pixel 5'], viewport: { width: 320, height: 730 } }],
+  ['desktop', chromium, { viewport: { width: 1366, height: 820 } }],
 ]
 try {
   for (const [name, engine, options] of cases) {
@@ -36,6 +39,8 @@ try {
     const page = await browser.newPage({ ...options, serviceWorkers: 'block' })
     page.setDefaultTimeout(12000)
     const errors = [], actions = [], signups = []
+    const loginEmails = []
+    let signOuts = 0, wrongAccepts = 0, clubSetupRequests = 0
     let accepted = 0, eligible = true, reminder = 'available', responded = false, portalReloads = 0
     page.on('pageerror', error => errors.push(error.message))
     await page.routeWebSocket('**/*', socket => socket.close())
@@ -46,6 +51,7 @@ try {
       if (request.isNavigationRequest() && url.pathname === '/parent-portal') portalReloads++
       const respond = json => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } })
       if (url.pathname.startsWith('/.netlify/functions/')) {
+        if (end === 'ensure-signup-club-profile') clubSetupRequests++
         if (end === 'get-parent-invite') return respond({ success: true, invite })
         if (end === 'create-parent-account') {
           signups.push(request.postDataJSON())
@@ -63,8 +69,26 @@ try {
         return respond({ success: true, hasPlatformAdminAccess: false })
       }
       if (url.hostname === 'onboarding.example.test' || url.hostname.endsWith('.supabase.co')) {
-        if (url.pathname === '/auth/v1/user') return respond(user)
+        if (end === 'platform_banners') return respond({ banner_key: 'public_site', enabled: false })
+        const isRemembered = request.headers().authorization === `Bearer ${rememberedToken}`
+        if (url.pathname === '/auth/v1/user') return respond(isRemembered ? remembered : user)
+        if (url.pathname === '/auth/v1/logout') {
+          signOuts++
+          return respond({})
+        }
+        if (url.pathname === '/auth/v1/token') {
+          const body = request.postDataJSON()
+          loginEmails.push(body.email)
+          if (body.email !== email || body.password !== 'Synthetic!123') {
+            return route.fulfill({ status: 400, json: { message: 'Invalid login credentials', code: 'invalid_credentials' }, headers: { 'access-control-allow-origin': '*' } })
+          }
+          return respond({ user, access_token: token, refresh_token: 'synthetic', expires_in: 3600, token_type: 'bearer' })
+        }
         if (end === 'accept_parent_player_link') {
+          if (request.headers().authorization !== `Bearer ${token}`) {
+            wrongAccepts++
+            return route.fulfill({ status: 403, json: { message: 'This Parent app link is for a different email address.' }, headers: { 'access-control-allow-origin': '*' } })
+          }
           accepted++
           assert.equal(request.postDataJSON().invite_token_value, 'sample-invite')
           return respond([link])
@@ -91,9 +115,22 @@ try {
       return route.fulfill(file)
     })
     try {
-      await page.goto(`${base}/parent-invite/sample-invite`)
+      const invitation = `${base}/parent-invite/sample-invite`
+      // Use a different account already signed in on both origins, just as on a shared phone.
+      if (name !== 'desktop') {
+        for (const origin of origins) {
+          await page.goto(`${origin}/parent-invite/sample-invite${sessionHash(rememberedToken)}`)
+          await page.waitForLoadState('networkidle')
+          assert.equal(wrongAccepts, 0, 'opening a link must not try the remembered account')
+          assert.equal(clubSetupRequests, 0)
+          assert.equal(signOuts, 0)
+          assert.equal(accepted, 0)
+        }
+      }
+      await page.goto(invitation)
       const field = page.locator('input[name="displayName"]')
       await field.waitFor()
+      assert.equal(await page.getByText(/Family access not opened|Sign out and use invited account|other-account@example\.test/).count(), 0)
       assert.equal(await page.locator('input[type="email"]').inputValue(), email)
       assert.ok(await page.locator('input[type="email"]').isEditable() === false)
       await page.screenshot({ path: `${output}/signup-${name}.png`, fullPage: true })
@@ -113,19 +150,48 @@ try {
         assert.equal(accepted, 0)
         await page.getByRole('button', { name: 'Sign up', exact: true }).click()
         await field.fill('Jo Taylor')
-        await page.locator('input[type=email]:visible').first().fill(email)
+        assert.equal(await page.locator('input[type=email]:visible').first().inputValue(), email)
+        assert.equal(await page.locator('input[type=email]:visible').first().isEditable(), false)
         await page.locator('input[type=password]').first().fill('Synthetic!123')
         await page.getByRole('button', { name: 'Create account' }).click()
         await page.getByText(/You already have an account/).first().waitFor()
         assert.equal(signups[1].displayName, 'Jo Taylor')
         assert.equal(await page.locator('input[type=password]').first().inputValue(), '')
       }
-      await page.goto(`${base}/parent-login?parentInvite=sample-invite&confirmed=1#access_token=${token}&refresh_token=synthetic&expires_in=3600&token_type=bearer&type=signup`)
+      if (name === 'android') {
+        await page.goto(`${invitation}?accept=1`)
+        await page.waitForURL(url => url.origin === origins[1] && url.searchParams.get('parentInvite') === 'sample-invite')
+        const address = page.getByPlaceholder('you@club.com')
+        await address.waitFor()
+        assert.equal(await address.inputValue(), email)
+        assert.equal(await address.isEditable(), false)
+        await page.getByText('Signing in will switch accounts in this browser.').waitFor()
+        assert.equal(await page.getByText(remembered.email).count(), 0)
+        assert.equal(await page.getByText(/Could not create your club profile|Family access not opened/).count(), 0)
+        assert.equal(await page.getByRole('button', { name: 'Open Football Player help' })
+          .evaluate(button => button.getBoundingClientRect().top >= document.querySelector('input[type="password"]').getBoundingClientRect().bottom), true)
+        assert.equal(accepted, 0)
+        await page.screenshot({ path: `${output}/signin-${name}.png`, fullPage: true })
+        await page.getByPlaceholder('Enter password').fill('Wrong!123')
+        const login = page.getByRole('button', { name: 'Log in', exact: true })
+        await login.click()
+        await page.waitForLoadState('networkidle')
+        assert.deepEqual(loginEmails, [email])
+        assert.equal(accepted, 0)
+        await page.getByPlaceholder('Enter password').fill('Synthetic!123')
+        await login.click()
+      } else {
+        await page.goto(`${base}/parent-login?parentInvite=sample-invite&confirmed=1${sessionHash(token)}`)
+      }
       const setup = page.getByRole('dialog', { name: /matchday ready/ })
       await setup.waitFor()
+      assert.equal(wrongAccepts, 0)
+      assert.equal(signOuts, 0)
+      assert.equal(clubSetupRequests, 0, 'an invite must not provision a club for either account')
+      if (name === 'android') assert.deepEqual(loginEmails, [email, email])
       assert.equal(accepted, 1)
       assert.equal(portalReloads, 0, 'an already linked profile should continue without a page reload')
-      assert.equal(new URL(page.url()).origin, base)
+      assert.equal(new URL(page.url()).origin, name === 'android' ? origins[1] : base)
       assert.equal(new URL(page.url()).hash, '')
       await setup.getByText(invite.teamName).waitFor()
       assert.equal(await setup.evaluate(el => el.scrollWidth <= el.clientWidth), true)

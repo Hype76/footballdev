@@ -4,11 +4,13 @@ import { SignupAppLinks } from '../components/login/SignupAppLinks.jsx'
 import { WebsiteAuthHeader } from '../components/login/WebsiteAuthHeader.jsx'
 import '../components/login/website-auth.css'
 import { usePublicThemeScope } from '../components/login/PublicThemeScope.jsx'
+import { useParentInvitation } from '../hooks/useParentInvitation.js'
 import { useAuth } from '../lib/auth.js'
 import { clearAuthRedirectError, readAuthRedirectError } from '../lib/auth-redirect-error.js'
 import { DEMO_EMAIL, DEMO_PASSWORD, isDemoEmail } from '../lib/demo.js'
 import {
   buildParentInviteAcceptancePath,
+  canUseParentInviteSession,
   getParentInviteToken,
   rememberParentAccessIntent,
 } from '../lib/parent-auth-intent.js'
@@ -91,7 +93,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   const demoSubmitLockRef = useRef(false)
   const submitLockRef = useRef(false)
   const [mode, setMode] = useState(clubSignup ? 'signup' : role === 'parent' ? 'parent-login' : 'login')
-  const [formData, setFormData] = useState(() => ({ ...initialFormData,
+  const [enteredData, setFormData] = useState(() => ({ ...initialFormData,
     ...(clubSignup ? { planKey: 'club', promotionCode: normalizeCoachClubCode(new URLSearchParams(window.location.search).get('ref')) } : {}) }))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
@@ -101,37 +103,39 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   const [freshSignupRequestId, setFreshSignupRequestId] = useState('')
   const [freshSignupName, setFreshSignupName] = useState('')
   const [verificationCode, setVerificationCode] = useState('')
-  const [parentInviteToken, setParentInviteToken] = useState(() => getParentInviteToken(window.location.search))
+  const parentInviteToken = getParentInviteToken(window.location.search)
+  const { invite, inviteError } = useParentInvitation(parentInviteToken)
+  const formData = invite?.email ? { ...enteredData, email: invite.email } : enteredData
+  const awaitingInvite = Boolean(parentInviteToken && !invite)
 
   useEffect(() => {
     clearAuthRedirectError()
   }, [])
 
   useEffect(() => {
+    if (!parentInviteToken || !canUseParentInviteSession(invite, session?.user?.email) || parentInviteRedirectStartedRef.current) return
+    parentInviteRedirectStartedRef.current = true
+    window.location.replace(buildParentInviteAcceptancePath(parentInviteToken))
+  }, [invite, parentInviteToken, session?.user?.email])
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const checkoutStatus = params.get('checkout')
-    const nextParentInviteToken = getParentInviteToken(window.location.search)
     const requestedLoginMode = getRequestedLoginMode(params)
     const publicFreePlanKey = getPublicFreeSignupPlanKey(params.get('plan'))
     const selectedPlanName = String(params.get('plan') ?? '').trim()
     const selectedPlanKey = testPlanByName[selectedPlanName]
 
-    if (requestedLoginMode === 'parent-login') {
+    if (requestedLoginMode === 'parent-login' && !parentInviteToken) {
       rememberParentAccessIntent()
     }
 
-    if (nextParentInviteToken) {
-      setParentInviteToken(nextParentInviteToken)
+    if (parentInviteToken) {
       setMode('parent-login')
       setLocalMessage(params.get('existing') === '1'
         ? 'You already have an account. Sign in to link this player.'
-        : 'Log in or create a parent account to accept your player link.')
-
-      if (session?.user && !parentInviteRedirectStartedRef.current) {
-        parentInviteRedirectStartedRef.current = true
-        window.location.replace(buildParentInviteAcceptancePath(nextParentInviteToken))
-        return
-      }
+        : '')
+      return
     } else if (requestedLoginMode) {
       setMode(requestedLoginMode)
     } else if (!clubSignup) {
@@ -173,7 +177,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
         setLocalMessage(`${selectedPlanName} test access selected. Payments are disabled on staging.`)
       }
     }
-  }, [paymentsDisabled, session?.user, role, clubSignup])
+  }, [paymentsDisabled, parentInviteToken, role, clubSignup])
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -224,7 +228,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (submitLockRef.current) {
+    if (submitLockRef.current || awaitingInvite) {
       return
     }
 
@@ -311,6 +315,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   }
 
   const handlePasswordReset = async () => {
+    if (awaitingInvite) return
     setIsSubmitting(true)
     setLocalError('')
     setLocalMessage('')
@@ -346,7 +351,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
     finally { submitLockRef.current = false; setIsSubmitting(false) }
   }
   return (
-    <div className="website-auth">
+    <div className="website-auth" data-parent-invitation={parentInviteToken ? 'true' : undefined}>
       <WebsiteAuthHeader />
       <main className="website-auth-main">
         <section className="website-auth-intro">
@@ -360,7 +365,12 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
           <a href={parentAccess ? '/sign-in/coach' : '/sign-in/parent'}>{parentAccess ? 'Coach or club admin? Sign in here' : 'Parent? Sign in here'}</a>
         </section>
         <div className="website-auth-form-column">
-            {freshSignupRequestId ? <form className="website-auth-panel website-auth-fresh-signup" onSubmit={finishFreshSignup}>
+            {awaitingInvite ? (
+              <section className="website-auth-panel" aria-label="Parent invitation">
+                <h2>Parent invitation</h2>
+                <p role={inviteError ? 'alert' : 'status'}>{inviteError || 'Checking your invitation...'}</p>
+              </section>
+            ) : freshSignupRequestId ? <form className="website-auth-panel website-auth-fresh-signup" onSubmit={finishFreshSignup}>
               <img src="/marketing-v70/assets/fp-logo.webp" alt="Football Player" width="128" height="128" />
               <h2>Let's get you started again</h2>
               <p>If a fresh signup is available for this email, we will send a code. Enter it below to create a new free Matchday team. Your old workspace stays deleted and previous introductory offers cannot be used again.</p>
@@ -390,6 +400,8 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
               onSubmit={handleSubmit}
               onTogglePasswordVisibility={() => setIsPasswordVisible((current) => !current)}
               parentInviteMode={Boolean(parentInviteToken)}
+              invitedEmail={invite?.email}
+              switchingParentAccount={Boolean(invite && session?.user && !canUseParentInviteSession(invite, session.user.email))}
               paymentsDisabled={paymentsDisabled}
               signupBoxRef={signupBoxRef}
             />}

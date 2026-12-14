@@ -17,7 +17,7 @@ import { normalizePlanKey, PLAN_KEYS } from './plans.js'
 import { assertPasswordPolicy } from './password-policy.js'
 import { requestFreshCoachSignup } from './fresh-coach-signup.js'
 import { clearLoginAccessIntent, readLoginAccessIntent, rememberLoginAccessIntent } from './login-access-intent.js'
-import { resolveAccessModeForRoute } from './parent-auth-intent.js'
+import { isParentInvitationRoute, resolveAccessModeForRoute } from './parent-auth-intent.js'
 import { STAFF_SWITCH_PENDING_STORAGE_KEY } from './workspace-routes.js'
 import { parentDisplayName } from './parent-display-name.js'
 import { recordAnalyticsEvent, recordSuccessfulLoginAnalytics } from './domain/platform-analytics.js'
@@ -527,7 +527,9 @@ function RuntimeAuthProvider({ children }) {
         return
       }
 
-      if (window.location.pathname.replace(/\/+$/, '') === '/player-invite') {
+      // Invitation screens resolve the account first. Loading its workspace here
+      // could provision a club for a different account remembered on this device.
+      if (window.location.pathname.replace(/\/+$/, '') === '/player-invite' || isParentInvitationRoute(window.location)) {
         activeSyncIdRef.current += 1
         const currentUserId = String(userRef.current?.id ?? '')
         if (currentUserId && currentUserId !== String(nextSession.user.id ?? '')) {
@@ -1335,15 +1337,8 @@ function RuntimeAuthProvider({ children }) {
       throw error
     }
 
-    setSession(null)
-    setAuthUser(null)
-    setUser(null)
-    setClubOptions([])
-    setTeamOptions([])
-    setAccessModeOptions([])
-    setIsProfileLoading(false)
-    setAuthError('')
-
+    // Creating an invitation account sends an email. Only a successful sign-in
+    // or confirmation should replace the account already using this browser.
     return {
       existingAccount: result.existingAccount === true,
       needsEmailVerification: result.existingAccount !== true,

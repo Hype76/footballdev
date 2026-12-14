@@ -49,11 +49,16 @@ test('actual Player sign-in form passes Player intent to runtime and opens the P
   const runtime = harness()
   const destinations = []
   const deps = { submitLockRef: { current: false }, setIsSubmitting() {}, setLocalError() {}, setLocalMessage() {},
-    mode: 'login', formData: { email: ' self@example.test ', password: 'ExistingPassword1!' }, parentInviteToken: '', playerAccess: true,
+    mode: 'login', formData: { email: ' self@example.test ', password: 'ExistingPassword1!' }, parentInviteToken: '', awaitingInvite: false, playerAccess: true,
     isDemoEmail: () => false, signInWithPassword: runtime.signIn,
     window: { location: { assign: path => destinations.push(path) } }, getFriendlyAuthErrorMessage: error => error.message,
   }
-  const submit = new Function(...Object.keys(deps), pageSource.slice(submitStart, submitEnd) + ';return handleSubmit')(...Object.values(deps))
+  const createSubmit = new Function(...Object.keys(deps), pageSource.slice(submitStart, submitEnd) + ';return handleSubmit')
+  const pending = createSubmit(...Object.values({ ...deps, parentInviteToken: 'pending', awaitingInvite: true, playerAccess: false }))
+  await pending({ preventDefault() {} })
+  assert.equal(runtime.calls.length, 0)
+  assert.deepEqual(destinations, [])
+  const submit = createSubmit(...Object.values(deps))
   await submit({ preventDefault() {} })
   assert.equal(runtime.calls.length, 1)
   assert.equal(runtime.calls[0].email, 'self@example.test')

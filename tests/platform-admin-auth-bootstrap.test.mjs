@@ -13,7 +13,7 @@ test('verified platform admin access opens platform admin before club selection'
   assert.notEqual(end, -1)
   const section = source.slice(start, end)
 
-  const platformOpenIndex = section.indexOf("if (hasPlatformAccess && selectedAccessMode !== 'parent' && (selectedAccessMode !== 'team' || !selectedAccessModeIsExplicit))")
+  const platformOpenIndex = section.indexOf("if (hasPlatformAccess && !['parent', 'player'].includes(selectedAccessMode) && (selectedAccessMode !== 'team' || !selectedAccessModeIsExplicit))")
   const clubSelectionIndex = section.indexOf('if (profile?.requiresClubSelection)')
 
   assert.notEqual(platformOpenIndex, -1)

@@ -18,6 +18,8 @@ export function LoginAuthPanel({
   onSubmit,
   onTogglePasswordVisibility,
   parentInviteMode = false,
+  invitedEmail = '',
+  switchingParentAccount = false,
   playerAccess = false,
   paymentsDisabled = false,
   signupBoxRef,
@@ -82,7 +84,7 @@ export function LoginAuthPanel({
               {parentInviteMode && mode !== 'signup' ? 'Sign in to parent access' : currentCopy.title}
             </h2>
             <p className="mt-1 text-sm font-semibold leading-5 text-white/68">
-              {parentInviteMode ? 'Log in or create a parent account to accept your player link.' : currentCopy.body}
+              {switchingParentAccount && mode !== 'signup' ? 'Signing in will switch accounts in this browser.' : currentCopy.body}
             </p>
           </div>
         </div>
@@ -173,6 +175,7 @@ export function LoginAuthPanel({
               type="email"
               name="email"
               value={formData.email}
+              readOnly={Boolean(invitedEmail)}
               onChange={onChange}
               required
               autoComplete="email"

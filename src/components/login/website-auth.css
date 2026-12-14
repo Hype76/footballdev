@@ -4,6 +4,12 @@
 .website-auth button,.website-auth input,.website-auth select{font:inherit}
 .website-auth button{cursor:pointer}
 .website-auth [hidden]{display:none!important}
+@media(max-width:760px){
+  /* Keep help available below the page without covering the invited email or password. */
+  body:has(.website-auth[data-parent-invitation]) > button[aria-controls="website-help-chat"]{
+    position:static;display:flex;margin:0 auto;padding:12px
+  }
+}
 .website-auth button:focus-visible,.website-auth a:focus-visible{outline:3px solid #ffbc45;outline-offset:4px}
 .website-auth-header{background:white;border-bottom:1px solid #dce4ee;position:sticky;top:0;z-index:50}
 .website-auth-nav-inner{width:min(1280px,calc(100% - 96px));margin:auto;min-height:86px;display:flex;align-items:center;gap:25px}

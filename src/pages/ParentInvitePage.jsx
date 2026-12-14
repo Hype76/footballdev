@@ -3,12 +3,14 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ParentDisplayNameField } from '../components/login/ParentDisplayNameField.jsx'
 import fallbackLogo from '../assets/football-player-logo.webp'
 import { NoticeBanner } from '../components/ui/NoticeBanner.jsx'
+import { useParentInvitation } from '../hooks/useParentInvitation.js'
 import { buildParentAppUrl, getMainAppOrigin, isParentInviteHost } from '../lib/app-origins.js'
 import { useAuth } from '../lib/auth.js'
 import {
   buildParentInviteAcceptancePath,
   buildParentInviteLoginPath,
   buildParentInviteSuccessPath,
+  canUseParentInviteSession,
   isParentInviteAccountMismatch,
 } from '../lib/parent-auth-intent.js'
 import { acceptParentPortalInvite } from '../lib/supabase.js'
@@ -82,20 +84,20 @@ export function ParentInvitePage() {
   const [directSessionEmail, setDirectSessionEmail] = useState('')
   const [switchAccountError, setSwitchAccountError] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
-  const [invite, setInvite] = useState(null)
   const [isAccepting, setIsAccepting] = useState(false)
-  const [isInviteLoading, setIsInviteLoading] = useState(true)
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [email, setEmail] = useState('')
+  const [enteredEmail, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [isConfirmationState, setIsConfirmationState] = useState(false)
   const isParentHost = isParentInviteHost()
   const canRenderOnCurrentHost = isParentHost || getMainAppOrigin() === window.location.origin
-  const canAcceptSignedInSession = Boolean(session?.user || directSessionReady)
-  const signedInEmail = String(session?.user?.email || directSessionEmail || '').trim()
+  const { invite, inviteError, isInviteLoading } = useParentInvitation(canRenderOnCurrentHost ? token : '')
+  const email = invite?.email || enteredEmail
+  const signedInEmail = session?.user ? session.user.email : directSessionEmail
+  const canAcceptSignedInSession = Boolean(session?.user || directSessionReady) && canUseParentInviteSession(invite, signedInEmail)
   const refreshParentAccess = useEffectEvent(async () => {
     if (session?.user) {
       return await selectAccessMode('parent')
@@ -125,64 +127,12 @@ export function ParentInvitePage() {
   }, [isConfirmationState])
 
   useEffect(() => {
-    let isMounted = true
-
-    const loadInvite = async () => {
-      if (!canRenderOnCurrentHost) {
-        return
-      }
-
-      if (!token) {
-        setErrorMessage('This access link is not available. Please ask the club to send a new invite.')
-        setIsInviteLoading(false)
-        return
-      }
-
-      try {
-        const controller = new AbortController()
-        const timeoutId = window.setTimeout(() => controller.abort(), 15000)
-        const response = await fetch(`/.netlify/functions/get-parent-invite?token=${encodeURIComponent(token)}`, {
-          signal: controller.signal,
-        })
-        window.clearTimeout(timeoutId)
-        const result = await response.json().catch(() => ({}))
-
-        if (!response.ok || result.success === false || !result.invite) {
-          throw new Error(result.message || 'This access link is not available. Please ask the club to send a new invite.')
-        }
-
-        if (isMounted) {
-          setInvite(result.invite)
-          setEmail(result.invite.email || '')
-        }
-      } catch (error) {
-        console.error(error)
-        if (isMounted) {
-          setErrorMessage(error.name === 'AbortError'
-            ? 'This access link took too long to load. Refresh the page and try again.'
-            : getFriendlySignupError(error))
-        }
-      } finally {
-        if (isMounted) {
-          setIsInviteLoading(false)
-        }
-      }
-    }
-
-    void loadInvite()
-
-    return () => {
-      isMounted = false
-    }
-  }, [canRenderOnCurrentHost, token])
-
-  useEffect(() => {
     const continueExistingSession = () => {
       if (
         !canRenderOnCurrentHost ||
         shouldAcceptSignedInSession ||
         isLoading ||
-        !session?.user ||
+        !canAcceptSignedInSession ||
         isInviteLoading ||
         !invite
       ) {
@@ -193,7 +143,7 @@ export function ParentInvitePage() {
     }
 
     continueExistingSession()
-  }, [canRenderOnCurrentHost, invite, isInviteLoading, isLoading, isParentHost, session?.user, shouldAcceptSignedInSession, token])
+  }, [canAcceptSignedInSession, canRenderOnCurrentHost, invite, isInviteLoading, isLoading, isParentHost, shouldAcceptSignedInSession, token])
 
   useEffect(() => {
     let isMounted = true
@@ -202,7 +152,8 @@ export function ParentInvitePage() {
       if (
         !canRenderOnCurrentHost ||
         !shouldAcceptSignedInSession ||
-        session?.user ||
+        isLoading ||
+        canAcceptSignedInSession ||
         !token ||
         isInviteLoading ||
         !invite ||
@@ -212,6 +163,12 @@ export function ParentInvitePage() {
       }
 
       directSessionCheckedRef.current = true
+
+      const requestSignIn = () => window.location.replace(buildCurrentParentFlowUrl(buildParentInviteLoginPath(token, isParentHost), isParentHost))
+      if (session?.user) {
+        requestSignIn()
+        return
+      }
 
       try {
         const sessionResult = await withTimeout(
@@ -225,14 +182,14 @@ export function ParentInvitePage() {
           return
         }
 
-        if (nextSession?.user) {
+        if (canUseParentInviteSession(invite, nextSession?.user?.email)) {
           window.sessionStorage.setItem(SELECTED_ACCESS_MODE_STORAGE_KEY, 'parent')
           setDirectSessionEmail(String(nextSession.user.email || '').trim())
           setDirectSessionReady(true)
           return
         }
 
-        window.location.assign(buildCurrentParentFlowUrl(buildParentInviteLoginPath(token, isParentHost), isParentHost))
+        requestSignIn()
       } catch (error) {
         console.error(error)
         if (isMounted) {
@@ -246,7 +203,7 @@ export function ParentInvitePage() {
     return () => {
       isMounted = false
     }
-  }, [canRenderOnCurrentHost, invite, isInviteLoading, isParentHost, session?.user, shouldAcceptSignedInSession, token])
+  }, [canAcceptSignedInSession, canRenderOnCurrentHost, invite, isInviteLoading, isLoading, isParentHost, session?.user, shouldAcceptSignedInSession, token])
 
   useEffect(() => {
     let isMounted = true
@@ -384,7 +341,7 @@ export function ParentInvitePage() {
         </div>
       ) : null}
 
-      {isInviteLoading || isLoading || isAccepting ? (
+      {isInviteLoading || isLoading || isAccepting || (shouldAcceptSignedInSession && !canAcceptSignedInSession && invite && !errorMessage) ? (
         <p className="mt-5 rounded-lg border border-[#d7e5dc] bg-[#f7faf8] px-4 py-3 text-sm font-semibold text-[#4b5f55]">
           Opening family access...
         </p>
@@ -477,16 +434,13 @@ export function ParentInvitePage() {
         </form>
       ) : null}
 
-      {errorMessage && (!invite || canAcceptSignedInSession) ? <div className="mt-5 space-y-4">
-        <NoticeBanner title="Family access not opened" message={errorMessage} />
+      {inviteError || (errorMessage && shouldAcceptSignedInSession) ? <div className="mt-5 space-y-4">
+        <NoticeBanner title="Family access not opened" message={inviteError ? getFriendlySignupError({ message: inviteError }) : errorMessage} />
         {invite?.email && canAcceptSignedInSession && isParentInviteAccountMismatch(errorMessage) ? <div className="space-y-4 rounded-lg border border-[#d7e5dc] bg-[#f7faf8] p-4">
-          <h2 className="text-lg font-black">Use the invited email address</h2>
-          <p className="text-sm leading-6">Invitation email: <strong className="break-all">{invite.email}</strong></p>
-          {signedInEmail ? <p className="text-sm leading-6">Currently signed in as: <strong className="break-all">{signedInEmail}</strong></p> : null}
-          <p className="text-sm leading-6 text-[#4b5f55]">If the email was forwarded to another inbox, use the invitation email above and the password you created. Switching accounts signs out this browser and keeps your player invitation ready.</p>
+          <p className="text-sm leading-6 text-[#4b5f55]">Sign in with the account linked to this player. If you already use that account, ask your team for a new invitation.</p>
           {switchAccountError ? <p role="alert" className="text-sm font-semibold text-[var(--danger-text)]">{switchAccountError}</p> : null}
           <button type="button" disabled={isSubmitting} onClick={handleSwitchAccount} className={primaryButtonClass}>
-            {isSubmitting ? 'Signing out...' : 'Sign out and use invited account'}
+            {isSubmitting ? 'Signing out...' : 'Sign out and try again'}
           </button>
         </div> : null}
       </div> : null}
