@@ -155,6 +155,7 @@ async function stopDevServer(server) {
 async function preparePage(context, {
   activityStore = new Map(),
   multiRoleChat = false,
+  parentAppEligible = false,
 } = {}) {
   let platformProbeCount = 0
   let failActivityMark = false
@@ -206,6 +207,13 @@ async function preparePage(context, {
     })
   })
   await context.route('**/.netlify/functions/**', async (route) => {
+    const request = route.request()
+    if (new URL(request.url()).pathname === '/.netlify/functions/parent-app-onboarding'
+      && request.method() === 'POST' && /^Bearer \S+$/.test(request.headers().authorization)
+      && request.postDataJSON()?.action === 'status') {
+      await route.fulfill({ json: parentAppEligible ? { eligible: true, reminder: 'available' } : { eligible: false } })
+      return
+    }
     if (new URL(route.request().url()).pathname.endsWith('/feedback-replies') && route.request().method() === 'GET') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, replies: [] }) })
       return
@@ -2352,7 +2360,7 @@ try {
   ]) {
     await runScenario(`${viewport.name} Parent route and theme audit matrix`, async () => {
       const context = await browser.newContext(viewport.options)
-      const { page } = await preparePage(context)
+      const { page } = await preparePage(context, { parentAppEligible: true })
       const consoleErrors = []
       const networkFailures = []
       const pendingRequests = new Map()
@@ -2404,6 +2412,9 @@ try {
         matrixStage = route.label
         await page.goto(`${mainBaseUrl}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 60000 })
         await page.getByTestId(route.scopeTestId).waitFor({ state: 'visible', timeout: 15000 })
+        if (route.label === 'overview') {
+          await page.getByRole('button', { name: 'Get the Parent app' }).waitFor({ state: 'visible', timeout: 15000 })
+        }
         await page.waitForTimeout(150)
 
         for (const theme of parentThemeMatrix) {
