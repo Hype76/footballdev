@@ -1,5 +1,8 @@
 import { sendExpoPushMessages } from './_expo-push.js'
 import { filterParentLinksForAppNotifications } from './_parent-communication-preferences.js'
+import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
+import { buildParentMatchDayNotificationCopy } from './_match-day-notification-copy.js'
+import { buildMatchDayNativeMessage } from './_match-day-native-message.js'
 import { buildCoachCalendarEvents } from '../../../apps/mobile-core/src/coachCalendarCore.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -93,7 +96,7 @@ async function parentLinks(db, session) {
 // A unique inbox key claims each installation before dispatch, including concurrent calls.
 // Failed claims are retained: replaying an accepted command cannot duplicate an alert.
 export async function sendQuickMatchPush({ db, session, command, team }) {
-  if (!['goal', 'undo_goal'].includes(command?.type)) return {}
+  if (!['start', 'next', 'full', 'goal', 'undo_goal'].includes(command?.type)) return {}
   if (!db || !UUID.test(command.id || '') || !UUID.test(session?.id || '') || team?.id !== session.team_id
     || team?.club_id !== session.club_id || !['match', 'tournament'].includes(session.state?.mode)) return { warning: WARNING }
   const game = session.state.games?.at(-1)
@@ -107,10 +110,35 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
       .eq('status', 'active').eq('enabled', true).neq('detail_level', 'off'))
     const goals = game.goals.filter(goal => goal.side === 'us').length
     const conceded = game.goals.filter(goal => goal.side === 'opposition').length
-    const type = command.type === 'goal' ? 'goal' : 'score_correction'
-    const title = command.type === 'goal' ? 'Goal' : 'Score correction'
-    const body = `${text(team.name) || 'Your team'} ${goals}-${conceded} ${text(game.opponent) || 'Opposition'}`
-    const minimalBody = `${title} for ${text(team.name) || 'your team'} v ${text(game.opponent) || 'Opposition'}.`
+    const teamName = resolveTeamNotificationDisplayName(team) || 'Your team'
+    const opponent = text(game.opponent) || 'Opposition'
+    const goal = command.type === 'goal' ? game.goals.find(item => item.id === command.id) : null
+    const type = ({ start: 'match_started', next: 'match_started', full: 'full_time', undo_goal: 'score_correction' })[command.type] || 'goal'
+    const title = type === 'goal' ? `Goal for ${goal?.side === 'opposition' ? opponent : teamName}`
+      : `${type === 'match_started' ? 'Match started' : type === 'full_time' ? 'Full time' : 'Score correction'}: ${teamName} v ${opponent}`
+    const minimalBody = `${title}${type === 'goal' ? `. ${teamName} v ${opponent}` : ''}.`
+    const scoreLine = `${teamName} ${goals}-${conceded} ${opponent}`
+    let event = goal ? { id: goal.id, team_side: goal.side === 'opposition' ? 'opponent' : 'club',
+      ...(Number.isFinite(goal.elapsedMs) ? { minute: Math.floor(goal.elapsedMs / 60000) } : {}) } : null
+    // Resolve names from the current squad, never from caller-supplied text or stale session snapshots.
+    const personIds = goal?.side === 'us' ? [goal.scorerId, goal.assistId].filter(Boolean) : []
+    if (personIds.length && (devices || []).some(device => device.detail_level === 'detailed')) {
+      const memberships = await read(db.from('player_team_memberships').select('player_id')
+        .eq('club_id', session.club_id).eq('team_id', session.team_id).eq('status', 'active').is('ended_at', null).in('player_id', personIds))
+      const ids = (memberships || []).map(row => row.player_id)
+      const players = ids.length ? await read(db.from('players').select('id,player_name,shirt_number')
+        .eq('club_id', session.club_id).eq('status', 'active').is('archived_at', null).in('id', ids)) : []
+      const scorer = players.find(player => player.id === goal.scorerId)
+      const assist = players.find(player => player.id === goal.assistId)
+      event = { ...event, scorer_name: scorer?.player_name || '', scorer_shirt_number: scorer?.shirt_number || '',
+        assist_name: assist?.player_name || '', assist_shirt_number: assist?.shirt_number || '' }
+    }
+    const copy = buildParentMatchDayNotificationCopy({ match: { id: session.id, teamName, opponent,
+      home_score: goals, away_score: conceded, notification_team_name: teamName }, type, event })
+    const detail = type === 'goal' ? copy.detailedBody.replace(/ \d+ - \d+\.$/, '') : ''
+    const body = `${title}. ${scoreLine}.${detail ? ` ${detail}` : ''}`
+    // Lifecycle claims identify the game, so ending the session or shootout cannot repeat full time.
+    const alertKey = ['match_started', 'full_time'].includes(type) ? `game:${session.state.games.length}:${type}` : command.id
     let warning = false
     const seen = new Set()
     const uniqueDevices = (devices || []).filter(device => {
@@ -132,7 +160,7 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
             installation_id: device.installation_id, auth_user_id: device.auth_user_id,
             parent_link_id: link.id, club_id: session.club_id, team_id: session.team_id,
             intent_type: 'matchday_update', title, body: minimalBody, data, status: 'failed',
-            dedupe_key: `quick_match:${session.id}:${command.id}:${device.installation_id}`,
+            dedupe_key: `quick_match:${session.id}:${alertKey}:${device.installation_id}`,
           }, { onConflict: 'dedupe_key', ignoreDuplicates: true }).select('id'))
           return claimed?.length ? { device, link, data, id: claimed[0].id } : null
         } catch { warning = true; return null }
@@ -151,8 +179,9 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
           const currentDevice = (currentDevices || []).find(item => item.installation_id === device.installation_id
             && item.auth_user_id === device.auth_user_id && item.expo_push_token === device.expo_push_token)
           if (!currentDevice) return
-          const result = await sendExpoPushMessages([{ to: device.expo_push_token, title,
-            body: currentDevice.detail_level === 'detailed' ? body : minimalBody, data, sound: 'default' }],
+          const result = await sendExpoPushMessages([buildMatchDayNativeMessage({ device: { ...currentDevice, parent_link_id: link.id },
+            notificationCopy: { tag: `quick-match-${session.id}-${alertKey}` },
+            nativePayload: { title, detailedBody: body, minimalBody, data } })],
             { client: db, expectedAuthUserId: device.auth_user_id })
           if (result.failed) warning = true
           if (result.sent) await read(db.from('parent_mobile_notification_events')

@@ -1,6 +1,7 @@
 import { buildCoachCalendarEvents } from '../../../apps/mobile-core/src/coachCalendarCore.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { applyQuickCommand } from './_quick-match-core.js'
+import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
 function check(valid, statusCode = 400) {
@@ -51,8 +52,9 @@ export async function serveQuickMatch(db, user, input, notify) {
       await verifyEvent(event)
       query = query.eq('event_id',event.id).eq('event_kind',event.kind).eq('occurrence_date',event.occurrenceDate)
     }
-    const [rows, players] = await Promise.all([read(query.order('created_at',{ ascending:false })), roster().catch(() => [])])
-    return { sessions: rows.map(present), players, nowMs: Date.now() }
+    const [rows, players, team] = await Promise.all([read(query.order('created_at',{ ascending:false })), roster().catch(() => []),
+      read(db.from('teams').select('id,club_id,name,notification_display_name').eq('id',teamId).eq('club_id',clubId).single())])
+    return { sessions: rows.map(present), players, teamDisplayName: resolveTeamNotificationDisplayName(team) || 'Your team', nowMs: Date.now() }
   }
 
   check(uuid(command?.id))
@@ -79,12 +81,12 @@ export async function serveQuickMatch(db, user, input, notify) {
     .select('*').maybeSingle())
   check(saved,409)
   let warning
-  if (['goal','undo_goal'].includes(command.type)) {
+  if (['start','next','full','goal','undo_goal'].includes(command.type)) {
     try {
-      const team = await read(db.from('teams').select('id,club_id,name').eq('id',teamId).eq('club_id',clubId).single())
+      const team = await read(db.from('teams').select('id,club_id,name,notification_display_name').eq('id',teamId).eq('club_id',clubId).single())
       warning = (await notify({ db, session:saved, team, command }))?.warning
     } catch {
-      warning = 'Score saved. Parent notifications could not be confirmed.'
+      warning = 'Match saved. Parent notifications could not be confirmed.'
     }
   }
   return { session: present(saved), nowMs: Date.now(), warning }

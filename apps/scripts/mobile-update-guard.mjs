@@ -12,6 +12,13 @@ const supportedUpdatePlatforms = new Set(['all', 'ios', 'android'])
 const updateConfirmed = String(process.env.MOBILE_OTA_UPDATE_CONFIRMED || '').trim().toLowerCase() === 'true'
 const updateMessage = String(process.env.MOBILE_OTA_UPDATE_MESSAGE || '').trim()
 const productionProfile = 'store-live'
+const betaScope = process.env.MOBILE_COACH_BETA_OTA
+const beta = betaScope !== undefined
+if (beta && (betaScope !== 'FP-COACH-REPORT-BETA-20261214' || appRole !== 'coach' ||
+    !['ios', 'android'].includes(updatePlatform) || runtimeVersion)) {
+  console.error('Private updates require the Coach report beta scope and one platform without a runtime override.')
+  process.exit(1)
+}
 
 if (!app) {
   console.error('Unknown mobile app role. Expected coach or parent.')
@@ -82,6 +89,16 @@ const updateEnvironment = {
   EXPO_PUBLIC_BUILD_PROFILE: productionProfile,
   MOBILE_OTA_RUNTIME_VERSION: runtimeVersion,
 }
+if (beta) {
+  updateEnvironment.EXPO_PUBLIC_COACH_REPORT_BETA = 'true'
+  updateEnvironment.FP_COACH_IOS_BETA_VERSION = updatePlatform === 'ios' ? '1.5.1' : ''
+  const version = execFileSync(process.execPath, ['-p', "require('./app.config.js').expo.version"], {
+    cwd: resolve(repoRoot, app.path), env: updateEnvironment, encoding: 'utf8',
+  }).trim()
+  if (version !== (updatePlatform === 'ios' ? '1.5.1' : '1.5.0')) throw new Error('Unexpected Coach beta version.')
+} else if (updateEnvironment.EXPO_PUBLIC_COACH_REPORT_BETA === 'true' || updateEnvironment.FP_COACH_IOS_BETA_VERSION) {
+  throw new Error('Private Coach configuration cannot be published to production.')
+}
 
 console.log(`Validating the resolved ${appRole} ${productionProfile} update environment without printing values.`)
 const resolvedEnvironmentCommand = `node ../scripts/mobile-resolved-environment-check.mjs ${appRole} ${productionProfile}`
@@ -100,13 +117,13 @@ execFileSync('npm', ['run', 'mobile:release-check'], {
   shell: process.platform === 'win32',
 })
 
-console.log(`Publishing the guarded ${app.expectedName} ${updatePlatform} production update from ${headCommit}.`)
+console.log(`Publishing the guarded ${app.expectedName} ${updatePlatform} ${beta ? 'private beta' : 'production'} update from ${headCommit}.`)
 const updateMessageArgument = process.platform === 'win32' ? `"${updateMessage}"` : updateMessage
 execFileSync('npx', [
   'eas-cli',
   'update',
   '--channel',
-  'production',
+  beta ? 'coach-report-beta' : 'production',
   '--environment',
   'production',
   '--message',

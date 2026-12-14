@@ -30,7 +30,7 @@ test('only numeric data, boolean flags and fixed observations cross the provider
 })
 test('first names default, club controls full names, stricter rules override every other preference', () => {
   const base = [{ scope:'club', setting:'full' }]
-  assert.match(view(policyFor([],team)).text, /Alice \(19'\) assisted by Ben$/m)
+  assert.match(view(policyFor([],team)).text, /Goalscorer: Alice \(19’\)\nAssist: Ben/)
   assert.doesNotMatch(view(policyFor([],team)).text, /Example|Sample/)
   assert.match(view(policyFor(base,team)).text, /Alice Example/)
   for (const scope of ['club','age:u9','team:01']) {
@@ -43,6 +43,32 @@ test('first names default, club controls full names, stricter rules override eve
     assert.equal(publication({ row:{...row,edit:'Alice won 99-0',edit_key:safe.key},team,match,facts,goals,policy }).text, safe.text)
   }
 })
+test('away winner, short reply and previous meeting context come from verified events, even for cached reports', async () => {
+  const game = { ...match, opponent:'Haverhill Rovers', match_date:'2026-12-13', venue_name:'The New Croft', match_duration_minutes:70, home_score:1, away_score:2 }
+  const previous = [{ ...match, opponent:'Yaxley', home_score:2, away_score:5, match_date:'2026-12-06' }]
+  const timeline = [
+    { ...goals[0], match_phase:'first_half', minute:22, assist_name:null },
+    { event_type:'goal', match_phase:'first_half', minute:25, team_side:'opponent' },
+    { ...goals[0], match_phase:'second_half', minute:39, scorer_name:'Alex Sample' },
+  ]
+  const data = factsFor(game,timeline,'',previous)
+  const cached = await generateOnce(data,'test',async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({body:'An invented penalty just before the break.'})}}]}))
+  const preview = (events,record=cached) => publication({row:record, team:{...team,name:'U14 EJA'}, match:game,
+    goals:events, facts:data, previous, club:{name:'St Neots'}, policy:policyFor([],team)}).text
+  const text = preview(timeline)
+  assert.match(text,/Haverhill Rovers 1-2 St Neots\nU14 EJA \| Sunday 13 December 2026/)
+  assert.match(text,/The New Croft/)
+  assert.match(text,/Alice broke the deadlock in the 22nd minute. Just three minutes later, Haverhill Rovers equalised. It stayed 1-1 until half-time./)
+  assert.match(text,/Four minutes after the restart, Ben set up Alex to score the winner/)
+  assert.match(text,/back-to-back wins.*5-2 victory over Yaxley/)
+  assert.doesNotMatch(text,/penalty|Sample|Example|invented/)
+  const planned = await generateOnce(data,'test',async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({lead:'result',opening:'direct',closing:0})}}]}))
+  assert.match(preview(timeline,planned),/Alice opened the scoring/)
+  const partial = preview(timeline.map((g,i)=>i===2?{...g,match_phase:'pre_match',scorer_name:null}:g))
+  assert.match(partial,/Recorded goalscorers: Alice/)
+  assert.doesNotMatch(partial,/restart|minute|half-time|penalty|break/)
+})
+
 test('inconsistent scoreboard drops timeline and later changes invalidate previous drafts', () => {
   const revised = factsFor({ ...match, away_score: 3 }, goals, '', [])
   assert.deepEqual(revised.goals, [])

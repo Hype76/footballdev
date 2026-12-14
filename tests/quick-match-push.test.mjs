@@ -14,7 +14,7 @@ function fixture() {
     parent_player_links: [{ id: 'link', auth_user_id: 'parent', player_id: 'player', club_id: 'club', team_id: 'team', status: 'active' }],
     parent_mobile_push_installations: [{ installation_id: 'install', auth_user_id: 'parent', parent_link_id: 'link',
       expo_push_token: 'ExpoPushToken[parent]', status: 'active', enabled: true, detail_level: 'minimal' }],
-    parent_communication_preferences: [], mobile_notification_preferences: [], parent_mobile_notification_events: [], users: [],
+    players: [], parent_communication_preferences: [], mobile_notification_preferences: [], parent_mobile_notification_events: [], users: [],
     match_days: [{ id: eventId, club_id: 'club', team_id: 'team', parent_visible: true, parent_audience: 'all_team_parents', match_date: '2026-12-14' }],
     calendar_events: [{ id: eventId, club_id: 'club', team_id: 'team', parent_visible: true, parent_audience: 'involved_players',
       starts_at: '2026-12-14T18:00:00Z', ends_at: '2026-12-14T19:00:00Z', recurrence_frequency: 'none' }],
@@ -66,7 +66,7 @@ function fixture() {
         return { data: parentAccess, error: null }
       }
       assert.equal(name, 'event_player_eligible_recipients')
-      assert.deepEqual(args, { club_id_value: 'club', team_id_value: 'team', player_ids_value: ['player'] })
+      assert.deepEqual(args, { club_id_value: 'club', team_id_value: 'team', player_ids_value: [...new Set(rows.player_team_memberships.filter(row => row.status === 'active' && !row.ended_at).map(row => row.player_id))] })
       calls.push(name)
       return { data: eligible, error: failures.has(name) ? new Error('Authority failed') : null }
     },
@@ -74,7 +74,7 @@ function fixture() {
   const args = { db, team: { id: 'team', club_id: 'club', name: 'Test FC' },
     command: { id: commandId, type: 'goal' }, session: { id: sessionId, club_id: 'club', team_id: 'team', event_id: null, event_kind: null, occurrence_date: '2026-12-14',
       state: { mode: 'match', status: 'active', games: [{ opponent: 'Visitors', phase: 'second_half',
-        goals: [{ id: 'g1', side: 'us', scorerId: 'private-scorer', assistId: 'private-assist' }, { id: 'g2', side: 'opposition' }],
+        goals: [{ id: commandId, elapsedMs: 125000, side: 'us', scorerId: 'private-scorer', assistId: 'private-assist' }, { id: 'g2', side: 'opposition' }],
         kicks: [{ side: 'us', scored: true }] }] } } }
   return { args, rows, failures, calls, setEligible(value) { eligible = value }, setParentAccess(value) { parentAccess = value },
     onClaim(callback) { onClaim = callback } }
@@ -106,8 +106,8 @@ test('saved goal reaches current Parent devices with safe copy and an existing d
   await capture(async messages => {
     assert.deepEqual(await sendQuickMatchPush(args), {})
     assert.equal(messages.length, 1)
-    assert.equal(messages[0].body, 'Test FC 1-1 Visitors')
-    assert.equal(messages[0].title, 'Goal')
+    assert.equal(messages[0].body, "Goal for Test FC. Test FC 1-1 Visitors. Goal: Player at 2'.")
+    assert.equal(messages[0].title, 'Goal for Test FC')
     assert.equal(messages[0].data.type, 'goal')
     assert.deepEqual(resolveParentNotificationOpen(messages[0].data), { tab: 'matchday', targetId: '' })
     assert.doesNotMatch(JSON.stringify(messages), /private-scorer|private-assist|quickMatchId|matchDayId|calendarEventId/)
@@ -124,8 +124,8 @@ test('tournament correction counts latest saved game goals, never earlier games 
   args.session.state.games.at(-1).goals = [{ side: 'opposition' }]
   await capture(async messages => {
     await sendQuickMatchPush(args)
-    assert.equal(messages[0].body, 'Test FC 0-1 Visitors')
-    assert.equal(messages[0].title, 'Score correction')
+    assert.equal(messages[0].body, 'Score correction: Test FC v Visitors. Test FC 0-1 Visitors.')
+    assert.equal(messages[0].title, 'Score correction: Test FC v Visitors')
     assert.equal(messages[0].data.type, 'score_correction')
   })
 })
@@ -133,7 +133,7 @@ test('tournament correction counts latest saved game goals, never earlier games 
 test('all other commands return before querying or delivering', async () => {
   const { args, calls } = fixture()
   await capture(async messages => {
-    for (const type of ['start', 'kickoff', 'pause', 'resume', 'half_time', 'shootout_kick', 'next_game', 'finish']) {
+    for (const type of ['half', 'resume', 'shootout', 'kick', 'undo_kick', 'end_shootout', 'knocked_out', 'finish']) {
       assert.deepEqual(await sendQuickMatchPush({ ...args, command: { ...args.command, type } }), {})
     }
     assert.deepEqual(calls, [])
@@ -386,13 +386,81 @@ test('minimal and detailed content follow the current installation choice, with 
         context.rows.parent_mobile_push_installations[0].detail_level = level === 'minimal' ? 'minimal' : 'detailed'
         if (level === 'changed_to_minimal') context.onClaim(() => { context.rows.parent_mobile_push_installations[0].detail_level = 'minimal' })
         await sendQuickMatchPush(context.args)
-        const title = type === 'goal' ? 'Goal' : 'Score correction'
-        const minimal = `${title} for Test FC v Visitors.`
-        assert.equal(messages[0].body, level === 'detailed' ? 'Test FC 1-1 Visitors' : minimal)
+        const minimal = type === 'goal' ? 'Goal for Test FC. Test FC v Visitors.' : 'Score correction: Test FC v Visitors.'
+        const detailed = type === 'goal' ? "Goal for Test FC. Test FC 1-1 Visitors. Goal: Player at 2'." : 'Score correction: Test FC v Visitors. Test FC 1-1 Visitors.'
+        assert.equal(messages[0].body, level === 'detailed' ? detailed : minimal)
         assert.equal(context.rows.parent_mobile_notification_events[0].body, minimal)
         assert.doesNotMatch(JSON.stringify(messages), /private-scorer|private-assist/)
         messages.length = 0
       }
+    }
+  })
+})
+
+
+test('kickoff and full time reach both modes once per game, including the next tournament game', async () => {
+  await capture(async messages => {
+    for (const mode of ['match', 'tournament']) {
+      const context = fixture()
+      context.args.session.state.mode = mode
+      context.args.session.state.games[0].goals = []
+      for (const type of ['start', 'full']) {
+        context.args.command = { id: commandId, type }
+        assert.deepEqual(await sendQuickMatchPush(context.args), {})
+        assert.deepEqual(await sendQuickMatchPush({ ...context.args, command: { id: eventId, type } }), {})
+      }
+      assert.deepEqual(messages.map(message => message.data.type), ['match_started', 'full_time'])
+      assert.match(messages[0].title, /Match started: Test FC v Visitors/)
+      assert.match(messages[1].title, /Full time: Test FC v Visitors/)
+      if (mode === 'tournament') {
+        context.args.session.state.games.push({ opponent: 'Next club', phase: 'first', goals: [], kicks: [] })
+        context.args.command = { id: eventId, type: 'next' }
+        await sendQuickMatchPush(context.args)
+        assert.equal(messages[2].data.type, 'match_started')
+        assert.equal(messages[2].title, 'Match started: Test FC v Next club')
+      }
+      for (const type of ['finish', 'knocked_out', 'end_shootout']) await sendQuickMatchPush({ ...context.args, command: { id: eventId, type } })
+      assert.equal(messages.length, mode === 'tournament' ? 3 : 2)
+      messages.length = 0
+    }
+  })
+})
+
+test('goal titles identify scoring side and reuse the saved notification team name', async () => {
+  await capture(async messages => {
+    for (const side of ['us', 'opposition']) {
+      const context = fixture()
+      context.args.team.notification_display_name = '  Falcons U15  '
+      context.args.session.state.games[0].goals[0].side = side
+      context.rows.parent_mobile_push_installations[0].detail_level = 'detailed'
+      await sendQuickMatchPush(context.args)
+      assert.equal(messages[0].title, `Goal for ${side === 'us' ? 'Falcons U15' : 'Visitors'}`)
+      assert.match(messages[0].body, side === 'us' ? /Falcons U15 1-1 Visitors/ : /Falcons U15 0-2 Visitors/)
+      assert.match(messages[0].body, /at 2'/)
+      assert.doesNotMatch(JSON.stringify(messages), /private-scorer|private-assist/)
+      messages.length = 0
+    }
+  })
+})
+
+test('only detailed previews resolve scorer and assist from the current authorised squad', async () => {
+  await capture(async messages => {
+    for (const level of ['minimal', 'detailed', 'changed_to_minimal']) {
+      const context = fixture()
+      const goal = context.args.session.state.games[0].goals[0]
+      goal.scorerId = 'player'
+      goal.assistId = 'assist'
+      context.rows.player_team_memberships.push({ ...context.rows.player_team_memberships[0], player_id: 'assist' })
+      context.setEligible([{ parent_link_id: 'link' }])
+      context.rows.players = [{ id: 'player', club_id: 'club', player_name: 'Alex', shirt_number: '9', status: 'active', archived_at: null },
+        { id: 'assist', club_id: 'club', player_name: 'Sam', shirt_number: '7', status: 'active', archived_at: null }]
+      context.rows.parent_mobile_push_installations[0].detail_level = level === 'minimal' ? 'minimal' : 'detailed'
+      if (level === 'changed_to_minimal') context.onClaim(() => { context.rows.parent_mobile_push_installations[0].detail_level = 'minimal' })
+      await sendQuickMatchPush(context.args)
+      if (level === 'detailed') assert.match(messages[0].body, /Goal: Alex #9 at 2'\. Assist: Sam #7\./)
+      else assert.doesNotMatch(messages[0].body, /Alex|Sam|#9|#7|2'/)
+      assert.doesNotMatch(JSON.stringify(context.rows.parent_mobile_notification_events), /Alex|Sam|#9|#7/)
+      messages.length = 0
     }
   })
 })

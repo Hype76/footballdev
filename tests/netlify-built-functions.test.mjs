@@ -42,7 +42,7 @@ test('scheduled function metadata survives bundling', () => {
 })
 
 test('Chromium assets remain in PDF roots and their scheduled email wrapper', async () => {
-  const pdfRoots = new Set(['coach-publication', 'formation-board-export', 'parent-development-history', 'render-pdf', 'send-parent-email', 'send-scheduled-emails'])
+  const pdfRoots = new Set(['quick-publication', 'coach-publication', 'formation-board-export', 'parent-development-history', 'render-pdf', 'send-parent-email', 'send-scheduled-emails'])
   for (const entry of functions) {
     const archive = await JSZip.loadAsync(await readFile(entry.path))
     const chromium = Object.keys(archive.files).filter((name) => name.includes('node_modules/@sparticuz/chromium/'))

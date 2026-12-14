@@ -66,7 +66,7 @@ export function modelRequest(facts) {
   return {
     model: 'gpt-4o-mini', store: false, max_tokens: 420, response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: 'Write a short British grassroots football social post in the first person plural. Return JSON with body (one or two short paragraphs) and closing (integer 0 for supporters, 1 for training, 2 for families). Only use supplied facts. No names, invented details, hashtags or emoji. No em dashes. Goals are [for us, minute, penalty, own goal]. Score is [ours, theirs]. Zero unbeaten means omit. Do not infer winning a tied game. Use the observations naturally. The headline and scorer credits are added separately.' },
+      { role: 'system', content: 'Edit a British grassroots match report. Return JSON only with lead (scorers or result), opening (direct or dramatic), closing (integer 0, 1 or 2) and observationOrder (indexes of provided observations in narrative order). Choose a player-led introduction for close wins and dramatic openings for quick replies. Goals contain side, minute, penalty and own goal flags. All event sentences are filled from official records. Do not invent facts.' },
       { role: 'user', content: JSON.stringify(safe) },
     ],
   }
@@ -90,7 +90,12 @@ export async function generateOnce(facts, key, send = fetch) {
     const payload = await response.json()
     Object.assign(result, metering(payload.usage))
     if (!response.ok || payload.choices[0].finish_reason !== 'stop') return result
-    const { body, closing } = JSON.parse(payload.choices[0].message.content)
+    const { body, closing, lead, opening, observationOrder } = JSON.parse(payload.choices[0].message.content)
+    if (['scorers','result'].includes(lead) && ['direct','dramatic'].includes(opening)) {
+      const order = Array.isArray(observationOrder) ? observationOrder.filter(i => Number.isInteger(i) && i >= 0 && i < facts.themes.length) : []
+      return { ...result, status: 'ready', story: { plan: { lead, opening, order }, key: fingerprint(facts) },
+        closing: [0,1,2].includes(closing) ? closing : 0 }
+    }
     if (typeof body !== 'string' || !body.trim() || body.length > 1600 || /[\u2014\p{Extended_Pictographic}]/u.test(body)) return result
     return { ...result, status: 'ready', story: { body: body.trim(), key: fingerprint(facts) },
       closing: [0,1,2].includes(closing) ? closing : 0 }
@@ -107,27 +112,103 @@ export function awardNames(poll) {
   return top ? poll.options.filter(option => option.playerId && counts.get(option.id) === top)
     .map(option => String(option.label || '').replace(/\s+#\S+$/, '').trim()).filter(Boolean) : []
 }
-export function publication({ row, facts, team, match, goals, policy, awards = [] }) {
+const list = items => new Intl.ListFormat('en-GB').format(items)
+const stamp = day => /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'full', timeZone: 'UTC',
+}).format(new Date(day + 'T12:00:00Z')).replace(',', '') : ''
+function ordinal(n) {
+  return n + ([11,12,13].includes(n % 100) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'))
+}
+const minutes = n => (['zero','one','two','three','four','five','six','seven','eight','nine','ten'][n] || n) + (n === 1 ? ' minute' : ' minutes')
+const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
+
+function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan }) {
+  const away = match.home_away === 'away'
+  const us = club?.name || team.name
+  const them = match.opponent || 'the opposition'
+  const score = (a,b) => (away ? [b,a] : [a,b]).join('-')
+  const { ours, theirs } = facts
+  const fixture = [away ? them : us, score(ours,theirs), away ? us : them].join(' ')
+  const header = [fixture, [team.name !== us ? team.name : '', stamp(match.match_date)].filter(Boolean).join(' | ')].filter(Boolean).join('\n')
+  const win = ours > theirs
+  const result = ours + '-' + theirs
+  const venue = match.venue_name ? ' at ' + match.venue_name : ''
+  const place = away ? ' away to ' : venue ? ' against ' : ' at home to '
+  const events = facts.goals.length ? goals.filter(g => g.event_type === 'goal' && g.event_status !== 'voided') : []
+  const half = Math.floor(match.match_duration_minutes / 2)
+  const timed = events.length > 0 && events.every((g,i) => Number.isInteger(g.minute) && g.minute > 0 &&
+    (!i || g.minute > events[i-1].minute) && (!g.match_phase || (g.match_phase === 'first_half' && (!half || g.minute <= half))
+      || (g.match_phase === 'second_half' && (!half || g.minute > half))))
+  const halves = timed && events.every(g => ['first_half','second_half'].includes(g.match_phase)) &&
+    events.every((g,i) => !i || g.match_phase !== 'first_half' || events[i-1].match_phase !== 'second_half')
+  const name = (g,field) => g.team_side === 'club' && !g.is_own_goal && g[field]?.trim() ? display(g[field]) : ''
+  const scorers = events.filter(g => name(g,'scorer_name'))
+  const credits = scorers.map(g => name(g,'scorer_name') + (timed ? ' (' + g.minute + '’)' : ''))
+  const assists = events.map(g => name(g,'assist_name')).filter(Boolean)
+  const allScorers = credits.length === ours && ours > 0 && ours <= 4
+  const players = [...new Set(scorers.map(g => name(g,'scorer_name')))]
+  const stars = list(players)
+  const lead = win && allScorers && plan?.lead !== 'result'
+    ? stars + (scorers.length === 1 ? ' scored the only goal as ' : players.length === 1 ? ' was on target as ' : ' were on target as ') + us + ' won ' + result + place + them
+    : us + (win ? ' won ' + result : ours === theirs ? ' drew ' + result : ' lost ' + result) + place + them
+  const paragraphs = [header, lead + venue + '.']
+  let a = 0, b = 0
+  const first = [], second = []
+  if (timed && events.length <= 8) {
+    for (const [i,g] of events.entries()) {
+      const own = g.team_side === 'club'
+      if (own) a++
+      else b++
+      const side = own ? us : them
+      const scorer = name(g,'scorer_name')
+      const assist = name(g,'assist_name')
+      const equal = a === b
+      const leads = (own ? a-b : b-a) === 1
+      const winner = leads && i === events.length - 1
+      const verb = !i ? (plan?.opening === 'direct' ? 'open the scoring' : 'break the deadlock')
+        : equal ? 'equalise' : winner ? 'score the winner' : leads ? 'take the lead' : 'make it ' + score(a,b)
+      const past = { 'open the scoring':'opened the scoring', 'break the deadlock':'broke the deadlock',
+        'equalise':'equalised', 'score the winner':'scored the winner', 'take the lead':'took the lead' }[verb] || verb.replace('make','made')
+      const after = halves && half && g.match_phase === 'second_half' && events[i-1]?.match_phase !== 'second_half' && g.minute-half <= 10
+      const gap = g.minute - events[i-1]?.minute
+      const later = gap > 0 && gap <= 5 && g.match_phase === events[i-1].match_phase
+      const when = after ? capital(minutes(g.minute-half)) + ' after the restart, ' : later ? 'Just ' + minutes(gap) + ' later, ' : ''
+      const action = g.is_own_goal ? 'an own goal made it ' + score(a,b) + ' for ' + side
+        : scorer && assist && !g.is_penalty_goal ? assist + ' set up ' + scorer + ' to ' + verb
+        : (scorer || side) + ' ' + past + (g.is_penalty_goal ? ' from the penalty spot' : '')
+      const line = (when ? when + action : capital(action) + ' in the ' + ordinal(g.minute) + ' minute') + '.'
+      const group = halves && g.match_phase === 'second_half' ? second : first
+      group.push(line)
+      if (halves && group === first && events[i+1]?.match_phase === 'second_half') {
+        first.push(a === b ? 'It stayed ' + score(a,b) + ' until half-time.' : 'At half-time it was ' + score(a,b) + '.')
+      }
+    }
+    if (halves && !first.length) first.push('Neither side scored before the break.')
+  }
+  paragraphs.push(first.join(' '), second.join(' '), observations)
+  const last = previous[0]
+  const [lastUs,lastThem] = last ? scores(last) : []
+  if (win && last?.opponent && !last.shootout_winner && Number.isInteger(lastUs) && Number.isInteger(lastThem) && lastUs > lastThem && last.match_date !== previous[1]?.match_date) {
+    const week = Date.parse(match.match_date) - Date.parse(last.match_date) === 7 * 86400000
+    paragraphs.push('That makes it back-to-back wins for ' + us + ' following ' + (week ? 'last week’s ' : 'the ') + lastUs + '-' + lastThem + ' victory over ' + last.opponent + '.')
+  } else if (facts.unbeaten) paragraphs.push(us + ' are now unbeaten in ' + facts.unbeaten + ' matches this season.')
+  const summary = [credits.length ? (credits.length < ours ? 'Recorded goalscorers' : credits.length === 1 ? 'Goalscorer' : 'Goalscorers') + ': ' + credits.join(', ') : '',
+    assists.length ? (assists.length === 1 ? 'Assist' : 'Assists') + ': ' + list(assists) : '',
+    awards.length ? 'Player of the Match: ' + list(awards.map(display)) : '']
+  paragraphs.push(summary.filter(Boolean).join('\n'), win ? 'Well done, ' + us + '!' : 'Thank you to everyone who came along to support the team.')
+  return paragraphs.filter(Boolean).join('\n\n')
+}
+
+export function publication({ row, facts, team, match, goals, policy, awards = [], previous = [], club }) {
   const hidden = policy.mode === 'hidden'
   const closing = closings[row.closing] || closings[0]
-  const observations = facts.themes.map(i => themes[i][1]).join(' ')
+  const sorted = row.story?.key === fingerprint(facts) ? row.story.plan?.order || [] : []
+  const observations = [...new Set([...sorted, ...facts.themes.keys()])].map(i => themes[facts.themes[i]][1]).join(' ')
   const key = fingerprint([facts, policy.mode, team.name, match.opponent, goals, awards])
   const current = row.story?.key === fingerprint(facts)
-  const teams = match.home_away === 'away' ? [match.opponent, team.name] : [team.name, match.opponent]
-  const headline = hidden ? 'Match day' : [teams[0], match.home_score + ' - ' + match.away_score, teams[1]].join(' ')
   // Never redact a generated paragraph by guessing which words might be names.
-  if (hidden) return { text: [headline, observations, closing].filter(Boolean).join('\n\n'), key }
+  if (hidden) return { text: ['Match day', observations, closing].filter(Boolean).join('\n\n'), key }
   const display = name => policy.mode === 'full' ? name.trim() : name.trim().split(/\s+/)[0]
-  const credits = facts.goals.length ? goals.filter(g => g.team_side === 'club' && !g.is_own_goal && g.scorer_name)
-    .map(g => [display(g.scorer_name), Number.isInteger(g.minute) ? '(' + g.minute + "')" : '',
-      g.assist_name ? 'assisted by ' + display(g.assist_name) : ''].filter(Boolean).join(' ')) : []
-  const fallback = [observations, facts.unbeaten ? 'Unbeaten in our last ' + facts.unbeaten + ' matches this season.' : ''].filter(Boolean).join(' ')
-  const half = goals.filter(g => g.match_phase === 'first_half')
-  const forUs = half.filter(g => g.team_side === 'club').length
-  const halfScores = [forUs, half.length - forUs]
-  if (match.home_away === 'away') halfScores.reverse()
-  const halfTime = facts.goals.length && goals.every(g => g.match_phase) ? 'Half-time: ' + halfScores.join(' - ') : ''
-  const text = [headline, current ? row.story.body : fallback, credits.length ? 'Goals: ' + credits.join(', ') : '',
-    halfTime, awards.length ? 'Player of the Match: ' + awards.map(display).join(' and ') : '', closing].filter(Boolean).join('\n\n')
+  const text = matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan: current ? row.story.plan : null })
   return { key, text: row.edit_key === key && row.edit ? row.edit : text }
 }

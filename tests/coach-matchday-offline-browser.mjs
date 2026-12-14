@@ -6,6 +6,8 @@ import { chromium, webkit } from 'playwright'
 
 const rootDir = process.cwd()
 const modules = path.join(rootDir, 'apps/coach-mobile/node_modules')
+const reportBetaTest = process.argv.includes('--report-beta-only')
+const reportPlatform = process.argv.includes('--ios') ? 'ios' : 'android'
 const dataSource = await readFile('apps/mobile-core/src/coachMatchDayData.js', 'utf8')
 const appSource = await readFile('apps/coach-mobile/App.js', 'utf8')
 const tabTarget = appSource.match(/const navigateFromTab[\s\S]+?(const target = route === 'matchday'[^\r\n]+)/)?.[1]
@@ -23,6 +25,8 @@ const entry = `
     homeAway:'away',homeScore:0,awayScore:0,matchDurationMinutes:70,clockMode:'fixed',events:[],squadDecisions:[],isToday:true,hasPresentationState:true,
     eventParticipants:[{id:'scorer-1',teamId:'team',playerName:'FP TEST'},{id:'scorer-2',teamId:'team',playerName:'FP TEST Second'}]};
   window.server=JSON.parse(localStorage.getItem('server')||JSON.stringify(base));
+  window.publicationCalls=[];window.pdfCalls=[];
+  window.publication={status:window.server.publicationHistorical?'historical':'ready',version:1,text:'AI match report from recorded fixture events.',closing:0,admin:true,age:'u15',policy:{mode:'first',locked:false,club:'first',age:false,teamHidden:false}};
   if(window.fixtureScrollTest) {
     window.scrollFixtures=Array.from({length:18},(_,index)=>({...base,id:'fixture-'+index,teamName:'U17 Performance Lab',opponent:'Lab opponent '+index,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started',matchDate:'2099-09-'+String(index+10),isToday:false}));
   }
@@ -64,9 +68,19 @@ const entry = `
       renderMatchDayViewport={window.fixtureScrollTest ? renderViewport : undefined} onCaptureScrollPosition={()=>viewport.current?.getScrollableNode()?.scrollTop||0}/></View>:<div>Home</div>;}
   createRoot(document.getElementById('root')).render(<App/>);
 `
-const implemented = new Set(['resetCoachMatchDayStart','createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','getCoachMatchDayRevision','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
+const implemented = new Set(['requestCoachPublication','resetCoachMatchDayStart','createCoachMatchDayCommandId','getCoachMatchDayList','getCoachMatchDayDetail','getCoachMatchDayRevision','normalizeCoachMatchDay','selectCoachMatchDayVolunteer','syncCoachMatchDayCommand','setCoachMatchDaySquadDecision','setCoachMatchDaySquadDecisions','notifyCoachMatchDaySquadDecisions','runCoachMatchDayTimerAction','endCoachMatchDayWithoutShootoutResult','saveCoachMatchDayFinalReport','saveCoachConcludedMatchEvent'])
 const dataMock = `
-  export const publicationBeta=false;
+  export const publicationBeta=${reportBetaTest};
+  export async function requestCoachPublication(match,action,fields={}) {
+    window.publicationCalls.push({matchId:match.id,action,fields});
+    const report=window.publication;
+    if(action==='edit')report.text=fields.text;
+    if(action==='historical')report.status='ready';
+    if(action==='privacy')report.policy.mode=fields.hidden?'hidden':'first';
+    if(action==='rule')report.policy.club=fields.setting;
+    if(action!=='read')report.version++;
+    return JSON.parse(JSON.stringify(report));
+  }
   import {projectMatchDayCommand} from './apps/mobile-core/src/matchDayOutboxCore.js';
   export const createCoachMatchDayCommandId=()=>crypto.randomUUID();
   export const normalizeCoachMatchDay=value=>value;
@@ -133,6 +147,7 @@ const dataMock = `
   ${names.filter(name=>!implemented.has(name)).map(name=>`export async function ${name}(){throw new Error('Unexpected call: ${name}')}`).join('\n')}
 `
 const mocks = [
+  ...(reportBetaTest ? [[/coachMatchReportPdf$/, `export const supportsCoachMatchReportPdf=()=>true;export async function exportCoachMatchReportPdf(match,options){window.pdfCalls.push({id:match.id,mode:options.mode,notes:match.finalReport?.staffNotes,current:options.isCurrent()});return options.mode==='save'?'saved':'shared'}`]] : []),
   [/^\.\/supabase$/, `export const supabase={storage:{from:()=>({getPublicUrl:()=>({data:{publicUrl:''}})})}}`],
   [/mobileKitImageStorage$/, `export const mobileKitImageStorage={resolve:async uri=>uri}`],
   [/coachFormationBoardData$/, `export const getCoachFormationBoardSummaries=async()=>[];export const getCoachFormationBoard=async()=>null;export const deleteCoachFormationBoard=async()=>{throw new Error('No saved boards in this fixture')}`],
@@ -165,7 +180,7 @@ const mocks = [
   [/CoachGuestScorer$/, 'export const CoachGuestScorer=()=>null;'],
   [/LiveMatchFollowAction(?:\.js)?$/, 'export const LiveMatchFollowAction=()=>null;'],
   [/^expo-keep-awake$/, 'export const isAvailableAsync=async()=>false;export const activateKeepAwakeAsync=async()=>{};export const deactivateKeepAwake=async()=>{};'],
-  [/^react-native$/, `export * from 'rn-web';const listeners=new Set();export const AppState={currentState:'active',addEventListener(_name,listener){listeners.add(listener);return {remove:()=>listeners.delete(listener)}}};window.setCoachAppState=state=>{AppState.currentState=state;listeners.forEach(listener=>listener(state))};`],
+  [/^react-native$/, `export * from 'rn-web';import {Platform as WebPlatform} from 'rn-web';export const Platform={...WebPlatform,OS:window.fixturePlatform||WebPlatform.OS};const listeners=new Set();export const AppState={currentState:'active',addEventListener(_name,listener){listeners.add(listener);return {remove:()=>listeners.delete(listener)}}};window.setCoachAppState=state=>{AppState.currentState=state;listeners.forEach(listener=>listener(state))};`],
 ]
 const result = await build({ stdin: { contents: entry, resolveDir: rootDir, loader: 'jsx' }, bundle: true, write: false, jsx: 'automatic', loader: {'.js':'jsx','.ttf':'dataurl','.png':'dataurl'}, platform:'browser',conditions:['browser'],mainFields:['browser','module','main'],nodePaths:[modules],resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.jsx','.js','.json'], banner:{js:'globalThis.process={env:{NODE_ENV:"production"}};'},
   alias:{'rn-web':path.join(modules,'react-native-web'),react:path.join(modules,'react'),'react-dom':path.join(modules,'react-dom')},
@@ -191,6 +206,7 @@ function interceptLiveFixturePolls(calendarEditOnly = false) {
 }
 try {
   const page = await browser.newPage({viewport:{width:390,height:844}})
+  if (reportBetaTest) await page.addInitScript(platform => { window.fixturePlatform = platform }, reportPlatform)
   if (process.argv.includes('--slow-cpu')) {
     const cpu = await page.context().newCDPSession(page)
     await cpu.send('Emulation.setCPUThrottlingRate', { rate: 4 })
@@ -290,7 +306,84 @@ try {
     assert.deepEqual(errors,[])
     console.log('PASS U17 Performance Lab fixture scroll from Home and Match Day, including list restoration.')
   }
-  if(process.argv.includes('--fixture-scroll-only') || process.argv.includes('--fixture-scroll-webkit')) {
+  if(reportBetaTest) {
+    await mount()
+    await page.waitForFunction(()=>window.readJournal()?.baseMatch?.id==='fixture')
+    await page.evaluate(()=>{
+      const fixture={...window.server,status:'full_time',currentMatchPhase:'full_time',timerStatus:'full_time',timerStartedAt:null,concludedAt:'',homeScore:1,awayScore:2,finalReport:{staffNotes:'Original coach notes',updatedAt:'2026-12-14T09:00:00Z'},updatedAt:new Date().toISOString()}
+      localStorage.clear();localStorage.setItem('server',JSON.stringify(fixture))
+    })
+    await mount()
+    await page.getByRole('button',{name:'Match report',exact:true}).click()
+    const staffReport=page.getByTestId('coach-match-report')
+    await staffReport.waitFor()
+    await page.getByText('Conclude the match above to prepare the social report.',{exact:true}).waitFor()
+    assert.equal(await page.evaluate(()=>window.publicationCalls.length),0)
+    assert.equal(await page.getByLabel('Coach notes',{exact:true}).inputValue(),'Original coach notes')
+    await page.getByLabel('Coach notes',{exact:true}).fill('Coach notes remain editable with report beta enabled.')
+    await page.getByRole('button',{name:'Save final report',exact:true}).click()
+    await page.getByRole('button',{name:'Confirm',exact:true}).click()
+    await page.waitForFunction(()=>window.server.finalReport?.staffNotes==='Coach notes remain editable with report beta enabled.')
+    await page.getByRole('button',{name:'Confirm',exact:true}).waitFor({state:'hidden'})
+    if(reportPlatform==='android') {
+      await staffReport.getByRole('button',{name:'Save PDF',exact:true}).click()
+      await page.waitForFunction(()=>window.pdfCalls.some(call=>call.mode==='save'))
+      await staffReport.getByRole('button',{name:'Share PDF',exact:true}).click()
+    } else {
+      assert.equal(await staffReport.getByRole('button',{name:'Save PDF',exact:true}).count(),0)
+      await staffReport.getByRole('button',{name:'Save or share PDF',exact:true}).click()
+    }
+    await page.waitForFunction(()=>window.pdfCalls.some(call=>call.mode==='share'))
+    assert.deepEqual(await page.evaluate(()=>window.pdfCalls.map(call=>[call.mode,call.current,call.notes])),(reportPlatform==='android'?['save','share']:['share']).map(mode=>[mode,true,'Coach notes remain editable with report beta enabled.']))
+    await page.getByRole('button',{name:'Conclude match',exact:true}).click()
+    await page.getByRole('button',{name:'Confirm',exact:true}).click()
+    await page.getByText('Match concluded',{exact:true}).waitFor()
+    await page.getByText('AI match report from recorded fixture events.',{exact:true}).waitFor()
+    const socialHeading=page.getByText('Social match report · Beta',{exact:true})
+    assert.ok((await socialHeading.boundingBox()).y>(await staffReport.boundingBox()).y,'Social report follows the staff report inside the report section')
+    await page.getByRole('button',{name:'Edit report',exact:true}).click()
+    await page.getByLabel('Edit social report',{exact:true}).fill('Edited social report for this normal fixture.')
+    await page.getByRole('button',{name:'Save edits',exact:true}).click()
+    await page.getByText('Edited social report for this normal fixture.',{exact:true}).waitFor()
+    const privacy=page.getByRole('checkbox',{name:'Hide scores and player names from published reports',exact:true})
+    await privacy.click()
+    await page.waitForFunction(()=>window.publication.policy.mode==='hidden')
+    await page.getByRole('button',{name:'Change closing line',exact:true}).waitFor()
+    await privacy.click()
+    await page.getByRole('button',{name:'Edit report',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Club publication settings',exact:true}).click()
+    await page.getByRole('button',{name:'Full names',exact:true}).click()
+    await page.waitForFunction(()=>window.publication.policy.club==='full')
+    assert.ok(await page.evaluate(()=>window.publicationCalls.some(call=>call.action==='edit')&&window.publicationCalls.some(call=>call.action==='privacy')&&window.publicationCalls.some(call=>call.action==='rule')))
+    for(const mode of ['light','dark']) {
+      await page.evaluate(value=>window.setMode(value),mode)
+      await page.setViewportSize({width:320,height:844})
+      await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth,null,{timeout:2000})
+    }
+    await page.getByRole('button',{name:'Overview',exact:true}).click()
+    assert.equal(await socialHeading.count(),0,'Social controls stay inside Report')
+    await page.getByRole('button',{name:'Match report',exact:true}).click()
+    await socialHeading.waitFor()
+    // A previous concluded fixture offers an obvious report action and prepares social content without opening Report.
+    await page.evaluate(()=>{
+      const previous={...window.server,matchDate:'2026-09-01',publicationHistorical:true,updatedAt:new Date().toISOString()}
+      localStorage.clear();localStorage.setItem('server',JSON.stringify(previous))
+    })
+    await mount()
+    await page.getByRole('button',{name:'Match report',exact:true}).waitFor()
+    await page.waitForFunction(()=>window.publicationCalls.some(call=>call.action==='read'))
+    assert.equal(await socialHeading.count(),0)
+    await page.getByRole('button',{name:'Match report',exact:true}).click()
+    await page.getByRole('button',{name:'Create report for this past match',exact:true}).click()
+    await page.getByText('AI match report from recorded fixture events.',{exact:true}).waitFor()
+    assert.ok(await page.getByLabel('Coach notes',{exact:true}).isEditable())
+    await page.getByRole('button',{name:'Share report',exact:true}).click()
+    await page.getByRole('button',{name:'Share text',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Share PDF',exact:true}).last().waitFor()
+    await page.getByRole('button',{name:'Share image',exact:true}).waitFor()
+    assert.deepEqual(errors,[])
+    console.log('PASS normal fixture reports with beta enabled on '+reportPlatform+': direct access, staff PDF actions, coach notes, AI/social editing, privacy, auto preparation, past reports and light/dark phone layout.')
+  } else if(process.argv.includes('--fixture-scroll-only') || process.argv.includes('--fixture-scroll-webkit')) {
     await verifyFixtureScroll()
   } else if(process.argv.includes('--live-refresh-budget')) {
     await page.addInitScript(interceptLiveFixturePolls)

@@ -53,8 +53,10 @@ export function assertEasIdentity(env, nodeVersion = process.versions.node) {
   assert.equal(env.EAS_BUILD_PROFILE, reportBeta ? 'report-beta' : 'store-live')
   if (reportBeta) assert.equal(env.EXPO_PUBLIC_COACH_REPORT_BETA, 'true')
   else assert.notEqual(env.EXPO_PUBLIC_COACH_REPORT_BETA, 'true')
+  const iosBeta = reportBeta && env.EAS_BUILD_PLATFORM === 'ios'
+  if (iosBeta) assert.equal(env.FP_COACH_IOS_BETA_VERSION, '1.5.1')
   const public150Build = (reportBeta || env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference)
-    && createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo.version === mobile150PublicRelease.version
+    && createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo.version === (iosBeta ? '1.5.1' : mobile150PublicRelease.version)
   assert.ok(public150Build || [
     'FP-COACH-OFFLINE-15MB-20261102',
     'FP-MOBILE-SATELLITE-PARITY-112-20261110',
@@ -290,7 +292,7 @@ export function runEasSecurityGate(mode, env = process.env) {
     const reportBeta = env.EAS_BUILD_PROFILE === 'report-beta'
     const expectedVersion = reportBeta || env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference ? mobile150PublicRelease.version : '1.1.2'
     assert.equal(app.version, expectedVersion)
-    assert.equal(appConfig.version, expectedVersion)
+    assert.equal(appConfig.version, reportBeta && env.EAS_BUILD_PLATFORM === 'ios' ? '1.5.1' : expectedVersion)
     assert.equal(appConfig.runtimeVersion?.policy, 'appVersion')
     assert.equal(appConfig.ios?.bundleIdentifier, 'com.footballplayer.coach')
     assert.equal(appConfig.android?.package, 'com.footballplayer.coach')
@@ -304,7 +306,7 @@ export function runEasSecurityGate(mode, env = process.env) {
     const nativeDir = path.join(root, 'apps/coach-mobile', env.EAS_BUILD_PLATFORM)
     const items = nativeInventory(nativeDir, root)
     assert.ok(items.length > 0, 'Native inputs are missing')
-    fs.writeFileSync(nativeEvidence, JSON.stringify({ buildId: env.EAS_BUILD_ID, head: source.head, platform: env.EAS_BUILD_PLATFORM, runtime: app.version, channel, count: items.length, sha256: hash(Buffer.from(JSON.stringify(items))) }) + '\n')
+    fs.writeFileSync(nativeEvidence, JSON.stringify({ buildId: env.EAS_BUILD_ID, head: source.head, platform: env.EAS_BUILD_PLATFORM, runtime: appConfig.version, channel, count: items.length, sha256: hash(Buffer.from(JSON.stringify(items))) }) + '\n')
     fs.writeFileSync(nativeManifest, JSON.stringify(items))
   }
   if (mode === 'finalize') {

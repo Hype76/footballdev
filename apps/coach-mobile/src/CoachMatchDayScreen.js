@@ -835,7 +835,7 @@ function ReportPanel({ busy, canConclude, canSave, concludeBlockedReason, contex
     }
   }
   if (getMatchDayLifecycleState(match) === 'not_started') return <Text style={styles.body}>The match report will be available after kick-off.</Text>
-  return <View style={styles.stack}>
+  return <View testID="coach-match-report" style={styles.stack}>
     <View style={styles.card}>
       <Text style={styles.cardTitle}>Final result</Text>
       <Text selectable style={styles.score}>{report.result.displayScore}</Text>
@@ -864,7 +864,7 @@ function ReportPanel({ busy, canConclude, canSave, concludeBlockedReason, contex
       {!canSave && match.status === 'full_time' ? <Text style={styles.body}>Reconnect and confirm Coach access before saving this report.</Text> : null}
       <Field label="Coach notes" multiline onChangeText={setNotes} styles={styles} value={notes} />
       <Button disabled={busy || !canSave} label="Save final report" onPress={() => onSave(notes)} styles={styles} />
-      {!publicationBeta && match.status === 'full_time' && supportsCoachMatchReportPdf() ? <>
+      {match.status === 'full_time' && supportsCoachMatchReportPdf() ? <>
         <View style={styles.row}>
           {Platform.OS === 'android' ? <Button compact disabled={busy || exporting} label="Save PDF" onPress={() => void exportPdf('save')} secondary styles={styles} /> : null}
           <Button compact disabled={busy || exporting} label={Platform.OS === 'ios' ? 'Save or share PDF' : 'Share PDF'} onPress={() => void exportPdf('share')} secondary styles={styles} />
@@ -1947,11 +1947,9 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
         onPress={() => { setPanel(match.status === 'full_time' ? 'report' : 'live'); onRequestScrollTop?.() }} secondary styles={styles} />
     </View> : null}
     {selectedMatchIsLive && serverMatch && !fixtureFormOpen ? <LiveMatchFollowAction role="coach" matchId={serverMatch.id} textStyle={styles.body} /> : null}
-    {publicationBeta && serverMatch?.concludedAt && serverMatch.status === 'full_time' && !fixtureChangesBlocked && !fixtureFormOpen && match?.id === serverMatch.id ?
-      <CoachPublication key={[user.id, serverMatch.id, serverMatch.finalReport?.updatedAt, serverMatch.updatedAt].join(':')} match={serverMatch}
-        visible={panel === 'report'} user={user} Button={Button} Field={Field} styles={styles} /> : null}
     {showFixtureList ? <MatchList clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} filter={visibleFilter} loadingOlder={loadingOlder} matches={matches} onLoadOlder={olderMatchOffset !== null && !refreshing && !stale && !user.isOfflineProfile ? loadOlderMatches : null} onOpen={open} setFilter={(nextFilter) => { setFilter(nextFilter); setFilterChosen(true) }} styles={styles} /> : null}
     {match && !fixtureFormOpen ? <>{!focusedLiveMode ? <><View style={styles.row}><Button compact iconKey="action.back" label="Back to fixtures" onPress={closeFixture} secondary styles={styles} />{canEditCoachFixture({ context, fixture: serverMatch, stale: fixtureChangesBlocked }) ? <Button compact disabled={busy} iconKey="action.edit" label="Edit fixture" onPress={() => { setFixtureFormMatch(serverMatch); setFixtureFormOpen(true); setError(''); setNotice(''); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
+      {match.status === 'full_time' ? <Button compact iconKey={getMatchDayPanelIconKey('report')} label="Match report" onPress={() => { setPanel('report'); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
       </View><FixtureHero clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} match={match} styles={styles} /><FixtureNavigation key={match.id} panel={panel} deleteDisabled={busy} onDelete={canDeleteCurrentFixture ? prepareFixtureDeletion : undefined} onChange={openFixturePanel} styles={styles} /></> : null}
       {reportMatch.status === 'full_time' && !reportMatch.concludedAt && panel === 'overview' ? <View style={styles.stack}><Text style={styles.cardTitle}>Ready for coach review</Text><Text style={styles.body}>Full time has been recorded. Review the result and conclude this match.</Text><Button disabled={busy || reconciling} label="Review and conclude" onPress={() => { setPanel('report'); onRequestScrollTop?.() }} styles={styles} /></View> : null}
       {canCorrectConcludedMatch && panel === 'overview' ? <Button compact disabled={busy} iconKey="action.edit" label="Edit match timeline" onPress={() => { setPanel('timeline'); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
@@ -2005,6 +2003,13 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
       {panel === 'timeline' && !match.concludedAt ? <TimelinePanel busy={busy || reconciling || stale || pendingCount > 0} match={match} players={players} onCorrectGoal={(event, goal, reason) => replace(() => correctCoachMatchDayGoal(user, match, event, goal, reason), (detail) => isCoachMatchDayGoalCorrectionApplied(detail, event.id, goal, reason))} onPrepare={setPending} onUndo={(event, input) => replace(() => voidCoachMatchDayEvent(user, match, event, input), (detail) => isCoachMatchDayEventVoided(detail, event.id))} styles={styles} /> : null}
       {panel === 'shootout' ? <ShootoutPanel busy={busy || reconciling || stale || pendingCount > 0} match={match} onEndWithoutResult={() => runFinish('end_shootout_without_result', true)} onKick={(kick) => { const priorKickIds = (match.shootoutEvents || []).map((item) => item.id); return replace(() => recordCoachMatchDayShootoutKick(user, match, kick), (detail) => isCoachMatchDayShootoutKickApplied(detail, priorKickIds, kick)) }} players={players} onPrepare={setPending} onVoid={(id) => replace(() => voidCoachMatchDayShootoutKick(user, match, id), (detail) => isCoachMatchDayShootoutKickVoided(detail, id))} styles={styles} /> : null}
       {panel === 'report' ? <ReportPanel user={user} offline={stale || user.isOfflineProfile} busy={busy || reconciling} canConclude={actions.timerActions.some((item) => item.action === 'conclude')} concludeBlockedReason={actions.blockedReason} onConclude={() => setPending({ kind: 'conclude', label: `Conclude ${getCoachMatchDayPresentation(match).displayName} at ${getCoachMatchDayPresentation(match).displayScore}? Check the score and events first.`, run: () => runTimer('conclude') })} canSave={actions.canSaveFinalReport} context={context} key={`${reportMatch.id}:${reportMatch.finalReport?.updatedAt || ''}`} match={reportMatch} onSave={(notes) => setPending({ label: 'Save final Match Day report', run: () => replace(() => saveCoachMatchDayFinalReport(user, match, notes), (detail) => isCoachMatchDayFinalReportApplied(detail, notes)) })} styles={styles} /> : null}
+      {publicationBeta && serverMatch?.concludedAt && serverMatch.status === 'full_time' && !fixtureChangesBlocked && match.id === serverMatch.id ?
+        <CoachPublication key={[user.id, serverMatch.id, serverMatch.finalReport?.updatedAt, serverMatch.updatedAt].join(':')} match={serverMatch}
+          visible={panel === 'report'} user={user} Button={Button} Field={Field} styles={styles} /> :
+        publicationBeta && panel === 'report' && match.status === 'full_time' ? <View style={styles.stack}>
+          <Text style={styles.cardTitle}>Social match report · Beta</Text>
+          <Text style={styles.meta}>{!match.concludedAt ? 'Conclude the match above to prepare the social report.' : 'Reconnect and sync saved actions to load the social report.'}</Text>
+        </View> : null}
     </> : null}
     <Modal animationType="fade" onRequestClose={() => setPending(null)} transparent visible={Boolean(pending)}><View accessibilityViewIsModal style={styles.modalScreen}><Pressable accessibilityLabel="Cancel Match Day change" onPress={() => setPending(null)} style={styles.modalBackdrop} /><View accessibilityLiveRegion="assertive" style={styles.modalCard}><Text style={styles.cardTitle}>{pending?.kind === 'delete-fixture' ? 'Delete this match?' : pending?.kind === 'reset-start' ? 'Reset match start?' : pending?.kind === 'start-match' ? 'Start this match?' : 'Confirm this change'}</Text><Text style={styles.body}>{pending?.kind === 'start-match' ? `This starts the match clock for ${getCoachMatchDayPresentation(match).displayName} and makes Match Day live.` : pending?.label}</Text>{pending?.kind !== 'delete-fixture' ? <Text style={styles.meta}>{pending?.kind === 'start-match' ? 'Only start when both teams are ready for kick-off.' : 'Match actions save on this device and sync when connected. Other changes need an online connection.'}</Text> : null}<Button danger={pending?.kind === 'delete-fixture'} disabled={busy || reconciling} label={pending?.kind === 'delete-fixture' ? 'Delete match' : pending?.kind === 'start-match' ? 'Start match' : 'Confirm'} onPress={confirm} styles={styles} /><Button label="Cancel" onPress={() => setPending(null)} secondary styles={styles} /></View></View></Modal>
   </View>

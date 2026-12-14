@@ -1,8 +1,24 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 const readSource = (path) => readFile(new URL(path, import.meta.url), 'utf8')
+
+test('private channel rejects invalid scope, Parent, mixed platforms and legacy runtime overrides', async () => {
+  const path = '../apps/scripts/mobile-update-guard.mjs'
+  const source = await readSource(path)
+  assert.match(source, /'--channel',\s*beta \? 'coach-report-beta' : 'production'/)
+  const scope = 'FP-COACH-REPORT-BETA-20261214'
+  for (const [token, ...args] of [['bad','coach','ios'], [scope,'parent','ios'], [scope,'coach','all'], [scope,'coach','ios','1.1.1']]) {
+    const result = spawnSync(process.execPath, [fileURLToPath(new URL(path, import.meta.url)), ...args], {
+      encoding: 'utf8', env: { ...process.env, MOBILE_OTA_UPDATE_CONFIRMED: 'false', MOBILE_COACH_BETA_OTA: token },
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Private updates require/)
+  }
+})
 
 test('production OTA updates require explicit confirmation, a clean exact-main worktree, and store-live configuration', async () => {
   const source = await readSource('../apps/scripts/mobile-update-guard.mjs')
@@ -34,7 +50,8 @@ test('resolved environment checks reject a missing or mismatched build-profile m
   assert.match(source, /resolvedBuildProfile/)
   assert.match(source, /build_profile_mismatch/)
   assert.match(source, /buildProfile: resolvedBuildProfile/)
-  assert.match(buildGuard, /EXPO_PUBLIC_BUILD_PROFILE: profile/)
+  assert.match(buildGuard, /const environmentProfile = reportBeta \? 'store-live' : profile/)
+  assert.match(buildGuard, /EXPO_PUBLIC_BUILD_PROFILE: environmentProfile/)
 })
 
 test('root scripts expose only guarded Parent and Coach production OTA commands', async () => {

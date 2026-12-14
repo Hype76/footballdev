@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { loadQuickMatches, sendQuickCommand } from '../../mobile-core/src/coachQuickMatchData'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import { getMobileIconName } from '../../mobile-core/src/mobileIconSystem'
+import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display'
+import { CoachPublication } from './CoachPublication'
+import { loadQuickMatches, sendQuickCommand, requestQuickPublication } from '../../mobile-core/src/coachQuickMatchData'
 import { formatFootballSeasonLabel, getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season'
 
 const score = game => [game.goals.filter(goal => goal.side === 'us').length, game.goals.filter(goal => goal.side === 'opposition').length]
@@ -10,8 +14,34 @@ const clock = milliseconds => {
 }
 const date = value => new Date(value).toLocaleDateString('en-GB').replaceAll('/', ':')
 
+const reportIcons = {
+  'Save edits': 'check', 'Edit report': 'edit', 'Share PDF': 'picture-as-pdf', 'Share image': 'image',
+  'Share text': 'share', 'Share report': 'share', 'Refresh preview': 'refresh',
+  'Back to draft': 'arrow-back', 'Change closing line': 'autorenew', Cancel: 'close',
+}
+
+function ReportAction({ label, onPress, disabled, styles }) {
+  const primary = ['Save edits', 'Share report'].includes(label) || label.startsWith('Create report')
+  const text = [styles.actionText, primary && styles.primaryText]
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.action, primary ? styles.primary : styles.link, disabled && styles.disabled, pressed && { opacity: 0.74 }]}>
+    <MaterialIcons name={reportIcons[label] || getMobileIconName('panel.report')} size={20} style={text} />
+    <Text style={[text, styles.actionLabel]}>{label}</Text>
+  </Pressable>
+}
+
+function ReportField({ maxLength, label, value, onChangeText, styles }) {
+  return <TextInput accessibilityLabel={label} multiline textAlignVertical="top" value={value} onChangeText={onChangeText}
+    style={[styles.input, { minHeight: 148 }]} maxLength={maxLength} />
+}
+
 export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) {
   const styles = makeStyles(palette)
+  const [displayName, setDisplayName] = useState('')
+  const teamName = displayName || resolveTeamNotificationDisplayName({
+    name: context?.teamName || user?.activeTeamName,
+    notification_display_name: context?.teamNotificationDisplayName || user?.teamNotificationDisplayName,
+  }) || 'Our team'
   const [sessions, setSessions] = useState([])
   const [players, setPlayers] = useState([])
   const [selectedId, setSelectedId] = useState(null)
@@ -50,6 +80,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
     try {
       const response = await loadQuickMatches(user, event)
       if (!mounted.current) return
+      setDisplayName(response.teamDisplayName || '')
       setSessions(response.sessions)
       setPlayers(response.players)
       setLoaded(true)
@@ -115,16 +146,40 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
     resetGoal()
     setTab('match')
   }
-  const button = (text, onPress, { selected = false, disabled = false, label: accessibilityLabel = text } = {}) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: busy || disabled, selected }} disabled={busy || disabled} onPress={onPress} style={[styles.action, selected && styles.selected, (busy || disabled) && styles.disabled]}>
-      <Text style={[styles.actionText, selected && styles.selectedText]}>{text}</Text>
+  const sideName = side => side === 'us' ? teamName : game.opponent
+  const button = (text, onPress, { selected = false, disabled = false, label: accessibilityLabel = text, icon, tone = 'secondary', split = false } = {}) => {
+    const primary = selected || tone === 'primary'
+    const compact = tone === 'link'
+    const danger = tone === 'danger'
+    const content = [styles.actionText, compact && styles.linkText, primary && styles.primaryText, danger && styles.dangerText]
+    return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: busy || disabled, selected }}
+      disabled={busy || disabled} onPress={onPress}
+      style={({ pressed }) => [styles.action, split && styles.split, compact && styles.link, primary && styles.primary,
+        danger && styles.danger, (busy || disabled) && styles.disabled, pressed && { opacity: 0.74 }]}>
+      {icon && <MaterialIcons name={icon} size={21} style={content} />}
+      <Text style={[content, styles.actionLabel]}>{text}</Text>
     </Pressable>
+  }
+  const nav = (key, title, icon, accessible = title) => {
+    const current = tab === key
+    return <Pressable accessibilityRole="button" accessibilityLabel={accessible} accessibilityState={{ selected: current, disabled: busy }}
+      disabled={busy} onPress={() => setTab(key)} style={[styles.navItem, current && styles.currentTab]}>
+      <MaterialIcons name={icon} size={22} style={current ? styles.linkText : styles.inactive} />
+      <Text style={[styles.navText, current && styles.linkText]}>{title}</Text>
+    </Pressable>
+  }
+  const scoreboard = (item, values, penalties = false) => (
+    <View style={styles.scoreline} accessible accessibilityLabel={`${penalties ? 'Penalties, ' : ''}${teamName} ${values[0]} : ${values[1]} ${item.opponent}`}>
+      <Text style={[styles.team, styles.linkText]}>{teamName}</Text>
+      <Text style={styles.score}>{values[0]}<Text style={styles.separator}> : </Text>{values[1]}</Text>
+      <Text style={styles.team}>{item.opponent}</Text>
+    </View>
   )
   const result = (item, index) => {
     const totals = score(item)
     const kicks = item.kicks || []
     return <View key={index} style={styles.section}>
-      <Text style={styles.title}>Us {totals[0]} : {totals[1]} {item.opponent}</Text>
+      <Text style={styles.title}>{teamName} {totals[0]} : {totals[1]} {item.opponent}</Text>
       <Text style={styles.secondary}>{item.label ? `${item.label} · ` : ''}{['full', 'shootout'].includes(item.phase) ? 'Full Time' : `Match ${index + 1} · ${item.phase === 'half' ? 'Half Time' : 'In progress'}`}</Text>
       {kicks.length > 0 && <Text style={styles.secondary}>Penalties {kicks.filter(kick => kick.side === 'us' && kick.scored).length} : {kicks.filter(kick => kick.side === 'opposition' && kick.scored).length}</Text>}
     </View>
@@ -148,17 +203,20 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
   const totals = game ? score(game) : [0, 0]
 
   return <View testID="coach-quick-match" style={styles.screen}>
-    <View style={styles.header}>{button('‹ Back', onBack, { label: 'Back' })}<Text accessibilityRole="header" style={styles.heading}>Quick Match</Text></View>
+    <View style={styles.header}>
+      {button('Back', onBack, { tone: 'link', icon: getMobileIconName('action.back') })}
+      <Text accessibilityRole="header" style={styles.heading}>Quick Match</Text>
+    </View>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {(event?.title || context?.teamName) && <Text style={styles.secondary}>{event?.title || context.teamName}</Text>}
+      {event?.title ? <Text style={styles.secondary}>{event.title}</Text> : null}
       {loading ? <View style={styles.section}><ActivityIndicator color={palette.accentText || '#17603b'} /><Text style={styles.secondary}>Loading matches...</Text></View> : <>
         {error ? <View accessibilityRole="alert" style={styles.section}><Text style={styles.error}>{error}</Text>{button(sessions.length ? 'Refresh match' : 'Retry', () => { resetGoal(); setSetupNext(false); setTab('match'); void load() })}</View> : null}
         {warning ? <Text accessibilityRole="alert" style={styles.secondary}>{warning}</Text> : null}
-        <View style={styles.row}>
-          {button('Match', () => setTab('match'), { selected: tab === 'match' })}
-          {state?.mode === 'tournament' && button('Stats', () => setTab('stats'), { selected: tab === 'stats' })}
-          {button('History', () => setTab('history'), { selected: tab === 'history' })}
-          {!event && button('Tournament stats', () => setTab('season'), { selected: tab === 'season' })}
+        <View style={styles.nav}>
+          {nav('match', 'Match', getMobileIconName('route.matchday'))}
+          {state?.mode === 'tournament' && nav('stats', 'Stats', 'bar-chart')}
+          {nav('history', 'History', getMobileIconName('match.filter-previous'))}
+          {!event && nav('season', 'Season', 'emoji-events', 'Tournament stats')}
         </View>
         {tab === 'history' ? <>
           {state && <><Text style={styles.title}>{state.mode === 'tournament' ? 'Tournament results' : 'Match result'}</Text>{state.games.map(result)}{active && button('Resume current match', () => setTab('match'))}</>}
@@ -166,7 +224,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
           {sessions.length === 0 && <Text style={styles.secondary}>No saved matches yet.</Text>}
           {sessions.map(item => <View key={item.id} style={styles.section}>
             <Text style={styles.text}>{item.state.mode === 'tournament' ? 'Tournament' : 'Match'} · {date(item.createdAt)} · {item.state.status === 'active' ? 'In progress' : item.state.status === 'knocked_out' ? 'Knocked Out' : 'Finished'}</Text>
-            {button(`${item.state.status === 'active' ? 'Resume' : 'View'} ${item.state.games[0]?.opponent || 'Opposition'}`, () => { setSelectedId(item.id); setSetupNext(false); resetGoal(); setTab('match') })}
+            {button(`${item.state.status === 'active' ? 'Resume' : item.state.mode === 'tournament' ? 'Tournament report for' : 'Match report for'} ${item.state.games[0]?.opponent || 'Opposition'}`, () => { setSelectedId(item.id); setSetupNext(false); resetGoal(); setTab('match') })}
           </View>)}
         </> : tab === 'stats' || tab === 'season' ? <>
           <Text style={styles.title}>{tab === 'season' ? `${formatFootballSeasonLabel(season)} tournament goals and assists` : 'Tournament goals and assists'}</Text>
@@ -174,27 +232,37 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
           {[...stats.values()].sort((a, b) => b.goals - a.goals || b.assists - a.assists || playerName(a.id).localeCompare(playerName(b.id))).map(item => <View key={item.id} style={styles.statRow}><Text style={[styles.text, styles.grow]}>{playerName(item.id)}</Text><Text style={styles.text}>{item.goals} goals · {item.assists} assists</Text></View>)}
           {!stats.size && <Text style={styles.secondary}>No player goals or assists recorded yet.</Text>}
         </> : !session || setupNext ? <View style={styles.section}>
+          <Text style={styles.eyebrow}>{teamName}</Text>
           <Text style={styles.title}>{setupNext ? 'Next Match' : 'Match or Tournament?'}</Text>
-          {!setupNext && <View style={styles.row}>{button('Match', () => setMode('match'), { selected: mode === 'match', label: 'Choose Match' })}{button('Tournament', () => setMode('tournament'), { selected: mode === 'tournament', label: 'Choose Tournament' })}</View>}
+          {!setupNext && !event && <View style={styles.row}>{button('Match', () => setMode('match'), { split: true, icon: getMobileIconName('match.goal'), selected: mode === 'match', label: 'Choose Match' })}{button('Tournament', () => setMode('tournament'), { split: true, icon: 'emoji-events', selected: mode === 'tournament', label: 'Choose Tournament' })}</View>}
           {mode && <>
             <Text style={styles.text}>Opponent (optional)</Text>
             <TextInput accessibilityLabel="Opponent (optional)" value={opponent} onChangeText={setOpponent} placeholder="Opposition" placeholderTextColor={palette.textSecondary || '#586a60'} maxLength={120} editable={!busy} style={styles.input} />
             {(mode === 'tournament' || setupNext) && <><Text style={styles.text}>Round or stage (optional)</Text><TextInput accessibilityLabel="Round or stage (optional)" value={label} onChangeText={setLabel} placeholder="e.g. Group Stage" placeholderTextColor={palette.textSecondary || '#586a60'} maxLength={120} editable={!busy} style={styles.input} /></>}
-            {button('▶ Start Match', begin, { label: 'Start Match', disabled: !loaded })}
+            {button('Start Match', begin, { tone: 'primary', icon: 'play-arrow', disabled: !loaded })}
           </>}
           {setupNext && button('Cancel', () => setSetupNext(false))}
         </View> : <>
-          <View style={styles.section}>
-            <Text style={styles.secondary}>{state.mode === 'tournament' ? `Tournament · Match ${state.games.length}` : 'Match'}{game.label ? ` · ${game.label}` : ''}</Text>
-            <Text accessibilityRole="header" style={styles.score}>Us {totals[0]} : {totals[1]} {game.opponent}</Text>
-            <Text testID="quick-match-clock" accessibilityLabel={`Match clock ${clock(elapsed)}`} style={styles.clock}>{clock(elapsed)}</Text>
-            <Text style={styles.secondary}>{active ? ({ first: 'First half', half: 'Half Time', second: 'Second half', full: 'Full Time', shootout: 'Penalty shootout' }[game.phase]) : state.status === 'knocked_out' ? 'Knocked Out' : state.mode === 'tournament' ? 'Tournament finished' : 'Match finished'}</Text>
+          <View style={styles.board}>
+            <View style={styles.period}>
+              <MaterialIcons name={state.mode === 'tournament' ? 'emoji-events' : getMobileIconName('match.score')} size={19} style={styles.linkText} />
+              <Text style={styles.eyebrow}>{state.mode === 'tournament' ? `Tournament · Match ${state.games.length}` : 'Match'}{game.label ? ` · ${game.label}` : ''}</Text>
+            </View>
+            {scoreboard(game, totals)}
+            <View style={styles.clockRow}>
+              <MaterialIcons name={getMobileIconName('match.timer')} style={styles.linkText} size={26} />
+              <Text testID="quick-match-clock" accessibilityLabel={`Match clock ${clock(elapsed)}`} style={styles.clock}>{clock(elapsed)}</Text>
+            </View>
+            <View style={styles.period}>
+              <MaterialIcons name={running ? getMobileIconName('panel.live') : game.phase === 'half' ? getMobileIconName('match.pause') : getMobileIconName('match.full-time')} size={17} style={running ? styles.live : styles.inactive} />
+              <Text style={styles.phase}>{active ? ({ first: 'First half', half: 'Half Time', second: 'Second half', full: 'Full Time', shootout: 'Penalty shootout' }[game.phase]) : state.status === 'knocked_out' ? 'Knocked Out' : state.mode === 'tournament' ? 'Tournament finished' : 'Match finished'}</Text>
+            </View>
           </View>
           {active && <>
-            {['first', 'second'].includes(game.phase) && !goalSide && button('⚽ Goal', () => setGoalSide('choose'), { label: 'Goal' })}
+            {['first', 'second'].includes(game.phase) && !goalSide && button('Goal', () => setGoalSide('choose'), { tone: 'primary', icon: getMobileIconName('match.goal') })}
             {goalSide && <View style={styles.section}>
               <Text style={styles.title}>Goal for</Text>
-              <View style={styles.row}>{button('Us', () => { setGoalSide('us'); setPlayerField(null) }, { selected: goalSide === 'us' })}{button('Opposition', () => { setGoalSide('opposition'); setPlayerField(null); setScorerId(null); setAssistId(null) }, { selected: goalSide === 'opposition' })}</View>
+              <View style={styles.row}>{button(teamName, () => { setGoalSide('us'); setPlayerField(null) }, { split: true, selected: goalSide === 'us' })}{button(game.opponent, () => { setGoalSide('opposition'); setPlayerField(null); setScorerId(null); setAssistId(null) }, { split: true, selected: goalSide === 'opposition' })}</View>
               {goalSide === 'us' && <>
                 {button(`Scorer: ${scorerId ? playerName(scorerId) : 'Optional'}`, () => setPlayerField(playerField === 'scorer' ? null : 'scorer'), { label: 'Choose optional scorer' })}
                 {button(`Assist: ${assistId ? playerName(assistId) : 'Optional'}`, () => setPlayerField(playerField === 'assist' ? null : 'assist'), { label: 'Choose optional assist' })}
@@ -203,39 +271,42 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
                   {[{ id: null, playerName: 'None' }, ...players].map(player => <React.Fragment key={player.id || 'none'}>{button(player.playerName, () => { if (playerField === 'scorer') { setScorerId(player.id); if (player.id && player.id === assistId) setAssistId(null) } else { setAssistId(player.id); if (player.id && player.id === scorerId) setScorerId(null) } setPlayerField(null) }, { label: `${playerField === 'scorer' ? 'Scorer' : 'Assist'} ${player.playerName}` })}</React.Fragment>)}
                 </View>}
               </>}
-              {['us', 'opposition'].includes(goalSide) && button('Save Goal', async () => { if (await command({ type: 'goal', side: goalSide, scorerId: goalSide === 'us' ? scorerId : null, assistId: goalSide === 'us' ? assistId : null })) resetGoal() })}
-              {button('Cancel goal', resetGoal)}
+              {['us', 'opposition'].includes(goalSide) && button('Save Goal', async () => { if (await command({ type: 'goal', side: goalSide, scorerId: goalSide === 'us' ? scorerId : null, assistId: goalSide === 'us' ? assistId : null })) resetGoal() }, { tone: 'primary', icon: 'check' })}
+              {button('Cancel goal', resetGoal, { tone: 'link', icon: 'close' })}
             </View>}
             {!goalSide && <View style={styles.row}>
-              {game.phase === 'first' && button('Half Time', () => command({ type: 'half' }))}
-              {game.phase === 'half' && button('▶ Start Second Half', () => command({ type: 'resume' }), { label: 'Start Second Half' })}
-              {['first', 'half', 'second'].includes(game.phase) && button('Full Time', () => command({ type: 'full' }))}
-              {game.phase === 'full' && button('Penalty shootout', () => command({ type: 'shootout' }))}
+              {game.phase === 'first' && button('Half Time', () => command({ type: 'half' }), { split: true, icon: getMobileIconName('match.half-time') })}
+              {game.phase === 'half' && button('Start Second Half', () => command({ type: 'resume' }), { split: true, tone: 'primary', icon: 'play-arrow' })}
+              {['first', 'half', 'second'].includes(game.phase) && button('Full Time', () => command({ type: 'full' }), { split: true, tone: 'danger', icon: getMobileIconName('match.full-time') })}
+              {game.phase === 'full' && button('Penalty shootout', () => command({ type: 'shootout' }), { split: true, icon: getMobileIconName('panel.shootout') })}
             </View>}
             {game.phase === 'shootout' && <View style={styles.section}>
               <Text style={styles.title}>Penalty shootout</Text>
-              <Text style={styles.score}>Us {(game.kicks || []).filter(kick => kick.side === 'us' && kick.scored).length} : {(game.kicks || []).filter(kick => kick.side === 'opposition' && kick.scored).length} Opposition</Text>
-              {['us', 'opposition'].map(side => <View key={side} style={styles.statRow}><Text style={[styles.text, styles.grow]}>{side === 'us' ? 'Us' : 'Opposition'}</Text>{button('✓ Scored', () => command({ type: 'kick', side, scored: true }), { label: `${side === 'us' ? 'Us' : 'Opposition'} scored penalty` })}{button('✕ Missed', () => command({ type: 'kick', side, scored: false }), { label: `${side === 'us' ? 'Us' : 'Opposition'} missed penalty` })}</View>)}
-              {(game.kicks || []).map((kick, index) => <Text key={index} style={styles.secondary}>{index + 1}. {kick.side === 'us' ? 'Us' : 'Opposition'}: {kick.scored ? 'Scored' : 'Missed'}</Text>)}
-              {button('↶ Undo last penalty', () => command({ type: 'undo_kick' }), { disabled: !game.kicks?.length, label: 'Undo last penalty' })}
-              {button('End shootout', () => command({ type: 'end_shootout' }))}
+              {scoreboard(game, ['us', 'opposition'].map(side => game.kicks.filter(kick => kick.side === side && kick.scored).length), true)}
+              {['us', 'opposition'].map(side => <View key={side} style={styles.statRow}><Text style={[styles.text, styles.grow]}>{sideName(side)}</Text>{button('Scored', () => command({ type: 'kick', side, scored: true }), { icon: 'check', label: `${sideName(side)} scored penalty` })}{button('Missed', () => command({ type: 'kick', side, scored: false }), { icon: 'close', label: `${sideName(side)} missed penalty` })}</View>)}
+              {(game.kicks || []).map((kick, index) => <Text key={index} style={styles.secondary}>{index + 1}. {sideName(kick.side)}: {kick.scored ? 'Scored' : 'Missed'}</Text>)}
+              {button('Undo last penalty', () => command({ type: 'undo_kick' }), { icon: 'undo', tone: 'link', disabled: !game.kicks?.length, label: 'Undo last penalty' })}
+              {button('End shootout', () => command({ type: 'end_shootout' }), { icon: 'flag' })}
             </View>}
             {game.phase === 'full' && !goalSide && <View style={styles.section}>
               {state.mode === 'tournament' ? <>
-                {button('Next Match', () => { setMode('tournament'); setOpponent(''); setLabel(''); setSetupNext(true) })}
-                {button('Knocked Out', () => command({ type: 'knocked_out' }))}
-                {button('Finish Tournament', () => command({ type: 'finish' }))}
-              </> : button('Finish Match', () => command({ type: 'finish' }))}
+                {button('Next Match', () => { setMode('tournament'); setOpponent(''); setLabel(''); setSetupNext(true) }, { tone: 'primary', icon: 'skip-next' })}
+                {button('Knocked Out', () => command({ type: 'knocked_out' }), { icon: 'exit-to-app' })}
+                {button('Finish Tournament', () => command({ type: 'finish' }), { icon: 'flag' })}
+              </> : button('Finish Match', () => command({ type: 'finish' }), { icon: 'flag', tone: 'primary' })}
             </View>}
           </>}
           {game.goals.length > 0 && <View style={styles.section}>
             <Text style={styles.title}>Goals</Text>
             {game.goals.map((goal, index) => <View key={goal.id} style={styles.statRow}>
-              <View style={styles.grow}><Text style={styles.text}>{clock(goal.elapsedMs)} · {goal.side === 'us' ? 'Us' : 'Opposition'}{goal.scorerId ? ` · ${playerName(goal.scorerId)}` : ''}</Text>{goal.assistId && <Text style={styles.secondary}>Assist: {playerName(goal.assistId)}</Text>}</View>
-              {active && button('↶ Undo', () => command({ type: 'undo_goal', goalId: goal.id }), { label: `Undo goal ${index + 1}` })}
+              <View style={styles.grow}><Text style={styles.text}>{clock(goal.elapsedMs)} · {sideName(goal.side)}{goal.scorerId ? ` · ${playerName(goal.scorerId)}` : ''}</Text>{goal.assistId && <Text style={styles.secondary}>Assist: {playerName(goal.assistId)}</Text>}</View>
+              {active && button('Undo', () => command({ type: 'undo_goal', goalId: goal.id }), { icon: 'undo', tone: 'link', label: `Undo goal ${index + 1}` })}
             </View>)}
           </View>}
-          {!active && !event && button('New Match or Tournament', newSession)}
+          {!active && <CoachPublication key={session.id} visible match={{ id: session.id, teamId: user.activeTeamId }}
+            quickMode={state.mode} user={user} request={requestQuickPublication} Button={ReportAction} Field={ReportField}
+            styles={{ ...styles, stack: styles.section, cardTitle: styles.title, fieldLabel: styles.title, body: styles.text, meta: styles.secondary }} />}
+          {!active && !event && button('New Match or Tournament', newSession, { tone: 'primary', icon: 'add' })}
         </>}
         {busy && <Text accessibilityLiveRegion="polite" style={styles.secondary}>Saving...</Text>}
       </>}
@@ -244,30 +315,52 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
 }
 
 function makeStyles(palette) {
-  const foreground = palette.textPrimary || (palette.isDark ? '#f1f5f3' : '#172b21')
-  const secondary = palette.textSecondary || (palette.isDark ? '#c3d2c9' : '#52685a')
-  const border = palette.border || (palette.isDark ? '#48584e' : '#c5d1c9')
-  const accent = palette.accentText || (palette.isDark ? '#9ce5b8' : '#17603b')
+  const foreground = palette.textPrimary
+  const secondary = palette.textSecondary
+  const border = palette.border
+  const accent = palette.accentText
+  const divider = { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border }
+  const centered = { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: palette.background || (palette.isDark ? '#101b15' : '#ffffff') },
-    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: border },
-    heading: { color: foreground, fontSize: 20, fontWeight: '800', flexShrink: 1 },
-    content: { padding: 16, gap: 12, paddingBottom: 40 },
-    section: { gap: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: border },
-    row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-    statRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border },
+    screen: { flex: 1, backgroundColor: palette.background },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 4 },
+    heading: { color: foreground, fontSize: 23, fontWeight: '900', flexShrink: 1 },
+    content: { paddingHorizontal: 16, gap: 12, paddingBottom: 54 },
+    nav: { ...divider, flexDirection: 'row' },
+    navItem: { flex: 1, minHeight: 60, minWidth: 44, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 2, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+    currentTab: { borderBottomColor: accent },
+    navText: { color: secondary, fontSize: 11, fontWeight: '800', textAlign: 'center' },
+    section: { ...divider, gap: 10, paddingVertical: 10 },
+    row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    statRow: { ...divider, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingVertical: 8 },
     grow: { flex: 1, minWidth: 90 },
-    title: { color: foreground, fontSize: 17, fontWeight: '700' },
+    title: { color: foreground, fontSize: 17, fontWeight: '900' },
     text: { color: foreground, fontSize: 15, lineHeight: 22 },
     secondary: { color: secondary, fontSize: 14, lineHeight: 21 },
-    error: { color: palette.isDark ? '#ffb5b5' : '#a21b1b', fontSize: 15, lineHeight: 22 },
-    score: { color: foreground, fontSize: 27, fontWeight: '800' },
-    clock: { color: foreground, fontSize: 38, fontVariant: ['tabular-nums'], fontWeight: '700' },
-    action: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, alignSelf: 'flex-start' },
-    actionText: { color: accent, fontSize: 16, fontWeight: '700' },
-    selected: { borderBottomWidth: 2, borderBottomColor: accent },
-    selectedText: { color: foreground },
-    disabled: { opacity: 0.5 },
-    input: { color: foreground, fontSize: 16, minHeight: 48, paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: border },
+    error: { color: palette.danger, fontSize: 15, lineHeight: 22 },
+    board: { ...divider, alignItems: 'stretch', gap: 8, paddingTop: 7, paddingBottom: 18 },
+    period: { ...centered, paddingHorizontal: 4 },
+    eyebrow: { color: accent, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', fontWeight: '900', textAlign: 'center', flexShrink: 1 },
+    phase: { color: secondary, fontSize: 14, fontWeight: '700' },
+    scoreline: { ...centered, minHeight: 64, gap: 10 },
+    score: { color: foreground, fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'] },
+    team: { flex: 1, color: foreground, fontSize: 17, textAlign: 'center', fontWeight: '900' },
+    separator: { color: palette.textMuted || secondary, fontSize: 23 },
+    clockRow: { ...centered, gap: 8 },
+    clock: { color: foreground, fontSize: 39, fontVariant: ['tabular-nums'], fontWeight: '900' },
+    live: { color: palette.success || accent },
+    inactive: { color: secondary },
+    action: { ...centered, minHeight: 48, minWidth: 44, borderRadius: 13, backgroundColor: palette.surfaceRaised, borderColor: border, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10 },
+    split: { flexBasis: '46%', flexGrow: 1 },
+    link: { alignSelf: 'flex-start', paddingHorizontal: 4, backgroundColor: 'transparent', borderWidth: 0 },
+    actionText: { color: foreground, fontSize: 14, fontWeight: '900' },
+    actionLabel: { flexShrink: 1, textAlign: 'center' },
+    primary: { backgroundColor: palette.accent, borderColor: accent },
+    primaryText: { color: palette.accentForeground },
+    linkText: { color: accent },
+    danger: { borderColor: palette.danger },
+    dangerText: { color: palette.danger },
+    disabled: { opacity: 0.45 },
+    input: { color: foreground, fontSize: 15, minHeight: 48, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: border },
   })
 }

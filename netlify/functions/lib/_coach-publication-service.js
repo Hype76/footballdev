@@ -28,10 +28,11 @@ export async function servePublication(db, user, input, config) {
   const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
   const admin = profile.role === 'admin' && Number(profile.role_rank) >= 90
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
-  const [team, match] = await Promise.all([
+  const [team, match, club] = await Promise.all([
     read(db.from('teams').select('id,name,age_group').eq('id', teamId).eq('club_id', clubId).single()),
-    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,home_away,home_score,away_score,opponent,concluded_at,concluded_by,shootout_winner,motm_poll_id'))
+    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,fixture_type,venue_name,match_duration_minutes,home_away,home_score,away_score,opponent,concluded_at,concluded_by,shootout_winner,motm_poll_id'))
       .eq('id', matchId).is('deleted_at', null).eq('status', 'full_time').single()),
+    read(db.from('clubs').select('name').eq('id',clubId).single()),
   ])
   requireValue(match?.concluded_at && team, 409)
   const age = ageKey(team.age_group)
@@ -51,7 +52,7 @@ export async function servePublication(db, user, input, config) {
       .eq('match_day_id', matchId).eq('event_type','goal').neq('event_status','voided').is('voided_at',null)
       .order('minute').order('id')),
     read(scoped(db.from('match_day_final_reports').select('staff_notes')).eq('match_day_id', matchId).maybeSingle()),
-    read(scoped(db.from('match_days').select('match_date,home_away,home_score,away_score,shootout_winner'))
+    read(scoped(db.from('match_days').select('match_date,opponent,home_away,home_score,away_score,shootout_winner'))
       .eq('status','full_time').is('deleted_at',null).not('concluded_at','is',null)
       .gte('match_date', startDate).lt('match_date',match.match_date).order('match_date',{ ascending:false })),
     match.motm_poll_id ? read(scoped(db.from('polls').select('status,options,poll_votes(option_id)'))
@@ -68,7 +69,7 @@ export async function servePublication(db, user, input, config) {
   const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
   const makeView = value => {
     const policy = policyFor(rules, team, value.hidden)
-    const { key, text } = publication({ row: value, facts, team, match, goals, policy, awards })
+    const { key, text } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club })
     const version = fingerprint([key, text, value.revision, policy])
     return { status: value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
       policy, hidden: value.hidden, text, version, admin, age, closing: value.closing ?? 0 }

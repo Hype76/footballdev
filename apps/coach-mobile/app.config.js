@@ -18,5 +18,7 @@ module.exports = createMobileExpoConfig({
   ],
   scheme: 'footballplayercoach',
   slug: 'football-player-coach',
-  version: '1.5.0',
+  ...(process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true' && process.env.FP_COACH_IOS_BETA_VERSION === '1.5.1'
+    ? { version: '1.5.1' }
+    : { version: '1.5.0' }),
 })
