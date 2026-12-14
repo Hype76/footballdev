@@ -57,7 +57,7 @@ test('away winner, short reply and previous meeting context come from verified e
     goals:events, facts:data, previous, club:{name:'St Neots'}, policy:policyFor([],team)}).text
   const text = preview(timeline)
   assert.match(text,/Haverhill Rovers 1-2 St Neots\nU14 EJA \| Sunday 13 December 2026/)
-  assert.match(text,/The New Croft/)
+  assert.doesNotMatch(text,/The New Croft|thank you/i)
   assert.match(text,/Alice broke the deadlock in the 22nd minute. Just three minutes later, Haverhill Rovers equalised. It stayed 1-1 until half-time./)
   assert.match(text,/Four minutes after the restart, Ben set up Alex to score the winner/)
   assert.match(text,/back-to-back wins.*5-2 victory over Yaxley/)
@@ -69,6 +69,37 @@ test('away winner, short reply and previous meeting context come from verified e
   assert.doesNotMatch(partial,/restart|minute|half-time|penalty|break/)
 })
 
+test('nine-goal cup ties tell the story through stoppage time and protect saved edits', () => {
+  const game = { ...match, fixture_type:'cup', match_duration_minutes:80, match_date:'2026-12-05',
+    venue_name:'Glebe Road Kettering NN16 9NS', home_score:6, away_score:3, opponent:'Kettering Town FC Academy' }
+  const timeline = [7,16,31,44,46,62,65,77,80].map((minute,i) => ({
+    event_type:'goal', minute, stoppage_minute:i===8 ? 5 : null, match_phase:minute<=40?'first_half':'second_half',
+    team_side:[2,5,7].includes(i)?'club':'opponent', scorer_name:({2:'Kaylan A',5:'Kaylan A',7:'Freddy B'})[i],
+    assist_name:({2:'Freddy B',5:'Finn C'})[i],
+  }))
+  const previous = Array.from({length:11},(_,i)=>({...match,fixture_type:i<7?'league':'cup'}))
+  previous.push({...match,fixture_type:'friendly',home_score:3})
+  const data = factsFor(game,timeline,'',previous)
+  const preview = (events=timeline, saved=row, policy=policyFor([],team)) => publication({row:saved,team:{...team,name:'U14 JPL'},
+    match:game,goals:events,facts:data,previous,club:{name:'Cambourne Town FC'},parents:true,awards:['Freddie D','Kaylan A'],policy})
+  const {text,key} = preview()
+  assert.match(text,/first competitive defeat.*6-3 away/)
+  assert.match(text,/After four straight cup wins/)
+  assert.match(text,/2-0.*7th and 16th.*Freddy set up Kaylan.*31st.*2-1 down at the break/)
+  assert.match(text,/Two goals in two minutes.*4-1.*Finn set up Kaylan for a second goal.*4-2.*three minutes later.*5-2.*Freddy made it 5-3.*five minutes into stoppage time/)
+  assert.match(text,/seven wins from seven/)
+  assert.match(text,/Parents’ Player of the Match \(joint winners\): Freddie and Kaylan/)
+  assert.doesNotMatch(text,/thank|Glebe|NN16|captain|last 32|Round of 32|Kaylan A/i)
+  const old = timeline.map(g=>{const copy={...g};delete copy.stoppage_minute;return copy})
+  assert.equal(preview(old).key,key)
+  assert.equal(preview(timeline,{...row,edit:'Coach draft',edit_key:key}).text,'Coach draft')
+  assert.doesNotMatch(preview(timeline,row,policyFor([],team,true)).text,/thank|Freddy|Kaylan|[0-9]|Kettering|Glebe/i)
+  const untimed = preview(timeline.map(g=>({...g,minute:null}))).text
+  assert.match(untimed,/Kaylan scored twice/)
+  assert.doesNotMatch(untimed,/restart|minute|half-time|at the break/)
+  previous.push({...match,fixture_type:'league',home_score:2})
+  assert.doesNotMatch(preview().text,/first competitive defeat|perfect league record/)
+})
 test('inconsistent scoreboard drops timeline and later changes invalidate previous drafts', () => {
   const revised = factsFor({ ...match, away_score: 3 }, goals, '', [])
   assert.deepEqual(revised.goals, [])

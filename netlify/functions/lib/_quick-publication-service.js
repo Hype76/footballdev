@@ -56,7 +56,7 @@ export function quickPublication({ row, session, team, facts, names }) {
   const key = fingerprint([facts, session.state, us, policy, names])
   const closing = closings[row.closing] || closings[0]
   if (hidden) return { key, policy, text: [facts.mode === 'tournament' ? 'Tournament day' : 'Match day',
-    'Thank you to the team for their effort today.', closing].join('\n\n') }
+    closing].join('\n\n') }
   const display = id => names[id]?.trim().split(/\s+/)[0] || ''
   const plan = row.story?.key === fingerprint(facts) ? row.story.plan : null
   const results = session.state.games.map((game, index) => {
@@ -82,14 +82,14 @@ export function quickPublication({ row, session, team, facts, names }) {
       if (assist && scorer) return assist + ' set up ' + scorer + ' to ' + verb + '.'
       return (scorer || side) + ' ' + verb.replace('open ', 'opened ').replace('break ', 'broke ').replace('bring ', 'brought ').replace('make ', 'made ') + '.'
     })
-    return [title, lines.length <= 5 ? lines.join(' ') : '', numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : '',
+    return [title, lines.length <= 5 ? lines.join(' ') : lines.slice(0,2).join(' ') + ' After ' + (lines.length - 3) + ' more goals, ' + lines.at(-1).replace(/^The opposition/, 'the opposition'), numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : '',
       goals.length ? 'Goals: ' + goals.join(', ') : ''].filter(Boolean).join('\n')
   })
   const wins = facts.games.filter(g => g.score[0] > g.score[1]).length
   const body = facts.mode === 'tournament' && facts.games.length > 1
     ? us + ' scored ' + facts.ours + (facts.ours === 1 ? ' goal' : ' goals') + ' across ' + facts.games.length + ' games' +
       (wins && !facts.games.some(g => g.penalties) ? ', winning ' + wins : '') + '.' : ''
-  const text = [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, ...results, closing].filter(Boolean).join('\n\n')
+  const text = [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, ...results].filter(Boolean).join('\n\n')
   return { key, policy, text: row.edit_key === key && row.edit ? row.edit : text }
 }
 
