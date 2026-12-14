@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { ParentDisplayNameField } from '../components/login/ParentDisplayNameField.jsx'
 import fallbackLogo from '../assets/football-player-logo.webp'
 import { NoticeBanner } from '../components/ui/NoticeBanner.jsx'
 import { buildParentAppUrl, getMainAppOrigin, isParentInviteHost } from '../lib/app-origins.js'
@@ -57,10 +58,10 @@ async function withTimeout(promise, message, timeoutMs = 15000) {
 function ParentShell({ children }) {
   return (
     <main
-      className="parent-portal-theme-scope flex min-h-screen items-center justify-center bg-[#f7faf8] px-4 py-8 text-[#101828]"
+      className="parent-portal-theme-scope flex min-h-screen items-center justify-center bg-[#f7faf8] px-5 py-5 text-[#101828]"
       data-testid="parent-invite-shell"
     >
-      <div className="w-full max-w-xl rounded-lg border border-[#d7e5dc] bg-white p-5 shadow-sm shadow-[#047857]/10 sm:p-6">
+      <div className="w-full max-w-md">
         {children}
       </div>
     </main>
@@ -87,6 +88,7 @@ export function ParentInvitePage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
+  const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [isConfirmationState, setIsConfirmationState] = useState(false)
   const isParentHost = isParentInviteHost()
@@ -331,13 +333,14 @@ export function ParentInvitePage() {
     try {
       const result = await signUpParentAccount({
         email: normalizedEmail,
+        displayName,
         password,
         inviteToken: token,
       })
 
       if (result?.existingAccount) {
         setPassword('')
-        window.location.assign(buildCurrentParentFlowUrl(buildParentInviteLoginPath(token, isParentHost), isParentHost))
+        window.location.assign(buildCurrentParentFlowUrl(`${buildParentInviteLoginPath(token, isParentHost)}&existing=1`, isParentHost))
       } else if (result?.needsEmailVerification) {
         setPassword('')
         setMessage('')
@@ -356,19 +359,17 @@ export function ParentInvitePage() {
 
   return (
     <ParentShell>
-      <img src={fallbackLogo} alt="Football Player" className="h-16 w-16 rounded-lg border border-[#d7e5dc] bg-white object-contain p-1 shadow-sm shadow-[#047857]/10" />
-      <p className="mt-5 text-xs font-black uppercase tracking-[0.18em] text-[#047857]">Guardian access</p>
-      <h1 className="mt-3 text-2xl font-black tracking-tight">Accept your Parent invitation</h1>
-      <p className="mt-3 text-sm font-semibold leading-6 text-[#4b5f55]">
-        Sign in with the Football Player account for the invited email to link this player. If you are new, you can create an account below.
-      </p>
+      <header className="flex items-center gap-3">
+        <img src={fallbackLogo} alt="Football Player" className="h-12 w-12 rounded-lg object-contain" />
+        <h1 className="text-2xl font-black leading-tight tracking-tight">Accept your Parent invitation</h1>
+      </header>
 
       {isConfirmationState ? (
         <div className="mt-5 space-y-4">
           <div className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] p-4">
             <p className="text-2xl font-black tracking-tight text-[#101828]">Please confirm your email.</p>
             <p className="mt-3 text-sm font-semibold leading-6 text-[#4b5f55]">
-              A confirmation email has been sent. Click the link in that email to finish account setup and open the sign-in page.
+              Open the confirmation email to finish linking your player. Sign in if asked, then get the Parent app for updates.
             </p>
             <p className="mt-3 text-sm font-semibold leading-6 text-[#4b5f55]">
               This page will try to close after 30 seconds. You can close this tab after confirming your email.
@@ -384,21 +385,19 @@ export function ParentInvitePage() {
       ) : null}
 
       {invite && !isLoading && !shouldAcceptSignedInSession && !canAcceptSignedInSession && !acceptedLink && !isConfirmationState ? (
-        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
-          <div className="rounded-lg border border-[#d7e5dc] bg-[#ecfdf5] p-4">
-            <p className="text-xs font-black uppercase tracking-[0.14em] text-[#047857]">Player access</p>
-            <p className="text-sm font-bold text-[#101828]">{invite.playerName || 'Player access'}</p>
-            <p className="mt-1 text-xs font-semibold text-[#4b5f55]">Team: {invite.teamName || 'Team'}, Club: {invite.clubName || 'Club'}</p>
+        <form className="mt-4 space-y-3" onSubmit={handleSubmit}>
+          <div className="break-words border-y border-[#d7e5dc] py-3">
+            <p className="font-bold text-[#101828]">{invite.playerName || 'Player access'}</p>
+            <p className="text-sm font-semibold text-[#4b5f55]">{[invite.teamName, invite.clubName].filter(Boolean).join(' · ')}</p>
           </div>
 
-          <a
-            href={buildCurrentParentFlowUrl(buildParentInviteLoginPath(token, isParentHost), isParentHost)}
-            className={primaryButtonClass}
-          >
-            Sign in with your existing account
-          </a>
-
-          <p className="text-sm font-bold text-[#4b5f55]">New to Football Player?</p>
+          <p className="text-sm font-semibold text-[#4b5f55]">Already have an account?{' '}
+            <a
+              href={buildCurrentParentFlowUrl(buildParentInviteLoginPath(token, isParentHost), isParentHost)}
+              className="inline-flex min-h-11 items-center font-black text-[#047857] underline underline-offset-4"
+              aria-label="Sign in with your existing account"
+            >Sign in</a>
+          </p>
 
           <label className="block">
             <span className="mb-2 block text-sm font-bold text-[#101828]">Email</span>
@@ -417,6 +416,11 @@ export function ParentInvitePage() {
               className={inputClass}
             />
           </label>
+
+          <ParentDisplayNameField value={displayName} onChange={(event) => {
+            setDisplayName(event.target.value)
+            setErrorMessage('')
+          }} />
 
           <label className="block">
             <span className="mb-2 block text-sm font-bold text-[#101828]">Create password</span>
@@ -462,6 +466,7 @@ export function ParentInvitePage() {
           >
             {isSubmitting ? 'Creating account...' : 'Create account'}
           </button>
+          <p className="text-sm leading-5 text-[#4b5f55]">Next, confirm your email to link your player and get the free Parent app for team alerts.</p>
 
         </form>
       ) : null}

@@ -1,3 +1,4 @@
+import { ParentDisplayNameField } from './ParentDisplayNameField.jsx'
 import { Link } from 'react-router-dom'
 import { getWorkspaceScope, WORKSPACE_SCOPES } from '../../lib/workspace-scope.js'
 
@@ -78,7 +79,7 @@ export function LoginAuthPanel({
           </div>
           <div className="min-w-0">
             <h2 className="text-xl font-black tracking-tight text-white">
-              {parentInviteMode ? 'Sign in to parent access' : currentCopy.title}
+              {parentInviteMode && mode !== 'signup' ? 'Sign in to parent access' : currentCopy.title}
             </h2>
             <p className="mt-1 text-sm font-semibold leading-5 text-white/68">
               {parentInviteMode ? 'Log in or create a parent account to accept your player link.' : currentCopy.body}
@@ -93,6 +94,9 @@ export function LoginAuthPanel({
         {role === 'parent' && !parentInviteMode ? <p className="website-auth-join-note">New here? Open the invitation from your team to create your parent account and link your player.</p> : null}
 
         <form className="mt-5 space-y-3" onSubmit={onSubmit}>
+          {mode === 'signup' && parentInviteMode ? (
+            <ParentDisplayNameField value={formData.displayName} onChange={onChange} />
+          ) : null}
           {mode === 'signup' && !parentInviteMode ? (
             <label className="block">
               <span className="mb-1.5 block text-sm font-bold text-white">{signupScope.entityLabel} name</span>

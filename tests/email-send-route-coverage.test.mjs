@@ -4,6 +4,7 @@ import {readdir,readFile} from 'node:fs/promises'
 const functionsRoot=new URL('../netlify/functions/',import.meta.url)
 async function sources(dir,prefix='') {const result=[];for(const e of await readdir(dir,{withFileTypes:true})){if(e.isDirectory()) result.push(...await sources(new URL(`${e.name}/`,dir),`${prefix}${e.name}/`));else if(/\.(?:[cm]?[jt]s)$/.test(e.name))result.push([`${prefix}${e.name}`,await readFile(new URL(e.name,dir),'utf8')])}return result}
 const sendRoutes={
+ 'process-parent-app-reminders.mjs':'parent',
  'adult-player-setup.js':'none',
  'manage-phone-team-administration.js':'delegate:lib/_phone-team-administration.js',
  'lib/_phone-team-administration.js':'coach',
