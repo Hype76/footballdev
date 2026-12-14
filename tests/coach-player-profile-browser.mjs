@@ -15,7 +15,7 @@ const screen = source.slice(source.indexOf('export function CoachPlayersScreen('
 const entry = `
 import React,{useState,useMemo,useEffect,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {View,Text,StyleSheet,Pressable,TextInput} from 'react-native';
+import {View,Text,StyleSheet,Pressable,TextInput,Modal,ScrollView} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {createCoachTheme} from './apps/coach-mobile/src/coachThemeCore.js';
 import {getCoachFormationAuthorityScope} from './apps/coach-mobile/src/coachFormationEntryCore.js';
@@ -41,8 +41,15 @@ const getCoachAdultPlayerLinkStatus=async()=>{window.adultStatusChecks++;return 
 const getCoachPlayerList=async()=>players.map(p=>({...p}));window.saved=[];window.inviteCalls=[];let parentLinks=[];window.setParentLinks=links=>{parentLinks=links};const saveCoachPlayer=async(u,f,p)=>{window.saved.push(f);if(window.holdSave)await new Promise((resolve,reject)=>{window.resolveSave=resolve;window.rejectSave=()=>reject(new Error('Earlier save failed.'))});const saved={...(p||{id:'created-player',status:'active',clubId:u.clubId,teamId:u.activeTeamId}),...f,positions:f.positions?f.positions.split(','):[]};const i=players.findIndex(row=>row.id===saved.id);if(i>=0)players[i]=saved;else players.push(saved);return saved};const sendCoachParentInvite=async(u,id,c)=>{window.inviteCalls.push(c.email);if(window.failInviteEmail===c.email)throw new Error('Invite failed');parentLinks=[...parentLinks.filter(l=>l.email!==c.email),{id:'link-'+c.email,email:c.email,status:'pending',invite_sent_at:'2026-09-21'}];return{success:true}};const getCoachParentLinks=async()=>parentLinks;const revokeCoachParentAccess=async()=>{parentLinks=[]};
 window.requests=[];window.statsRequests=[];window.scrollRequests=0;window.pending={};
 const getCoachPlayerStats=async(_user,id)=>{window.statsRequests.push(id);if(window.statsError)throw Object.assign(new Error('Synthetic stats failure'),{status:window.statsError});if(window.holdStats)await new Promise(resolve=>window.releaseStats=resolve);return {season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,appearances:1,playingMinutes:45,playingTimeMatches:1,goals:3,assists:2,yellowCards:1,redCards:0,fixtures:[{id:'stats-fixture',opponent:'Stats opponent',date:'2026-09-15',starts:true,appeared:true,seconds:2700,goals:1,assists:0,yellowCards:1,redCards:0}]}};
+window.removals=[];
+const previewCoachTeamRemoval=async(user,player,scope)=>({scope,upcomingStandaloneEventsAffected:2,recurringOccurrencesAffected:1,unsentInvitationsSuppressed:2});
+const removeCoachTeamMember=async(user,player,preview)=>{
+  window.removals.push([user.activeTeamId,player.id,preview.scope]);
+  return {scope:preview.scope,affectedOccurrenceCount:3};
+};
 const getCoachPlayerDetail=async(user,id)=>{
  window.requests.push(id);
+ if(window.secondary===id)return {membershipOnly:true,player:players.find(p=>p.id===id),parentLinks:[],fields:[],sessions:[],evaluations:[]};
  if(window.hold===id)await new Promise(resolve=>window.pending[id]=resolve);
  if(window.fail){window.fail=false;throw new Error('Player details could not be loaded.');}
  return {player:{...players.find(p=>p.id===id),notes:'Private profile for '+id},parentLinks,fields:[],sessions:[],evaluations:[normalizeCoachPlayerEvaluation({id:'evaluation-a-'+id,player_id:id,date:'2026-09-15',session:'FP TEST Session',feedback_form_name:'FP TEST Saved Review A',status:'Submitted',average_score:7,comments:{overall:'Development notes'},scores:{Finishing:7,'Restricted manager score':9,'Unknown hidden score':10},form_responses:{rating:7,choices:['near','far'],ready:false,repetitions:0,note:'Exact A response for '+id,restricted:'Restricted private response',invalid:'Malformed rank response',unknown:'Unmatched snapshot response'},feedback_form_snapshot:{fields:[{id:'rating',label:'Finishing',minimumRoleRank:20},{id:'choices',label:'Chosen targets',options:[{value:'near',label:'Near post'},{value:'far',label:'Far post'}]},{id:'ready',label:'Ready'},{id:'repetitions',label:'Repetitions'},{id:'note',label:'Saved review note',options:{invalid:true}},{id:'restricted',label:'Restricted manager score',minimumRoleRank:80},{id:'invalid',label:'Malformed field',minimumRoleRank:'invalid'}]}}),normalizeCoachPlayerEvaluation({id:'evaluation-b-'+id,player_id:id,date:'2026-09-14',session:'FP TEST Session B',status:'Submitted',average_score:5,comments:{overall:'Exact B summary for '+id},scores:{'Legacy finishing':5},form_responses:{legacy:'Exact B response for '+id}}),normalizeCoachPlayerEvaluation({id:'wrong-player-evaluation',player_id:'wrong-player',date:'2026-09-13',session:'Wrong player',scores:{},comments:{}})]};
@@ -312,6 +319,39 @@ try {
   await page.getByRole('button',{name:'Show match stats',exact:true}).click()
   await page.getByText('Match stats could not be refreshed.',{exact:true}).waitFor()
   assert.equal(await page.getByText('99',{exact:true}).count(),0,'Saved permission denial suppresses legacy stats after the screen remounts without a network response')
+  const action = name => page.getByRole('button',{name,exact:true})
+  await action('Show player details').click()
+  assert.equal(await action('Delete from team').count(),0)
+  await page.evaluate(()=>window.role(50))
+  page.setDefaultTimeout(4000)
+  await page.getByText('FP TEST Player 14',{exact:true}).click()
+  await action('Show player details').click()
+  await action('Delete from team').click()
+  await page.getByText('Existing events and invitations will stay unchanged.',{exact:true}).waitFor()
+  await action('Cancel').click()
+  assert.deepEqual(await page.evaluate(()=>window.removals),[])
+  await action('Delete from team').click()
+  await page.getByRole('checkbox',{name:'Also remove from upcoming team events'}).click()
+  await page.getByText(/Upcoming events affected: 3/).waitFor()
+  await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished)))
+  await page.screenshot({path:'output/playwright/coach-player-profile/team-removal.png'})
+  await action('Remove from team and events').click()
+  await page.getByText(/FP TEST Player 14 removed from this team/).waitFor()
+  assert.equal(await page.getByText('FP TEST Player 14',{exact:true}).count(),0)
+  assert.deepEqual(await page.evaluate(()=>window.removals),[['team','player-14','team_and_future_events']])
+  await page.getByText('FP TEST Player 13',{exact:true}).click()
+  await action('Show player details').click()
+  await action('Delete from team').click()
+  await action('Remove from team only').click()
+  await page.getByText(/FP TEST Player 13 removed from this team/).waitFor()
+  assert.deepEqual(await page.evaluate(()=>window.removals.at(-1)),['team','player-13','team_only'])
+  await page.evaluate(()=>window.secondary='player-15')
+  await page.getByText('FP TEST Player 15',{exact:true}).click()
+  await action('Delete from team').click()
+  await action('Cancel').click()
+  assert.equal(await action('Edit Player').count(),0)
+  assert.equal(await action('Show private notes').count(),0)
+  assert.equal(await page.evaluate(()=>window.removals.length),2)
   assert.deepEqual(errors,[])
   console.log('PASS: Exact saved development A/B records, selected-player guard, read-only authorised snapshot responses, legacy fallback, team/account/role revocation and immediate open ('+recordOpenMs+'ms). Coach player profiles preserve contacts, reject duplicate saves, preserve newer Quick Add forms after delayed save success/error, retain filters, reject late detail responses, preserve permissions, and render at 320/390px in light/dark themes.')
 } finally {await browser.close()}

@@ -354,6 +354,7 @@ export function normalizeCoachCalendarEvent(row, sourceType = 'calendar_event') 
       previousHiddenAt: normalize(row.previous_hidden_at ?? row.previousHiddenAt),
     } : {}),
     sourceId: normalize(row.id),
+    fixtureType: normalizeKey(row.fixture_type ?? row.fixtureType),
     sourceType: source,
     startsAt,
     status,

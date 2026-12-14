@@ -481,6 +481,23 @@ async function sendCoachMatchDayPush(match, type, eventId = '') {
   return null
 }
 
+export const publicationBeta = process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true'
+
+export async function requestCoachPublication(match, action, fields) {
+  const token = await getAccessToken()
+  if (!token) throw new Error('Sign in to view the report.')
+  const url = joinApiPath(getMobileRuntimeConfig('coach').apiBaseUrl, '.netlify/functions/coach-publication')
+  const { ok, result, response } = await fetchJsonWithTimeout(url, {
+    method: 'POST', timeoutMs: 30000,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ matchId: match.id, teamId: match.teamId, action, ...fields }),
+  })
+  if (!ok || !result || (!result.status && !result.base64)) {
+    throw new Error(response.status === 409 ? 'Report or privacy settings changed. Refresh the preview.' : 'Report unavailable. Reconnect and refresh.')
+  }
+  return result
+}
+
 export function createCoachMatchDayCommandId() { return requestId() }
 
 export async function syncCoachMatchDayCommand(user, command, baseMatch, { signal } = {}) {
@@ -511,6 +528,9 @@ export async function syncCoachMatchDayCommand(user, command, baseMatch, { signa
       })
     }).catch(() => {})
   }
+  if (publicationBeta && command.kind === 'timer' && command.payload.action === 'conclude') {
+    void requestCoachPublication(baseMatch, 'read').catch(() => {})
+  }
   const events = result.savedEvent
     ? [...(baseMatch.events || []).filter(event => event.requestId !== command.id), result.savedEvent]
     : baseMatch.events || []
@@ -534,6 +554,7 @@ export async function runCoachMatchDayTimerAction(user, match, action) {
   else if (STANDARD_TIMER_ACTIONS.has(value)) await rpc('set_match_day_timer_state', { match_day_id_value: match.id, action_value: value })
   else if (EXTENDED_TIMER_ACTIONS.has(value)) await rpc('set_match_day_extended_state', { match_day_id_value: match.id, action_value: value })
   else throw new Error('Choose a supported Match Day clock action.')
+  if (publicationBeta && value === 'conclude') void requestCoachPublication(match, 'read').catch(() => {})
   const pushType = value === 'start'
     ? 'live'
     : value === 'resume' && normalize(match?.status).toLowerCase() === 'half_time'

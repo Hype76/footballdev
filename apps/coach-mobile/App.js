@@ -110,6 +110,7 @@ import {
   writeCoachThemeMode,
 } from './src/localState'
 import { prepareCoachMobileStartup } from './src/startup'
+import { CoachQuickMatch } from './src/CoachQuickMatch'
 import { CoachCalendarScreen, CoachPlayersScreen, CoachSessionsScreen } from './src/CoachOperationalScreens'
 import { CoachFormationScreen } from './src/CoachFormationScreen'
 import { CoachFormationWorkspace } from './src/CoachFormationWorkspace'
@@ -246,6 +247,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState('')
   const [matchDayTarget, setMatchDayTarget] = useState(null)
   const [calendarTarget, setCalendarTarget] = useState(null)
+  const [quickEvent, setQuickEvent] = useState(null)
   const [moreRoute, setMoreRoute] = useState('')
   const [notice, setNotice] = useState('')
   const lastBackAtRef = useRef(0)
@@ -1048,6 +1050,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
       formationReturnRef.current = { activeRoute, moreRoute }
     }
     setNotice('')
+    setQuickEvent(resolved === 'quick-match' ? navigationTarget : null)
     setCalendarTarget(resolved === 'calendar' && (navigationTarget?.eventId || navigationTarget?.sourceId) ? { ...navigationTarget, requestId: `${Date.now()}` } : null)
     setMatchDayTarget(resolved === 'matchday' && (navigationTarget?.fixtureId || navigationTarget?.intent === 'create-fixture' || navigationTarget?.fromMatchDayTab)
       ? { fixtureId: normalizeText(navigationTarget.fixtureId), intent: ['edit-fixture', 'create-fixture', 'match-minutes'].includes(navigationTarget.intent) ? navigationTarget.intent : '', matchDate: normalizeText(navigationTarget.matchDate), returnCalendarTarget: navigationTarget.returnCalendarTarget, fromMatchDayTab: navigationTarget.fromMatchDayTab === true, requestId: `${Date.now()}:${normalizeText(navigationTarget.fixtureId)}` }
@@ -1713,6 +1716,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
       lastUpdatedAt={lastUpdatedAt}
       calendarTarget={calendarTarget}
       matchDayTarget={matchDayTarget}
+      quickEvent={quickEvent}
       moreRoute={moreRoute}
       navigation={navigation}
       notificationState={notificationState}
@@ -1808,6 +1812,11 @@ function CoachRoute(props) {
   if (activeRoute === 'matchday') return <CoachMatchDayScreen {...props} key={props.context.id} palette={palette} />
   if (activeRoute === 'sessions') return <CoachSessionsScreen {...props} key={props.context.id} palette={palette} />
   if (activeRoute === 'more') {
+    if (moreRoute === 'quick-match') {
+      const event = props.quickEvent
+      return <CoachQuickMatch key={[accountScope, event?.id, event?.occurrenceDate].join(':')} event={event} user={user} context={context} palette={palette}
+        onBack={() => event ? props.onNavigate('calendar', { sourceId: event.id, sourceType: event.kind === 'fixture' ? 'match_day' : 'calendar_event' }) : props.onNavigate('more')} />
+    }
     if (['feedback', 'bug'].includes(moreRoute)) return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><UserFeedbackScreen key={moreRoute} type={moreRoute} appRole="coach" textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
     if (moreRoute === 'notifications') return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><CoachNotificationsScreen {...props} key={props.context.id} /></ScreenIntro>
     if (moreRoute === 'partners') return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><CoachPartnerPromotionAction onPress={() => props.onSelectMore('club-promotion')} /><PartnersScreen key={accountScope} appRole="coach" savedPage={partnersPage} offline={user.isOfflineProfile} textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
@@ -2020,7 +2029,7 @@ function MoreScreen({ navigation, onSelectMore }) {
     <ScreenIntro copy="Open the Coach tools available for this role and context." title="More">
       <PartnersBanner onPress={() => onSelectMore('partners')} />
       <IconMenu accessibilityLabel="More tools" Icon={CoachIcon} palette={palette} onSelect={onSelectMore} polished
-        items={navigation.more.filter(route => !['club-promotion', 'partners'].includes(route.key)).map(route => ({ key: route.key, label: route.label, iconKey: getCoachRouteIconKey(route.key), hint: route.description || `Opens ${route.label}`, description: route.description }))} />
+        items={navigation.more.filter(route => !['club-promotion', 'partners'].includes(route.key)).map(route => ({ key: route.key, label: route.label, iconKey: getCoachRouteIconKey(route.key === 'quick-match' ? 'matchday' : route.key), hint: route.description || `Opens ${route.label}`, description: route.description }))} />
     </ScreenIntro>
   )
 }

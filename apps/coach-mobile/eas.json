@@ -57,6 +57,14 @@
         "EXPO_PUBLIC_ALLOW_LIVE_SUPABASE": "true"
       }
     },
+    "report-beta": {
+      "extends": "store-live",
+      "channel": "coach-report-beta",
+      "env": {
+        "EXPO_PUBLIC_COACH_REPORT_BETA": "true",
+        "FP_COACH_QA_SCOPE": "FP-COACH-REPORT-BETA-20261214"
+      }
+    },
     "store-live": {
       "channel": "production",
       "environment": "production",
