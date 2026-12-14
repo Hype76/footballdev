@@ -17,6 +17,7 @@ import { notifyParentInvite, tryParentAppInvitation } from './lib/_parent-app-no
 import { loadParentInviteBranding } from './lib/_parent-invite-branding.js'
 import {
   assertPlanFeature,
+  canUsePlanFeature,
   getAuthenticatedPlanProfile,
   getAuthenticatedRequestUser,
 } from './lib/_plan-gate.js'
@@ -306,7 +307,10 @@ export async function handler(event) {
     const safeReplyTo = cleanHeaderPart(normalizedSenderEmail || planProfile.email || club?.contact_email, '')
     const senderCopyEmails = copySender === true ? getSenderCopyEmails(senderEmail, recipient) : []
     let pushAttempted = false
-    if (existingParentPortalUser && !senderCopyEmails.length && !retryPending) {
+    // The recovery worker requires both capabilities. An invitations-only club
+    // keeps its authorised direct invitation and alerts the app after delivery.
+    if (existingParentPortalUser && !senderCopyEmails.length && !retryPending
+      && canUsePlanFeature(planProfile, 'parentEmails')) {
       const delivery = await tryParentAppInvitation(supabaseAdmin, inviteLink, { actor: planProfile })
       pushAttempted = Boolean(delivery?.emailFallback)
       if (delivery?.changed) return failureResponse(409, 'This invitation changed. Refresh the player to see its current status.')
