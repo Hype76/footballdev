@@ -80,8 +80,10 @@ const authorisedProductionSubmission = public150Submission || (
   ].includes(promotionReference))
 )
 
+const reportBeta = qaUpload && appRole === 'coach' && promotionReference === 'FP-COACH-REPORT-BETA-20261214'
+  && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === mobile150PublicRelease.version
 if ((profile === 'store-live' && !authorisedProductionSubmission)
-  || (qaUpload && !public150Submission && promotionReference !== 'FP-MOBILE-CALENDAR-BACKGROUND-ACTIONS-271026'
+  || (qaUpload && !reportBeta && !public150Submission && promotionReference !== 'FP-MOBILE-CALENDAR-BACKGROUND-ACTIONS-271026'
     && promotionReference !== 'FP-MOBILE-LIVE-MATCH-112-20261103'
     && promotionReference !== 'FP-MOBILE-500MB-LIVE-CLOCK-112-20261103'
     && promotionReference !== 'FP-MOBILE-SATELLITE-PARITY-112-20261110'
@@ -129,7 +131,7 @@ if (qaUpload || public150Submission) {
   const build = JSON.parse(execFileSync('npx', ['eas-cli', 'build:view', submissionBuildId, '--json'], {
     cwd: resolve(repoRoot, app.path), encoding: 'utf8', shell: process.platform === 'win32',
   }))
-  assertQaUploadBuild(build, { appRole, platform, projectId: config.extra.eas.projectId, version: config.version,
+  assertQaUploadBuild(build, { appRole, platform, reportBeta, projectId: config.extra.eas.projectId, version: config.version,
     head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim() })
   if (qaUpload) console.log('Internal QA upload only. Physical-device acceptance and public store release remain pending.')
 }

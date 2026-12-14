@@ -163,6 +163,10 @@ export function getCoachPlayerMutationPolicy({ context, player = null } = {}) {
     canViewDevelopment,
     canViewPlayerNotes,
     canEdit: canMutate && player?.status !== 'archived',
+    canRemoveFromTeam: canMutate && Number(context.roleRank) >= 50
+      && Boolean(player?.id && player.clubId && player.clubId === context.clubId)
+      && player.teamId === context.teamId && player.status === 'active'
+      && !['parent_portal', 'adult_player', 'super_admin'].includes(context.role),
     canTransferTeam: false,
     onlineRequired: true,
   })

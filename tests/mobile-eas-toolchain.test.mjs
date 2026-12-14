@@ -14,6 +14,16 @@ test('both store profiles pin Node and run the shared hook without changing clea
   }
 })
 
+test('private Coach beta upgrades the EAS image npm before provisioning', () => {
+  const calls = []
+  prepareStoreToolchain({ profile: 'report-beta', nodeVersion: '22.17.0', run: args => {
+    calls.push(args)
+    return calls.length === 1 ? '10.9.2' : '11.7.0'
+  } })
+  assert.deepEqual(calls, [['--version'], ['install', '--global', 'npm@11.7.0', '--no-audit', '--no-fund'], ['--version']])
+  assert.throws(() => prepareStoreToolchain({ profile: 'report-beta', nodeVersion: '22.17.0', run: () => '10.9.2' }), /npm11/)
+})
+
 test('store hook upgrades default npm before verifying the installed version', () => {
   const calls = []
   let installed = false

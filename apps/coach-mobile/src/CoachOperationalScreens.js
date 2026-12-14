@@ -14,7 +14,7 @@ import { getCoachFormationAuthorityScope } from './coachFormationEntryCore'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { invalidateMobileResource, peekMobileResource, readMobileResource } from '../../mobile-core/src/mobileResourceCache'
-import { Alert, AppState, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, AppState, Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   buildCoachCalendarMonth,
   coachCalendarFormFromEvent,
@@ -53,7 +53,7 @@ import {
   formatCoachParentAppInstallationStatus,
   getCoachPlayerMutationPolicy,
 } from '../../mobile-core/src/coachPlayersCore'
-import { getCoachClubPlayerTypes, getCoachPlayerDetail, getCoachPlayerList, saveCoachPlayer } from '../../mobile-core/src/coachPlayersData'
+import { getCoachClubPlayerTypes, getCoachPlayerDetail, getCoachPlayerList, previewCoachTeamRemoval, removeCoachTeamMember, saveCoachPlayer } from '../../mobile-core/src/coachPlayersData'
 import { getCoachPlayerStats } from '../../mobile-core/src/coachPlayerStatsData'
 import { getCoachAdultPlayerLinkStatus, getCoachParentLinks, revokeCoachParentAccess, sendCoachAdultPlayerSetupInvite, sendCoachParentInvite } from '../../mobile-core/src/coachParentContactsData'
 import { sendNewMatchdayParentInvites } from '../../mobile-core/src/coachParentAutoInvite'
@@ -1011,6 +1011,13 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><MaterialIcons accessibilityLabel={event.sourceType === 'match_day' || event.eventType === 'match' ? 'Match' : event.eventType === 'training' ? 'Training' : event.sourceType === 'assessment_session' || event.eventType === 'development' ? 'Development' : 'Calendar event'} name={event.sourceType === 'match_day' || event.eventType === 'match' ? 'sports-soccer' : event.eventType === 'training' ? 'fitness-center' : event.sourceType === 'assessment_session' || event.eventType === 'development' ? 'trending-up' : 'event'} size={26} color={palette.accentText} /><Text style={[styles.cardTitle, { flex: 1 }]}>{event.title}</Text></View>
               {selected?.id === event.id ? <PinnedEventNotes notes={event.notes} pinned={event.notesPinned} styles={styles} colors={palette} /> : null}
               {selected?.id === event.id && !stale && !user.isOfflineProfile ? <>
+                {process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true' && event.teamId === context.teamId && event.status !== 'cancelled'
+                  && ((event.sourceType === 'calendar_event' && event.eventType === 'tournament')
+                    || (event.sourceType === 'match_day' && event.fixtureType === 'tournament' && event.status === 'scheduled'))
+                  ? <Button label="Open tournament" secondary styles={styles} onPress={() => onNavigate('quick-match', {
+                    id: event.sourceId, title: event.title, mode: 'tournament', occurrenceDate: event.occurrenceDate,
+                    kind: event.sourceType === 'match_day' ? 'fixture' : 'calendar',
+                  })} /> : null}
                 {getCoachCalendarMutationPolicy({ context, event }).canRestore ? (
                   <Button disabled={saving} label="Restore event" secondary styles={styles} onPress={() => Alert.alert(
                     'Restore event?', 'Check for overlapping replacements before restoring the original event.',
@@ -1049,6 +1056,84 @@ export function CoachPlayersScreen(props) {
   return <CoachPlayersScoped key={operationalAuthorityScope(props.user, props.context)} {...props} />
 }
 
+function TeamRemovalAction({ context, onRemoved, palette, player, styles, user }) {
+  const [scope, setScope] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const sequence = useRef(0)
+  const submitting = useRef(false)
+  useEffect(() => () => { sequence.current += 1 }, [])
+  const choose = async next => {
+    if (submitting.current) return
+    const request = ++sequence.current
+    const authority = user.getCoachAuthorityGeneration?.()
+    setScope(next)
+    setError('')
+    setPreview(null)
+    if (!next) return
+    try {
+      const result = await previewCoachTeamRemoval(user, player, next)
+      if (request === sequence.current) setPreview({ ...result, authority })
+    } catch (failure) {
+      if (request === sequence.current) setError(message(failure, 'Could not check the impact. Reconnect and try again.'))
+    }
+  }
+  const confirm = async () => {
+    if (submitting.current || !preview || preview.scope !== scope) return
+    if (preview.authority !== user.getCoachAuthorityGeneration?.()) {
+      setPreview(null)
+      setError('Your access has changed. Close this window and refresh the player.')
+      return
+    }
+    submitting.current = true
+    setSaving(true)
+    setError('')
+    try {
+      const result = await removeCoachTeamMember(user, player, preview)
+      for (const key of ['players', 'calendar', 'sessions', 'match-list', 'player-detail:' + player.id, 'player-detail-stats:' + player.id]) {
+        invalidateMobileResource(user, 'coach:' + key)
+      }
+      if (preview.authority === user.getCoachAuthorityGeneration?.()) onRemoved(player, result)
+    } catch (failure) {
+      setError(message(failure, 'Removal was not confirmed. Refresh the squad to check.'))
+      submitting.current = false
+      setSaving(false)
+    }
+  }
+  const future = scope === 'team_and_future_events'
+  const danger = [styles.profileActionText, { color: palette.danger, fontSize: 15 }]
+  return <>
+    <Pressable accessibilityRole="button" accessibilityLabel="Delete from team" onPress={() => void choose('team_only')} style={[styles.profileAction, { alignSelf: 'flex-start' }]}>
+      <MaterialIcons name="person-remove" size={21} color={palette.danger} /><Text style={danger}>Delete from team</Text>
+    </Pressable>
+    {scope ? <Modal visible transparent animationType="fade" onRequestClose={() => void choose('')}>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', padding: 20 }}>
+        <View accessibilityViewIsModal style={{ backgroundColor: palette.surface, borderRadius: 14, padding: 20, width: '100%', maxWidth: 440, maxHeight: '85%' }}>
+          <ScrollView contentContainerStyle={{ gap: 12 }}>
+            <Text accessibilityRole="header" style={styles.cardTitle}>Remove {player.playerName} from {context.teamName || player.team || 'this team'}?</Text>
+            <Text style={styles.body}>Their player record, parent links, other teams and history will be kept.</Text>
+            <Pressable accessibilityRole="checkbox" accessibilityLabel="Also remove from upcoming team events" accessibilityState={{ checked: future, disabled: saving }}
+              disabled={saving} style={styles.profileRow} onPress={() => void choose(future ? 'team_only' : 'team_and_future_events')}>
+              <MaterialIcons name={future ? 'check-box' : 'check-box-outline-blank'} size={24} color={palette.accentText} />
+              <Text style={[styles.body, { flex: 1 }]}>Also remove from upcoming team events</Text>
+            </Pressable>
+            {preview ? <Text accessibilityLiveRegion="polite" style={styles.body}>{future
+              ? `Upcoming events affected: ${preview.upcomingStandaloneEventsAffected + preview.recurringOccurrencesAffected}. Unsent invitations stopped: ${preview.unsentInvitationsSuppressed}. Existing response links for those events will stop working.`
+              : 'Existing events and invitations will stay unchanged.'}</Text> : !error ? <Text style={styles.meta}>Checking team membership...</Text> : null}
+            {error ? <Text accessibilityLiveRegion="assertive" style={styles.warningText}>{error}</Text> : null}
+            <View style={styles.profileConfirmation}>
+              <Pressable accessibilityRole="button" disabled={!preview || saving} accessibilityState={{ disabled: !preview || saving, busy: saving }}
+                onPress={() => void confirm()} style={styles.profileAction}><Text style={danger}>{saving ? 'Removing...' : future ? 'Remove from team and events' : 'Remove from team only'}</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={() => void choose('')} style={styles.profileAction}><Text style={styles.body}>Cancel</Text></Pressable>
+            </View>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal> : null}
+  </>
+}
+
 function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onRequestScrollTop, onTabData, palette, quickAction, user }) {
   const styles = useDomainStyles(palette)
   const [players, setPlayers] = useState([])
@@ -1062,6 +1147,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   }, [user])
   const availablePlayerTypes = [...new Set([...playerTypeNames, ...players.map((player) => player.section)])]
   const [focusedPlayer, setFocusedPlayer] = useState(null)
+  const [removalNotice, setRemovalNotice] = useState('')
   const [openingPlayerId, setOpeningPlayerId] = useState('')
   const playerRequest = useRef(0)
   useEffect(() => () => { playerRequest.current += 1 }, [user])
@@ -1097,7 +1183,8 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   const [adultStatusRefresh, setAdultStatusRefresh] = useState(0)
   const [revokeTarget, setRevokeTarget] = useState(null)
   const playerPolicy = getCoachPlayerMutationPolicy({ context, player: detail?.player })
-  const policy = stale || detailStale || detail?.partial ? { ...playerPolicy, canCreate: false, canEdit: false } : playerPolicy
+  const policy = stale || detailStale || detail?.partial ? { ...playerPolicy, canCreate: false, canEdit: false }
+    : detail?.membershipOnly ? { ...playerPolicy, canEdit: false } : playerPolicy
   const statsPlayerId = detail?.player?.id
   useEffect(() => { setStatsFixtureLimit(8) }, [statsPlayerId])
   const matchStats = profileStats && profileStats.playerId === statsPlayerId ? profileStats.value : null
@@ -1238,6 +1325,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
   }, [onQuickActionHandled, quickAction, policy.canCreate, policy.canCreateTrial])
   const visible = filterCoachPlayers(players, { query, section, status: 'active' })
   const openPlayer = async (player, { force = false } = {}) => {
+    setRemovalNotice('')
     const request = ++playerRequest.current
     const requestScope = evaluationScope
     const authority = user.getCoachAuthorityGeneration?.()
@@ -1378,6 +1466,24 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       if (request === playerRequest.current) setError(message(revokeError, 'Parent access could not be removed.'))
     } finally { contactRequest.current = false; setContactBusy('') }
   }
+  const onRemoved = (player, result) => {
+    playersLoadSequence.current += 1
+    const remaining = players.filter(item => item.id !== player.id)
+    setPlayers(remaining)
+    closePlayer()
+    setRemovalNotice(player.playerName + ' removed from this team.' + (result.scope === 'team_and_future_events'
+      ? ' Upcoming events removed: ' + result.affectedOccurrenceCount + '.' : ' Existing events are unchanged.'))
+    void saveCoachOfflineResources(user.id, context, {
+      players: remaining, ['playerDetail:' + player.id]: null, ['playerStats:' + player.id]: null,
+      calendarPlayers: null, matchDayPlayers: null, sessionPlayers: null,
+      ...(result.scope === 'team_and_future_events' ? { calendar: null } : {}),
+    }).catch(() => setCacheWarning('Player removed. Refresh Players to update the saved squad on this phone.'))
+  }
+  const removalAction = policy.canRemoveFromTeam && !stale && !detailStale && !detail?.partial
+    && !user.isDemo && !user.isOfflineProfile && user.hasActivePlanAccess && Number(user.roleRank) >= 50
+    && !loading && !openingPlayerId && !saving && !contactBusy
+    ? <TeamRemovalAction key={detail.player.id} context={context} onRemoved={onRemoved}
+      palette={palette} player={detail.player} styles={styles} user={user} /> : null
   const profileIdentity = detail?.player || (focusedPlayer && !deniedDetails.current.has(`playerDetail:${focusedPlayer.id}`) ? focusedPlayer : null)
   return (
     <View style={styles.stack}>
@@ -1387,6 +1493,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
       <DomainState error={error} loading={!focusedPlayer && loading} savedAt={savedAt} onRetry={focusedPlayer ? () => openPlayer(focusedPlayer) : load} stale={stale || detailStale} styles={styles} />
       {cacheWarning ? <Text style={styles.warningText}>{cacheWarning}</Text> : null}
       {!focusedPlayer && !form ? <>
+      {removalNotice ? <Text accessibilityLiveRegion="polite" style={styles.body}>{removalNotice}</Text> : null}
       <Field label="Search Players" onChangeText={setQuery} styles={styles} value={query} />
       <Chips onChange={setSection} options={[{ label: 'All', value: 'all' }, ...availablePlayerTypes.filter((value) => policy.canCreateTrial || value !== 'Trial').map((value) => ({ label: value, value }))]} styles={styles} value={section} />
       {policy.canCreate && !form ? <Button iconKey="action.add-player" label="Add Player" onPress={() => { setDetail(null); setForm(coachPlayerFormFromPlayer(null, policy)) }} styles={styles} /> : null}
@@ -1436,7 +1543,11 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
             {detail && policy.canEdit ? <Pressable accessibilityLabel="Edit Player" accessibilityRole="button" accessibilityState={{ disabled: Boolean(contactBusy) }} disabled={Boolean(contactBusy)} onPress={editPlayer} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="edit" size={18} /><Text style={styles.profileActionText}>Edit</Text></Pressable> : null}
           </View>
       ) : null}
-      {detail && !form ? (
+      {detail?.membershipOnly && !form ? <View style={styles.profileSection}>
+        <Text style={styles.fieldLabel}>Player details</Text>
+        <Text style={styles.meta}>This player also belongs to another team. Only this team membership can be changed here.</Text>
+        {removalAction}
+      </View> : detail && !form ? (
         <View style={styles.stack}>
           <View style={styles.profileSection}>
             {(() => {
@@ -1507,6 +1618,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
             <Pressable accessibilityLabel={profileSections.details ? 'Hide player details' : 'Show player details'} accessibilityRole="button" accessibilityState={{ expanded: profileSections.details }} aria-expanded={profileSections.details} onPress={() => toggleProfileSection('details')} style={styles.profileSectionButton}><Text style={styles.meta}>Custom fields and Session history</Text><MaterialIcons color={palette.textMuted} name={profileSections.details ? 'expand-less' : 'expand-more'} size={24} /></Pressable>
             {profileSections.details && detail.partial ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{openingPlayerId ? 'Loading custom fields and Session history...' : 'Custom fields and Session history could not be loaded.'}</Text> : null}
             {profileSections.details && !detail.partial ? <><Text style={styles.fieldLabel}>Custom fields</Text><Text style={styles.body}>{detail.fields.map((field) => field.label).join(', ') || 'No enabled fields.'}</Text><Text style={styles.fieldLabel}>Session history</Text>{detail.sessions.length ? detail.sessions.map((session) => <Text key={session.id} style={styles.body}>{formatUkDate(session.sessionDate)} | {session.title} | {session.status}</Text>) : <Text style={styles.body}>No Session history.</Text>}</> : null}
+            {profileSections.details ? removalAction : null}
           </View>
           {policy.canViewDevelopment ? <View style={styles.profileSection}>
             <View style={styles.row}><Text style={styles.profileSectionTitle}>Development</Text><View style={styles.filterRow}><Pressable accessibilityLabel="Open Development" accessibilityRole="button" onPress={() => onNavigate('development')} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="trending-up" size={18} /></Pressable><Pressable accessibilityLabel="Open Resources" accessibilityRole="button" onPress={() => onNavigate('resources')} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="folder-open" size={18} /></Pressable></View></View>

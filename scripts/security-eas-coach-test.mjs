@@ -49,8 +49,11 @@ export function assertEasIdentity(env, nodeVersion = process.versions.node) {
   assert.equal(env.EAS_BUILD, 'true')
   assert.equal(env.EAS_BUILD_RUNNER, 'eas-build')
   assert.equal(env.EAS_BUILD_PROJECT_ID, '347965b1-f32f-47b1-8c86-7aa910fe2cb5')
-  assert.equal(env.EAS_BUILD_PROFILE, 'store-live')
-  const public150Build = env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference
+  const reportBeta = env.FP_COACH_QA_SCOPE === 'FP-COACH-REPORT-BETA-20261214'
+  assert.equal(env.EAS_BUILD_PROFILE, reportBeta ? 'report-beta' : 'store-live')
+  if (reportBeta) assert.equal(env.EXPO_PUBLIC_COACH_REPORT_BETA, 'true')
+  else assert.notEqual(env.EXPO_PUBLIC_COACH_REPORT_BETA, 'true')
+  const public150Build = (reportBeta || env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference)
     && createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo.version === mobile150PublicRelease.version
   assert.ok(public150Build || [
     'FP-COACH-OFFLINE-15MB-20261102',
@@ -284,7 +287,8 @@ export function runEasSecurityGate(mode, env = process.env) {
     const app = JSON.parse(fs.readFileSync(path.join(root, 'apps/coach-mobile/package.json')))
     const eas = JSON.parse(fs.readFileSync(path.join(root, 'apps/coach-mobile/eas.json')))
     const appConfig = createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo
-    const expectedVersion = env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference ? mobile150PublicRelease.version : '1.1.2'
+    const reportBeta = env.EAS_BUILD_PROFILE === 'report-beta'
+    const expectedVersion = reportBeta || env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference ? mobile150PublicRelease.version : '1.1.2'
     assert.equal(app.version, expectedVersion)
     assert.equal(appConfig.version, expectedVersion)
     assert.equal(appConfig.runtimeVersion?.policy, 'appVersion')
@@ -292,10 +296,15 @@ export function runEasSecurityGate(mode, env = process.env) {
     assert.equal(appConfig.android?.package, 'com.footballplayer.coach')
     assert.equal(appConfig.extra?.eas?.projectId, env.EAS_BUILD_PROJECT_ID)
     assert.equal(eas.build['store-live'].channel, 'production')
+    const channel = reportBeta ? 'coach-report-beta' : 'production'
+    if (reportBeta) {
+      assert.equal(eas.build['report-beta'].extends, 'store-live')
+      assert.equal(eas.build['report-beta'].channel, channel)
+    }
     const nativeDir = path.join(root, 'apps/coach-mobile', env.EAS_BUILD_PLATFORM)
     const items = nativeInventory(nativeDir, root)
     assert.ok(items.length > 0, 'Native inputs are missing')
-    fs.writeFileSync(nativeEvidence, JSON.stringify({ buildId: env.EAS_BUILD_ID, head: source.head, platform: env.EAS_BUILD_PLATFORM, runtime: app.version, channel: 'production', count: items.length, sha256: hash(Buffer.from(JSON.stringify(items))) }) + '\n')
+    fs.writeFileSync(nativeEvidence, JSON.stringify({ buildId: env.EAS_BUILD_ID, head: source.head, platform: env.EAS_BUILD_PLATFORM, runtime: app.version, channel, count: items.length, sha256: hash(Buffer.from(JSON.stringify(items))) }) + '\n')
     fs.writeFileSync(nativeManifest, JSON.stringify(items))
   }
   if (mode === 'finalize') {

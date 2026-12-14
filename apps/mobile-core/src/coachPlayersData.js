@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto'
 import { CAPABILITIES } from '../../../src/lib/paywall-access.js'
 import { normalizeClubPlayerType, attachPlayerTypeRules } from '../../../src/lib/player-participation.js'
 import {
@@ -94,9 +95,19 @@ export async function getCoachPlayerDetail(user, playerId, { onPlayerReady } = {
       .eq('id', normalizedPlayerId)
       .eq('club_id', user.clubId)
       .eq('team_id', user.activeTeamId)
-      .single()
-      .then(result => {
+      .maybeSingle()
+      .then(async result => {
         if (result.error) throw result.error
+        // A secondary membership exists on the roster but not in players.team_id.
+        // Verify it through the scoped roster and expose membership actions only.
+        if (!result.data && Number(user.roleRank) >= 50) {
+          const member = (await getCoachPlayerRows(user)).find(row => row.id === normalizedPlayerId
+            && row.club_id === user.clubId && row.team_id === user.activeTeamId && row.status === 'active')
+          if (member) {
+            const { id, club_id, team_id, team, player_name, section, status } = member
+            return { membershipOnly: true, player: normalizeCoachPlayer({ id, club_id, team_id, team, player_name, section, status }) }
+          }
+        }
         if (!result.data) throw new Error('The selected player could not be verified.')
         const player = normalizePlayerForUser(result.data, user)
         onPlayerReady?.(player)
@@ -126,6 +137,7 @@ export async function getCoachPlayerDetail(user, playerId, { onPlayerReady } = {
       .then(links => ({ links, error: '' }))
       .catch(() => ({ links: [], error: 'Parent access status could not be loaded. Refresh before sending an invite or changing contacts.' })),
   ])
+  if (playerResult.membershipOnly) return Object.freeze({ ...playerResult, evaluations: [], fields: [], parentLinks: [], sessions: [] })
   const firstError = evaluationsResult.error || fieldsResult.error || sessionsResult.error
   if (firstError) throw firstError
   const sessions = (sessionsResult.data || [])
@@ -149,6 +161,45 @@ export async function getCoachPlayerDetail(user, playerId, { onPlayerReady } = {
     parentLinksError: linksResult.error,
     sessions,
   })
+}
+
+function removalTarget(user, player, scope) {
+  assertCoachOperationalMutation(user, { requiresTeam: true, minimumRank: 50 })
+  assertCoachCapability(user, CAPABILITIES.players)
+  if (user.isOfflineProfile || user.isDemo || ['parent_portal', 'adult_player', 'super_admin'].includes(user.role)
+    || !player?.id || player.clubId !== user.clubId || player.teamId !== user.activeTeamId || player.status !== 'active'
+    || !['team_only', 'team_and_future_events'].includes(scope)) {
+    throw new Error('Refresh the player and check your team access before removing them.')
+  }
+  return { player_id_value: player.id, team_id_value: user.activeTeamId, scope_value: scope }
+}
+
+function matchesRemoval(data, target, user) {
+  return data?.playerId === target.player_id_value && data.teamId === target.team_id_value
+    && data.clubId === user.clubId && data.scope === target.scope_value
+    && data.playerRecordPreserved === true && data.otherTeamMembershipsPreserved === true
+    && data.historicalRecordsPreserved === true
+}
+
+export async function previewCoachTeamRemoval(user, player, scope) {
+  const target = removalTarget(user, player, scope)
+  const { data, error } = await supabase.rpc('preview_player_team_removal', target)
+  if (error) throw error
+  if (!matchesRemoval(data, target, user) || data.teamMembershipAffected !== 1
+    || ![data.upcomingStandaloneEventsAffected, data.recurringOccurrencesAffected, data.unsentInvitationsSuppressed]
+      .every(n => Number.isSafeInteger(n) && n >= 0)) throw new Error('Unable to verify the change. Refresh player details.')
+  return { ...data, token: Crypto.randomUUID() }
+}
+
+export async function removeCoachTeamMember(user, player, preview) {
+  const target = removalTarget(user, player, preview?.scope)
+  if (!matchesRemoval(preview, target, user) || !preview.token) throw new Error('Check the team removal details again.')
+  const { data, error } = await supabase.rpc('remove_player_from_team', { ...target, request_token_value: preview.token })
+  if (error) throw error
+  if (!matchesRemoval(data, target, user) || data.status !== 'completed' || data.teamMembershipStatus !== 'inactive') {
+    throw new Error('Removal could not be confirmed. Refresh the squad to check.')
+  }
+  return data
 }
 
 export async function saveCoachPlayer(user, form, existingPlayer = null) {
