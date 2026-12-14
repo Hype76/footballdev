@@ -36,13 +36,14 @@ try {
     const page = await browser.newPage({ ...options, serviceWorkers: 'block' })
     page.setDefaultTimeout(12000)
     const errors = [], actions = [], signups = []
-    let accepted = 0, eligible = true, reminder = 'available', responded = false
+    let accepted = 0, eligible = true, reminder = 'available', responded = false, portalReloads = 0
     page.on('pageerror', error => errors.push(error.message))
     await page.routeWebSocket('**/*', socket => socket.close())
     await page.route('**/*', async route => {
       const request = route.request()
       const url = new URL(request.url())
       const end = url.pathname.split('/').pop()
+      if (request.isNavigationRequest() && url.pathname === '/parent-portal') portalReloads++
       const respond = json => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } })
       if (url.pathname.startsWith('/.netlify/functions/')) {
         if (end === 'get-parent-invite') return respond({ success: true, invite })
@@ -123,6 +124,7 @@ try {
       const setup = page.getByRole('dialog', { name: /matchday ready/ })
       await setup.waitFor()
       assert.equal(accepted, 1)
+      assert.equal(portalReloads, 0, 'an already linked profile should continue without a page reload')
       assert.equal(new URL(page.url()).origin, base)
       assert.equal(new URL(page.url()).hash, '')
       await setup.getByText(invite.teamName).waitFor()

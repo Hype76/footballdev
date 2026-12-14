@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ParentDisplayNameField } from '../components/login/ParentDisplayNameField.jsx'
 import fallbackLogo from '../assets/football-player-logo.webp'
 import { NoticeBanner } from '../components/ui/NoticeBanner.jsx'
@@ -69,6 +69,7 @@ function ParentShell({ children }) {
 }
 
 export function ParentInvitePage() {
+  const navigate = useNavigate()
   const { token } = useParams()
   const [searchParams] = useSearchParams()
   const shouldAcceptSignedInSession = searchParams.get('accept') === '1'
@@ -97,7 +98,7 @@ export function ParentInvitePage() {
   const signedInEmail = String(session?.user?.email || directSessionEmail || '').trim()
   const refreshParentAccess = useEffectEvent(async () => {
     if (session?.user) {
-      await selectAccessMode('parent')
+      return await selectAccessMode('parent')
     } else {
       window.sessionStorage.setItem(SELECTED_ACCESS_MODE_STORAGE_KEY, 'parent')
     }
@@ -270,11 +271,16 @@ export function ParentInvitePage() {
       try {
         const link = await acceptParentPortalInvite(token)
 
-        await refreshParentAccess()
+        const profile = await refreshParentAccess()
 
         if (isMounted) {
           setAcceptedLink(link)
-          window.location.assign(buildCurrentParentFlowUrl(buildParentInviteSuccessPath(link.id), isParentHost))
+          if (profile?.parentPortalLinks?.some(item => item.id === link.id)) {
+            navigate(buildParentInviteSuccessPath(link.id), { replace: true })
+          } else {
+            // Direct session recovery still needs a fresh auth bootstrap.
+            window.location.replace(buildCurrentParentFlowUrl(buildParentInviteSuccessPath(link.id), isParentHost))
+          }
         }
       } catch (error) {
         console.error(error)
@@ -293,7 +299,7 @@ export function ParentInvitePage() {
     return () => {
       isMounted = false
     }
-  }, [canAcceptSignedInSession, canRenderOnCurrentHost, invite, isInviteLoading, isParentHost, shouldAcceptSignedInSession, token])
+  }, [canAcceptSignedInSession, canRenderOnCurrentHost, invite, isInviteLoading, isParentHost, navigate, shouldAcceptSignedInSession, token])
 
   const handleSwitchAccount = async () => {
     if (submitLockRef.current) return
