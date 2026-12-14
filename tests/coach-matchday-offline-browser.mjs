@@ -317,6 +317,8 @@ try {
     await page.getByRole('button',{name:'Match report',exact:true}).click()
     const staffReport=page.getByTestId('coach-match-report')
     await staffReport.waitFor()
+    await page.getByText('Conclude the match above to prepare the social report.',{exact:true}).waitFor()
+    assert.equal(await page.evaluate(()=>window.publicationCalls.length),0)
     assert.equal(await page.getByLabel('Coach notes',{exact:true}).inputValue(),'Original coach notes')
     await page.getByLabel('Coach notes',{exact:true}).fill('Coach notes remain editable with report beta enabled.')
     await page.getByRole('button',{name:'Save final report',exact:true}).click()
@@ -356,7 +358,7 @@ try {
     for(const mode of ['light','dark']) {
       await page.evaluate(value=>window.setMode(value),mode)
       await page.setViewportSize({width:320,height:844})
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Beta report fits phone width')
+      await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth,null,{timeout:2000})
     }
     await page.getByRole('button',{name:'Overview',exact:true}).click()
     assert.equal(await socialHeading.count(),0,'Social controls stay inside Report')
@@ -375,7 +377,7 @@ try {
     await page.getByRole('button',{name:'Create report for this past match',exact:true}).click()
     await page.getByText('AI match report from recorded fixture events.',{exact:true}).waitFor()
     assert.ok(await page.getByLabel('Coach notes',{exact:true}).isEditable())
-    await page.getByRole('button',{name:'Preview before sharing',exact:true}).click()
+    await page.getByRole('button',{name:'Share report',exact:true}).click()
     await page.getByRole('button',{name:'Share text',exact:true}).waitFor()
     await page.getByRole('button',{name:'Share PDF',exact:true}).last().waitFor()
     await page.getByRole('button',{name:'Share image',exact:true}).waitFor()

@@ -16,12 +16,12 @@ const date = value => new Date(value).toLocaleDateString('en-GB').replaceAll('/'
 
 const reportIcons = {
   'Save edits': 'check', 'Edit report': 'edit', 'Share PDF': 'picture-as-pdf', 'Share image': 'image',
-  'Share text': 'share', 'Preview before sharing': 'visibility', 'Refresh preview': 'refresh',
+  'Share text': 'share', 'Share report': 'share', 'Refresh preview': 'refresh',
   'Back to draft': 'arrow-back', 'Change closing line': 'autorenew', Cancel: 'close',
 }
 
 function ReportAction({ label, onPress, disabled, styles }) {
-  const primary = ['Save edits', 'Preview before sharing'].includes(label) || label.startsWith('Create report')
+  const primary = ['Save edits', 'Share report'].includes(label) || label.startsWith('Create report')
   const text = [styles.actionText, primary && styles.primaryText]
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.action, primary ? styles.primary : styles.link, disabled && styles.disabled, pressed && { opacity: 0.74 }]}>
@@ -224,7 +224,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
           {sessions.length === 0 && <Text style={styles.secondary}>No saved matches yet.</Text>}
           {sessions.map(item => <View key={item.id} style={styles.section}>
             <Text style={styles.text}>{item.state.mode === 'tournament' ? 'Tournament' : 'Match'} · {date(item.createdAt)} · {item.state.status === 'active' ? 'In progress' : item.state.status === 'knocked_out' ? 'Knocked Out' : 'Finished'}</Text>
-            {button(`${item.state.status === 'active' ? 'Resume' : 'View'} ${item.state.games[0]?.opponent || 'Opposition'}`, () => { setSelectedId(item.id); setSetupNext(false); resetGoal(); setTab('match') })}
+            {button(`${item.state.status === 'active' ? 'Resume' : item.state.mode === 'tournament' ? 'Tournament report for' : 'Match report for'} ${item.state.games[0]?.opponent || 'Opposition'}`, () => { setSelectedId(item.id); setSetupNext(false); resetGoal(); setTab('match') })}
           </View>)}
         </> : tab === 'stats' || tab === 'season' ? <>
           <Text style={styles.title}>{tab === 'season' ? `${formatFootballSeasonLabel(season)} tournament goals and assists` : 'Tournament goals and assists'}</Text>

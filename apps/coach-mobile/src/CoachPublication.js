@@ -109,7 +109,7 @@ export function CoachPublication(props) {
         {button('Back to draft', () => setPreview(false))}
       </> : <View style={styles.row}>
         {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : button('Edit report', () => setDraft(report.text))}
-        {button('Preview before sharing', () => setPreview(true), Boolean(error))}
+        {button('Share report', () => setPreview(true), Boolean(error))}
       </View>}
     </> : null}
     {draft !== null ? <>

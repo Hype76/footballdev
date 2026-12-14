@@ -1,3 +1,4 @@
+import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { closings, fingerprint, generateOnce } from './_coach-publication.js'
 
@@ -51,26 +52,44 @@ export async function reserveQuickReport(db, session, facts, key, send = fetch) 
 export function quickPublication({ row, session, team, facts, names }) {
   const hidden = team.tv_public_announcements === false
   const policy = { locked: hidden, mode: hidden ? 'hidden' : 'first' }
-  const key = fingerprint([facts, session.state, team.name, policy, names])
+  const us = resolveTeamNotificationDisplayName(team)
+  const key = fingerprint([facts, session.state, us, policy, names])
   const closing = closings[row.closing] || closings[0]
   if (hidden) return { key, policy, text: [facts.mode === 'tournament' ? 'Tournament day' : 'Match day',
     'Thank you to the team for their effort today.', closing].join('\n\n') }
   const display = id => names[id]?.trim().split(/\s+/)[0] || ''
+  const plan = row.story?.key === fingerprint(facts) ? row.story.plan : null
   const results = session.state.games.map((game, index) => {
     const numeric = facts.games[index]
     const title = [facts.mode === 'tournament' ? 'Game ' + (index + 1) + (game.label ? ' (' + game.label + ')' : '') + ':' : '',
-      team.name, numeric.score.join(' - '), game.opponent].filter(Boolean).join(' ')
+      us, numeric.score.join(' - '), game.opponent].filter(Boolean).join(' ')
     const goals = game.goals.filter(goal => goal.side === 'us').map(goal => {
       const scorer = display(goal.scorerId)
       const assist = display(goal.assistId)
       const minute = Number.isSafeInteger(goal.elapsedMs) ? Math.floor(goal.elapsedMs / 60000) : null
       return [scorer || 'Goal', minute !== null ? '(' + minute + "')" : '', assist ? 'assisted by ' + assist : ''].filter(Boolean).join(' ')
     })
-    return [title, numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : '',
+    let a = 0, b = 0
+    const lines = game.goals.map((goal,i) => {
+      const ours = goal.side === 'us'
+      if (ours) a++
+      else b++
+      const side = ours ? us : game.opponent || 'The opposition'
+      const scorer = ours && display(goal.scorerId)
+      const assist = ours && display(goal.assistId)
+      const verb = !i ? (plan?.opening === 'direct' ? 'open the scoring' : 'break the deadlock')
+        : a === b ? 'bring the sides level' : 'make it ' + a + '-' + b
+      if (assist && scorer) return assist + ' set up ' + scorer + ' to ' + verb + '.'
+      return (scorer || side) + ' ' + verb.replace('open ', 'opened ').replace('break ', 'broke ').replace('bring ', 'brought ').replace('make ', 'made ') + '.'
+    })
+    return [title, lines.length <= 5 ? lines.join(' ') : '', numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : '',
       goals.length ? 'Goals: ' + goals.join(', ') : ''].filter(Boolean).join('\n')
   })
-  const body = row.story?.key === fingerprint(facts) ? row.story.body : 'Thank you to the team for their effort today.'
-  const text = [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, ...results, closing].join('\n\n')
+  const wins = facts.games.filter(g => g.score[0] > g.score[1]).length
+  const body = facts.mode === 'tournament' && facts.games.length > 1
+    ? us + ' scored ' + facts.ours + (facts.ours === 1 ? ' goal' : ' goals') + ' across ' + facts.games.length + ' games' +
+      (wins && !facts.games.some(g => g.penalties) ? ', winning ' + wins : '') + '.' : ''
+  const text = [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, ...results, closing].filter(Boolean).join('\n\n')
   return { key, policy, text: row.edit_key === key && row.edit ? row.edit : text }
 }
 
@@ -81,7 +100,7 @@ export async function serveQuickPublication(db, user, input, config) {
   check(clubId === user.clubId && Number(profile.role_rank) >= 20, 403)
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
   const [team, session] = await Promise.all([
-    read(db.from('teams').select('id,name,tv_public_announcements').eq('id', teamId).eq('club_id', clubId).single()),
+    read(db.from('teams').select('id,name,notification_display_name,tv_public_announcements').eq('id', teamId).eq('club_id', clubId).single()),
     read(scoped(db.from('coach_quick_matches').select('*')).eq('id', sessionId).maybeSingle()),
   ])
   check(team && session, 403)

@@ -14,6 +14,7 @@ const api = `
     const f = window.fixture
     f.publications.push({ id: match.id, action })
     if (action === 'edit') f.edit = fields.text
+    if (['pdf','png'].includes(action)) return {version:'v',base64:'ZmlsZQ=='}
     return { status:'ready', version:'v', text:f.edit || 'A hard fought match.', policy:{ mode: f.hidden ? 'hidden' : 'first' } }
   }
   let serial = 0
@@ -83,7 +84,7 @@ const bundle = await build({
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: id }) => ({ contents: id === 'api' ? api : id === 'icons'
       ? `import React from 'react';import { Text } from 'react-native';const icons=${JSON.stringify(glyphs)};
         export default ({name,size,style}) => <Text aria-hidden style={[style,{fontFamily:'MaterialIcons',fontSize:size}]}>{String.fromCodePoint(icons[name])}</Text>`
-      : 'export const requestCoachPublication=()=>{throw Error("Wrong report service")};export const cacheDirectory=null;export const isAvailableAsync=async()=>false;export const EncodingType={};export function deleteAsync(){};export function shareAsync(){}; export function writeAsStringAsync(){}', loader: 'jsx', resolveDir: root }))
+      : 'export const requestCoachPublication=()=>{throw Error("Wrong report service")};export const cacheDirectory="cache/";export const isAvailableAsync=async()=>true;export const EncodingType={Base64:"base64"};export function deleteAsync(){return Promise.resolve()};export function shareAsync(file,options){window.shared.push(options.mimeType)}; export function writeAsStringAsync(file,data){if(data!=="ZmlsZQ==")throw Error("Missing file")}', loader: 'jsx', resolveDir: root }))
   } }],
 })
 const browser = await chromium.launch({ headless: true })
@@ -183,10 +184,18 @@ try {
   await page.getByLabel('Edit social report').fill('Our tournament summary')
   await click('Save edits')
   await visible('Our tournament summary')
-  await click('Preview before sharing')
+  await click('Share report')
   await visible('Share PDF')
   await visible('Share image')
   await visible('Share text')
+  await page.evaluate(() => {
+    window.shared = []
+    Object.defineProperty(navigator, 'share', { value: async ({ text }) => window.shared.push(text) })
+  })
+  await click('Share text')
+  await click('Share PDF')
+  await click('Share image')
+  assert.deepEqual(await page.evaluate(() => window.shared), ['Our tournament summary', 'application/pdf', 'image/png'])
   assert.equal(await page.getByRole('checkbox').count(), 0)
   await click('Back to draft')
   assert.equal((await state()).status, 'knocked_out', 'Coach decides tournament completion regardless of score')
@@ -210,7 +219,12 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Edit report' }).count(), 0)
   await visible('Match finished')
   await click('History')
-  assert.equal(await page.getByRole('button', { name: 'View Opposition', exact: true }).count(), 2)
+  await click('Tournament report for Opposition')
+  await visible('Tournament report · Beta')
+  await click('History')
+  await click('Match report for Opposition')
+  await visible('Match report · Beta')
+  await click('History')
   await page.evaluate(() => {
     const tournament = window.fixture.sessions.find(item => item.state.mode === 'tournament')
     const old = JSON.parse(JSON.stringify(tournament))
