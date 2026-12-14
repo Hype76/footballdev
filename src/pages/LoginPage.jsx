@@ -21,6 +21,7 @@ import { normalizeCoachClubCode } from '../lib/coach-club-promotion.js'
 import { requestFreshCoachSignup, verifyFreshCoachSignup } from '../lib/fresh-coach-signup.js'
 
 const initialFormData = {
+  displayName: '',
   email: '',
   password: '',
   clubName: '',
@@ -122,7 +123,9 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
     if (nextParentInviteToken) {
       setParentInviteToken(nextParentInviteToken)
       setMode('parent-login')
-      setLocalMessage('Log in or create a parent account to accept your player link.')
+      setLocalMessage(params.get('existing') === '1'
+        ? 'You already have an account. Sign in to link this player.'
+        : 'Log in or create a parent account to accept your player link.')
 
       if (session?.user && !parentInviteRedirectStartedRef.current) {
         parentInviteRedirectStartedRef.current = true
@@ -236,6 +239,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
           ? await signUpParentAccount({
             email: formData.email.trim(),
             password: formData.password,
+            displayName: formData.displayName,
             inviteToken: parentInviteToken,
           })
           : await signUpWithClub({
@@ -251,19 +255,23 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
             } } : {}),
           })
 
-        if (signupResult?.freshSignupRequestId) {
+        if (parentInviteToken && signupResult?.existingAccount) {
+          setMode('parent-login')
+          setFormData((current) => ({ ...current, password: '', displayName: '' }))
+          setLocalMessage('You already have an account. Sign in to link this player.')
+        } else if (signupResult?.freshSignupRequestId) {
           setFreshSignupRequestId(signupResult.freshSignupRequestId)
           setFreshSignupName(signupResult.freshSignupName)
           setVerificationCode('')
         } else if (signupResult?.needsEmailVerification) {
-          setShowSignupDownloads(true)
-          setMode('login')
+          setShowSignupDownloads(!parentInviteToken)
+          setMode(parentInviteToken ? 'parent-login' : 'login')
           setFormData((current) => ({
             ...current,
             password: '',
           }))
           setLocalMessage(parentInviteToken
-            ? 'Parent account created. Please check your email to verify it, then open the parent invite link again.'
+            ? 'Check your email to confirm your account and link your player. Sign in if asked, then get the Parent app for updates.'
             : PUBLIC_SIGNUP_ACCEPTED_MESSAGE)
         } else if (signupResult?.message) {
           setLocalMessage(signupResult.message)

@@ -5,6 +5,7 @@ import {
   buildEmailLogoMarkup,
   resolveReachableEmailLogo,
 } from '../../src/lib/email-branding.js'
+import { parentDisplayName } from '../../src/lib/parent-display-name.js'
 import { assertPasswordPolicy } from '../../src/lib/password-policy.js'
 
 function jsonResponse(statusCode, payload) {
@@ -30,10 +31,6 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;')
-}
-
-function getDisplayName(email) {
-  return String(email ?? '').split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Parent or guardian'
 }
 
 function isExistingUserError(error) {
@@ -108,6 +105,7 @@ export function buildConfirmationEmailHtml({
           <p style="margin: 0 0 22px;">
             <a href="${escapeHtml(actionLink)}" style="display: inline-block; background: #d8ff2f; color: #050805; padding: 12px 18px; border-radius: 8px; font-weight: 800; text-decoration: none;">Confirm account</a>
           </p>
+          <p>Once your player is linked, sign in to the free Football Player Parent app with the same email and password. Allow notifications for fixture changes and team messages.</p>
           <p style="margin: 0; color: #52645a; font-size: 13px;">This confirmation link is for this email address only.</p>
           <div style="border-top: 1px solid #e5eadf; margin-top: 20px; padding-top: 14px;">
             <p style="margin: 0; color: #7a8578; font-size: 11px; line-height: 1.45;">Powered by Football Player | footballplayer.online</p>
@@ -212,7 +210,9 @@ export async function handler(event) {
       return failureResponse(400, 'Enter a valid email address.')
     }
 
+    let displayName
     try {
+      displayName = parentDisplayName(body.displayName)
       assertPasswordPolicy(password)
     } catch (error) {
       return failureResponse(400, error.message)
@@ -231,7 +231,6 @@ export async function handler(event) {
 
     const baseUrl = getBaseUrl(event)
     const redirectTo = `${baseUrl}/parent-login?parentInvite=${encodeURIComponent(inviteToken)}&confirmed=1`
-    const displayName = getDisplayName(email)
 
     const createSignupLink = () => supabaseAdmin.auth.admin.generateLink({
       type: 'signup',

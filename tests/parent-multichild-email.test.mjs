@@ -77,7 +77,7 @@ test('parent invite flow sends existing parent accounts to sign in with the chil
 
   assert.match(functionSource, /return jsonResponse\(200, buildExistingParentAccountResponse\(\{ email \}\)\)/)
   assert.match(inviteSource, /result\?\.existingAccount/)
-  assert.match(inviteSource, /parent-login\?parentInvite=\$\{encodeURIComponent\(token \|\| ''\)\}&existing=1/)
+  assert.match(inviteSource, /buildParentInviteLoginPath\(token, isParentHost\)\}&existing=1/)
   assert.doesNotMatch(functionSource, /A user with this email address has already been registered/)
 })
 

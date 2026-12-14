@@ -1,0 +1,56 @@
+body:has(.parent-app-setup[open]) { overflow: hidden; }
+
+.parent-app-setup {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #0b213c;
+  background: #fff;
+  color-scheme: light;
+}
+.parent-app-layout {
+  min-height: 100%;
+  display: grid;
+  align-items: center;
+}
+.parent-app-copy {
+  width: 100%;
+  max-width: 38rem;
+  min-width: 0;
+  margin: auto;
+  padding: clamp(1.25rem, 5vw, 3.25rem);
+}
+.parent-app-copy h1:focus { outline: none; }
+.parent-app-copy h1 {
+  max-width: 16ch;
+  margin-top: 1.5rem;
+  font-size: clamp(2rem, 4.5vw, 3.5rem);
+  font-weight: 850;
+  line-height: 1.03;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.parent-app-preview { display: none; }
+@media (min-width: 960px) {
+  .parent-app-layout { grid-template-columns: 55% 45%; }
+  .parent-app-preview {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 95% 95%, #00a894, transparent 62%), linear-gradient(140deg, #062042, #0755a2);
+  }
+  .parent-app-preview img {
+    width: min(59%, 32vh, 340px);
+    transform: rotate(6deg);
+    border-radius: 15% / 7%;
+    border: 7px solid #0b1725;
+    box-shadow: 0 0 0 2px #8d9bae, 0 32px 60px #02132777;
+  }
+}

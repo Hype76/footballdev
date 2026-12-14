@@ -19,6 +19,7 @@ import { requestFreshCoachSignup } from './fresh-coach-signup.js'
 import { clearLoginAccessIntent, readLoginAccessIntent, rememberLoginAccessIntent } from './login-access-intent.js'
 import { resolveAccessModeForRoute } from './parent-auth-intent.js'
 import { STAFF_SWITCH_PENDING_STORAGE_KEY } from './workspace-routes.js'
+import { parentDisplayName } from './parent-display-name.js'
 import { recordAnalyticsEvent, recordSuccessfulLoginAnalytics } from './domain/platform-analytics.js'
 import { getWorkspaceScope } from './workspace-scope.js'
 import { useMatchdayPolicy } from './use-matchday-policy.js'
@@ -1311,7 +1312,7 @@ function RuntimeAuthProvider({ children }) {
     }
   }
 
-  const signUpParentAccount = async ({ email, password, inviteToken = '' }) => {
+  const signUpParentAccount = async ({ email, password, displayName, inviteToken = '' }) => {
     setAuthError('')
     const normalizedEmail = String(email ?? '').trim()
     const normalizedInviteToken = String(inviteToken ?? '').trim()
@@ -1321,6 +1322,7 @@ function RuntimeAuthProvider({ children }) {
       body: JSON.stringify({
         email: normalizedEmail,
         password,
+        displayName: parentDisplayName(displayName),
         inviteToken: normalizedInviteToken,
       }),
     })
@@ -1343,7 +1345,8 @@ function RuntimeAuthProvider({ children }) {
     setAuthError('')
 
     return {
-      needsEmailVerification: true,
+      existingAccount: result.existingAccount === true,
+      needsEmailVerification: result.existingAccount !== true,
       email: result.email || normalizedEmail,
     }
   }

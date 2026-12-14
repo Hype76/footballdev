@@ -37,7 +37,9 @@ import { CAPABILITIES } from '../lib/paywall-access.js'
 import { canUseUiFeature, createUiFeatureUnavailableMessage, getRouteCapability } from '../lib/paywall-ui.js'
 import { buildMainAppUrl, getMainAppOrigin, isParentPortalHost } from '../lib/app-origins.js'
 import {
+  buildParentInviteAcceptancePath,
   canOpenParentPortal,
+  getParentInviteToken,
   hasActiveParentPortalLink,
   isParentInviteSignInIntent,
   isParentIntentPath,
@@ -208,8 +210,17 @@ function getParentLoginTarget() {
 
 function ParentSignInRedirect() {
   const location = useLocation()
+  const { isLoading, session } = useAuth()
+  const inviteToken = getParentInviteToken(location.search)
+  const confirmingInvite = isParentHost() && inviteToken && new URLSearchParams(location.search).get('confirmed') === '1'
+
+  // The confirmation session belongs to the Parent origin. Finish linking there before leaving it.
+  if (confirmingInvite && isLoading) return <LoadingScreen />
+  if (confirmingInvite && session?.user) {
+    return <Navigate to={buildParentInviteAcceptancePath(inviteToken)} replace />
+  }
   const targetPath = buildParentSignInPath({
-    hash: location.hash,
+    hash: confirmingInvite ? '' : location.hash,
     search: location.search,
   })
 

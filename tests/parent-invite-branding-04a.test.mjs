@@ -121,7 +121,7 @@ test('invalid, unavailable, and unresolvable club logos use the Football Player 
     })
 
     assert.equal(email.logoSource, 'football-player')
-    assert.match(email.html, /src="https:\/\/footballplayer\.online\/football-player-logo\.png"/)
+    assert.match(email.html, /src="https:\/\/footballplayer\.online\/icons\/icon-192\.png"/)
     assert.match(email.html, /alt="Football Player logo"/)
     assert.match(email.html, /data-logo-source="football-player"/)
   }
@@ -160,9 +160,9 @@ test('Parent invite delivery renders only server-authoritative relationship and 
 
   assert.match(
     sendInviteFunction,
-    /invite_token, players:player_id \(player_name, section, status, archived_at\), teams:team_id \(name\), clubs:club_id \(name, contact_email, logo_url\)/,
+    /invite_token, invite_sent_at, expires_at, players:player_id \(player_name, section, status, archived_at, contact_type, parent_contacts\), teams:team_id \(name\), clubs:club_id \(name, contact_email, logo_url\)/,
   )
-  assert.match(sendInviteFunction, /\['trial', 'squad'\]\.includes\(playerSection\)/)
+  assert.match(sendInviteFunction, /if \(!playerSection \|\| playerStatus === 'archived' \|\| data\.players\?\.archived_at\)/)
   assert.match(sendInviteFunction, /playerStatus === 'archived'/)
   assert.match(sendInviteFunction, /buildAuthoritativeParentInviteEmail\(\{/)
   assert.match(sendInviteFunction, /recipient = normaliseEmail\(inviteLink\.email\)/)
@@ -170,7 +170,7 @@ test('Parent invite delivery renders only server-authoritative relationship and 
   assert.doesNotMatch(sendInviteFunction, /body\.(?:clubName|clubLogoUrl|inviteUrl|playerName|teamName)/)
   assert.match(
     emailBuilder,
-    /body: JSON\.stringify\(\{\s*copySender: data\.copySender === true,\s*inviteLinkId: data\.inviteLinkId,\s*senderEmail: data\.senderEmail,\s*\}\)/,
+    /body: JSON\.stringify\(\{\s*copySender: data\.copySender === true,\s*automatic: data\.automatic === true,\s*inviteLinkId: data\.inviteLinkId,\s*senderEmail: data\.senderEmail,\s*\.\.\.\(data\.retryPendingExpiresAt \? \{\s*retryPendingExpiresAt: data\.retryPendingExpiresAt,\s*retryPendingEmail: data\.retryPendingEmail,\s*\} : \{\}\),\s*\}\)/,
   )
   assert.match(createParentAccount, /resolveReachableEmailLogo\(\{/)
   assert.match(createParentAccount, /clubs:club_id \(name, logo_url\)/)
