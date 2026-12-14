@@ -52,9 +52,9 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
     } else delete lock.packages[key]
   }
   Object.assign(lock.packages['node_modules/tar'], {
-    version: '8.1.6',
-    resolved: 'https://registry.npmjs.org/tar/-/tar-8.1.6.tgz',
-    integrity: 'sha512-OVLuLW96E2xmF6Ch6ej2wp8l0weK3i/fqilEyzsk59B3lCIOEXo4UvM4nTJ/Im2n9f+7MnJTzDY3BItdNkt/+Q==',
+    version: '8.1.8',
+    resolved: 'https://registry.npmjs.org/tar/-/tar-8.1.8.tgz',
+    integrity: 'sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==',
   })
   if (pkg) {
     if (scope === '.') {
@@ -69,7 +69,7 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
       delete pkg.overrides['ws@>=7.0.0 <7.5.11']
       Object.assign(pkg.overrides, { 'ws@>=6.0.0 <7.0.0': '6.2.7', 'ws@>=7.0.0 <8.0.0': '7.5.14' })
     }
-    Object.assign(pkg.overrides, { tar: '8.1.6', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
+    Object.assign(pkg.overrides, { tar: '8.1.8', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
   }
 }
 

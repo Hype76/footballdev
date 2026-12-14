@@ -32,7 +32,7 @@ export function loadTar8Compatibility(root) {
   assert.equal(manifest.libraries.expoCli.name, '@expo/cli')
   assert.equal(manifest.libraries.expoCli.version, '54.0.27')
   assert.equal(manifest.libraries.tar.name, 'tar')
-  assert.equal(manifest.libraries.tar.version, '8.1.6')
+  assert.equal(manifest.libraries.tar.version, '8.1.8')
   assert.deepEqual(manifest.libraries.preGyp.files.map(file => file.path), ['lib/install.js', 'lib/package.js'])
   assert.deepEqual(manifest.libraries.expoCli.files.map(file => file.path), ['build/src/utils/npm.js'])
   assert.deepEqual(manifest.libraries.tar.files, [])
