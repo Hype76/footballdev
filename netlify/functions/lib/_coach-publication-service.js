@@ -54,12 +54,13 @@ export async function servePublication(db, user, input, config) {
     read(scoped(db.from('match_day_final_reports').select('staff_notes')).eq('match_day_id', matchId).maybeSingle()),
     read(scoped(db.from('match_days').select('match_date,fixture_type,opponent,home_away,home_score,away_score,shootout_winner'))
       .eq('status','full_time').is('deleted_at',null).not('concluded_at','is',null)
-      .gte('match_date', startDate).lt('match_date',match.match_date).order('match_date',{ ascending:false })),
+      .gte('match_date',startDate).lte('match_date',match.match_date).neq('id',matchId).order('match_date',{ ascending:false })),
     match.motm_poll_id ? read(scoped(db.from('polls').select('status,audience,options,poll_votes(option_id)'))
       .eq('id',match.motm_poll_id).eq('status','closed').eq('poll_type','awards').maybeSingle()) : null,
   ])
   const awards = awardNames(poll)
-  const facts = factsFor(match, goals, report?.staff_notes || '', previous)
+  // Keep the existing model and saved-edit fingerprint based on earlier dates.
+  const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send)
     row = await getRow()

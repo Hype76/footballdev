@@ -193,7 +193,7 @@ function scorerHighlight(star, clock, added) {
 // totals, but only a reliable phase and clock can support a spell of play.
 function highlights({plays, scorers, helpers, clock, phases, half, added, ours, theirs, away, shortClub, record, header, observations, award, form}) {
   const [star] = scorers
-  const headline = record ? capital(numberWord(record.total)) + ' wins from ' + numberWord(record.total) + ' for ' + shortClub + '!' : ''
+  const headline = record ? capital(numberWord(record.total)) + ' wins from ' + numberWord(record.total) + ' in league and cup!' : ''
   const lines = [headline, header]
   const other = new Set(scorers)
   const enough = star?.goals.length >= 2
@@ -521,6 +521,9 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   // Never redact a generated paragraph by guessing which words might be names.
   if (hidden) return { text: ['Match day', observations, closing].filter(Boolean).join('\n\n'), key }
   const display = name => policy.mode === 'full' ? name.trim() : name.trim().split(/\s+/)[0]
-  const text = matchStory({ facts, match, goals, team, club, previous, display, observations, awards, parents, plan: current ? row.story.plan : null })
+  // A date alone cannot establish which of two fixtures was played first.
+  const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
+  const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
+    match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null })
   return { key, text: row.edit_key === key && row.edit ? row.edit : text }
 }

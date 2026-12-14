@@ -111,8 +111,8 @@ test('performances link contributions, interval, late set pieces and competition
     scorer_player_id:i===4?null:goalsFor[i]?.at(-1), assist_player_id:[3,4].includes(i)?null:helpers[i]?.at(-1),
     notes:i===8?'Free kick':'private note'
   }))
-  const previous = Array.from({length:7},(_,i)=>({...game,fixture_type:i<4?'league':'cup'}))
-  previous.push({...game,fixture_type:'friendly',away_score:9})
+  const previous = Array.from({length:7},(_,i)=>({...game,match_date:'2026-10-' + (28-i),fixture_type:i<4?'league':'cup'}))
+  previous.push({...game,match_date:'2026-09-01',fixture_type:'friendly',away_score:9})
   const preview = (timeline=events,policy=policyFor([],team),saved=row) => publication({row:saved,team:{...team,name:'U14'},club:{name:'Hilltown FC'},
     match:game,goals:timeline,previous,policy,awards:['Chris C'],parents:true,facts:factsFor(game,timeline,'',previous)})
   const {text,key} = preview()
@@ -134,12 +134,13 @@ test('performances link contributions, interval, late set pieces and competition
   assert.doesNotMatch(JSON.stringify(modelRequest(factsFor(game,events,'',previous))),/Chris|private note|Harry|Alex|Jamie|Free kick/i)
   const changed = events.map((e,i)=>i===4 ? {...e,scorer_player_id:'different'} : e)
   assert.doesNotMatch(preview(changed).text,/hat-trick/)
-  previous.push({...game,home_score:0})
+  previous.push({...game,match_date:'2026-09-02',home_score:0})
   assert.doesNotMatch(preview().text,/all eight league and cup/)
 })
 test('social reports lead with the story even when two goals share a minute and a penalty seals a hat-trick', () => {
   const game = { ...match, away_score:12, match_duration_minutes:80, match_date:'2026-10-24', fixture_type:'league' }
   const previous = Array.from({length:6}, (_,i)=>({...match,fixture_type:i<3?'league':'cup'}))
+  previous.push({...match,fixture_type:'friendly',home_score:2})
   const scorers = ['Sam','Lee','Sam','Sam','Sam','Alex','Sam','Sam','Alex','Rowan','Sammy','Sammy']
   const helpers = ['Jo','Sam','Jo',null,'Sammy','Pat','Jo','Jo','Max','Sid',null,'Rowan']
   const events = [14,21,25,33,37,41,42,42,46,58,61,67].map((minute,i)=>({
@@ -152,7 +153,7 @@ test('social reports lead with the story even when two goals share a minute and 
     awards:['Alex Example'],parents:true,previous,facts:factsFor(game,timeline,'',previous),
   })
   const {text,key} = preview()
-  assert.match(text,/^Seven wins from seven for Town!\n\nWestfield 0-12 Town FC\nU14 \| Saturday 24 October 2026 \| League/)
+  assert.match(text,/^Seven wins from seven in league and cup!\n\nWestfield 0-12 Town FC\nU14 \| Saturday 24 October 2026 \| League/)
   assert.match(text,/Sam had a hand in all five goals before the break, scoring four and setting up Lee/)
   assert.match(text,/33rd-minute penalty.*Sam’s first hat-trick.*42nd.*Jo set up four of the six/)
   assert.equal(text.match(/\bJo\b/g).length,1)
@@ -174,6 +175,9 @@ test('social reports lead with the story even when two goals share a minute and 
   assert.doesNotMatch(preview(separate).text,/double hat-trick|of the six|second\? In the bag/i)
   const noRecord = events.map((e,i)=>i===2 ? {...e,event_status:'voided'} : e)
   assert.doesNotMatch(preview(noRecord).text,/Sam|Jo|hat-trick|minute/)
+  previous.push({...game,home_score:13})
+  assert.doesNotMatch(preview().text,/wins from|unbeaten|in the league|back-to-back/)
+  previous.pop()
   previous[0].home_score=1
   assert.doesNotMatch(preview().text,/Seven wins from seven|Four wins in the league/)
 })
