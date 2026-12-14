@@ -1,5 +1,5 @@
 import { sendExpoPushMessages } from './_expo-push.js'
-import { normalEmail, parentAppAccountId, withinParentAppLimit } from './_parent-app-accounts.js'
+import { normalEmail, parentAppAccountId, parentAppDigest, withinParentAppLimit } from './_parent-app-accounts.js'
 
 async function dataOf(query, signal) {
   const { data, error } = await query.abortSignal(signal)
@@ -36,17 +36,40 @@ function sendInvite(client, target, signal, send) {
   })), { client, expectedAuthUserId: target.userId, signal })
 }
 
-// First delivery only. A manual resend, a requested email copy, an old app or a
-// preference for both channels retains the normal email delivery path.
-export async function tryParentAppInvitation(client, link, send = sendExpoPushMessages) {
+// The scheduled worker already has a durable job. A direct send must leave
+// the same worker a recovery job before contacting the push provider.
+// The unique queue key excludes a second sender for the same invitation.
+export function parentInviteRecoveryJob(link, actor) {
+  if (!actor?.id || link.invited_by !== actor.id || actor.role === 'super_admin' ||
+      link.auth_user_id || !link.expires_at || !link.invite_token) return null
+  return {
+    club_id: link.club_id, team_id: link.team_id, created_by: actor.id,
+    created_by_email: actor.email, to_email: normalEmail(link.email),
+    subject: 'Parent portal invite', status: 'scheduled', retry_enabled: true,
+    scheduled_at: new Date(Date.now() + 2 * 60000).toISOString(),
+    payload: {
+      visibleInEmailQueue: false, outputKey: 'parent-portal-invite:' + link.id,
+      clubId: link.club_id, teamId: link.team_id, playerId: link.player_id,
+      actorId: actor.id, actorEmail: actor.email, actorRole: actor.role, requiredFeature: 'parentInvitations',
+      parentPortalInvite: {
+        type: 'parent_app_recovery', linkId: link.id, playerId: link.player_id,
+        expiresAt: link.expires_at, proof: parentAppDigest('recovery', link.id, link.invite_token),
+      },
+    },
+  }
+}
+
+// First delivery only. Resends, requested copies, old apps and parents who
+// chose both channels keep the normal email path.
+export async function tryParentAppInvitation(client, link, { actor, scheduled = false, send = sendExpoPushMessages } = {}) {
   if (link?.link_type !== 'parent' || link.status !== 'pending' || link.invite_sent_at || !link.invite_token ||
       !link.email || (link.expires_at && !(Date.parse(link.expires_at) > Date.now()))) return null
   const signal = AbortSignal.timeout(4500)
-  let claimed = false
-  const sentAt = new Date().toISOString()
-  const write = stamp => client.from('parent_player_links').update({ invite_sent_at: stamp })
-    .eq('id', link.id).eq('club_id', link.club_id).eq('team_id', link.team_id).eq('player_id', link.player_id)
-    .eq('invite_token', link.invite_token).eq('email', link.email).eq('link_type', 'parent').eq('status', 'pending')
+  let recovery
+  let attempted = false
+  const current = query => query.eq('id', link.id).eq('club_id', link.club_id).eq('team_id', link.team_id)
+    .eq('player_id', link.player_id).eq('invite_token', link.invite_token).eq('email', link.email)
+    .eq('link_type', 'parent').eq('status', 'pending').is('invite_sent_at', null)
   try {
     const target = await inviteRecipient(client, link.email, link, signal, true)
     if (!target) return null
@@ -54,23 +77,41 @@ export async function tryParentAppInvitation(client, link, send = sendExpoPushMe
       .eq('club_id', link.club_id).eq('team_id', link.team_id).eq('player_id', link.player_id)
       .eq('status', 'active').is('ended_at', null).limit(1).maybeSingle(), signal)
     if (!membership) return null
-    // Publish to the account inbox before the phone can open the alert.
-    const row = await dataOf(write(sentAt).is('invite_sent_at', null).select('id').maybeSingle(), signal)
-    if (!row) return { changed: true }
-    claimed = true
+    if (!scheduled) {
+      const job = parentInviteRecoveryJob(link, actor)
+      if (!job) return null
+      try {
+        recovery = await dataOf(client.from('scheduled_email_queue').insert(job).select('id').single(), signal)
+      } catch (error) {
+        if (error?.code !== '23505') throw error
+        const pending = await dataOf(client.from('scheduled_email_queue').select('id')
+          .eq('payload->parentPortalInvite->>linkId', link.id).in('status', ['scheduled', 'sending']).maybeSingle(), signal)
+        return pending ? { changed: true } : null
+      }
+      if (!recovery?.id) return null
+    }
+    if (!await dataOf(current(client.from('parent_player_links').select('id')).maybeSingle(), signal)) return { changed: true }
+    attempted = true
     const result = await sendInvite(client, target, signal, send)
-    if (result.sent > 0) return { sentAt }
+    if (!(result.sent > 0)) return { emailFallback: true }
   } catch {
     console.warn('Parent invitation will use email delivery.')
+    return attempted ? { emailFallback: true } : null
   }
-  if (claimed) {
-    // Never undo an acceptance, later send or changed invitation.
-    const row = await dataOf(write(null).eq('invite_sent_at', sentAt).select('id').maybeSingle(), AbortSignal.timeout(3000))
-    if (!row) return { changed: true }
-    // A timed-out provider may still deliver. Do not send the same push again after email.
-    return { emailFallback: true }
+
+  // Never mark a claim as sent. An interruption before this write leaves
+  // the invitation unsent and eligible for the durable worker's next attempt.
+  const sentAt = new Date().toISOString()
+  const row = await dataOf(current(client.from('parent_player_links').update({ invite_sent_at: sentAt }))
+    .select('id').maybeSingle(), AbortSignal.timeout(3000))
+  if (!row) return { changed: true }
+  if (recovery) {
+    // If cleanup fails the worker rechecks the sent timestamp and skips email.
+    await dataOf(client.from('scheduled_email_queue').update({
+      status: 'sent', delivery_state: 'app_notification_accepted', terminal_at: sentAt,
+    }).eq('id', recovery.id).eq('status', 'scheduled'), AbortSignal.timeout(2000)).catch(() => {})
   }
-  return null
+  return { sentAt }
 }
 
 export async function notifyParentInvite(client, linkId, recipient, send = sendExpoPushMessages) {

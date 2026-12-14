@@ -9,6 +9,7 @@ import {
 } from '../netlify/functions/lib/_parent-portal-invite-email.js'
 import { reauthorizePreparedDevelopmentParentEmail } from '../netlify/functions/lib/_development-parent-email-output.js'
 import { buildPreparedScheduledEmail } from '../netlify/functions/lib/_scheduled-email-payload.js'
+import { parentInviteRecoveryJob } from '../netlify/functions/lib/_parent-app-notifications.js'
 
 const ids = {
   actor: '11111111-1111-4111-8111-111111111111',
@@ -243,6 +244,36 @@ test('queued invites reload eligible branding and preserve paid Club precedence 
     } else {
       assert.doesNotMatch(html, /team\.png|background: #15803d/)
     }
+  }
+})
+
+test('interrupted direct app delivery recovers by email only for the original, unsent authorised invitation', async t => {
+  const previous = process.env.SUPABASE_SERVICE_ROLE_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-recovery'
+  t.after(() => {
+    if (previous === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = previous
+  })
+  const fixture = parentInviteFixture()
+  const link = fixture.tables.parent_player_links[0]
+  const actor = { id: ids.actor, email: 'coach@example.test', role: 'coach' }
+  const job = parentInviteRecoveryJob(link, actor)
+  assert.equal(parentInviteRecoveryJob(link, { ...actor, id: 'other' }), null)
+  const prepare = () => prepareScheduledParentPortalInviteRow(job, {
+    fetchImpl: async () => reachableImageResponse(), supabaseClient: createSupabaseFixture(fixture.tables),
+  })
+  const recovery = await prepare()
+  assert.equal(recovery.handled, true)
+  assert.equal(recovery.skipped, false)
+  assert.deepEqual(recovery.row.payload.resendPayload.to, [link.email])
+  const email = buildPreparedScheduledEmail(recovery.row, { clubId: ids.club })
+  assert.equal(await reauthorizePreparedDevelopmentParentEmail(null, email), email)
+  for (const patch of [
+    { invite_sent_at: new Date().toISOString() }, { status: 'revoked' }, { invite_token: 'replacement' },
+    { expires_at: new Date(Date.now() + 7200000).toISOString() }, { email: 'someone-else@example.test' },
+  ]) {
+    fixture.tables.parent_player_links[0] = { ...link, ...patch }
+    assert.equal((await prepare()).skipped, true)
   }
 })
 

@@ -1084,7 +1084,7 @@ export async function reauthorizePreparedDevelopmentParentEmail(
     : {}
   const parentPortalLinkId = normalizeText(parentPortalInvite.linkId)
 
-  if (parentPortalInvite.type === 'coach_mobile_new_player') {
+  if (['coach_mobile_new_player', 'parent_app_recovery'].includes(parentPortalInvite.type)) {
     if (!parentPortalLinkId || outputKey !== `parent-portal-invite:${parentPortalLinkId}`) {
       throw outputError(
         'This Parent Portal invitation is no longer available.',

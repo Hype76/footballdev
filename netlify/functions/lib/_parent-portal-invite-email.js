@@ -3,7 +3,7 @@ import {
   PARENT_PORTAL_EMAIL_ORIGIN,
 } from '../../../src/lib/parent-invite-email.js'
 import { loadParentInviteBranding } from './_parent-invite-branding.js'
-import { hasParentAppAccount } from './_parent-app-accounts.js'
+import { hasParentAppAccount, parentAppDigest } from './_parent-app-accounts.js'
 import { notifyParentInvite } from './_parent-app-notifications.js'
 
 function normalizeText(value) {
@@ -33,7 +33,7 @@ async function loadMaybeSingle(query, label) {
 }
 
 export function isParentPortalInviteQueueRow(row) {
-  return row?.payload?.parentPortalInvite?.type === 'coach_mobile_new_player'
+  return ['coach_mobile_new_player', 'parent_app_recovery'].includes(row?.payload?.parentPortalInvite?.type)
 }
 
 export async function loadAuthoritativeParentPortalInviteContext(
@@ -136,7 +136,11 @@ export async function loadAuthoritativeParentPortalInviteContext(
     && normalizeEmail(actor.email) !== 'demo@playerfeedback.online'
   )
 
-  if (!baseScopeActive) {
+  const recovery = row.payload?.parentPortalInvite
+  const unchanged = recovery?.type !== 'parent_app_recovery' || (baseScopeActive && inviteLink.invite_token
+    && Date.parse(recovery.expiresAt) === Date.parse(inviteLink.expires_at)
+    && recovery.proof === parentAppDigest('recovery', inviteLink.id, inviteLink.invite_token))
+  if (!baseScopeActive || !unchanged) {
     return { reason: 'parent_invite_authoritative_scope_inactive', sendable: false }
   }
 

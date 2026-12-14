@@ -130,7 +130,7 @@ async function getInviteLink(linkId) {
 
   const { data, error } = await supabaseAdmin
     .from('parent_player_links')
-    .select('id, club_id, team_id, player_id, email, status, link_type, auth_user_id, invite_token, invite_sent_at, expires_at, players:player_id (player_name, section, status, archived_at, contact_type, parent_contacts), teams:team_id (name), clubs:club_id (name, contact_email, logo_url)')
+    .select('id, club_id, team_id, player_id, email, status, link_type, auth_user_id, invited_by, invite_token, invite_sent_at, expires_at, players:player_id (player_name, section, status, archived_at, contact_type, parent_contacts), teams:team_id (name), clubs:club_id (name, contact_email, logo_url)')
     .eq('id', normalizedLinkId)
     .maybeSingle()
 
@@ -307,7 +307,7 @@ export async function handler(event) {
     const senderCopyEmails = copySender === true ? getSenderCopyEmails(senderEmail, recipient) : []
     let pushAttempted = false
     if (existingParentPortalUser && !senderCopyEmails.length && !retryPending) {
-      const delivery = await tryParentAppInvitation(supabaseAdmin, inviteLink)
+      const delivery = await tryParentAppInvitation(supabaseAdmin, inviteLink, { actor: planProfile })
       pushAttempted = Boolean(delivery?.emailFallback)
       if (delivery?.changed) return failureResponse(409, 'This invitation changed. Refresh the player to see its current status.')
       if (delivery?.sentAt) {

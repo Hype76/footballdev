@@ -63,10 +63,14 @@ export function ParentTeamInvitations({ children, response, hasParent, onHandled
     alive.current = true
     void load()
     const state = AppState.addEventListener('change', next => { if (next === 'active') void load() })
+    let retry
     const alerts = Notifications.addNotificationReceivedListener(notification => {
-      if (isTeamAlert(notification)) void load()
+      if (isTeamAlert(notification)) {
+        clearTimeout(retry)
+        retry = setTimeout(load, 1200)
+      }
     })
-    return () => { alive.current = false; state.remove(); alerts.remove() }
+    return () => { alive.current = false; clearTimeout(retry); state.remove(); alerts.remove() }
   }, [load])
 
   useEffect(() => {
@@ -77,6 +81,13 @@ export function ParentTeamInvitations({ children, response, hasParent, onHandled
     void load()
     void onHandled(responseId)
   }, [responseId, load, onHandled])
+
+  // An immediate tap can arrive while the provider acknowledgement is being saved.
+  useEffect(() => {
+    if (!open) return undefined
+    const retry = setTimeout(load, 1800)
+    return () => clearTimeout(retry)
+  }, [open, load])
 
   async function accept(item) {
     if (busy.current) return

@@ -665,8 +665,9 @@ export async function sendScheduledEmail(row, { retryFailed = false } = {}) {
     let invitePushAttempted = false
     if (isParentPortalInvite) {
       assertTrustedSystemPlanFeature(planProfile, 'parentInvitations')
-      const delivery = await tryParentAppInvitation(supabaseAdmin, parentPortalInvitePreparation.deliveryLink)
-      invitePushAttempted = Boolean(delivery?.emailFallback)
+      const recovery = preparedScheduledRow.payload.parentPortalInvite.type === 'parent_app_recovery'
+      const delivery = recovery ? null : await tryParentAppInvitation(supabaseAdmin, parentPortalInvitePreparation.deliveryLink, { scheduled: true })
+      invitePushAttempted = recovery || Boolean(delivery?.emailFallback)
       if (delivery?.changed) throw new Error('This Parent invitation changed before delivery.')
       if (delivery?.sentAt) {
         await markScheduledAppNotificationSent(lockedRow, workerInvocationId)

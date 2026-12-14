@@ -221,22 +221,30 @@ test('team alerts and setup tests target the verified owner, respect opt-outs an
 
 test('push takes priority for a compatible inbox and a failed alert leaves email eligible', async () => {
   const link = { id:'link', link_type:'parent', status:'pending', invite_token:'invitation', invite_sent_at:null, email:user.email,
-    club_id:'club',team_id:'team',player_id:'player' }
+    club_id:'club',team_id:'team',player_id:'player',invited_by:'coach',expires_at:new Date(Date.now()+3600000).toISOString() }
+  const actor = {id:'coach',role:'coach',email:'coach@example.test'}
   const device = { auth_user_id:user.id, team_inbox_seen_at:null, status:'active', enabled:true, expo_push_token:'one' }
   const tables = {
-    parent_mobile_push_installations:[device],parent_communication_preferences:[],parent_player_links:[link],
+    parent_mobile_push_installations:[device],parent_communication_preferences:[],parent_player_links:[link],scheduled_email_queue:[],
     player_team_memberships:[{club_id:'club',team_id:'team',player_id:'player',status:'active',ended_at:null}],
   }
   const client = {
     from(table) {
-      let data=tables[table], patch=null
+      let data=tables[table], patch=null, error=null
       return {
+        insert(job){
+          if(data.length) error={code:'23505'}
+          else data.push({id:'recovery',...job})
+          return this
+        },
+        single(){return this.maybeSingle()},
         update(values){patch=values;return this},
         select(){return this},limit(){return this},
         is(key,value){return this.eq(key,value)},
-        eq(key,value){data=data.filter(row=>row[key]===value);return this},
+        eq(key,value){data=data.filter(row=>(key==='payload->parentPortalInvite->>linkId'?row.payload.parentPortalInvite.linkId:row[key])===value);return this},
+        in(key,values){data=data.filter(row=>values.includes(row[key]));return this},
         maybeSingle(){data=data[0];return this},
-        abortSignal(){if(patch && data)Object.assign(data,patch);return {data}},
+        abortSignal(){if(patch && data)Object.assign(Array.isArray(data)?data[0]:data,patch);return {data,error}},
       }
     },
     rpc(name,args){
@@ -245,13 +253,13 @@ test('push takes priority for a compatible inbox and a failed alert leaves email
     },
   }
   let attempts=0
-  const deliver=sent=>tryParentAppInvitation(client,{...link},async (messages,{expectedAuthUserId})=>{
-    assert.ok(link.invite_sent_at)
+  const deliver=(sent,scheduled=true)=>tryParentAppInvitation(client,{...link},{actor,scheduled,send:async (messages,{expectedAuthUserId})=>{
+    assert.equal(link.invite_sent_at,null,'provider must accept before the invitation is marked sent')
     assert.equal(expectedAuthUserId,user.id)
     assert.equal(messages[0].to,'one')
     attempts++
     return {sent}
-  })
+  }})
   assert.equal(await deliver(1),null,'old app always gets email')
   device.team_inbox_seen_at=new Date().toISOString()
   for(const preference of ['both','email']) {
@@ -262,10 +270,28 @@ test('push takes priority for a compatible inbox and a failed alert leaves email
   assert.equal(attempts,0)
   assert.deepEqual(await deliver(0),{emailFallback:true})
   assert.equal(link.invite_sent_at,null)
-  assert.deepEqual(await tryParentAppInvitation(client,{...link},async () => { throw new Error('Push timed out') }),{emailFallback:true})
+  let interrupted
+  const waiting=tryParentAppInvitation(client,{...link},{actor,send:()=>new Promise((_,reject)=>{interrupted=reject})})
+  await new Promise(resolve=>setImmediate(resolve))
+  const recovery=tables.scheduled_email_queue[0]
+  assert.equal(recovery.status,'scheduled')
+  assert.ok(Date.parse(recovery.scheduled_at)>Date.now())
+  assert.equal(recovery.retry_enabled,true)
+  assert.equal(recovery.payload.parentPortalInvite.linkId,link.id)
+  assert.equal(JSON.stringify(recovery).includes(link.invite_token),false)
   assert.equal(link.invite_sent_at,null)
-  const outcome=await deliver(1)
+  assert.deepEqual(await deliver(1,false),{changed:true},'the recovery job excludes a concurrent push')
+  interrupted(new Error('Push timed out'))
+  assert.deepEqual(await waiting,{emailFallback:true})
+  assert.equal(link.invite_sent_at,null)
+  assert.equal(recovery.status,'scheduled','interruption leaves the recovery worker eligible')
+  tables.scheduled_email_queue=[]
+  const outcome=await deliver(1,false)
+  assert.equal(tables.scheduled_email_queue[0].status,'sent')
   assert.equal(link.invite_sent_at,outcome.sentAt)
   assert.equal(await deliver(1),null,'manual resend must still be available')
-  assert.equal(attempts,2)
+  link.invite_sent_at=null
+  const scheduledResult=await deliver(1)
+  assert.equal(link.invite_sent_at,scheduledResult.sentAt)
+  assert.equal(attempts,3)
 })
