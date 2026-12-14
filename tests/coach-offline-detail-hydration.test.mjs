@@ -84,8 +84,10 @@ test('actual Player opener hydrates complete history only for the current player
  const callbackStart=source.indexOf('  const openPlayer = async (player,'),callbackEnd=source.indexOf('  const closePlayer =',callbackStart)
  const deps={playerRequest:{current:0},evaluationScope:{clubId:'club',teamId:'team'},user,context:{id:'team'},loadCoachOfflineDetail,deniedDetails:{current:new Set()},onRequestScrollTop(){},message:error=>error.message}
  for(const name of ['setFocusedPlayer','setForm','setOpeningPlayerId','setError','setDevelopmentOpen','setOpenedEvaluation','setEvaluationDetailScope','setProfileSections','setContactNotice','setInviteResults','setRevokeTarget','setCacheWarning','setProfileStats'])deps[name]=()=>{}
+ deps.setRemovalNotice=value=>{state.notice=value}
  deps.setDetail=value=>{state.value=value};deps.setDetailStale=value=>{state.stale=value}
  const open=new Function(...Object.keys(deps),source.slice(callbackStart,callbackEnd)+';return openPlayer')(...Object.values(deps))
  await open({id:playerId})
+ assert.equal(state.notice,'')
  assert.deepEqual(state.value,saved);assert.equal(state.value.evaluations.length,430);assert.equal(state.stale,true)
 })
