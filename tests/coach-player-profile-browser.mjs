@@ -42,10 +42,10 @@ const getCoachPlayerList=async()=>players.map(p=>({...p}));window.saved=[];windo
 window.requests=[];window.statsRequests=[];window.scrollRequests=0;window.pending={};
 const getCoachPlayerStats=async(_user,id)=>{window.statsRequests.push(id);if(window.statsError)throw Object.assign(new Error('Synthetic stats failure'),{status:window.statsError});if(window.holdStats)await new Promise(resolve=>window.releaseStats=resolve);return {season:{startDate:'2026-07-01',endDate:'2027-06-30'},matchdaySquad:6,appearances:1,playingMinutes:45,playingTimeMatches:1,goals:3,assists:2,yellowCards:1,redCards:0,fixtures:[{id:'stats-fixture',opponent:'Stats opponent',date:'2026-09-15',starts:true,appeared:true,seconds:2700,goals:1,assists:0,yellowCards:1,redCards:0}]}};
 window.removals=[];
-const previewCoachTeamRemoval=async(user,player,scope)=>({scope,upcomingStandaloneEventsAffected:2,recurringOccurrencesAffected:1,unsentInvitationsSuppressed:2});
+const previewCoachTeamRemoval=async(user,player,scope)=>({scope,playerAction:player.id==='player-9'?'archive':'remove',upcomingStandaloneEventsAffected:2,recurringOccurrencesAffected:1,unsentInvitationsSuppressed:2});
 const removeCoachTeamMember=async(user,player,preview)=>{
-  window.removals.push([user.activeTeamId,player.id,preview.scope]);
-  return {scope:preview.scope,affectedOccurrenceCount:3};
+  window.removals.push([user.activeTeamId,player.id,preview.playerAction==='archive'?'archive':preview.scope]);
+  return {scope:preview.scope,playerAction:preview.playerAction,affectedOccurrenceCount:3};
 };
 const getCoachPlayerDetail=async(user,id)=>{
  window.requests.push(id);
@@ -333,6 +333,7 @@ try {
   await action('Delete from team').click()
   await page.getByRole('checkbox',{name:'Also remove from upcoming team events'}).click()
   await page.getByText(/Upcoming events affected: 3/).waitFor()
+  await page.getByText(/This player belongs to more than one team/).waitFor()
   await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished)))
   await page.screenshot({path:'output/playwright/coach-player-profile/team-removal.png'})
   await action('Remove from team and events').click()
@@ -352,6 +353,19 @@ try {
   assert.equal(await action('Edit Player').count(),0)
   assert.equal(await action('Show private notes').count(),0)
   assert.equal(await page.evaluate(()=>window.removals.length),2)
+  await action('Back to Players').click()
+  await page.getByText('FP TEST Player 9',{exact:true}).click()
+  await action('Delete from team').click()
+  await page.getByText(/Restore them within three months/).waitFor()
+  assert.equal(await action('Remove from team only').count(),0)
+  assert.equal(await page.getByRole('checkbox',{name:'Also remove from upcoming team events'}).count(),0)
+  await action('Cancel').click()
+  assert.equal(await page.evaluate(()=>window.removals.length),2)
+  await action('Delete from team').click()
+  await action('Archive player').click()
+  await page.getByText(/FP TEST Player 9 archived/).waitFor()
+  assert.deepEqual(await page.evaluate(()=>window.removals.at(-1)),['team','player-9','archive'])
+  assert.equal(await page.getByText('FP TEST Player 9',{exact:true}).count(),0)
   assert.deepEqual(errors,[])
   console.log('PASS: Exact saved development A/B records, selected-player guard, read-only authorised snapshot responses, legacy fallback, team/account/role revocation and immediate open ('+recordOpenMs+'ms). Coach player profiles preserve contacts, reject duplicate saves, preserve newer Quick Add forms after delayed save success/error, retain filters, reject late detail responses, preserve permissions, and render at 320/390px in light/dark themes.')
 } finally {await browser.close()}

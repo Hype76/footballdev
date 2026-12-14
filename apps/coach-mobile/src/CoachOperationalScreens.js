@@ -1101,6 +1101,7 @@ function TeamRemovalAction({ context, onRemoved, palette, player, styles, user }
       setSaving(false)
     }
   }
+  const archive = preview?.playerAction === 'archive'
   const future = scope === 'team_and_future_events'
   const danger = [styles.profileActionText, { color: palette.danger, fontSize: 15 }]
   return <>
@@ -1111,20 +1112,21 @@ function TeamRemovalAction({ context, onRemoved, palette, player, styles, user }
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', padding: 20 }}>
         <View accessibilityViewIsModal style={{ backgroundColor: palette.surface, borderRadius: 14, padding: 20, width: '100%', maxWidth: 440, maxHeight: '85%' }}>
           <ScrollView contentContainerStyle={{ gap: 12 }}>
-            <Text accessibilityRole="header" style={styles.cardTitle}>Remove {player.playerName} from {context.teamName || player.team || 'this team'}?</Text>
-            <Text style={styles.body}>Their player record, parent links, other teams and history will be kept.</Text>
+            <Text accessibilityRole="header" style={styles.cardTitle}>{archive ? 'Archive ' + player.playerName + '?' : 'Remove ' + player.playerName + ' from ' + (context.teamName || player.team || 'this team') + '?'}</Text>
+            {archive ? <Text style={styles.body}>This is their only team. Archiving removes them from the active squad and upcoming events. Their history and parent links are kept. Restore them within three months from Archived Players on the website.</Text> : preview ? <>
+            <Text style={styles.body}>This player belongs to more than one team. Only this team membership will be removed. Their other teams, parent links and history will be kept.</Text>
             <Pressable accessibilityRole="checkbox" accessibilityLabel="Also remove from upcoming team events" accessibilityState={{ checked: future, disabled: saving }}
               disabled={saving} style={styles.profileRow} onPress={() => void choose(future ? 'team_only' : 'team_and_future_events')}>
               <MaterialIcons name={future ? 'check-box' : 'check-box-outline-blank'} size={24} color={palette.accentText} />
               <Text style={[styles.body, { flex: 1 }]}>Also remove from upcoming team events</Text>
             </Pressable>
-            {preview ? <Text accessibilityLiveRegion="polite" style={styles.body}>{future
+            <Text accessibilityLiveRegion="polite" style={styles.body}>{future
               ? `Upcoming events affected: ${preview.upcomingStandaloneEventsAffected + preview.recurringOccurrencesAffected}. Unsent invitations stopped: ${preview.unsentInvitationsSuppressed}. Existing response links for those events will stop working.`
-              : 'Existing events and invitations will stay unchanged.'}</Text> : !error ? <Text style={styles.meta}>Checking team membership...</Text> : null}
+              : 'Existing events and invitations will stay unchanged.'}</Text></> : !error ? <Text style={styles.meta}>Checking team membership...</Text> : null}
             {error ? <Text accessibilityLiveRegion="assertive" style={styles.warningText}>{error}</Text> : null}
             <View style={styles.profileConfirmation}>
               <Pressable accessibilityRole="button" disabled={!preview || saving} accessibilityState={{ disabled: !preview || saving, busy: saving }}
-                onPress={() => void confirm()} style={styles.profileAction}><Text style={danger}>{saving ? 'Removing...' : future ? 'Remove from team and events' : 'Remove from team only'}</Text></Pressable>
+                onPress={() => void confirm()} style={styles.profileAction}><Text style={danger}>{saving ? 'Removing...' : archive ? 'Archive player' : future ? 'Remove from team and events' : 'Remove from team only'}</Text></Pressable>
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => void choose('')} style={styles.profileAction}><Text style={styles.body}>Cancel</Text></Pressable>
             </View>
           </ScrollView>
@@ -1471,12 +1473,13 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
     const remaining = players.filter(item => item.id !== player.id)
     setPlayers(remaining)
     closePlayer()
-    setRemovalNotice(player.playerName + ' removed from this team.' + (result.scope === 'team_and_future_events'
+    const archived = result.playerAction === 'archive'
+    setRemovalNotice(archived ? player.playerName + ' archived. Restore from Archived Players on the website within three months.' : player.playerName + ' removed from this team.' + (result.scope === 'team_and_future_events'
       ? ' Upcoming events removed: ' + result.affectedOccurrenceCount + '.' : ' Existing events are unchanged.'))
     void saveCoachOfflineResources(user.id, context, {
       players: remaining, ['playerDetail:' + player.id]: null, ['playerStats:' + player.id]: null,
       calendarPlayers: null, matchDayPlayers: null, sessionPlayers: null,
-      ...(result.scope === 'team_and_future_events' ? { calendar: null } : {}),
+      ...(archived || result.scope === 'team_and_future_events' ? { calendar: null } : {}),
     }).catch(() => setCacheWarning('Player removed. Refresh Players to update the saved squad on this phone.'))
   }
   const removalAction = policy.canRemoveFromTeam && !stale && !detailStale && !detail?.partial
@@ -1618,7 +1621,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
             <Pressable accessibilityLabel={profileSections.details ? 'Hide player details' : 'Show player details'} accessibilityRole="button" accessibilityState={{ expanded: profileSections.details }} aria-expanded={profileSections.details} onPress={() => toggleProfileSection('details')} style={styles.profileSectionButton}><Text style={styles.meta}>Custom fields and Session history</Text><MaterialIcons color={palette.textMuted} name={profileSections.details ? 'expand-less' : 'expand-more'} size={24} /></Pressable>
             {profileSections.details && detail.partial ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{openingPlayerId ? 'Loading custom fields and Session history...' : 'Custom fields and Session history could not be loaded.'}</Text> : null}
             {profileSections.details && !detail.partial ? <><Text style={styles.fieldLabel}>Custom fields</Text><Text style={styles.body}>{detail.fields.map((field) => field.label).join(', ') || 'No enabled fields.'}</Text><Text style={styles.fieldLabel}>Session history</Text>{detail.sessions.length ? detail.sessions.map((session) => <Text key={session.id} style={styles.body}>{formatUkDate(session.sessionDate)} | {session.title} | {session.status}</Text>) : <Text style={styles.body}>No Session history.</Text>}</> : null}
-            {profileSections.details ? removalAction : null}
+
           </View>
           {policy.canViewDevelopment ? <View style={styles.profileSection}>
             <View style={styles.row}><Text style={styles.profileSectionTitle}>Development</Text><View style={styles.filterRow}><Pressable accessibilityLabel="Open Development" accessibilityRole="button" onPress={() => onNavigate('development')} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="trending-up" size={18} /></Pressable><Pressable accessibilityLabel="Open Resources" accessibilityRole="button" onPress={() => onNavigate('resources')} style={styles.profileAction}><MaterialIcons color={palette.accentText} name="folder-open" size={18} /></Pressable></View></View>
@@ -1664,7 +1667,7 @@ function CoachPlayersScoped({ context, onNavigate, onQuickActionHandled, onReque
               {developmentOpen && playerEvaluations.length > 5 ? <Text style={styles.meta}>Showing the 5 most recent records. Open Development for the full history.</Text> : null}
             </> : <Text style={styles.body}>{detail.partial ? (openingPlayerId ? 'Loading Development records...' : 'Development records could not be loaded.') : 'No Development records.'}</Text>}
           </View> : null}
-          <Text style={styles.meta}>Use the website to archive a player or transfer them to another team.</Text>
+          {removalAction}
         </View>
       ) : null}
       {!focusedPlayer && !form && !loading && !stale && visible.length === 0 ? <Text style={styles.body}>No active Players match this view.</Text> : null}

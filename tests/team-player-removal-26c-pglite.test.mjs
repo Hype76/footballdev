@@ -217,3 +217,29 @@ test('Coach, Parent, cross-Team, and cross-club attempts fail closed', async () 
   await assert.rejects(() => db.query(`select public.preview_player_team_removal($1,$2,'team_only')`, [IDS.player, IDS.foreignTeam]), /active club/)
   assert.equal(await scalar(db, `select count(*) from public.player_team_removal_commands`), 0)
 })
+
+test('Coach mobile removes only the selected membership and rejects stale archive choices', async () => {
+  const db = await createDatabase()
+  try {
+    await db.exec(await readFile(new URL('../supabase/migrations/20261214142800_coach_player_removal.sql',import.meta.url),'utf8'))
+    const preview = "select public.coach_player_removal($1,$2,'team_only')"
+    const apply = "select public.coach_player_removal($1,$2,'team_only',$3,'a1000000-0000-4000-8000-000000000123')"
+    const target = [IDS.player, IDS.team]
+    for (const actor of [IDS.parent, IDS.coach, IDS.outsider]) {
+      await setActor(db,actor)
+      await assert.rejects(scalar(db,preview,target))
+    }
+    await setActor(db,IDS.manager)
+    assert.equal((await scalar(db,preview,target)).playerAction,'remove')
+    await assert.rejects(scalar(db,apply,[...target,'archive']),/membership changed/)
+    const saved = await scalar(db,apply,[...target,'remove'])
+    assert.equal(saved.playerAction,'remove')
+    assert.equal(saved.otherTeamMembershipsPreserved,true)
+    assert.equal(await scalar(db,'select team_id from public.players where id=$1',[IDS.player]),IDS.otherTeam)
+    assert.equal(await scalar(db,'select status from public.players where id=$1',[IDS.player]),'active')
+    await setActor(db,IDS.admin)
+    const single = [IDS.player,IDS.otherTeam]
+    assert.equal((await scalar(db,preview,single)).playerAction,'archive')
+    await assert.rejects(scalar(db,apply,[...single,'remove']),/membership changed/)
+  } finally { await db.close() }
+})

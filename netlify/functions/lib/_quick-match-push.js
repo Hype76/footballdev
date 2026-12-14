@@ -96,7 +96,9 @@ async function parentLinks(db, session) {
 // A unique inbox key claims each installation before dispatch, including concurrent calls.
 // Failed claims are retained: replaying an accepted command cannot duplicate an alert.
 export async function sendQuickMatchPush({ db, session, command, team }) {
-  if (!['start', 'next', 'full', 'goal', 'undo_goal'].includes(command?.type)) return {}
+  const tournament = session?.state?.mode === 'tournament'
+  const knockedOut = tournament && session.state.status === 'knocked_out' && command?.type === 'knocked_out'
+  if (!knockedOut && !['start', 'next', 'full', 'goal', 'undo_goal'].includes(command?.type)) return {}
   if (!db || !UUID.test(command.id || '') || !UUID.test(session?.id || '') || team?.id !== session.team_id
     || team?.club_id !== session.club_id || !['match', 'tournament'].includes(session.state?.mode)) return { warning: WARNING }
   const game = session.state.games?.at(-1)
@@ -113,11 +115,16 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
     const teamName = resolveTeamNotificationDisplayName(team) || 'Your team'
     const opponent = text(game.opponent) || 'Opposition'
     const goal = command.type === 'goal' ? game.goals.find(item => item.id === command.id) : null
-    const type = ({ start: 'match_started', next: 'match_started', full: 'full_time', undo_goal: 'score_correction' })[command.type] || 'goal'
-    const title = type === 'goal' ? `Goal for ${goal?.side === 'opposition' ? opponent : teamName}`
-      : `${type === 'match_started' ? 'Match started' : type === 'full_time' ? 'Full time' : 'Score correction'}: ${teamName} v ${opponent}`
-    const minimalBody = `${title}${type === 'goal' ? `. ${teamName} v ${opponent}` : ''}.`
-    const scoreLine = `${teamName} ${goals}-${conceded} ${opponent}`
+    const type = ({ start: 'match_started', next: 'match_started', full: 'full_time', undo_goal: 'score_correction', knocked_out: 'tournament_knocked_out' })[command.type] || 'goal'
+    const gameNumber = session.state.games.length
+    const action = type === 'goal' ? `Goal for ${goal?.side === 'opposition' ? opponent : teamName}`
+      : type === 'match_started' ? (tournament ? `Match ${gameNumber} started` : 'Match started')
+        : type === 'full_time' ? 'Full time' : knockedOut ? 'Knocked out' : 'Score correction'
+    const title = tournament && command.type === 'start' ? 'Tournament started'
+      : tournament ? 'Tournament · ' + action : action
+    const shootout = side => game.kicks.filter(kick => kick.side === side && kick.scored).length
+    const penalties = knockedOut && game.kicks?.length ? ` · Penalties ${shootout('us')}-${shootout('opposition')}` : ''
+    const minimalBody = `${teamName} ${goals}-${conceded} ${opponent}${penalties}`
     let event = goal ? { id: goal.id, team_side: goal.side === 'opposition' ? 'opponent' : 'club',
       ...(Number.isFinite(goal.elapsedMs) ? { minute: Math.floor(goal.elapsedMs / 60000) } : {}) } : null
     // Resolve names from the current squad, never from caller-supplied text or stale session snapshots.
@@ -133,12 +140,12 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
       event = { ...event, scorer_name: scorer?.player_name || '', scorer_shirt_number: scorer?.shirt_number || '',
         assist_name: assist?.player_name || '', assist_shirt_number: assist?.shirt_number || '' }
     }
-    const copy = buildParentMatchDayNotificationCopy({ match: { id: session.id, teamName, opponent,
+    const copy = goal && buildParentMatchDayNotificationCopy({ match: { id: session.id, teamName, opponent,
       home_score: goals, away_score: conceded, notification_team_name: teamName }, type, event })
-    const detail = type === 'goal' ? copy.detailedBody.replace(/ \d+ - \d+\.$/, '') : ''
-    const body = `${title}. ${scoreLine}.${detail ? ` ${detail}` : ''}`
+    const detail = copy ? copy.detailedBody.replace(/ \d+ - \d+\.$/, '') : ''
+    const body = detail ? `${minimalBody}. ${detail}` : minimalBody
     // Lifecycle claims identify the game, so ending the session or shootout cannot repeat full time.
-    const alertKey = ['match_started', 'full_time'].includes(type) ? `game:${session.state.games.length}:${type}` : command.id
+    const alertKey = ['match_started', 'full_time', 'tournament_knocked_out'].includes(type) ? `game:${session.state.games.length}:${type}` : command.id
     let warning = false
     const seen = new Set()
     const uniqueDevices = (devices || []).filter(device => {

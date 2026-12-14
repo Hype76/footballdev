@@ -125,3 +125,16 @@ test('both modes notify kickoff and full time, next game kicks off once and fini
     assert.deepEqual(sent, mode === 'tournament' ? ['start', 'full', 'next', 'full'] : ['start', 'full'])
   }
 })
+
+test('only the saved coach knockout decision adds a tournament elimination alert', async () => {
+  const { run, sent } = setup()
+  let {session} = await run({command:{...start(),mode:'tournament'}})
+  const save = type => ({sessionId:session.id,revision:session.revision,command:{id:randomUUID(),type}})
+  await assert.rejects(run(save('knocked_out')))
+  session = (await run(save('full'))).session
+  assert.deepEqual(sent,['start','full'])
+  const out = save('knocked_out')
+  await run(out)
+  await run(out)
+  assert.deepEqual(sent,['start','full','knocked_out'])
+})
