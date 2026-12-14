@@ -1,0 +1,95 @@
+import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
+import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
+import { ageKey, awardNames, factsFor, fingerprint, generateOnce, policyFor, publication } from './_coach-publication.js'
+
+function requireValue(ok, statusCode = 400) {
+  if (!ok) throw Object.assign(new Error('Publication unavailable'), { statusCode })
+}
+async function read(query) {
+  const { data, error } = await query
+  if (error) throw error
+  return data
+}
+
+export async function reserveReport(db, match, facts, key, send) {
+  requireValue(key, 503)
+  const seed = { match_id: match.id, club_id: match.club_id, team_id: match.team_id }
+  const { error } = await db.from('coach_publications').insert(seed)
+  if (error?.code === '23505') return
+  if (error) throw error
+  const story = await generateOnce(facts, key, send)
+  await read(db.from('coach_publications').update(story).eq('match_id', match.id).eq('status', 'pending'))
+}
+
+export async function servePublication(db, user, input, config) {
+  const { teamId, matchId, action } = input
+  requireValue(typeof teamId === 'string' && typeof matchId === 'string' && /^[a-f0-9-]{36}$/i.test(matchId))
+  requireValue(['read','historical','rule','privacy','edit','closing','share','pdf','png'].includes(action))
+  const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
+  const admin = profile.role === 'admin' && Number(profile.role_rank) >= 90
+  const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
+  const [team, match] = await Promise.all([
+    read(db.from('teams').select('id,name,age_group').eq('id', teamId).eq('club_id', clubId).single()),
+    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,home_away,home_score,away_score,opponent,concluded_at,concluded_by,shootout_winner,motm_poll_id'))
+      .eq('id', matchId).is('deleted_at', null).eq('status', 'full_time').single()),
+  ])
+  requireValue(match?.concluded_at && team, 409)
+  const age = ageKey(team.age_group)
+  const scopes = { team: 'team:' + teamId, age: 'age:' + age, club: 'club' }
+  if (action === 'rule') {
+    requireValue(admin && Object.hasOwn(scopes, input.scope), 403)
+    requireValue((input.scope === 'club' ? ['first','full','hidden'] : ['inherit','hidden']).includes(input.setting))
+    await read(db.from('coach_publication_rules').upsert({ club_id: clubId, scope: scopes[input.scope], setting: input.setting }))
+  }
+  const getRow = () => read(scoped(db.from('coach_publications').select('*')).eq('match_id', matchId).maybeSingle())
+  let row = await getRow()
+  const auto = profile.id === match.concluded_by && Date.parse(match.concluded_at) >= Date.parse(config.since)
+  if (!row && action !== 'historical' && !(action === 'read' && auto)) return { status: 'historical' }
+  const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
+  const [goals, report, previous, poll] = await Promise.all([
+    read(scoped(db.from('match_day_events').select('event_type,event_status,minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase'))
+      .eq('match_day_id', matchId).eq('event_type','goal').neq('event_status','voided').is('voided_at',null)
+      .order('minute').order('id')),
+    read(scoped(db.from('match_day_final_reports').select('staff_notes')).eq('match_day_id', matchId).maybeSingle()),
+    read(scoped(db.from('match_days').select('match_date,home_away,home_score,away_score,shootout_winner'))
+      .eq('status','full_time').is('deleted_at',null).not('concluded_at','is',null)
+      .gte('match_date', startDate).lt('match_date',match.match_date).order('match_date',{ ascending:false })),
+    match.motm_poll_id ? read(scoped(db.from('polls').select('status,options,poll_votes(option_id)'))
+      .eq('id',match.motm_poll_id).eq('status','closed').eq('poll_type','awards').maybeSingle()) : null,
+  ])
+  const awards = awardNames(poll)
+  const facts = factsFor(match, goals, report?.staff_notes || '', previous)
+  if (!row) {
+    await reserveReport(db, match, facts, config.key, config.send)
+    row = await getRow()
+  }
+  requireValue(row, 409)
+  if (row.status === 'pending' && Date.now() - Date.parse(row.started_at) < 60000) return { status: 'pending' }
+  const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
+  const makeView = value => {
+    const policy = policyFor(rules, team, value.hidden)
+    const { key, text } = publication({ row: value, facts, team, match, goals, policy, awards })
+    const version = fingerprint([key, text, value.revision, policy])
+    return { status: value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
+      policy, hidden: value.hidden, text, version, admin, age, closing: value.closing ?? 0 }
+  }
+  const view = makeView(row)
+  if (['read','rule','historical'].includes(action)) return view
+  requireValue(input.version === view.version, 409)
+  if (['share','pdf','png'].includes(action)) return view
+  const patch = { revision: row.revision + 1 }
+  if (action === 'privacy') {
+    requireValue(typeof input.hidden === 'boolean' && !view.policy.locked)
+    Object.assign(patch, { hidden: input.hidden, edit: null, edit_key: null })
+  } else if (action === 'closing') {
+    requireValue(view.policy.mode === 'hidden' && [0,1,2].includes(input.closing))
+    patch.closing = input.closing
+  } else {
+    requireValue(view.policy.mode !== 'hidden' && typeof input.text === 'string' && input.text.trim() && input.text.length <= 2400)
+    patch.edit = input.text.trim()
+    patch.edit_key = publication({ row, facts, team, match, goals, policy: view.policy, awards }).key
+  }
+  const updated = await read(scoped(db.from('coach_publications').update(patch)).eq('match_id',matchId).eq('revision',row.revision).select().maybeSingle())
+  requireValue(updated, 409)
+  return makeView(updated)
+}

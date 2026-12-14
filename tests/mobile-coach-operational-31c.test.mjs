@@ -329,6 +329,19 @@ test('Calendar adapter uses canonical scoped tables and enables explicit product
   assert.match(source, /schedulesAllowed: config\.isProduction/)
 })
 
+test('Team removal is restricted to the active team and manager-level staff with write access', () => {
+  const manager = { ...teamContext, role: 'manager', roleRank: 50 }
+  const player = { id: 'player', teamId: manager.teamId, clubId: manager.clubId, status: 'active' }
+  const allowed = (context, member = player) => getCoachPlayerMutationPolicy({ context, player: member }).canRemoveFromTeam
+  assert.equal(allowed(manager), true)
+  assert.equal(allowed(teamContext), false)
+  for (const change of [{ role: 'parent_portal' }, { role: 'adult_player' }, { role: 'super_admin' },
+    { teamId: 'other' }, { clubId: 'other' }, { paymentAccess: { canMutate: false } }]) {
+    assert.equal(allowed({ ...manager, ...change }), false)
+  }
+  assert.equal(allowed(manager, { ...player, status: 'archived' }), false)
+})
+
 test('Players and Sessions adapters use authoritative Team-scoped read and write paths', async () => {
   const [players, sessions] = await Promise.all([
     readFile(new URL('../apps/mobile-core/src/coachPlayersData.js', import.meta.url), 'utf8'),

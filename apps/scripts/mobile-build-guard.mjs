@@ -89,7 +89,11 @@ const authorisedCoachProductionReferences = new Set([
 const app = mobileApps.find((candidate) => candidate.appRole === appRole)
 const buildConfirmed = (process.env.MOBILE_NATIVE_BUILD_CONFIRMED || '').trim().toLowerCase() === 'true'
 const promotionReference = (process.env.MOBILE_PRODUCTION_PROMOTION_REFERENCE || '').trim()
-const easEnvironment = productionBuilds.has(`${profile}:${platform}`) ? 'production' : profile === 'development' ? 'development' : 'preview'
+const reportBeta = profile === 'report-beta' && appRole === 'coach' && ['ios','android'].includes(platform)
+  && promotionReference === 'FP-COACH-REPORT-BETA-20261214'
+  && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === mobile150PublicRelease.version
+const environmentProfile = reportBeta ? 'store-live' : profile
+const easEnvironment = reportBeta || productionBuilds.has(`${profile}:${platform}`) ? 'production' : profile === 'development' ? 'development' : 'preview'
 const masterStoreAndroid = `${profile}:${platform}` === 'store-live:android'
   && ['FP-MOBILE-PARENT-COACH-FINAL-PUBLIC-RELEASE-MASTER-39', 'FP-PUBLIC-RELEASE-AUDIT-74', 'FP-MOBILE-FEEDBACK-CALENDAR-STATS-132', 'FP-MOBILE-CALENDAR-BACKGROUND-ACTIONS-271026'].includes(promotionReference)
 const currentInternalIos = `${profile}:${platform}` === 'internal-live:ios'
@@ -115,7 +119,7 @@ const public150Build = profile === 'store-live'
   && promotionReference === mobile150PublicRelease.reference
   && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === mobile150PublicRelease.version
 
-if (!allowedBuilds.has(`${profile}:${platform}`) && !masterStoreAndroid && !currentInternalIos && !currentCoachStoreAndroid && !currentFeedbackStoreAndroid && !currentLiveMatchStoreAndroid && !satelliteParityPrivateBuild && !public150Build) {
+if (!reportBeta && !allowedBuilds.has(`${profile}:${platform}`) && !masterStoreAndroid && !currentInternalIos && !currentCoachStoreAndroid && !currentFeedbackStoreAndroid && !currentLiveMatchStoreAndroid && !satelliteParityPrivateBuild && !public150Build) {
   console.error('Unknown mobile build profile and platform combination.')
   process.exit(1)
 }
@@ -140,14 +144,14 @@ if (!buildConfirmed) {
 assertEasLogin()
 
 console.log(`Validating the resolved ${appRole} ${profile} EAS environment without printing values.`)
-const resolvedEnvironmentCommand = `node ../scripts/mobile-resolved-environment-check.mjs ${appRole} ${profile}`
+const resolvedEnvironmentCommand = `node ../scripts/mobile-resolved-environment-check.mjs ${appRole} ${environmentProfile}`
 const resolvedEnvironmentArgument = process.platform === 'win32' ? `"${resolvedEnvironmentCommand}"` : resolvedEnvironmentCommand
 execFileSync('npx', ['eas-cli', 'env:exec', easEnvironment, resolvedEnvironmentArgument, '--non-interactive'], {
   cwd: resolve(repoRoot, app.path),
   env: {
     ...process.env,
     ...loadMobileLocalEnv(repoRoot, app.path),
-    EXPO_PUBLIC_BUILD_PROFILE: profile,
+    EXPO_PUBLIC_BUILD_PROFILE: environmentProfile,
   },
   stdio: 'inherit',
   shell: process.platform === 'win32',

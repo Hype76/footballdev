@@ -25,6 +25,9 @@
 [functions."parent-development-history"]
   external_node_modules = ["@sparticuz/chromium"]
 
+[functions."coach-publication"]
+  external_node_modules = ["@sparticuz/chromium"]
+
 [functions."render-pdf"]
   external_node_modules = ["@sparticuz/chromium"]
 

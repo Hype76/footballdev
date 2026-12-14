@@ -1,3 +1,4 @@
+import { CoachPublication } from './CoachPublication'
 import { MobileSwitch as Switch } from '../../mobile-core/src/MobileSwitch.js'
 import { LiveMatchFollowAction } from '../../mobile-core/src/LiveMatchFollowAction'
 import { MatchTeamsLine } from '../../mobile-core/src/MatchTeamsLine'
@@ -61,6 +62,7 @@ import {
   createCoachMatchDayCommandId,
   deleteCoachMatchDayFixture,
   endCoachMatchDayWithoutShootoutResult,
+  publicationBeta,
   getCoachMatchDayDetail,
   getCoachMatchDayRevision,
   getCoachMatchDayList,
@@ -862,7 +864,7 @@ function ReportPanel({ busy, canConclude, canSave, concludeBlockedReason, contex
       {!canSave && match.status === 'full_time' ? <Text style={styles.body}>Reconnect and confirm Coach access before saving this report.</Text> : null}
       <Field label="Coach notes" multiline onChangeText={setNotes} styles={styles} value={notes} />
       <Button disabled={busy || !canSave} label="Save final report" onPress={() => onSave(notes)} styles={styles} />
-      {match.status === 'full_time' && supportsCoachMatchReportPdf() ? <>
+      {!publicationBeta && match.status === 'full_time' && supportsCoachMatchReportPdf() ? <>
         <View style={styles.row}>
           {Platform.OS === 'android' ? <Button compact disabled={busy || exporting} label="Save PDF" onPress={() => void exportPdf('save')} secondary styles={styles} /> : null}
           <Button compact disabled={busy || exporting} label={Platform.OS === 'ios' ? 'Save or share PDF' : 'Share PDF'} onPress={() => void exportPdf('share')} secondary styles={styles} />
@@ -1945,6 +1947,9 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
         onPress={() => { setPanel(match.status === 'full_time' ? 'report' : 'live'); onRequestScrollTop?.() }} secondary styles={styles} />
     </View> : null}
     {selectedMatchIsLive && serverMatch && !fixtureFormOpen ? <LiveMatchFollowAction role="coach" matchId={serverMatch.id} textStyle={styles.body} /> : null}
+    {publicationBeta && serverMatch?.concludedAt && serverMatch.status === 'full_time' && !fixtureChangesBlocked && !fixtureFormOpen && match?.id === serverMatch.id ?
+      <CoachPublication key={[user.id, serverMatch.id, serverMatch.finalReport?.updatedAt, serverMatch.updatedAt].join(':')} match={serverMatch}
+        visible={panel === 'report'} user={user} Button={Button} Field={Field} styles={styles} /> : null}
     {showFixtureList ? <MatchList clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} filter={visibleFilter} loadingOlder={loadingOlder} matches={matches} onLoadOlder={olderMatchOffset !== null && !refreshing && !stale && !user.isOfflineProfile ? loadOlderMatches : null} onOpen={open} setFilter={(nextFilter) => { setFilter(nextFilter); setFilterChosen(true) }} styles={styles} /> : null}
     {match && !fixtureFormOpen ? <>{!focusedLiveMode ? <><View style={styles.row}><Button compact iconKey="action.back" label="Back to fixtures" onPress={closeFixture} secondary styles={styles} />{canEditCoachFixture({ context, fixture: serverMatch, stale: fixtureChangesBlocked }) ? <Button compact disabled={busy} iconKey="action.edit" label="Edit fixture" onPress={() => { setFixtureFormMatch(serverMatch); setFixtureFormOpen(true); setError(''); setNotice(''); onRequestScrollTop?.() }} secondary styles={styles} /> : null}
       </View><FixtureHero clubLogoUrl={getScopedTeamBranding(context)?.logoUrl || ''} match={match} styles={styles} /><FixtureNavigation key={match.id} panel={panel} deleteDisabled={busy} onDelete={canDeleteCurrentFixture ? prepareFixtureDeletion : undefined} onChange={openFixturePanel} styles={styles} /></> : null}
