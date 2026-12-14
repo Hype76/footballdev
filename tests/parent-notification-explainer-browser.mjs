@@ -14,7 +14,7 @@ window.calls={setup:0,settings:0};window.nativeListeners=[];
 window.phone={permissionGranted:false,permissionStatus:'undetermined',canAskAgain:true,visibleAlertsReady:false,enabled:false,registered:false};
 window.communication={communicationChannel:'both'};window.categories={game_day:'scores_cards',invites:true};
 window.emitState=state=>window.nativeListeners.forEach(fn=>fn(state));
-const config={apiBaseUrl:'https://test.example',easProjectId:'mock'};
+const config={apiBaseUrl:'https://test.example',easProjectId:'mock',isProduction:true};
 function App(){const fan=useFanAppLink();window.fanReady=fan.ready;window.fanRoute=fan.route;const [account,setAccount]=React.useState('one'),[child,setChild]=React.useState('child'),[ready,setReady]=React.useState(true),[settings,setSettings]=React.useState(false),[mode,setMode]=React.useState('dark');
 Object.assign(window,{setAccount,setChild,setReady,setSettings,setMode});
 const palette=mode==='dark'?{text:'#ffffff',border:'#455751',background:'#11221c'}:{text:'#132b22',border:'#acbeb4',background:'#ffffff'};
@@ -22,7 +22,7 @@ return <div style={{background:palette.background,minHeight:'100vh',padding:16,b
 createRoot(document.getElementById('root')).render(<App/>);
 `
 const mocks={
-  notifications:`export async function loadParentNotificationState(){if(window.failRead)throw Error('offline');return {...window.phone}};export async function enableParentNotifications(options){if(!options.isCurrent())throw Error('stale');window.calls.setup++;if(window.failSetup)throw Error('token/API');return window.phone={...window.phone,permissionGranted:!window.denyPrompt,visibleAlertsReady:!window.denyPrompt,permissionStatus:window.denyPrompt?'denied':'granted',registered:!window.denyPrompt,enabled:!window.denyPrompt}}`,
+  notifications:`export async function sendParentSetupConfirmation({isCurrent}){if(!isCurrent())throw Error('stale');window.calls.test=(window.calls.test||0)+1;return true}export async function loadParentNotificationState(){if(window.failRead)throw Error('offline');return {...window.phone}};export async function enableParentNotifications(options){if(!options.isCurrent())throw Error('stale');window.calls.setup++;if(window.failSetup)throw Error('token/API');return window.phone={...window.phone,permissionGranted:!window.denyPrompt,visibleAlertsReady:!window.denyPrompt,permissionStatus:window.denyPrompt?'denied':'granted',registered:!window.denyPrompt,enabled:!window.denyPrompt}}`,
   communicationPreferences:`export async function getParentCommunicationPreference(){if(window.failRead)throw Error('offline');return window.communication}`,
   supabase:`export const supabase={from(){return {select(){return this},eq(){return this},maybeSingle(){return this},async abortSignal(){return {data:window.categories,error:window.failRead?Error('offline'):null}}}}}`,
   secure:`export async function getItemAsync(){return null};export async function setItemAsync(){};export async function deleteItemAsync(){}` ,
@@ -54,9 +54,14 @@ try {
   await page.evaluate(()=>window.setAccount('two'));await button('Turn on').waitFor()
   await page.evaluate(()=>window.setReady(false));assert.equal(await button('Turn on').count(),0)
   await page.evaluate(()=>window.setReady(true));await button('Turn on').waitFor();await button('Turn on').click();await page.waitForFunction(()=>window.calls.setup===1)
+  await page.getByText(/Test notification sent/).waitFor()
+  assert.equal(await page.evaluate(()=>window.calls.test),1)
+  await button('Done').click()
   await page.evaluate(()=>{window.phone={...window.phone,permissionGranted:false,visibleAlertsReady:false,permissionStatus:'denied',canAskAgain:false,registered:false,enabled:false};window.setAccount('blocked')});await button('Open phone settings').waitFor();await button('Open phone settings').click()
   assert.equal(await page.evaluate(()=>window.calls.settings),1)
   await page.evaluate(()=>{window.emitState('background');window.phone={...window.phone,permissionGranted:true,visibleAlertsReady:true};window.emitState('active')});await page.waitForFunction(()=>window.calls.setup===2)
+  await page.getByText(/Test notification sent/).waitFor()
+  assert.equal(await page.evaluate(()=>window.calls.test),2)
   for(const [account,patch] of [['email',{communication:{communicationChannel:'email'}}],['category-off',{communication:{communicationChannel:'both'},categories:{game_day:'off',invites:true}}],['invites-off',{categories:{game_day:'full',invites:false}}],['paused',{categories:{game_day:'full',invites:true},phone:{permissionGranted:false,permissionStatus:'denied',registered:true,enabled:false}}],['offline',{failRead:true}]]) {
     await page.evaluate(([account,patch])=>{Object.assign(window,patch);window.setAccount(account)},[account,patch]);await page.waitForTimeout(100);assert.equal(await button('Turn on').count(),0);assert.equal(await button('Open phone settings').count(),0)
   }
@@ -64,7 +69,9 @@ try {
   await button('Open phone settings').waitFor();assert.equal(await button('Turn on').count(),0)
   await page.evaluate(()=>{window.phone={...window.phone,visibleAlertsReady:true,quietDelivery:false};window.setAccount('finish')});await button('Finish setup').waitFor()
   await page.evaluate(()=>{window.failSetup=true});await button('Finish setup').click();await page.getByText(/could not be completed/).waitFor()
+  assert.equal(await page.evaluate(()=>window.calls.test),2)
   await mount();await page.evaluate(()=>{window.phone={permissionGranted:false,visibleAlertsReady:false,permissionStatus:'undetermined',canAskAgain:true};window.setAccount('invite-guard');window.setSettings(false);window.urlListeners.forEach(fn=>fn({url:'footballplayerparents://fan-invite/11111111-1111-4111-8111-111111111111'}))});await page.waitForTimeout(120);assert.equal(await button('Turn on').count(),0);
+  assert.equal(await page.evaluate(()=>window.calls.test || 0),0)
   assert.deepEqual(errors,[])
   console.log('Actual RN explainer browser: narrow light/dark, dismissal, account/child/login, suppressed readiness, explicit setup, Settings return, opt-outs, quiet delivery and setup failure passed. Native/network effects mocked and external requests blocked.')
 }finally{await browser.close()}

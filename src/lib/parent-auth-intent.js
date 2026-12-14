@@ -9,6 +9,7 @@ export { SELECTED_ACCESS_MODE_STORAGE_KEY } from './login-access-intent.js'
 export const PARENT_ACCESS_MODE = 'parent'
 
 const parentIntentPaths = new Set([
+  '/parent-app-signin',
   '/sign-in/parent',
   '/parent-login',
   '/parents-login',

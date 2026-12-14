@@ -33,6 +33,8 @@ import { PasswordInput } from '../mobile-core/src/PasswordInput'
 import { FansScreen, clearFanNotificationDevice } from './src/FansScreen'
 import { FanInvitationScreen } from './src/FanInvitationScreen'
 import { useFanAppLink } from './src/useFanAppLink'
+import { ParentSignInOptions } from './src/ParentSignInOptions'
+import { ParentInvitationRows, ParentTeamInvitations } from './src/ParentTeamInvitations'
 import { AdultPlayerEntry } from './src/AdultPlayerEntry'
 import { requiresWatchedMatch } from '../../src/lib/poll-watched-match.js'
 import { BrandLoader } from '../mobile-core/src/BrandLoader'
@@ -214,6 +216,7 @@ import {
   initializeParentNotifications,
   loadParentNotificationState,
   registerParentAppInstallation,
+  sendParentSetupConfirmation,
   sendParentTestNotification,
   unbindParentNotifications,
   updateParentNotificationPreference,
@@ -356,13 +359,14 @@ function LoginScreen() {
   return (
     <MobileLoginScreen
       appRole="parent"
+      SignInOptions={config.isProduction ? ParentSignInOptions : undefined}
       authError={authError}
       onCreateAccount={() => setCreatingAccount(true)}
-      copy="Sign in with the email and password you set up through your team invitation."
+      copy="Use the email address your club invited. If you already have an account, you can sign in here."
       emailPlaceholder="you@example.com"
       kicker="Parent and Player access"
       logoSource={require('./assets/football-player-logo.png')}
-      meta="Private family access. Password sign-in only."
+      meta="Only your verified account can accept your team invitation."
       requestPasswordReset={requestPasswordReset}
       signIn={handleSignIn}
       title="Your team in one place"
@@ -1392,6 +1396,7 @@ function ParentHomeSession({ initialNotice = null, onAccessRemoved, openPlayer, 
       }
     }
     if (request?.content?.data?.app === 'player') return undefined
+    if (request?.content?.data?.type === 'parent_access_invitation') return undefined
     if (['parent_accept', 'parent_decline'].includes(lastNotificationResponse?.actionIdentifier)) {
       // Only live delivery and the background task may execute a button press.
       // Rehydrating this cached response must never retry a failed action.
@@ -2459,6 +2464,17 @@ function ParentHomeSession({ initialNotice = null, onAccessRemoved, openPlayer, 
       if (mode === 'off' || nextState.enabled) await AsyncStorage.setItem(`${notificationExplainerKey(user.id, config.apiBaseUrl)}.paused`, mode === 'off' ? '1' : '0')
       setNotificationState(nextState)
       setNotificationStateStatus(MOBILE_SETTING_LOAD_STATES.READY)
+      const shouldCheck = !adultLink && config.isProduction && !registrationReady && nextState.enabled &&
+        nextState.registered && nextState.permissionGranted && nextState.visibleAlertsReady
+      if (shouldCheck) {
+        const isCurrent = () => currentAccountRef.current === user?.id && playerPushScopeRef.current === expectedPushScope
+        const queued = await sendParentSetupConfirmation({ apiBaseUrl: config.apiBaseUrl, isCurrent }).catch(() => false)
+        if (isCurrent()) setNotice({
+          message: queued ? 'Test notification sent. Check this phone for a Football Player alert.' : 'Notifications are on. We couldn’t send a test alert this time.',
+          tone: queued ? 'success' : 'warning',
+        })
+        return
+      }
       setNotice({
         message: nextState.enabled
           ? nextState.visibleAlertsReady === false ? 'Phone permission is on, but visible alerts need attention in phone settings.' : `${adultLink ? 'Player' : 'Parent'} push alerts are enabled on this device.`
@@ -2752,6 +2768,8 @@ function ParentHomeSession({ initialNotice = null, onAccessRemoved, openPlayer, 
             {notice ? <Notice compact={notice.compact} message={notice.message} onDismiss={() => setNotice(null)} tone={notice.tone} /> : null}
             <AttendancePendingRows outbox={attendanceOutbox} onRefresh={async () => { if (isOffline) return false; const result = await loadParentData(); return result?.failed === 0 && !result?.stale }} styles={styles} />
 
+            {!adultLink && (renderedActiveTab === 'home' || (renderedActiveTab === 'more' && renderedMoreSection === 'invites')) ?
+              <ParentInvitationRows palette={palette} showStatus={renderedMoreSection === 'invites' && renderedActiveTab === 'more'} /> : null}
             {!adultLink ? <NotificationExplainer
               key={user.id + selectedLink?.id}
               accountId={user.id} linkId={selectedLink?.id} config={config} palette={palette}
@@ -4210,13 +4228,18 @@ function AppContent() {
   if (fanLink.route?.kind === 'invite') return <FanInvitationScreen key={`${session.user.id}:${fanLink.route.token}`} token={fanLink.route.token} session={session} onSignIn={() => setFanSignInRoute(fanLink.route)} onClose={fanLink.close} onAccepted={fanLink.accepted} />
   if (fanLink.route?.kind === 'fans') return <FansScreen PlayerHomeComponent={PlayerHome} onBack={fanLink.close} />
   if (showFanNotification) return <FansScreen PlayerHomeComponent={PlayerHome} onBack={() => setDismissedFanNotification(fanNotificationId)} />
-  return (
+  const content = (
     <AdultPlayerEntry key={session.user.id} notificationResponse={fanNotification} wasPlayerNotificationHandled={wasPlayerNotificationHandled} onRejectPlayerNotification={rejectPlayerNotification} userId={session.user.id} links={user?.id === session.user.id ? user.parentPortalLinks || [] : []} parentProfilePending={user?.id !== session.user.id && isProfileLoading}
       onSignOut={signOut}
       renderPlayer={({ link, openOtherAccount }) => <ParentHome key={`player:${link.id}`} adultLink={link} openOtherAccount={openOtherAccount} />}
       renderParent={({ openPlayer, playerAccess }) => <ParentHome openPlayer={openPlayer} playerAccess={playerAccess} />}
       renderFan={(openPlayer) => <FansScreen PlayerHomeComponent={PlayerHome} onBack={openPlayer} backLabel="Open Player account" />} />
   )
+  if (!config.isProduction) return content
+  return <ParentTeamInvitations key={session.user.id} response={fanNotification} onHandled={rejectPlayerNotification}
+    hasParent={user?.id === session.user.id && user.parentPortalLinks?.some(link => link.linkType === 'parent')}>
+    {content}
+  </ParentTeamInvitations>
 }
 
 function StartupRecoveryScreen({ diagnosticCode, message, onReset, onRetry, showReset = true }) {

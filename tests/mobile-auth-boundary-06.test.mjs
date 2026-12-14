@@ -12,12 +12,23 @@ import {
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-test('current Coach, Parent and mobile-core source preserves password-only Auth', async () => {
+test('current Coach, Parent and mobile-core preserve guarded Auth and disable URL detection on both clients', async () => {
   const result = await scanMobileAuthBoundary({ repositoryRoot })
   assert.deepEqual(result.failures, [])
   assert.ok(result.filesScanned > 0)
   assert.equal(result.passwordSignInCalls, 2)
-  assert.equal(result.detectSessionInUrlFalse, 1)
+  assert.equal(result.detectSessionInUrlFalse, 2)
+})
+
+test('Parent verified session exception cannot authorise a URL, another writer or a Coach flow', () => {
+  const file = 'apps/parent-mobile/src/parentSignin.js'
+  const call = 'supabase.auth.setSession({ access_token: verified.access, refresh_token: verified.refresh })'
+  const approved = "const api = 'https://footballplayer.online/.netlify/functions/parent-app-signin'\nconst verified = await request(body)\n" + call
+  assert.deepEqual(scanMobileAuthSource({ file, content: approved }), [])
+  for (const content of [call, approved + '\n' + call, approved + '\nLinking.getInitialURL()', approved.replace('verified.access', 'url.access'), approved.replace('footballplayer.online', 'example.test')]) {
+    assert.ok(scanMobileAuthSource({ file, content }).some(result => result.category === 'URL-provided session authority'))
+  }
+  assert.ok(scanMobileAuthSource({ file: 'apps/coach-mobile/src/parentSignin.js', content: approved }).length)
 })
 
 const hostileCases = [

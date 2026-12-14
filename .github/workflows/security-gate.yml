@@ -152,6 +152,11 @@ jobs:
           tests/partner-mobile-click.test.mjs
           tests/parent-invite-existing-account-hotfix.test.mjs
           tests/matchday-tier-entitlement-security-pglite.test.mjs
+      - name: Parent sign-in, invitation acceptance and notification setup
+        run: |
+          node --test tests/mobile-auth-boundary-06.test.mjs tests/parent-app-signin.test.mjs tests/parent-app-signin-db.test.mjs tests/coach-mobile-parent-invite-email-80.test.mjs tests/parent-invite-team-branding.test.mjs
+          node tests/parent-app-signin-browser.mjs
+          node tests/parent-notification-explainer-browser.mjs
       - name: Fans permission and invitation regression
         run: node --test tests/fan-branding.test.mjs tests/fans.test.mjs tests/fan-schedule-upcoming.test.mjs tests/fan-attendance.test.mjs tests/fans-endpoint.test.mjs tests/fans-permissions-pglite.test.mjs tests/team-carpool-defaults.test.mjs tests/player-resource-notification-migration-pglite.test.mjs && node tests/fans-browser.mjs
       - name: Email app links, audience and account templates

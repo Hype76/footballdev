@@ -5,7 +5,8 @@ import vm from 'node:vm'
 import { shouldCacheAppNavigation } from '../src/lib/workspace-invite-cache-policy.js'
 
 const sensitivePaths = ['/workspace-invite?token=synthetic-query', '/workspace-invite/synthetic-path', '/workspace-invite/', '/club-invite#token=synthetic-fragment', '/club-invite/synthetic-path', '/WORKSPACE-INVITE?token=synthetic-case', '/Club-Invite/synthetic-path']
-const otherPaths = ['/coach', '/parent-portal', '/parent-invite/synthetic-parent', '/workspace-invite-other']
+sensitivePaths.push('/parent-app-signin', '/PARENT-APP-SIGNIN/#synthetic-challenge')
+const otherPaths = ['/coach', '/parent-portal', '/parent-invite/synthetic-parent', '/workspace-invite-other', '/parent-app-signin-other']
 const input = (path, mode = 'navigate') => ({ request: { mode }, url: new URL(path, 'https://fixture.test') })
 
 test('invitation navigation cannot become a persistent cache key; other routes keep their policy', () => {

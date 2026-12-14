@@ -6,6 +6,7 @@ import process from 'node:process'
 import { authorizeProcessorRequest } from './lib/_processor-auth.js'
 import { markEmailLogFailed } from './lib/_email-log-store.js'
 import { supabaseAdmin } from './lib/_supabase.js'
+import { tryParentAppInvitation } from './lib/_parent-app-notifications.js'
 import { assertTrustedSystemPlanFeature, getClubPlanProfile } from './lib/_plan-gate.js'
 import { sendPreparedParentEmail } from './send-parent-email.js'
 import { sendParentMobilePushById } from './send-parent-mobile-push.js'
@@ -661,8 +662,17 @@ export async function sendScheduledEmail(row, { retryFailed = false } = {}) {
 
     const preparedScheduledRow = parentPortalInvitePreparation.row
     const isParentPortalInvite = isParentPortalInviteQueueRow(preparedScheduledRow)
+    let invitePushAttempted = false
     if (isParentPortalInvite) {
       assertTrustedSystemPlanFeature(planProfile, 'parentInvitations')
+      const recovery = preparedScheduledRow.payload.parentPortalInvite.type === 'parent_app_recovery'
+      const delivery = recovery ? null : await tryParentAppInvitation(supabaseAdmin, parentPortalInvitePreparation.deliveryLink, { scheduled: true })
+      invitePushAttempted = recovery || Boolean(delivery?.emailFallback)
+      if (delivery?.changed) throw new Error('This Parent invitation changed before delivery.')
+      if (delivery?.sentAt) {
+        await markScheduledAppNotificationSent(lockedRow, workerInvocationId)
+        return 'sent'
+      }
     }
     // The Calendar handler already sent the app notifications.
     const communicationChannel = isParentPortalInvite || isCalendarCancellation
@@ -770,7 +780,7 @@ export async function sendScheduledEmail(row, { retryFailed = false } = {}) {
         supabase: supabaseAdmin,
       })
     }
-    await markScheduledParentPortalInviteSent(supabaseAdmin, preparedScheduledRow)
+    await markScheduledParentPortalInviteSent(supabaseAdmin, preparedScheduledRow, invitePushAttempted)
     await updateMatchDayAvailabilityDelivery(preparedScheduledRow)
     await updateEventPlayerNotificationEvent(lockedRow.id, 'sent')
 

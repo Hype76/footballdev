@@ -81,6 +81,14 @@ export function scanMobileAuthSource({ content, file = 'fixture.js', module = 't
     content = content.replace("supabase.auth.resend({ type: 'signup', email: String(email || '').trim().toLowerCase() })", 'approvedSignupResend()')
   }
   if (file === 'apps/mobile-core/src/MobilePasswordRecovery.js') content = content.replace("supabase.auth.verifyOtp({ email, token: code.trim(), type: 'recovery' })", 'approvedRecoveryCode()')
+  // FP-PARENT-APP-SIGNIN-20261214. A single HTTPS response, after the app proves possession.
+  // Keep URL session detection, provider redirects and every other session write blocked.
+  if (file === 'apps/parent-mobile/src/parentSignin.js' &&
+      content.includes('const verified = await request(body)') &&
+      content.includes("const api = 'https://footballplayer.online/.netlify/functions/parent-app-signin'") &&
+      !/getInitialURL|addEventListener|URLSearchParams|new URL\s*\(/.test(content)) {
+    content = content.replace('supabase.auth.setSession({ access_token: verified.access, refresh_token: verified.refresh })', 'approvedParentSession()')
+  }
 
   for (const rule of PROHIBITED_RULES) {
     rule.pattern.lastIndex = 0

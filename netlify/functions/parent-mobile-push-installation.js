@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { supabaseAdmin } from './lib/_supabase.js'
+import { sendParentSetupCheck } from './lib/_parent-app-notifications.js'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const EXPO_PUSH_TOKEN_PATTERN = /^(Exponent|Expo)PushToken\[[A-Za-z0-9_-]+\]$/
@@ -181,6 +182,7 @@ async function registerInstallation({ authUserId, body, installationId }) {
     detail_level: normalizeDetailLevel(body.detailLevel),
     enabled: true,
     status: 'active',
+    team_inbox_seen_at: body.supportsTeamInvitations === true ? now : null,
     last_seen_at: now,
     updated_at: now,
   }
@@ -259,6 +261,14 @@ export async function handler(event) {
         installation: publicInstallation(installation),
         success: true,
       })
+    }
+
+    if (event.httpMethod === 'POST' && body.action === 'setup-check') {
+      const device = await loadOwnedInstallation(installationId, authUser.id)
+      if (!device || !device.parent_link_id) return failure(403, 'SETUP_UNAVAILABLE', 'Turn on notifications on this phone first.')
+      await loadParentLink(device.parent_link_id, authUser.id)
+      const queued = await sendParentSetupCheck(supabaseAdmin, authUser.id, device)
+      return jsonResponse(200, { success: true, queued })
     }
 
     if (event.httpMethod === 'DELETE') {

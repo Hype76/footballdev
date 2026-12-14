@@ -3,6 +3,8 @@ import {
   PARENT_PORTAL_EMAIL_ORIGIN,
 } from '../../../src/lib/parent-invite-email.js'
 import { loadParentInviteBranding } from './_parent-invite-branding.js'
+import { hasParentAppAccount, parentAppDigest } from './_parent-app-accounts.js'
+import { notifyParentInvite } from './_parent-app-notifications.js'
 
 function normalizeText(value) {
   return String(value ?? '').trim()
@@ -31,7 +33,7 @@ async function loadMaybeSingle(query, label) {
 }
 
 export function isParentPortalInviteQueueRow(row) {
-  return row?.payload?.parentPortalInvite?.type === 'coach_mobile_new_player'
+  return ['coach_mobile_new_player', 'parent_app_recovery'].includes(row?.payload?.parentPortalInvite?.type)
 }
 
 export async function loadAuthoritativeParentPortalInviteContext(
@@ -134,7 +136,11 @@ export async function loadAuthoritativeParentPortalInviteContext(
     && normalizeEmail(actor.email) !== 'demo@playerfeedback.online'
   )
 
-  if (!baseScopeActive) {
+  const recovery = row.payload?.parentPortalInvite
+  const unchanged = recovery?.type !== 'parent_app_recovery' || (baseScopeActive && inviteLink.invite_token
+    && Date.parse(recovery.expiresAt) === Date.parse(inviteLink.expires_at)
+    && recovery.proof === parentAppDigest('recovery', inviteLink.id, inviteLink.invite_token))
+  if (!baseScopeActive || !unchanged) {
     return { reason: 'parent_invite_authoritative_scope_inactive', sendable: false }
   }
 
@@ -181,7 +187,7 @@ export async function loadAuthoritativeParentPortalInviteContext(
   return {
     actorName: normalizeText(actor.display_name || actor.name || actor.username || actor.email) || 'Coach',
     club,
-    existingParentPortalUser: Boolean(existingParentPortalLink?.auth_user_id),
+    existingParentPortalUser: Boolean(existingParentPortalLink?.auth_user_id) || await hasParentAppAccount(supabaseClient, queueRecipient),
     inviteLink,
     player,
     recipientEmail: queueRecipient,
@@ -246,6 +252,7 @@ export async function prepareScheduledParentPortalInviteRow(row, {
   void ignoredTo
 
   return {
+    deliveryLink: context.inviteLink,
     email: {
       ...email,
       fromDisplayName: `${context.actorName} (${email.teamName} - ${email.clubName})`,
@@ -281,7 +288,7 @@ export async function prepareScheduledParentPortalInviteRow(row, {
   }
 }
 
-export async function markScheduledParentPortalInviteSent(supabaseClient, row) {
+export async function markScheduledParentPortalInviteSent(supabaseClient, row, pushAttempted = false) {
   if (!isParentPortalInviteQueueRow(row)) {
     return
   }
@@ -306,4 +313,5 @@ export async function markScheduledParentPortalInviteSent(supabaseClient, row) {
       cause: error,
     })
   }
+  if (!pushAttempted) await notifyParentInvite(supabaseClient, data.id, row.to_email)
 }

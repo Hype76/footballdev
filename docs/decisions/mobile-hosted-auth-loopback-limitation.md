@@ -6,7 +6,13 @@ Steve accepts the hosted Supabase Auth loopback exception for `exp://127.0.0.1` 
 
 This is an accepted and controlled platform limitation. It is not resolved, and the loopback destinations are not approved Footballplayer.online application destinations.
 
-## Current product basis
+## Parent sign-in review FP-PARENT-APP-SIGNIN-20261214
+
+The Parent app can request an email code or ask the parent to confirm their browser account. The browser returns an opaque code to a fixed app address. Only the requesting installation holds the verifier. The server checks the current verified address, active or pending Parent access, expiry, attempt limits and single use. Browser approval requires a live session. SSO accounts and accounts with an enrolled, verified second factor are ineligible for these methods.
+
+Supabase receives no mobile redirect target. Its sign-in proof stays on the server. Only the response to the verified HTTPS exchange may establish a new Parent session. The mobile Auth guard still rejects credentials in links, provider callbacks, arbitrary session writers and loopback redirects. Coach sign-in is unchanged. Email codes used by signup and password recovery remain scoped to their existing purposes. The original loopback limitation remains.
+
+## Original product basis
 
 - Coach and Parent use password sign-in only.
 - Neither app supplies `redirectTo` or `emailRedirectTo`.
