@@ -123,6 +123,123 @@ const numberWord = n => ['zero','one','two','three','four','five','six','seven',
 const minutes = n => numberWord(n) + (n === 1 ? ' minute' : ' minutes')
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
 
+// Resolve credited players before applying the club's display policy. A typed first
+// name can only join a longer entry if the match identifies one possible player.
+function performers(events, display) {
+  const entries = []
+  const player = (event, role) => {
+    const name = event[role + '_name']?.trim().replace(/\s+/g, ' ')
+    if (!name || event.is_own_goal || event.team_side !== 'club') return
+    const item = { name, id: event[role + '_player_id'], key: name.toLowerCase() }
+    entries.push(item)
+    return item
+  }
+  const plays = events.map(event => ({ event, scorer: player(event,'scorer'), helper: player(event,'assist') }))
+  const people = new Map()
+  for (const item of entries) {
+    const same = entries.filter(other => other.key === item.key || (!item.key.includes(' ') && other.key.startsWith(item.key + ' ')))
+    const ids = new Set(same.map(other => other.id).filter(Boolean))
+    const full = new Set(same.filter(other => other.key.includes(' ')).map(other => other.key))
+    const ambiguous = ids.size > 1 || full.size > 1
+    const key = item.id || (ambiguous ? item : [...ids][0] || [...full][0] || item.key)
+    if (!people.has(key)) people.set(key, { label: display(item.name), goals: [], assists: [] })
+    item.person = people.get(key)
+  }
+  for (const play of plays) {
+    play.scorer = play.scorer?.person
+    play.helper = play.helper?.person
+    play.scorer?.goals.push(play)
+    play.helper?.assists.push(play)
+  }
+  return { plays, people: [...people.values()] }
+}
+
+function performanceStory({events, display, shortClub, shortOpponent, ours, theirs, half, halves, timed, added, header, observations, award, form}) {
+  const { plays, people } = performers(events, display)
+  const scorers = people.filter(p => p.goals.length).sort((a,b) => b.goals.length - a.goals.length)
+  const helpers = people.filter(p => p.assists.length).sort((a,b) => b.assists.length - a.assists.length)
+  const first = plays.filter(p => p.event.match_phase === 'first_half')
+  const before = first.filter(p => p.event.team_side === 'club').length
+  const against = first.length - before
+  const [star, runner] = scorers
+  const lines = []
+  const goals = n => n === 2 ? 'scored twice' : n === 3 ? 'scored a hat-trick' : 'scored ' + numberWord(n) + ' goals'
+  if (star?.goals.length >= 2) {
+    const double = runner?.goals.length >= 2 ? ' and ' + runner.label + ' ' + goals(runner.goals.length) : ''
+    lines.push(star.label + ' ' + goals(star.goals.length) + double + ' as ' + shortClub + ' beat ' + shortOpponent + ' ' + ours + '-' + theirs + '.')
+  } else {
+    lines.push(shortClub + ' beat ' + shortOpponent + ' ' + ours + '-' + theirs + (scorers.length > 1 ? ' with goals from ' + list(scorers.map(p=>p.label)) : '') + '.')
+  }
+  const included = new Set(star?.goals.length >= 2 ? scorers.filter(p=>p.goals.length >= 2).slice(0,2) : scorers)
+  const opening = plays[0]
+  const back = first.at(-1)
+  const exchange = halves && first.length >= 2 && opening?.helper && opening.scorer &&
+    opening.helper === back.scorer && opening.scorer === back.helper &&
+    !opening.event.is_penalty_goal && !back.event.is_penalty_goal && opening.helper !== opening.scorer
+  const interval = before + '-' + against
+  if (exchange) {
+    included.add(opening.scorer)
+    included.add(back.scorer)
+    const mark = added(back.event) ? ' in first-half stoppage time' : ' in the ' + ordinal(back.event.minute) + ' minute'
+    const middle = first.length === 3 && against === 0 && first[1].scorer && first[1].helper ? first[1] : null
+    const link = middle ? ' ' + middle.scorer.label + ' doubled the lead from ' + middle.helper.label + '’s assist before ' : ' '
+    if (middle) included.add(middle.scorer)
+    lines.push(opening.helper.label + ' set up ' + opening.scorer.label + ' for the opener in the ' + ordinal(opening.event.minute) +
+      ' minute.' + link + opening.scorer.label + ' returned the favour' + mark + ', setting up ' + back.scorer.label + ' to make it ' + interval + ' at half-time.')
+  } else if (halves && before > against) {
+    lines.push(shortClub + ' led ' + interval + ' at half-time' + (ours > before ? ' and added ' + numberWord(ours-before) + ' more after the break.' : '.'))
+  } else if (halves && before < against) {
+    lines.push('Trailing ' + against + '-' + before + ' at half-time, ' + shortClub + ' scored ' + numberWord(ours-before) + ' after the break to turn the game around.')
+  } else if (halves) {
+    lines.push('The teams went in level at ' + interval + ' before ' + shortClub + ' scored ' + numberWord(ours-before) + ' in the second half.')
+  }
+  const combination = helpers.find(p => star?.goals.length === 3 && star.goals[0].event.match_phase === 'first_half' && p.assists.length === 2 &&
+    star.goals.slice(1).every(play => play.helper === p && play.event.match_phase === 'second_half') && p !== star)
+  const attack = []
+  if (halves && combination) {
+    const last = star.goals[2].event
+    const gap = last.minute - star.goals[1].event.minute
+    const spell = !added(last) && gap > 0 && gap <= 10 ? ' in ' + minutes(gap) : ''
+    const mark = !added(last) && half && last.minute > half ? ' in the ' + ordinal(last.minute) + ' minute' : ''
+    attack.push(combination.label + ' provided both assists as ' + star.label + ' struck twice' + spell + ' to complete the hat-trick' + mark + '.')
+  }
+  const finishes = plays.filter(p=>p.scorer)
+  const lastTwo = finishes.slice(-2)
+  const finisher = lastTwo[0]?.scorer
+  if (halves && finisher?.goals.length === 2 && lastTwo.every(p=>p.scorer === finisher && p.event.match_phase === 'second_half')) {
+    const prior = finishes.at(-3)
+    const preceding = finishes.at(-4)
+    let prefix = ''
+    if (prior?.event.match_phase === 'second_half' && prior.scorer.goals.length === 1 && !included.has(prior.scorer)) {
+      const adjacent = combination && preceding === star.goals[2] && plays[plays.indexOf(prior)-1] === preceding &&
+        prior.event.minute - preceding.event.minute === 1 && !added(prior.event) && !added(preceding.event)
+      prefix = (adjacent ? 'A minute later, ' : '') + prior.scorer.label + ' added another before '
+      included.add(prior.scorer)
+    }
+    const [one,two] = lastTwo.map(p=>p.helper)
+    const support = one && two && one !== two ? ', with ' + one.label + ' and ' + two.label + ' providing the assists' : ''
+    attack.push(prefix + finisher.label + ' scored ' + shortClub + '’s last two goals' + support + '.')
+    included.add(finisher)
+  }
+  const remaining = scorers.filter(p=>!included.has(p))
+  const singles = remaining.filter(p=>p.goals.length===1).map(p=>p.label)
+  if (singles.length) attack.push(list(singles) + (singles.length === 1 ? ' was' : ' were') + ' also on the scoresheet.')
+  for (const p of remaining.filter(p=>p.goals.length>1)) attack.push(p.label + ' ' + goals(p.goals.length) + '.')
+  const creators = helpers.filter(p=>p.assists.length>=2)
+  if (creators.length && !(creators.length === 1 && combination) && creators.every(p=>p.assists.length===creators[0].assists.length)) {
+    attack.push(list(creators.map(p=>p.label)) + ' finished with ' + numberWord(creators[0].assists.length) + ' assists' + (creators.length>1 ? ' each.' : '.'))
+  }
+  lines.push(attack.join(' '))
+  const late = plays.at(-1).event
+  if (timed && late.team_side === 'opponent' && !late.is_own_goal && !late.is_penalty_goal) {
+    const freeKick = /^\s*(?:direct\s+)?free[ -]?kick[.!]?\s*$/i.test(late.notes || '')
+    const mark = added(late) ? ' in stoppage time' : ' in the ' + ordinal(late.minute) + ' minute'
+    lines.push(shortOpponent + (theirs === 1 ? ' scored their only goal' : ' scored the final goal') + (freeKick ? ' from a free kick' : '') + mark + '.' +
+      (freeKick && halves && half && late.minute > half * 1.5 ? ' We can take that into training and work on defending late set pieces.' : ''))
+  }
+  return [header,...lines,observations,award,form].filter(Boolean).join('\n\n')
+}
+
 function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents }) {
   const away = match.home_away === 'away'
   const us = club?.name || team.name
@@ -160,15 +277,24 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   const cup = previous.filter(g => g.fixture_type === 'cup')
   const prior = previous.filter(competitive)
   const firstLoss = competitive(match) && ours < theirs && prior.length && prior.every(won) && previous.every(g => g.fixture_type || won(g))
+  const shortClub = us.replace(/\s+(?:fc|afc)$/i, '') || us
+  const shortOpponent = them.replace(/\s+(?:fc|afc)(?:\s+academy)?$/i, '') || them
+  const award = awards.length ? (parents ? 'Parents’ ' : '') + 'Player of the Match' + (awards.length > 1 ? ' (joint winners)' : '') + ': ' + list(awards.map(display)) : ''
+  const perfect = win && competitive(match) && league.length && cup.length && prior.every(won)
+    ? shortClub + ' have now won all ' + numberWord(prior.length+1) + ' league and cup games this season, ' +
+      numberWord(league.length + Number(match.fixture_type==='league')) + ' in the league and ' + numberWord(cup.length + Number(match.fixture_type==='cup')) + ' in the cup.' : ''
+  if (win && ours >= 4 && ours-theirs >= 3 && events.length && scorers.length === ours && !events.some(g => g.is_own_goal || g.is_penalty_goal)) {
+    const form = perfect || (facts.unbeaten ? shortClub + ' are now unbeaten in ' + facts.unbeaten + ' matches this season.' : '')
+    const feature = performanceStory({events, display, shortClub, shortOpponent, ours, theirs, half, halves, timed, added, header, observations, award, form})
+    if (feature.length <= 2400) return feature
+  }
   const lead = firstLoss ? us + ' suffered their first competitive defeat of the season, losing ' + result + place + them
     : win && allScorers && plan?.lead !== 'result'
     ? stars + (scorers.length === 1 ? ' scored the only goal as ' : players.length === 1 ? ' was on target as ' : ' were on target as ') + us + ' won ' + result + place + them
     : us + (win ? ' won ' + result : ours === theirs ? ' drew ' + result : ' lost ' + result) + place + them
-  const shortClub = us.replace(/\s+(?:fc|afc)$/i, '') || us
   const cupRun = match.fixture_type === 'cup' && ours < theirs && cup.length >= 2 && cup.every(won)
     ? 'After ' + numberWord(cup.length) + ' straight cup wins, ' : ''
   const paragraphs = [header, cupRun + lead + '.']
-  const shortOpponent = them.replace(/\s+(?:fc|afc)(?:\s+academy)?$/i, '') || them
   let a = 0, b = 0
   const first = [], second = []
   const tallies = new Map()
@@ -256,7 +382,8 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   paragraphs.push(first.join(' '), second.join(' '), observations)
   const last = previous[0]
   const [lastUs,lastThem] = last ? scores(last) : []
-  if (match.fixture_type === 'cup' && league.length >= 2 && league.every(won)) {
+  if (perfect) paragraphs.push(perfect)
+  else if (match.fixture_type === 'cup' && league.length >= 2 && league.every(won)) {
     paragraphs.push(shortClub + ' still have a perfect league record, with ' + numberWord(league.length) + ' wins from ' + numberWord(league.length) + ' games.')
   } else if (win && last?.opponent && !last.shootout_winner && Number.isInteger(lastUs) && Number.isInteger(lastThem) && lastUs > lastThem && last.match_date !== previous[1]?.match_date) {
     const week = Date.parse(match.match_date) - Date.parse(last.match_date) === 7 * 86400000
@@ -264,7 +391,7 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   } else if (facts.unbeaten) paragraphs.push(us + ' are now unbeaten in ' + facts.unbeaten + ' matches this season.')
   const summary = [credits.length ? (credits.length < ours ? 'Recorded goalscorers' : credits.length === 1 ? 'Goalscorer' : 'Goalscorers') + ': ' + credits.join(', ') : '',
     assists.length ? (assists.length === 1 ? 'Assist' : 'Assists') + ': ' + list(assists) : '',
-    awards.length ? (parents ? 'Parents’ ' : '') + 'Player of the Match' + (awards.length > 1 ? ' (joint winners)' : '') + ': ' + list(awards.map(display)) : '']
+    award]
   paragraphs.push(summary.filter(Boolean).join('\n'))
   return paragraphs.filter(Boolean).join('\n\n')
 }
@@ -274,10 +401,13 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   const closing = closings[row.closing] || closings[0]
   const sorted = row.story?.key === fingerprint(facts) ? row.story.plan?.order || [] : []
   const observations = [...new Set([...sorted, ...facts.themes.keys()])].map(i => themes[facts.themes[i]][1]).join(' ')
-  // Keep saved edits made before stoppage minutes were included in the query.
+  // Preserve the original edit fingerprint when enriching the local timeline.
   const originalGoals = goals.map(g => {
     const event = { ...g }
     delete event.stoppage_minute
+    delete event.notes
+    delete event.scorer_player_id
+    delete event.assist_player_id
     return event
   })
   const key = fingerprint([facts, policy.mode, team.name, match.opponent, originalGoals, awards])

@@ -48,7 +48,7 @@ export async function servePublication(db, user, input, config) {
   if (!row && action !== 'historical' && !(action === 'read' && auto)) return { status: 'historical' }
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
   const [goals, report, previous, poll] = await Promise.all([
-    read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase'))
+    read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))
       .eq('match_day_id', matchId).eq('event_type','goal').neq('event_status','voided').is('voided_at',null)
       .order('minute').order('stoppage_minute',{nullsFirst:true}).order('id')),
     read(scoped(db.from('match_day_final_reports').select('staff_notes')).eq('match_day_id', matchId).maybeSingle()),
