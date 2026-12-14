@@ -66,9 +66,14 @@ test('private tables deny mobile roles and unique claim prevents concurrent or r
     await db.exec(await readFile(new URL('../supabase/migrations/20261214085500_coach_publication_beta.sql',import.meta.url),'utf8'))
     for (const role of ['anon','authenticated']) {
       await db.exec('set role ' + role)
-      for (const table of ['coach_publications','coach_publication_rules']) await assert.rejects(db.query('select * from ' + table), /permission denied/)
+      for (const table of ['coach_publications','coach_publication_rules','coach_quick_matches']) await assert.rejects(db.query('select * from ' + table), /permission denied/)
       await db.exec('reset role')
     }
+    const start = "insert into coach_quick_matches (id,club_id,team_id,created_by,last_command_id,state) values ($1,$2,$2,$2,$1,'{\"status\":\"active\"}')"
+    await db.query(start,[id,id])
+    await assert.rejects(db.query(start,['00000000-0000-4000-8000-000000000002',id]), /coach_quick_matches_live/)
+    await db.query("update coach_quick_matches set state = '{\"status\":\"finished\"}'")
+    await db.query(start,['00000000-0000-4000-8000-000000000002',id])
     let calls = 0
     const client = {from: () => ({
       insert: async seed => {
