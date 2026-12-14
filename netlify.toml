@@ -28,6 +28,9 @@
 [functions."coach-publication"]
   external_node_modules = ["@sparticuz/chromium"]
 
+[functions."quick-publication"]
+  external_node_modules = ["@sparticuz/chromium"]
+
 [functions."render-pdf"]
   external_node_modules = ["@sparticuz/chromium"]
 

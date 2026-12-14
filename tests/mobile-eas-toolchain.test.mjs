@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import test from 'node:test'
 import { prepareStoreToolchain } from '../apps/scripts/mobile-eas-toolchain.mjs'
+
+test('only the private iOS Coach profile opens the next TestFlight version', () => {
+  const { build } = JSON.parse(fs.readFileSync('apps/coach-mobile/eas.json'))
+  const beta = build['report-beta']
+  const readVersion = env => execFileSync(process.execPath, ['-e',
+    "process.stdout.write(require('./apps/coach-mobile/app.config.js').expo.version)",
+  ], { env: { ...process.env, EXPO_PUBLIC_COACH_REPORT_BETA: '', FP_COACH_IOS_BETA_VERSION: '', ...env }, encoding: 'utf8' })
+  assert.equal(readVersion({ ...beta.env, ...beta.ios.env }), '1.5.1')
+  assert.equal(readVersion(beta.env), '1.5.0')
+  assert.equal(readVersion(build['store-live'].env), '1.5.0')
+  assert.equal(readVersion(beta.ios.env), '1.5.0')
+})
 
 test('both store profiles pin Node and run the shared hook without changing clean install', () => {
   for (const role of ['parent', 'coach']) {

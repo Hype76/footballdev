@@ -64,7 +64,7 @@ test('planned tournament, roster eligibility, retries and concurrent edits',asyn
   assert.equal(saved.session.revision,2)
   await run(goal)
   await assert.rejects(run({...goal,command:{...goal.command,id:randomUUID()}}),{statusCode:409})
-  assert.deepEqual(sent,['goal'])
+  assert.deepEqual(sent,['start','goal'])
   const undo = await run({...goal,revision:2,command:{type:'undo_goal',id:randomUUID(),goalId:goal.command.id}},async()=>{throw Error()})
   assert.match(undo.warning,/saved/)
   assert.equal(undo.session.state.games[0].goals.length,0)
@@ -72,7 +72,7 @@ test('planned tournament, roster eligibility, retries and concurrent edits',asyn
   await assert.rejects(run({...goal,revision:3}),{statusCode:403})
   await run({...goal,revision:3,command:{type:'full',id:randomUUID()}})
   await run({...goal,revision:4,command:{type:'finish',id:randomUUID()}})
-  assert.deepEqual(sent,['goal'])
+  assert.deepEqual(sent,['start','goal','full'])
 })
 test('quick start and unattributed goal need no roster or fixture, revoked team access fails',async()=>{
   const {run,tables} = setup()
@@ -93,4 +93,35 @@ test('More route is private to beta and needs an eligible team',()=>{
   assert.deepEqual(getCoachRouteState('quick-match'),{activeRoute:'more',moreRoute:'quick-match'})
   assert.equal(resolveCoachRoute('quick-match',{...context,teamId:null}),'')
   assert.equal(resolveCoachRoute('quick-match',{...context,roleRank:10}),'')
+})
+
+
+test('load returns the normal saved team notification name and fallback', async () => {
+  const { run, tables } = setup()
+  tables.teams[0].name = 'Full team name'
+  tables.teams[0].notification_display_name = '  Falcons  '
+  assert.equal((await run({ action: 'load' })).teamDisplayName, 'Falcons')
+  tables.teams[0].notification_display_name = null
+  assert.equal((await run({ action: 'load' })).teamDisplayName, 'Full team name')
+})
+
+test('both modes notify kickoff and full time, next game kicks off once and finishing adds no alert', async () => {
+  for (const mode of ['match', 'tournament']) {
+    const { run, sent } = setup()
+    const command = { ...start(), mode }
+    let { session } = await run({ command })
+    await run({ command })
+    async function save(type) {
+      const input = { sessionId: session.id, revision: session.revision, command: { id: randomUUID(), type } }
+      session = (await run(input)).session
+      await run(input)
+    }
+    await save('full')
+    if (mode === 'tournament') {
+      await save('next')
+      await save('full')
+    }
+    await save('finish')
+    assert.deepEqual(sent, mode === 'tournament' ? ['start', 'full', 'next', 'full'] : ['start', 'full'])
+  }
 })

@@ -24,10 +24,11 @@ function Check({ value, disabled, label, onChange, styles }) {
 }
 
 export function CoachPublication(props) {
-  const { match, visible, user, Button, Field, styles } = props
+  const { match, visible, user, Button, Field, styles, quickMode, request = requestCoachPublication } = props
   const [report, setReport] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const editLimit = quickMode ? 12000 : 2400
   const [draft, setDraft] = useState(null)
   const [preview, setPreview] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -41,7 +42,7 @@ export function CoachPublication(props) {
     setBusy(true)
     setError('')
     try {
-      const result = await requestCoachPublication(match, action, { version: report?.version, ...fields })
+      const result = await request(match, action, { version: report?.version, ...fields })
       if (!current()) return
       if (['share','pdf','png'].includes(action)) {
         if (!report?.version || result.version !== report.version) throw new Error('Refresh the report before sharing.')
@@ -75,11 +76,12 @@ export function CoachPublication(props) {
   const restricted = policy?.mode === 'hidden'
   const rule = (scope, setting) => run('rule', { scope, setting })
   return <View style={styles.stack}>
-    <Text style={styles.cardTitle}>Social match report · Beta</Text>
+    <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'} · Beta</Text>
     {busy || report?.status === 'pending' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Preparing report...</Text> : null}
     {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('read'))}</> : null}
-    {report?.status === 'historical' ? button('Create report for this past match', () => run('historical')) : null}
+    {report?.status === 'historical' ? button(quickMode === 'tournament' ? 'Create report for this past tournament' : 'Create report for this past match', () => run('historical')) : null}
     {policy && draft === null ? <>
+      {!quickMode && <>
       <Check label="Hide scores and player names from published reports" value={restricted} disabled={busy || policy.locked} styles={styles}
         onChange={hidden => run('privacy', { hidden })} />
       {policy.locked ? <Text style={styles.meta}>Required by the club, age group or team.</Text> : null}
@@ -92,6 +94,8 @@ export function CoachPublication(props) {
         <Check label="Require hidden scores and names for this team" value={policy.teamHidden} disabled={busy} styles={styles}
           onChange={on => rule('team', on ? 'hidden' : 'inherit')} />
       </> : null}
+      </>}
+      {quickMode && restricted ? <Text style={styles.meta}>Scores and player names are hidden by the club’s Matchday TV setting.</Text> : null}
       {report.status === 'fallback' ? <Text style={styles.meta}>Using the recorded match details. No further AI call will be made.</Text> : null}
       <Text style={styles.fieldLabel}>{preview ? 'Publication preview' : 'Draft'}</Text>
       <Text selectable={preview && !busy && !error} style={styles.body}>{report.text}</Text>
@@ -109,9 +113,9 @@ export function CoachPublication(props) {
       </View>}
     </> : null}
     {draft !== null ? <>
-      <Field label="Edit social report" value={draft} onChangeText={setDraft} multiline styles={styles} />
-      <Text style={styles.meta}>{draft.length} / 2400 characters. Edits do not use AI.</Text>
-      <View style={styles.row}>{button('Save edits', () => run('edit', { text: draft }), !draft.trim() || draft.length > 2400)}{button('Cancel', () => setDraft(null))}</View>
+      <Field label="Edit social report" value={draft} maxLength={editLimit} onChangeText={setDraft} multiline styles={styles} />
+      <Text style={styles.meta}>{draft.length} / {editLimit} characters. Edits do not use AI.</Text>
+      <View style={styles.row}>{button('Save edits', () => run('edit', { text: draft }), !draft.trim() || draft.length > editLimit)}{button('Cancel', () => setDraft(null))}</View>
     </> : null}
   </View>
 }
