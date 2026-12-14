@@ -109,7 +109,7 @@ export function buildParentPortalInviteHtml({
   const actionLabel = existingParentPortalUser ? 'Sign in to parent portal' : 'Create parent access'
   const actionCopy = existingParentPortalUser
     ? 'Open the link below and sign in with your existing parent portal account. After sign-in, Football Player will attach this player or team context to your parent portal safely.'
-    : 'Open the link below, create your parent password, then confirm your email address. After confirmation, you will return to the parent login page.'
+    : 'Set your display name and password, then confirm your email to link your player. Sign in if asked.'
   const logoMarkup = buildEmailLogoMarkup({
     altText: `${teamLogoUrl ? resolvedTeam : resolvedClub} logo`,
     clubLogoUrl: clubLogoUrl || logoUrl,
@@ -128,6 +128,7 @@ export function buildParentPortalInviteHtml({
       <p style="margin: 0 0 22px;">
         <a href="${escapeHtml(actionUrl)}" style="display: inline-block; ${inviteButtonColours(accent)} text-decoration: none; font-weight: 700; padding: 12px 18px; border-radius: 10px;">${escapeHtml(actionLabel)}</a>
       </p>
+      <p style="margin: 0 0 20px; font-size: 15px;">Once linked, use the same account in the free Football Player Parent app. Allow notifications to hear about fixture changes, training updates and team messages.</p>
       <p style="margin: 0 0 8px; color: #5a6b5b; font-size: 13px;">If the button does not work, copy and paste this link into your browser:</p>
       <p style="margin: 0; word-break: break-all; color: #142018; font-size: 13px;">${escapeHtml(actionUrl)}</p>
       ${buildPoweredByFooterMarkup()}

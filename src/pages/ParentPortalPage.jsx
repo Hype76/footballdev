@@ -5,7 +5,7 @@ import { ClubKitDisplay } from '../components/club-settings/ClubKitDisplay.jsx'
 import { getResourceDisplayTitle, sortResourcesNewestFirst } from '../lib/resource-date-presentation.js'
 import { formatUkDateTime } from '../lib/date-format.js'
 import { PasswordInput } from '../components/ui/PasswordInput.jsx'
-import { SignupAppLinks } from '../components/login/SignupAppLinks.jsx'
+import { ParentAppPrompt } from '../components/parent-portal/ParentAppPrompt.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PreviousGameCard, PreviousGameDetailModal } from '../components/match-day/PreviousGameCard.jsx'
@@ -614,6 +614,7 @@ function ParentPortalExperience({ onAccessRemoved, onOpenDemoGameDay }) {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [activeInvitationId, setActiveInvitationId] = useState('')
+  const [availableEventId, setAvailableEventId] = useState('')
   const [invitationError, setInvitationError] = useState('')
   const requestedParentLinkId = String(searchParams.get('parentLinkId') ?? '').trim()
   const requestedMatchDayId = String(searchParams.get('matchDayId') ?? '').trim()
@@ -622,6 +623,7 @@ function ParentPortalExperience({ onAccessRemoved, onOpenDemoGameDay }) {
     ?? links.find((link) => link.id === selectedLinkId)
     ?? links.find((link) => link.id === user?.selectedParentLinkId)
     ?? links[0]
+  const justLinked = searchParams.get('linked') === '1' && requestedParentLinkId && selectedLink?.id === requestedParentLinkId
   const matchdayPolicy = useMatchdayPolicy(selectedLink)
   const canViewMatches = isParentSectionAllowed(selectedLink, 'matches', matchdayPolicy)
   const {
@@ -933,6 +935,9 @@ function ParentPortalExperience({ onAccessRemoved, onOpenDemoGameDay }) {
         responseState,
       })
       await refreshInvitationViews()
+      if (invitation.invitationType === 'match_attendance') {
+        setAvailableEventId(responseState === 'available' ? selectedCalendarEventId : '')
+      }
       showToast({
         title: invitation.invitationType === 'match_attendance' ? 'Availability submitted' : 'Response updated',
         message: invitation.invitationType === 'match_attendance' && responseState === 'available'
@@ -1655,14 +1660,25 @@ function ParentPortalExperience({ onAccessRemoved, onOpenDemoGameDay }) {
             </p>
           </header>
 
-      {searchParams.get('linked') === '1' && requestedParentLinkId && selectedLink?.id === requestedParentLinkId ? (
-        <div className="space-y-3">
-          <NoticeBanner
-            title="Player linked"
-            message={`${selectedLink.playerName || 'Your player'} is now available in your family portal.`}
-          />
-          <SignupAppLinks role="parent" />
-        </div>
+      {justLinked ? (
+        <NoticeBanner
+          title="Player linked"
+          message={`${selectedLink.playerName || 'Your player'} is now available in your family portal.`}
+        />
+      ) : null}
+      {selectedLink && (selectedLink.linkType || 'parent') === 'parent' && activeSection === 'overview' && !selectedCalendarEvent ? (
+        <ParentAppPrompt
+          key={accessOwnerId}
+          linked={Boolean(justLinked)}
+          teamName={selectedLink.teamName}
+          accessToken={session?.access_token}
+          onContinue={() => {
+            if (!justLinked) return
+            const next = new URLSearchParams(searchParams)
+            next.delete('linked')
+            setSearchParams(next, { replace: true })
+          }}
+        />
       ) : null}
       {signOutError ? <NoticeBanner title="Sign out failed" message={signOutError} /> : null}
       {matchError ? <NoticeBanner title={matchErrorTitle} message={matchError} /> : null}
@@ -1841,8 +1857,11 @@ function ParentPortalExperience({ onAccessRemoved, onOpenDemoGameDay }) {
       <ParentCalendarEventModal
         activeInvitationId={activeInvitationId}
         event={selectedCalendarEvent}
-        onClose={() => setSelectedCalendarEventId('')}
+        onClose={() => { setSelectedCalendarEventId(''); setAvailableEventId('') }}
         onRespond={handleParentInvitationResponse}
+        appPrompt={availableEventId && availableEventId === selectedCalendarEventId
+          ? <ParentAppPrompt key={accessOwnerId} availability accessToken={session?.access_token} teamName={selectedLink?.teamName} />
+          : null}
       />
       <ParentMatchActionModal
         action={parentMatchAction}
@@ -3504,7 +3523,7 @@ function ParentInvitationResponseBlock({ activeInvitationId, invitation, onRespo
   )
 }
 
-function ParentCalendarEventModal({ activeInvitationId, event, onClose, onRespond }) {
+function ParentCalendarEventModal({ activeInvitationId, appPrompt, event, onClose, onRespond }) {
   if (!event) {
     return null
   }
@@ -3592,6 +3611,7 @@ function ParentCalendarEventModal({ activeInvitationId, event, onClose, onRespon
             </div>
           </section> : null}
 
+          {!isCancelled ? appPrompt : null}
           {!isCancelled ? <section className="mt-4 rounded-lg border border-[#d7e5dc] bg-[#f7faf8] p-4">
             <p className={eyebrowClass}>Match Day roles</p>
             <div className="mt-3 space-y-3">
