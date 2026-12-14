@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "60a9e0913aa8ea91dac797dc303bf45a4c5b78c5a48fed2ab1d3d74b65d382f9",
+    "scripts/security-verify-reviewed-backports.mjs": "cfda7f862aa152559e472113e40de17c33f13e5a13f956afde0540364021ee78",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -1914,7 +1914,7 @@
       "tests/coach-home-warning-recovery.test.mjs": "c40bf64e765a4e88949eb3305782fd184b7031989c9968e10adaa5d42527834d",
       "tests/coach-invite-table-browser.mjs": "92c9f80af32cd9dfc25c5fdcf3a81f11dae0b02e1ab29e13f9d4b04277be48ef",
       "tests/coach-keyboard-viewport.test.mjs": "782d2e0a74a4760d93b4cc4167d2bf44faeb80a909f9889e24b7aa36b771f671",
-      "tests/coach-matchday-offline-browser.mjs": "59ada18ddc849b333cb0751b6636e43fa6d5637ab8f56dfbc3767d65b96cade0",
+      "tests/coach-matchday-offline-browser.mjs": "fb748294d8e47176166f8d41fea74b450bbd6b9838201e0a9928ccb709f0d0f5",
       "tests/coach-mobile-parent-invite-email-80.test.mjs": "4dc2b311ae45aa1eb1a03cd5a40c135dde789590aabb7c2a94072f41c735f006",
       "tests/coach-more-menu-browser.mjs": "e6d4ea6c73762d2f72e83cc24e164ebc932baec812af56613a45a5ebb898be23",
       "tests/coach-offline-storage.test.mjs": "420997fad12a9d725588826246c2b5bf66e8b6c7fae535579e68b4ec2cfb2672",
@@ -4370,7 +4370,7 @@
     "tooling20261214": "Official minimatch 11.0.13 in all three build graphs and official node-forge 1.4.5 in both mobile graphs. Overrides and the corresponding registry entries only. Direct dependencies, native inputs and accepted advisory scope are unchanged.",
     "parentAppOnboarding20261214": "Invited parents choose a display name and complete linking on the verified origin. Offer the Parent app, web continuation and one optional reminder, suppressed after mobile use. Includes a service-only preferences table and focused regression checks."
   },
-  "releasePreparationSha256": "f93795b1d0e2b65a9ab237fa833c0f8322dd441d319f54a3d2cf05858cbf6cae",
+  "releasePreparationSha256": "40ed703f507921d4d7b6e93ca4d10960319a266c39f24648cfacf1adff1da3e3",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
