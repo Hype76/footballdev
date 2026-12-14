@@ -114,6 +114,7 @@ try {
 
   await click('Half Time')
   await visible('Half Time')
+  assert.equal(await page.getByRole('button', { name: 'Goal', exact: true }).count(), 0)
   const paused = await page.getByTestId('quick-match-clock').innerText()
   await page.waitForTimeout(1100)
   assert.equal(await page.getByTestId('quick-match-clock').innerText(), paused)
@@ -121,6 +122,7 @@ try {
   await visible('Second half')
   await click('Full Time')
   await visible('Full Time')
+  assert.equal(await page.getByRole('button', { name: 'Goal', exact: true }).count(), 0)
   await click('Penalty shootout')
   await click('Us scored penalty')
   await click('Opposition missed penalty')

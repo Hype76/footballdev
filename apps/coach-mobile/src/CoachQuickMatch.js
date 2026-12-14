@@ -8,7 +8,7 @@ const clock = milliseconds => {
   const seconds = Math.floor(Math.max(0, milliseconds) / 1000)
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
-const date = value => new Date(value).toLocaleDateString('en-GB')
+const date = value => new Date(value).toLocaleDateString('en-GB').replaceAll('/', ':')
 
 export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) {
   const styles = makeStyles(palette)
@@ -191,7 +191,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
             <Text style={styles.secondary}>{active ? ({ first: 'First half', half: 'Half Time', second: 'Second half', full: 'Full Time', shootout: 'Penalty shootout' }[game.phase]) : state.status === 'knocked_out' ? 'Knocked Out' : state.mode === 'tournament' ? 'Tournament finished' : 'Match finished'}</Text>
           </View>
           {active && <>
-            {['first', 'half', 'second', 'full'].includes(game.phase) && !goalSide && button('⚽ Goal', () => setGoalSide('choose'), { label: 'Goal' })}
+            {['first', 'second'].includes(game.phase) && !goalSide && button('⚽ Goal', () => setGoalSide('choose'), { label: 'Goal' })}
             {goalSide && <View style={styles.section}>
               <Text style={styles.title}>Goal for</Text>
               <View style={styles.row}>{button('Us', () => { setGoalSide('us'); setPlayerField(null) }, { selected: goalSide === 'us' })}{button('Opposition', () => { setGoalSide('opposition'); setPlayerField(null); setScorerId(null); setAssistId(null) }, { selected: goalSide === 'opposition' })}</View>

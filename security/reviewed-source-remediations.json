@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "c46095ae0be942133241d36d9c50855466665821b609562a53417c4d55ae1c6b",
+    "scripts/security-verify-reviewed-backports.mjs": "a7ed8a5868888be33c4bf30fe8b22bf4d275f93e221f621306fb4343fad88c5a",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2808,15 +2808,15 @@
       "netlify/functions/lib/_publication-render.js": "647cca305005d44b913bb6f6db91db67400f0ea62212a6a53f72c87032e977c4",
       "supabase/migrations/20261214085500_coach_publication_beta.sql": "5c09e3b18f1c62c971b47221476c35a32a7484873f288f080b4050a7c52b546b",
       "tests/coach-publication.test.mjs": "e7e8b17ab3700a797256726a95f2ba44713a17e93b3a33cd5bc1e4a4dd26d8dc",
-      "apps/coach-mobile/src/CoachQuickMatch.js": "faf2f4758e434b839ffdd72a20658b04dd4426682bae83755cd3705fa392f925",
+      "apps/coach-mobile/src/CoachQuickMatch.js": "8fbe53ce359f30ba639f2da49b978b99e818b62b340d440fd80c588a99c45738",
       "apps/mobile-core/src/coachQuickMatchData.js": "38d6e70dc426c3bf4f239ac9751d893b6ff8b1d17db949136d43e5814755f22c",
       "netlify/functions/lib/_quick-match-core.js": "6d6eecb3342212fecbae4ec936efefd8574b3b19fbdd71ffc98ad2ad1cfed0f4",
-      "netlify/functions/lib/_quick-match-push.js": "7a6b67d20bb388b40791fb37837aca0f3c07186b78c94927ca59eed6b35b5107",
+      "netlify/functions/lib/_quick-match-push.js": "443b944d70848251d12d2345b5857d0531dcb37fcf39910298460b3eba7582da",
       "netlify/functions/lib/_quick-match-service.js": "8988865d7ddb5d32fee1b589cf318d753fed810b231c2ca8cedafe6c4b989bba",
       "netlify/functions/quick-match.mjs": "a8a2af6bf5a07a5d05d18e164abe6c5bb7de2d3833de965eb814ea407ddf6068",
-      "tests/coach-quick-match-browser.mjs": "3e0851dbfc36115d05ba3cd92c6c4b102a47a15b35f20b8da05416c4670db16c",
+      "tests/coach-quick-match-browser.mjs": "d8b9007b6e9f548575811554157b21e718aa697ec49b46fe23f0734f4943ff77",
       "tests/quick-match-core.test.mjs": "01893917bb1ec5de25257c56c11731257a45a6f73a10a389290c5a42cdbb9f26",
-      "tests/quick-match-push.test.mjs": "abce19a688ebe343f5ec6a1d31676a6ffe3a3868d54cc0300388eb256350491f",
+      "tests/quick-match-push.test.mjs": "3fa827808e84d442fc5428f742e44614c5daaca7bec2f7ce4750f667addbe145",
       "tests/quick-match-service.test.mjs": "94c1c93cf16deca449e30e1a6c4494d9a304055f6fab5de7e1cf3f03dbcb9c62"
     },
     "externalTrustInputs": [
@@ -4356,7 +4356,7 @@
     "playerFutureEventsLabel20261214": "The Add Player future-events confirmation labels the player and team correctly. Existing invitation and event choices stay in place.",
     "tooling20261214": "Official minimatch 11.0.13 in all three build graphs and official node-forge 1.4.5 in both mobile graphs. Overrides and the corresponding registry entries only. Direct dependencies, native inputs and accepted advisory scope are unchanged."
   },
-  "releasePreparationSha256": "cd86c06ddf659dcef304fe8aeb7938cd58e594b920f263d8cdcefe077afc4f7a",
+  "releasePreparationSha256": "19ba8c3fc94f4dda779a6e5998b5214063ff18bcd1dc584abadd3d8d233f3a46",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

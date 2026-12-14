@@ -1,5 +1,6 @@
 import { sendExpoPushMessages } from './_expo-push.js'
 import { filterParentLinksForAppNotifications } from './_parent-communication-preferences.js'
+import { buildCoachCalendarEvents } from '../../../apps/mobile-core/src/coachCalendarCore.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const WARNING = 'The score was saved, but some Parent notifications could not be delivered.'
@@ -15,9 +16,29 @@ async function visibleLinks(db, session, links) {
   const fixture = session.event_kind === 'fixture'
   if (!fixture && session.event_kind !== 'calendar') return []
   const event = await read(db.from(fixture ? 'match_days' : 'calendar_events')
-    .select(fixture ? 'id,parent_visible,parent_audience,status,deleted_at,previous_hidden_at' : 'id,parent_visible,parent_audience,cancelled_at')
+    .select(fixture ? 'id,parent_visible,parent_audience,status,deleted_at,previous_hidden_at,match_date'
+      : 'id,parent_visible,parent_audience,cancelled_at,starts_at,ends_at,recurrence_frequency,recurrence_until,deleted_occurrence_dates,paused_occurrence_reasons')
     .eq('id', session.event_id).eq('club_id', session.club_id).eq('team_id', session.team_id).maybeSingle())
   if (!event?.parent_visible || event.deleted_at || event.previous_hidden_at || event.cancelled_at || event.status === 'cancelled') return []
+  const date = session.occurrence_date
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return []
+  if (fixture) {
+    if (event.match_date !== date) return []
+  } else {
+    // Calendar invitations are series-wide. Validate the saved occurrence and apply
+    // player removals before any audience can receive the series' score updates.
+    const occurrence = buildCoachCalendarEvents({ calendarEvents: [event],
+      recurrenceWindow: { windowStart: date, windowEnd: date } })
+      .find(item => item.occurrenceDate === date && item.status !== 'cancelled')
+    if (!occurrence) return []
+    const exclusions = await read(db.from('event_player_occurrence_exclusions')
+      .select('player_id,scope,effective_from_date').eq('calendar_event_id', event.id)
+      .eq('club_id', session.club_id).eq('team_id', session.team_id))
+    const excluded = new Set((exclusions || []).filter(row => (row.scope === 'occurrence' && row.effective_from_date === date)
+      || (row.scope === 'this_and_future' && row.effective_from_date <= date)).map(row => row.player_id))
+    links = links.filter(link => !excluded.has(link.player_id))
+    if (!links.length) return []
+  }
   if (['all_team_parents', 'all_club_parents'].includes(event.parent_audience)) return links
   if (event.parent_audience !== 'involved_players') return []
   const source = fixture ? 'match_day_id' : 'calendar_event_id'
@@ -89,6 +110,7 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
     const type = command.type === 'goal' ? 'goal' : 'score_correction'
     const title = command.type === 'goal' ? 'Goal' : 'Score correction'
     const body = `${text(team.name) || 'Your team'} ${goals}-${conceded} ${text(game.opponent) || 'Opposition'}`
+    const minimalBody = `${title} for ${text(team.name) || 'your team'} v ${text(game.opponent) || 'Opposition'}.`
     let warning = false
     const seen = new Set()
     const uniqueDevices = (devices || []).filter(device => {
@@ -109,7 +131,7 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
           const claimed = await read(db.from('parent_mobile_notification_events').upsert({
             installation_id: device.installation_id, auth_user_id: device.auth_user_id,
             parent_link_id: link.id, club_id: session.club_id, team_id: session.team_id,
-            intent_type: 'matchday_update', title, body, data, status: 'failed',
+            intent_type: 'matchday_update', title, body: minimalBody, data, status: 'failed',
             dedupe_key: `quick_match:${session.id}:${command.id}:${device.installation_id}`,
           }, { onConflict: 'dedupe_key', ignoreDuplicates: true }).select('id'))
           return claimed?.length ? { device, link, data, id: claimed[0].id } : null
@@ -117,11 +139,20 @@ export async function sendQuickMatchPush({ db, session, command, team }) {
       }))
       const pending = claims.filter(Boolean)
       if (!pending.length) continue
-      const current = await parentLinks(db, session)
+      const [current, currentDevices] = await Promise.all([
+        parentLinks(db, session),
+        read(db.from('parent_mobile_push_installations').select('installation_id,auth_user_id,expo_push_token,detail_level')
+          .in('installation_id', pending.map(item => item.device.installation_id))
+          .eq('status', 'active').eq('enabled', true).neq('detail_level', 'off')),
+      ])
       await Promise.all(pending.map(async ({ device, link, data, id }) => {
         try {
           if (!current.some(item => item.id === link.id && item.auth_user_id === device.auth_user_id)) return
-          const result = await sendExpoPushMessages([{ to: device.expo_push_token, title, body, data, sound: 'default' }],
+          const currentDevice = (currentDevices || []).find(item => item.installation_id === device.installation_id
+            && item.auth_user_id === device.auth_user_id && item.expo_push_token === device.expo_push_token)
+          if (!currentDevice) return
+          const result = await sendExpoPushMessages([{ to: device.expo_push_token, title,
+            body: currentDevice.detail_level === 'detailed' ? body : minimalBody, data, sound: 'default' }],
             { client: db, expectedAuthUserId: device.auth_user_id })
           if (result.failed) warning = true
           if (result.sent) await read(db.from('parent_mobile_notification_events')

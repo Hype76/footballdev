@@ -15,8 +15,10 @@ function fixture() {
     parent_mobile_push_installations: [{ installation_id: 'install', auth_user_id: 'parent', parent_link_id: 'link',
       expo_push_token: 'ExpoPushToken[parent]', status: 'active', enabled: true, detail_level: 'minimal' }],
     parent_communication_preferences: [], mobile_notification_preferences: [], parent_mobile_notification_events: [], users: [],
-    match_days: [{ id: eventId, club_id: 'club', team_id: 'team', parent_visible: true, parent_audience: 'all_team_parents' }],
-    calendar_events: [{ id: eventId, club_id: 'club', team_id: 'team', parent_visible: true, parent_audience: 'involved_players' }],
+    match_days: [{ id: eventId, club_id: 'club', team_id: 'team', parent_visible: true, parent_audience: 'all_team_parents', match_date: '2026-12-14' }],
+    calendar_events: [{ id: eventId, club_id: 'club', team_id: 'team', parent_visible: true, parent_audience: 'involved_players',
+      starts_at: '2026-12-14T18:00:00Z', ends_at: '2026-12-14T19:00:00Z', recurrence_frequency: 'none' }],
+    event_player_occurrence_exclusions: [],
     calendar_event_invites: [], match_day_availability_requests: [], match_day_player_squad_decisions: [],
   }
   let eligible = [{ parent_link_id: 'link' }]
@@ -70,7 +72,7 @@ function fixture() {
     },
   }
   const args = { db, team: { id: 'team', club_id: 'club', name: 'Test FC' },
-    command: { id: commandId, type: 'goal' }, session: { id: sessionId, club_id: 'club', team_id: 'team', event_id: null, event_kind: null,
+    command: { id: commandId, type: 'goal' }, session: { id: sessionId, club_id: 'club', team_id: 'team', event_id: null, event_kind: null, occurrence_date: '2026-12-14',
       state: { mode: 'match', status: 'active', games: [{ opponent: 'Visitors', phase: 'second_half',
         goals: [{ id: 'g1', side: 'us', scorerId: 'private-scorer', assistId: 'private-assist' }, { id: 'g2', side: 'opposition' }],
         kicks: [{ side: 'us', scored: true }] }] } } }
@@ -89,8 +91,18 @@ async function capture(run, result = { data: [{ status: 'ok' }] }) {
   try { await run(messages) } finally { globalThis.fetch = original }
 }
 
+function recurringCalendar(context, date = '2026-12-21', audience = 'involved_players') {
+  context.args.session.event_id = eventId
+  context.args.session.event_kind = 'calendar'
+  context.args.session.occurrence_date = date
+  Object.assign(context.rows.calendar_events[0], { recurrence_frequency: 'weekly', recurrence_until: '2027-01-04', parent_audience: audience })
+  context.rows.calendar_event_invites.push({ calendar_event_id: eventId, club_id: 'club', team_id: 'team', player_id: 'player',
+    parent_link_id: 'link', invite_status: 'active' })
+}
+
 test('saved goal reaches current Parent devices with safe copy and an existing destination', async () => {
   const { args, rows } = fixture()
+  rows.parent_mobile_push_installations[0].detail_level = 'detailed'
   await capture(async messages => {
     assert.deepEqual(await sendQuickMatchPush(args), {})
     assert.equal(messages.length, 1)
@@ -104,7 +116,8 @@ test('saved goal reaches current Parent devices with safe copy and an existing d
 })
 
 test('tournament correction counts latest saved game goals, never earlier games or shootouts', async () => {
-  const { args } = fixture()
+  const { args, rows } = fixture()
+  rows.parent_mobile_push_installations[0].detail_level = 'detailed'
   args.command.type = 'undo_goal'
   args.session.state.mode = 'tournament'
   args.session.state.games.unshift({ goals: [{ side: 'us' }, { side: 'us' }] })
@@ -179,7 +192,7 @@ test('linked calendar requires visible event and matching non-cancelled invitati
     args.session.event_kind = 'calendar'
     await sendQuickMatchPush(args)
     assert.equal(messages.length, 0)
-    rows.calendar_event_invites.push({ calendar_event_id: eventId, club_id: 'club', team_id: 'team', player_id: 'player', parent_link_id: 'link', invite_status: 'pending' })
+    rows.calendar_event_invites.push({ calendar_event_id: eventId, club_id: 'club', team_id: 'team', player_id: 'player', parent_link_id: 'link', invite_status: 'active' })
     rows.calendar_events[0].parent_visible = false
     await sendQuickMatchPush(args)
     assert.equal(messages.length, 0)
@@ -187,7 +200,7 @@ test('linked calendar requires visible event and matching non-cancelled invitati
     rows.calendar_event_invites[0].invite_status = 'cancelled'
     await sendQuickMatchPush(args)
     assert.equal(messages.length, 0)
-    rows.calendar_event_invites[0].invite_status = 'pending'
+    rows.calendar_event_invites[0].invite_status = 'active'
     await sendQuickMatchPush(args)
     assert.equal(messages.length, 1)
   })
@@ -204,7 +217,7 @@ test('linked fixtures honour audience and current squad or availability inclusio
       assert.equal(messages.length, 0)
       if (source === 'availability') rows.match_day_availability_requests.push({ match_day_id: eventId, club_id: 'club', player_id: 'player', status: 'available' })
       if (source === 'squad') rows.match_day_player_squad_decisions.push({ match_day_id: eventId, club_id: 'club', team_id: 'team', player_id: 'player', status: 'selected' })
-      if (source === 'invite') rows.calendar_event_invites.push({ match_day_id: eventId, club_id: 'club', team_id: 'team', player_id: 'player', invite_status: 'pending' })
+      if (source === 'invite') rows.calendar_event_invites.push({ match_day_id: eventId, club_id: 'club', team_id: 'team', player_id: 'player', invite_status: 'active' })
       await sendQuickMatchPush(args)
       assert.equal(messages.length, 1)
       messages.length = 0
@@ -306,5 +319,80 @@ test('larger device sets refresh recipient authority per batch rather than per d
     assert.deepEqual(await sendQuickMatchPush(args), {})
     assert.equal(messages.length, 21)
     assert.equal(calls.filter(name => name === 'event_player_eligible_recipients').length, 4)
+  })
+})
+
+test('calendar occurrence removals override every audience only on their effective dates', async () => {
+  await capture(async messages => {
+    for (const audience of ['involved_players', 'all_team_parents', 'all_club_parents']) {
+      for (const [scope, effective, expected] of [
+        ['occurrence', '2026-12-21', 0], ['occurrence', '2026-12-14', 1], ['occurrence', '2026-12-28', 1],
+        ['this_and_future', '2026-12-21', 0], ['this_and_future', '2026-12-14', 0], ['this_and_future', '2026-12-28', 1],
+      ]) {
+        const context = fixture()
+        recurringCalendar(context, '2026-12-21', audience)
+        context.rows.event_player_occurrence_exclusions.push({ calendar_event_id: eventId, club_id: 'club', team_id: 'team',
+          player_id: 'player', scope, effective_from_date: effective })
+        assert.deepEqual(await sendQuickMatchPush(context.args), {})
+        assert.equal(messages.length, expected, `${audience} ${scope} ${effective}`)
+        messages.length = 0
+      }
+    }
+  })
+})
+
+test('series-wide invitations still require the correct Parent and a scheduled active occurrence', async () => {
+  await capture(async messages => {
+    for (const kind of ['missing_date', 'wrong_weekday', 'before_start', 'after_end', 'deleted', 'paused', 'cancelled', 'wrong_parent', 'wrong_player']) {
+      const context = fixture()
+      recurringCalendar(context)
+      if (kind === 'missing_date') context.args.session.occurrence_date = null
+      if (kind === 'wrong_weekday') context.args.session.occurrence_date = '2026-12-22'
+      if (kind === 'before_start') context.args.session.occurrence_date = '2026-12-07'
+      if (kind === 'after_end') context.args.session.occurrence_date = '2027-01-11'
+      if (kind === 'deleted') context.rows.calendar_events[0].deleted_occurrence_dates = ['2026-12-21']
+      if (kind === 'paused') Object.assign(context.rows.calendar_events[0], { deleted_occurrence_dates: ['2026-12-21'],
+        paused_occurrence_reasons: { '2026-12-21': 'Winter break' } })
+      if (kind === 'cancelled') context.rows.calendar_events[0].cancelled_at = '2026-12-20T12:00:00Z'
+      if (kind === 'wrong_parent') context.rows.calendar_event_invites[0].parent_link_id = 'someone_else'
+      if (kind === 'wrong_player') context.rows.calendar_event_invites[0].player_id = 'someone_else'
+      assert.deepEqual(await sendQuickMatchPush(context.args), {}, kind)
+      assert.equal(messages.length, 0, kind)
+    }
+    const context = fixture()
+    recurringCalendar(context)
+    assert.deepEqual(await sendQuickMatchPush(context.args), {})
+    assert.equal(messages.length, 1, 'series invitation authorises later non-excluded occurrence')
+  })
+})
+
+test('an exclusion added during notification claiming prevents dispatch', async () => {
+  const context = fixture()
+  recurringCalendar(context)
+  context.onClaim(() => context.rows.event_player_occurrence_exclusions.push({ calendar_event_id: eventId, club_id: 'club', team_id: 'team',
+    player_id: 'player', scope: 'occurrence', effective_from_date: '2026-12-21' }))
+  await capture(async messages => {
+    assert.deepEqual(await sendQuickMatchPush(context.args), {})
+    assert.equal(messages.length, 0)
+  })
+})
+
+test('minimal and detailed content follow the current installation choice, with minimal inbox history', async () => {
+  await capture(async messages => {
+    for (const type of ['goal', 'undo_goal']) {
+      for (const level of ['minimal', 'detailed', 'changed_to_minimal']) {
+        const context = fixture()
+        context.args.command.type = type
+        context.rows.parent_mobile_push_installations[0].detail_level = level === 'minimal' ? 'minimal' : 'detailed'
+        if (level === 'changed_to_minimal') context.onClaim(() => { context.rows.parent_mobile_push_installations[0].detail_level = 'minimal' })
+        await sendQuickMatchPush(context.args)
+        const title = type === 'goal' ? 'Goal' : 'Score correction'
+        const minimal = `${title} for Test FC v Visitors.`
+        assert.equal(messages[0].body, level === 'detailed' ? 'Test FC 1-1 Visitors' : minimal)
+        assert.equal(context.rows.parent_mobile_notification_events[0].body, minimal)
+        assert.doesNotMatch(JSON.stringify(messages), /private-scorer|private-assist/)
+        messages.length = 0
+      }
+    }
   })
 })
