@@ -60,6 +60,7 @@
     "report-beta": {
       "extends": "store-live",
       "channel": "coach-report-beta",
+      "ios": { "env": { "FP_COACH_IOS_BETA_VERSION": "1.5.1" } },
       "env": {
         "EXPO_PUBLIC_COACH_REPORT_BETA": "true",
         "FP_COACH_QA_SCOPE": "FP-COACH-REPORT-BETA-20261214"

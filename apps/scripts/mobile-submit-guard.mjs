@@ -131,7 +131,8 @@ if (qaUpload || public150Submission) {
   const build = JSON.parse(execFileSync('npx', ['eas-cli', 'build:view', submissionBuildId, '--json'], {
     cwd: resolve(repoRoot, app.path), encoding: 'utf8', shell: process.platform === 'win32',
   }))
-  assertQaUploadBuild(build, { appRole, platform, reportBeta, projectId: config.extra.eas.projectId, version: config.version,
+  assertQaUploadBuild(build, { appRole, platform, reportBeta, projectId: config.extra.eas.projectId,
+    version: reportBeta && platform === 'ios' ? '1.5.1' : config.version,
     head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim() })
   if (qaUpload) console.log('Internal QA upload only. Physical-device acceptance and public store release remain pending.')
 }

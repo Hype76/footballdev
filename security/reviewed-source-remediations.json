@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "cfda7f862aa152559e472113e40de17c33f13e5a13f956afde0540364021ee78",
+    "scripts/security-verify-reviewed-backports.mjs": "e2f72ec4e43f2e0e3db370c373228d0df3c07163999faa2461cc957dc6be3f1c",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -706,13 +706,13 @@
     },
     {
       "path": "apps/coach-mobile/app.config.js",
-      "normalisedUtf8Sha256": "a2f20e8f20cc29da1000de98584cb5282e3aa3380210cf60eb93417699eff57a",
+      "normalisedUtf8Sha256": "63d587e69cd55035c93ad9df697b9877be71e539a292ce9494c43abec0104768",
       "unchanged": false,
       "reason": "User-authorised Coach-only 15 MB offline storage native testing: Expo file system 19.0.24 and isolated runtime 1.1.2; original data preserved, separate production store publication not authorised, all independent review and release controls retained. 10 November private 1.1.2 adds Coach system photo and document picking and staff PDF sharing, including the official SDK 54 module dependencies and least-privilege permissions. User-authorised 25 November public native version 1.5.0 for Coach and Football Player on iPhone and Android. This supersedes earlier release-specific version and publication limits for 1.5.0. Local package versions and app-version runtimes advance together. Existing app identifiers, Expo projects, URL schemes and dependency versions are preserved. Parent display name becomes Football Player. Independent exact-source review, security checks, physical-device QA and exact-build submission controls remain required."
     },
     {
       "path": "apps/coach-mobile/eas.json",
-      "normalisedUtf8Sha256": "c6d65c30efafa3566e288a32a81ef12440d3c38009d0396fab9c9da8caaae0e4",
+      "normalisedUtf8Sha256": "af52752da5574fd30db04fcd8cac749ccab703293bc4198e90f1321c44fffbf8",
       "unchanged": false,
       "reason": "Coach-only internal test build: full Git source and reviewed custom iOS and Android workflows verify all maintained dependencies before native generation; no public submission authorised."
     },
@@ -2193,7 +2193,7 @@
       "apps/MOBILE_NOTIFICATION_RUNBOOK.md": "21949cd06195ac244898efedfb01bb390417e6d804dbc481f524798a09c4f374",
       "apps/MOBILE_PRIVACY_QUESTIONNAIRE.md": "218d5899b472574c2101bec598b1bd1bf5f8f1036636a7530009e9a93910ddb8",
       "apps/MOBILE_VERSIONING.md": "9fc67d08db5406ac06662b0cd69a127543e9b74663be6db5db01099800e4b735",
-      "apps/coach-mobile/app.config.js": "a2f20e8f20cc29da1000de98584cb5282e3aa3380210cf60eb93417699eff57a",
+      "apps/coach-mobile/app.config.js": "63d587e69cd55035c93ad9df697b9877be71e539a292ce9494c43abec0104768",
       "apps/coach-mobile/src/CoachCalendarSync.js": "07188f9256e15c3105f254afa5f8e779361cdd025625749a0d205ee4ea8bc2da",
       "apps/mobile-core/appConfig.cjs": "610b76c0db124088cbf90ffcc50ab2990acaf72602f97ee0e2615b64264be82a",
       "apps/mobile-core/src/calendarSubscriptionCore.js": "5acad2f91a2c224aded43a0d60223acdaa981d83536774d3615d6bea3f29c45c",
@@ -2208,7 +2208,7 @@
       "apps/parent-mobile/src/backgroundInvitationActions.js": "4789f3d8116b4e7b23037d73a4b540f68237538ddec1bd15ac4b536f2ce4a95f",
       "apps/parent-mobile/src/notifications.js": "2c83732e81186da42e58955964736eeae31a41d816005ed4536e40e6a678ba4b",
       "apps/scripts/mobile-build-guard.mjs": "a0b2c175a946821790d31184cda059c5d2339b8de27fee5515dccbb4562116a0",
-      "apps/scripts/mobile-submit-guard.mjs": "f25274ade13a072f32871b174f7771fbdeeb4c9d3cab184531aa4444ee0db62b",
+      "apps/scripts/mobile-submit-guard.mjs": "3606deca1f0f1cca0295a38837b0c5bbd2cb1fc866e45b9082324a6ed34febf7",
       "netlify/functions/coach-calendar-feed.js": "c4892389b1ec528dd184c332fe958aba171bdf26ddf48468f845b29f0e15ef6d",
       "netlify/functions/lib/_coach-calendar-authority.js": "83e7672eba964646a72418c5c1a3da544f7feb742a0ea2252b57a1cedbeb3db3",
       "supabase/migrations/20261027140215_coach_calendar_subscriptions.sql": "1f5639bba6c274334cdb20b92b2ac64c952771eafb0d94d67119d8d3a1737572",
@@ -2217,7 +2217,7 @@
       "tests/parent-calendar-ota-compat.test.mjs": "f6414039e01681e931845072b39c2e5d69ca5c3002f823c4a787787dd0bdb3ea",
       "netlify/functions/lib/_calendar-subscription-tokens.js": "90b904659d0fde5514be8263a6da4fd6f3dfdfec6bbccb8f503acd90fdd39f06",
       "netlify/functions/parent-calendar-feed.js": "50f826e567ef3eb52ec231d3a487fafbad24f4126f13784d0224034d574c8575",
-      "apps/coach-mobile/eas.json": "c6d65c30efafa3566e288a32a81ef12440d3c38009d0396fab9c9da8caaae0e4",
+      "apps/coach-mobile/eas.json": "af52752da5574fd30db04fcd8cac749ccab703293bc4198e90f1321c44fffbf8",
       "apps/parent-mobile/eas.json": "d46790827da53d2bf493c5de62642025b047dac85ff50212cc36271cc2c6411c",
       "apps/scripts/mobile-qa-upload-core.mjs": "a2825d5284ad0741829d466fc3702c040e2e23cf30bf6a0e87c855d3f0ec4e3c",
       "tests/mobile-qa-upload-guard.test.mjs": "37d7323659abf3da17cd903c1d27412f11962c61db55a4b4f19efda7bb27c759",
@@ -2225,7 +2225,7 @@
       "tests/mobile-chat-notify-performance-58.test.mjs": "f2beffb67c5208c8f586892fa60be3d3f0064c7f04d743c78bd29542415db6c2",
       "tests/mobile-corrective-70.test.mjs": "1752c8ba791f54c04c287f5ef8de934600ddf8b67b2ac37534b2838d844c2bfb",
       "tests/mobile-corrective-71.test.mjs": "32781c3a3edafadb12d538ba4c87cc42830d4e402879aca40ab40af3c6cabe83",
-      "tests/mobile-eas-toolchain.test.mjs": "507916b04914ba47de944b5bf9b1849bdca1717bc7d8c1f841fcd3ad7345300f",
+      "tests/mobile-eas-toolchain.test.mjs": "3651cfe3aca4f0732df769e8f0bdf048506dd43c5edb0b936ac81d82317e3615",
       "tests/helpers/coach-calendar-subscription-fixture.mjs": "28a91009229bdfba0dca9cc5d7f8bc214fb945a0c9cf1dd7868049e79101bc55",
       "tests/coach-badge-reconciliation-browser.mjs": "3375e7aadd72efdd60a9ba14654c554ffa527cd1f417292bd63a0cf2bdf354a1",
       "apps/parent-mobile/src/FanContent.js": "600abf77477a9d2bb5fbd7b9ca09f34b17deabeacc7c75ee4cb28e965c1deb87",
@@ -2319,7 +2319,7 @@
       "tests/coach-versioned-offline-store.test.mjs": "f6a05d90daf10cf2a58e92d54cd53e44219764c2a113a814fc2e6751312a89e6",
       "apps/coach-mobile/.eas/build/coach-internal-android.yml": "92710807b3f418266685dfe90b239e31a842a41f8875ea2f4bb909fbde40d58e",
       "apps/coach-mobile/.eas/build/coach-internal-ios.yml": "39df42ee5b8c51f368182d94d273d228edd591ff7879dc42d6c731bdcd5a6c46",
-      "scripts/security-eas-coach-test.mjs": "311748b6239b85be654e5cd7cc1c038137460ffce89f51d3adccc883307bc70e",
+      "scripts/security-eas-coach-test.mjs": "feeafec9814de800e9cb6cfcdc67bc12fbd2e5f4379a163562a8080e12851067",
       "tests/coach-eas-security-workflow.test.mjs": "e7891f3d865342f7539cf403d8b2d69870a26931acfb63116a788d836cfdfc05",
       ".gitignore": "44b34f2fb7479f15ace17aad8022b9caca26558f98ccf8f8bfb4e0165bd7bf86",
       "apps/coach-mobile/index.js": "f733a30f4000fd1fcdd91f315e0d88ea83b1236c0bbce41d5cae4a565b01ca4b",
@@ -4370,7 +4370,7 @@
     "tooling20261214": "Official minimatch 11.0.13 in all three build graphs and official node-forge 1.4.5 in both mobile graphs. Overrides and the corresponding registry entries only. Direct dependencies, native inputs and accepted advisory scope are unchanged.",
     "parentAppOnboarding20261214": "Invited parents choose a display name and complete linking on the verified origin. Offer the Parent app, web continuation and one optional reminder, suppressed after mobile use. Includes a service-only preferences table and focused regression checks."
   },
-  "releasePreparationSha256": "40ed703f507921d4d7b6e93ca4d10960319a266c39f24648cfacf1adff1da3e3",
+  "releasePreparationSha256": "098cd0287e0fed80a2f51b54de0849ca0ee1326839b70a659cb8cfc0a4e7cfff",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
