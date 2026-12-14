@@ -97,6 +97,7 @@ const GuestScorerPage = lazyRoute(() => import('../pages/GuestScorerPage.jsx'), 
 const NotFoundPage = lazyRoute(() => import('../pages/NotFoundPage.jsx'), 'NotFoundPage')
 const ParentEmailTemplatesPage = lazyRoute(() => import('../pages/ParentEmailTemplatesPage.jsx'), 'ParentEmailTemplatesPage')
 const ParentInvitePage = lazyRoute(() => import('../pages/ParentInvitePage.jsx'), 'ParentInvitePage')
+const ParentAppSigninPage = lazyRoute(() => import('../pages/ParentAppSigninPage.jsx'), 'ParentAppSigninPage')
 const ParentLinkingPage = lazyRoute(() => import('../pages/ParentLinkingPage.jsx'), 'ParentLinkingPage')
 const ParentChatPage = lazyRoute(() => import('../pages/ParentChatPage.jsx'), 'ParentChatPage')
 const ParentChatStaffPage = lazyRoute(() => import('../pages/ParentChatStaffPage.jsx'), 'ParentChatStaffPage')
@@ -1930,6 +1931,10 @@ export const router = createBrowserRouter([
   {
     path: '/fan-invite/:token',
     element: <PageSuspense><FanInvitePage /></PageSuspense>,
+  },
+  {
+    path: '/parent-app-signin',
+    element: <PageSuspense><ParentAppSigninPage /></PageSuspense>,
   },
   {
     path: '/parent-invite/:token',

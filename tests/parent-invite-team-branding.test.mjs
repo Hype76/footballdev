@@ -67,15 +67,16 @@ test('service loader requests exact scope and fails closed on RPC errors or mism
 test('direct handler uses current server branding and ignores submitted artwork without contacting a provider', async () => {
   const source = (await readFile(new URL('../netlify/functions/send-parent-portal-invite.js', import.meta.url), 'utf8'))
     .replace(/^import[\s\S]*?from '[^']+'\r?\n/gm, '').replace('export async function handler', 'async function handler')
-  for (const denied of [false, true]) {
-    const sent = []; const brandingCalls = []
+  for (const delivery of ['email', 'app', 'fallback', 'denied']) {
+    const denied = delivery === 'denied'
+    const sent = []; const brandingCalls = []; const pushes = []
     const link = { ...inviteLink, id: 'synthetic-link', player_id: 'synthetic-player', email: 'parent@example.test',
-      status: 'pending', auth_user_id: 'synthetic-parent', players: { player_name: 'Synthetic Player', section: 'Squad', status: 'active' } }
+      link_type: 'parent', status: 'pending', auth_user_id: 'synthetic-parent', players: { player_name: 'Synthetic Player', section: 'Squad', status: 'active' } }
     const client = {
       rpc: async (name, args) => { brandingCalls.push({ name, args }); return { data: display, error: null } },
       from: () => {
         const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: link }),
-          update: () => ({ eq: async () => ({ error: null }) }) }
+          update: () => query }
         return query
       },
     }
@@ -87,6 +88,8 @@ test('direct handler uses current server branding and ignores submitted artwork 
       createEmailDedupeKey: () => 'dedupe', createEmailIdempotencyKey: () => 'idempotency', createEmailRecipientDedupeKeys: () => [],
       createPendingEmailLog: async () => ({ record: { id: 'synthetic-log' } }), createServerAuditLog: async () => {},
       markEmailLogFailed: async () => {}, markEmailLogSent: async () => {}, supabaseAdmin: client,
+      notifyParentInvite: async (_, id, address) => pushes.push({ id, address }),
+      tryParentAppInvitation: async () => delivery === 'app' ? { sentAt: 'sent' } : delivery === 'fallback' ? { emailFallback: true } : null,
       assertPlanFeature: () => { if (denied) throw Object.assign(new Error('Denied'), { statusCode: 403 }) },
       getAuthenticatedPlanProfile: async () => profile, getAuthenticatedRequestUser: async () => ({ id: profile.id, email: 'coach@example.test' }),
       loadParentInviteBranding, buildAuthoritativeParentInviteEmail: args => buildAuthoritativeParentInviteEmail({ ...args, fetchImpl }),
@@ -95,6 +98,8 @@ test('direct handler uses current server branding and ignores submitted artwork 
     const result = await handler({ httpMethod: 'POST', body: JSON.stringify({ inviteLinkId: link.id,
       brandingDisplay: { ...display, logoUrl: 'https://attacker.example.com/forged.png' }, teamLogoUrl: 'https://attacker.example.com/forged.png' }) })
     assert.equal(result.statusCode, denied ? 403 : 200)
+    assert.deepEqual(pushes, delivery !== 'email' ? [] : [{ id: link.id, address: link.email }])
+    if (delivery === 'app') { assert.deepEqual(sent, []); assert.equal(JSON.parse(result.body).sentAt, 'sent'); continue }
     if (denied) { assert.deepEqual(sent, []); assert.deepEqual(brandingCalls, []) }
     else {
       assert.equal(sent.length, 1); assert.match(sent[0].html, /team\.png/); assert.match(sent[0].html, /background: #15803d/)

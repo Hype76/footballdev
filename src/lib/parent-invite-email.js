@@ -108,8 +108,8 @@ export function buildParentPortalInviteHtml({
   const actionUrl = existingParentPortalUser ? buildParentPortalSignInUrl(inviteUrl) : inviteUrl
   const actionLabel = existingParentPortalUser ? 'Sign in to parent portal' : 'Create parent access'
   const actionCopy = existingParentPortalUser
-    ? 'Open the link below and sign in with your existing parent portal account. After sign-in, Football Player will attach this player or team context to your parent portal safely.'
-    : 'Set your display name and password, then confirm your email to link your player. Sign in if asked.'
+    ? 'Already signed in to the Football Player Parent app? Open it and tap Accept on your new team invitation. You can also sign in below with the invited email address. No new account is needed.'
+    : 'Set your display name and password, then confirm your email to link your player. If you already have an account, open the Parent app to accept or sign in below.'
   const logoMarkup = buildEmailLogoMarkup({
     altText: `${teamLogoUrl ? resolvedTeam : resolvedClub} logo`,
     clubLogoUrl: clubLogoUrl || logoUrl,

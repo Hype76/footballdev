@@ -12,6 +12,8 @@ import {
   markEmailLogSent,
 } from './lib/_email-log-store.js'
 import { supabaseAdmin } from './lib/_supabase.js'
+import { hasParentAppAccount } from './lib/_parent-app-accounts.js'
+import { notifyParentInvite, tryParentAppInvitation } from './lib/_parent-app-notifications.js'
 import { loadParentInviteBranding } from './lib/_parent-invite-branding.js'
 import {
   assertPlanFeature,
@@ -181,7 +183,7 @@ async function hasExistingParentPortalAccess(inviteLink) {
     throw error
   }
 
-  return Boolean(data)
+  return Boolean(data) || hasParentAppAccount(supabaseAdmin, email)
 }
 
 async function assertCanSendInvite({ event, inviteLink }) {
@@ -303,6 +305,20 @@ export async function handler(event) {
     const club = Array.isArray(inviteLink.clubs) ? inviteLink.clubs[0] : inviteLink.clubs
     const safeReplyTo = cleanHeaderPart(normalizedSenderEmail || planProfile.email || club?.contact_email, '')
     const senderCopyEmails = copySender === true ? getSenderCopyEmails(senderEmail, recipient) : []
+    let pushAttempted = false
+    if (existingParentPortalUser && !senderCopyEmails.length && !retryPending) {
+      const delivery = await tryParentAppInvitation(supabaseAdmin, inviteLink)
+      pushAttempted = Boolean(delivery?.emailFallback)
+      if (delivery?.changed) return failureResponse(409, 'This invitation changed. Refresh the player to see its current status.')
+      if (delivery?.sentAt) {
+        await createEmailAuditLog({
+          user: null, action: 'parent_portal_invite_sent', entityType: 'parent_player_link',
+          metadata: { deliveryChannel: 'app', clubId: inviteLink.club_id, teamId: inviteLink.team_id,
+            playerId: inviteLink.player_id, linkId: inviteLink.id, actorId: planProfile.id },
+        })
+        return successResponse({ sentAt: delivery.sentAt })
+      }
+    }
     const emailHtml = authoritativeEmail.html
 
     emailSubject = authoritativeEmail.subject
@@ -384,14 +400,17 @@ export async function handler(event) {
     })
     await markEmailLogSent(emailLogRecord, response, { recipientDedupeKeys })
     const sentAt = new Date().toISOString()
-    let sentUpdate = supabaseAdmin.from('parent_player_links')
+    const sentUpdate = supabaseAdmin.from('parent_player_links')
       .update({ invite_sent_at: sentAt })
       .eq('id', inviteLink.id)
-    if (retryPending) sentUpdate = sentUpdate.eq('invite_token', inviteLink.invite_token)
-    const { error: inviteSentUpdateError } = await sentUpdate
+      .eq('invite_token', inviteLink.invite_token)
+      .eq('email', inviteLink.email)
+    const { data: sent, error: inviteSentUpdateError } = await sentUpdate.select('id').maybeSingle()
 
     if (inviteSentUpdateError) {
       console.error('Family portal invite sent timestamp update failed', inviteSentUpdateError)
+    } else if (!pushAttempted && sent?.id && inviteLink.link_type === 'parent' && inviteLink.status === 'pending') {
+      await notifyParentInvite(supabaseAdmin, sent.id, recipient)
     }
 
     await createEmailAuditLog({

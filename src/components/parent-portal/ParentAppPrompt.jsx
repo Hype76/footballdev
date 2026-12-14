@@ -86,7 +86,7 @@ function AppSetup({ linked, teamName, status, onAction, onContinue }) {
           <h1 id="parent-app-title" tabIndex={-1}>{linked ? "You're in! Get matchday ready." : 'Get team updates on your phone.'}</h1>
           <p className="mt-3 text-base leading-6 text-[#41536b]">Get the free <strong>Football Player Parent</strong> app for last-minute fixture changes, availability reminders, team messages and live match updates.</p>
           <StoreLinks onStore={() => { void onAction('store').catch(() => {}) }} />
-          <p className="mt-4 text-sm leading-6 text-[#41536b]">Sign in with the <strong>same email and password</strong> you use here. Your player is already linked. Allow notifications when asked.</p>
+          <p className="mt-4 text-sm leading-6 text-[#41536b]">Open the app and choose <strong>Continue with browser</strong> on this phone. On another device, choose <strong>Email me a code</strong> or use your existing password. Your player is already linked. Allow notifications when asked.</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-5 border-t border-[#d8e0ea] pt-2 text-sm font-bold">
             <button type="button" onClick={onContinue} className="min-h-12 underline underline-offset-4">Continue in browser</button>
             {['available', 'pending'].includes(status.reminder) ? (

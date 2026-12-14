@@ -76,6 +76,12 @@
   status = 404
 
 [[headers]]
+  for = "/parent-app-signin"
+  [headers.values]
+    Cache-Control = "private, no-store"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
   for = "/*"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"

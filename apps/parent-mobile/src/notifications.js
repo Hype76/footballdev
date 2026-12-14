@@ -136,6 +136,10 @@ async function getInstallationId(apiBaseUrl) {
   return installationId
 }
 
+export async function parentInvitationInstallation() {
+  return SecureStore.getItemAsync(getStorageKeys(PRODUCTION_API_ORIGIN).installationId)
+}
+
 export async function registerParentAppInstallation({ apiBaseUrl }) {
   const installationId = await getInstallationId(apiBaseUrl)
   const { error } = await supabase.rpc('register_parent_mobile_app_installation', {
@@ -366,6 +370,7 @@ export async function enableParentNotifications({ apiBaseUrl, detailLevel: reque
         buildNumber: Application.nativeBuildVersion || '',
         detailLevel,
         expoPushToken,
+        supportsTeamInvitations: !adultLinkId,
         installationId: targetInstallationId,
         parentLinkId,
         platform: Platform.OS,
@@ -452,6 +457,16 @@ export async function unbindParentNotifications({ accessToken, apiBaseUrl }) {
   await Notifications.setBadgeCountAsync(0).catch(() => {})
 
   return { serverUnbound, success: true }
+}
+
+export async function sendParentSetupConfirmation({ apiBaseUrl, isCurrent }) {
+  if (!isProductionApi(apiBaseUrl)) return false
+  const installationId = await getInstallationId(apiBaseUrl)
+  const result = await request({
+    apiBaseUrl, method: 'POST', isCurrent, path: getInstallationPath(apiBaseUrl),
+    body: { action: 'setup-check', installationId },
+  })
+  return result.queued === true
 }
 
 export async function sendParentTestNotification({ apiBaseUrl, intentType }) {

@@ -306,12 +306,13 @@ test('scheduled Parent Portal invites bypass only the unrelated Development reci
   )
 })
 
-test('processor keeps Parent Portal invites email-only and rechecks both plan capabilities', async () => {
+test('processor tries the verified Parent inbox before email and rechecks both plan capabilities', async () => {
   const processor = await readFile(
     new URL('../netlify/functions/process-scheduled-emails.js', import.meta.url),
     'utf8',
   )
   assert.match(processor, /isParentPortalInvite[\s\S]*\? 'email'/)
+  assert.match(processor, /assertTrustedSystemPlanFeature\(planProfile, 'parentInvitations'\)[\s\S]*tryParentAppInvitation[\s\S]*markScheduledAppNotificationSent[\s\S]*return 'sent'/)
   assert.match(processor, /assertTrustedSystemPlanFeature\(planProfile, 'parentEmails'\)/)
   assert.match(processor, /teamId: String\(lockedRow\.team_id \?\? ''\)\.trim\(\)/)
   assert.match(processor, /activeTeamId: String\(lockedRow\.team_id \?\? ''\)\.trim\(\)/)

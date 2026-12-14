@@ -467,6 +467,16 @@ export function AuthProvider({
     }
   }, [appRole, session?.user])
 
+  const finishSignIn = useCallback(() => {
+    setAuthError('')
+    if (requiresSignInRef.current) {
+      requiresSignInRef.current = false
+      if (AppState.currentState === 'active') supabase.auth.startAutoRefresh()
+      setStartupState(MOBILE_STARTUP_STATES.BOOTING)
+      setBootstrapAttempt((attempt) => attempt + 1)
+    }
+  }, [])
+
   const signIn = useCallback(async (email, password) => {
     setAuthError('')
     setIsLocked(false)
@@ -484,13 +494,8 @@ export function AuthProvider({
       setAuthError(getMobileConnectionErrorMessage(error) || error.message || 'Login failed.')
       throw error
     }
-    if (requiresSignInRef.current) {
-      requiresSignInRef.current = false
-      if (AppState.currentState === 'active') supabase.auth.startAutoRefresh()
-      setStartupState(MOBILE_STARTUP_STATES.BOOTING)
-      setBootstrapAttempt((attempt) => attempt + 1)
-    }
-  }, [])
+    finishSignIn()
+  }, [finishSignIn])
 
   const returnToSignIn = useCallback(() => {
     requiresSignInRef.current = true
@@ -708,6 +713,7 @@ export function AuthProvider({
     returnToSignIn,
     retryStartup,
     session,
+    finishSignIn,
     signIn,
     signOut,
     startupDiagnosticCode,
@@ -727,6 +733,7 @@ export function AuthProvider({
     returnToSignIn,
     retryStartup,
     session,
+    finishSignIn,
     signIn,
     signOut,
     startupDiagnosticCode,

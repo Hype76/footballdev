@@ -208,6 +208,7 @@ export function LockedScreen({ errorMessage, logoSource, onUnlock }) {
 
 export function MobileLoginScreen({
   appRole,
+  SignInOptions,
   authError,
   onCreateAccount,
   copy,
@@ -224,6 +225,7 @@ export function MobileLoginScreen({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [hidePasswordForm, setHidePasswordForm] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isRecovering, setIsRecovering] = useState(false)
   const [recoveryMessage, setRecoveryMessage] = useState('')
@@ -284,7 +286,9 @@ export function MobileLoginScreen({
           <Text style={[styles.screenTitle, { color: tokens.textPrimary }]}>{title}</Text>
           <Text style={[styles.screenCopy, { color: tokens.textSecondary }]}>{copy}</Text>
 
-          <View style={{ gap: 14 }}>
+          {SignInOptions ? <SignInOptions email={email} setEmail={setEmail} tokens={tokens} light={mode === 'light'}
+            disabled={isSubmitting || isRecovering} hidePasswordForm={setHidePasswordForm} /> : null}
+          {!hidePasswordForm ? <View style={{ gap: 14 }}>
             <TextField
               light={mode === 'light'}
               autoComplete="email"
@@ -317,9 +321,9 @@ export function MobileLoginScreen({
             <PrimaryButton themeTokens={tokens} disabled={!canSubmit} loading={isSubmitting} onPress={handleLogin}>Log in</PrimaryButton>
             <PrimaryButton themeTokens={tokens} loading={isRecovering} onPress={handlePasswordReset} variant="secondary">Forgot password?</PrimaryButton>
             {recoveryMessage ? <Text style={[styles.meta, { color: tokens.textSecondary }]}>{recoveryMessage}</Text> : null}
-          </View>
+          </View> : null}
 
-          {onCreateAccount ? <PrimaryButton themeTokens={tokens} onPress={onCreateAccount} variant="secondary">Create account</PrimaryButton> : null}
+          {onCreateAccount && !hidePasswordForm ? <PrimaryButton themeTokens={tokens} onPress={onCreateAccount} variant="secondary">Create account</PrimaryButton> : null}
           <Text style={[styles.meta, { color: tokens.textSecondary }]}>{meta}</Text>
           <LegalFooter color={tokens.textSecondary} />
         </View>
