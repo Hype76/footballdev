@@ -12,6 +12,15 @@ test('Coach suppresses resource announcements while Parent choices remain indepe
   assert.equal(allowsMobileNotification({ invites: true }, { app: 'coach', route: 'calendar', type: 'calendar_change' }), true)
 })
 
+test('tournament elimination respects Parent Game Day choices', () => {
+  const data = { app: 'parent', route: 'matchday', type: 'tournament_knocked_out' }
+  assert.equal(allowsMobileNotification(undefined, data), true)
+  assert.equal(allowsMobileNotification({ gameDay: 'scores_cards' }, data), true)
+  assert.equal(allowsMobileNotification({ gameDay: 'full' }, data), true)
+  assert.equal(allowsMobileNotification({ gameDay: 'off' }, data), false)
+  assert.equal(allowsMobileNotification(undefined, { ...data, app: 'coach' }), false)
+})
+
 test('requested defaults and every Game Day level have independent category behaviour', () => {
   assert.deepEqual(normalizeNotificationCategories(), { gameDay: 'scores_cards', invites: true, chats: true, resources: true, development: true })
   const scoreTypes = ['goal','score_correction','yellow_card','red_card','live','match_started','half_time','second_half','penalties','start_penalties','shootout_kick','full_time']

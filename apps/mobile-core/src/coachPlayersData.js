@@ -183,9 +183,9 @@ function matchesRemoval(data, target, user) {
 
 export async function previewCoachTeamRemoval(user, player, scope) {
   const target = removalTarget(user, player, scope)
-  const { data, error } = await supabase.rpc('preview_player_team_removal', target)
+  const { data, error } = await supabase.rpc('coach_player_removal', target)
   if (error) throw error
-  if (!matchesRemoval(data, target, user) || data.teamMembershipAffected !== 1
+  if (!matchesRemoval(data, target, user) || data.teamMembershipAffected !== 1 || !['archive', 'remove'].includes(data.playerAction)
     || ![data.upcomingStandaloneEventsAffected, data.recurringOccurrencesAffected, data.unsentInvitationsSuppressed]
       .every(n => Number.isSafeInteger(n) && n >= 0)) throw new Error('Unable to verify the change. Refresh player details.')
   return { ...data, token: Crypto.randomUUID() }
@@ -193,9 +193,20 @@ export async function previewCoachTeamRemoval(user, player, scope) {
 
 export async function removeCoachTeamMember(user, player, preview) {
   const target = removalTarget(user, player, preview?.scope)
-  if (!matchesRemoval(preview, target, user) || !preview.token) throw new Error('Check the team removal details again.')
-  const { data, error } = await supabase.rpc('remove_player_from_team', { ...target, request_token_value: preview.token })
+  if (!matchesRemoval(preview, target, user) || !preview.token || !['archive', 'remove'].includes(preview.playerAction)) throw new Error('Check the team removal details again.')
+  const { data, error } = await supabase.rpc('coach_player_removal', {
+    ...target, expected_action: preview.playerAction, request_token_value: preview.token,
+  })
   if (error) throw error
+  if (data?.playerAction !== preview.playerAction) throw new Error('Refresh the squad to check the player status.')
+  if (data.playerAction === 'archive') {
+    if (data.status !== 'archived' || data.playerId !== player.id || data.clubId !== user.clubId || data.teamId !== user.activeTeamId
+      || data.playerRecordPreserved !== true || data.historyPreserved !== true || data.pastEventsPreserved !== true
+      || data.parentLinkRecordsPreserved !== true || data.futureParticipationRemoved !== true) {
+      throw new Error('Archive could not be confirmed. Refresh the squad to check.')
+    }
+    return data
+  }
   if (!matchesRemoval(data, target, user) || data.status !== 'completed' || data.teamMembershipStatus !== 'inactive') {
     throw new Error('Removal could not be confirmed. Refresh the squad to check.')
   }
