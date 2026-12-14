@@ -326,7 +326,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     const { overrides, ...newPackage } = current
     assert.deepEqual(newPackage, oldPackage, `${scope} direct dependencies and scripts match the exact mobile feature additions`)
     delete oldOverrides['glob@>=9.0.0 <=14.0.1']
-    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.13', glob: '15.0.3', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.13', glob: '15.0.5', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
     removeLegacyGlobPackages(previousLock.packages, scope)
     const oldLock = previousLock.packages
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
@@ -375,7 +375,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     if (scope === '.') applyApprovedExcelArchiveDelta(oldPackage, oldLock)
     oldPackage.overrides.minimatch = '11.0.13'
     delete oldPackage.overrides['glob@>=9.0.0 <=14.0.1']
-    oldPackage.overrides.glob = '15.0.3'
+    oldPackage.overrides.glob = '15.0.5'
     assert.deepEqual(newPackage, oldPackage)
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
     assert.ok(oldLock.packages['node_modules/path-scurry/node_modules/lru-cache'])
@@ -384,9 +384,9 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     assert.deepEqual(Object.keys(newLock.packages).sort(), Object.keys(oldLock.packages).sort(), `${scope}: dependency set changed`)
     for (const [name, entry] of Object.entries(newLock.packages)) {
       if (!changedPackages.has(name)) assert.deepEqual(entry, oldLock.packages[name], `${scope}: unrelated dependency changed at ${name}`)
-      if (name.endsWith('/glob')) assert.equal(entry.version, '15.0.3', `${scope}: affected glob version at ${name}`)
+      if (name.endsWith('/glob')) assert.equal(entry.version, '15.0.5', `${scope}: affected glob version at ${name}`)
     }
-    assert.equal(newLock.packages['node_modules/glob'].version, '15.0.3')
+    assert.equal(newLock.packages['node_modules/glob'].version, '15.0.5')
     assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.13')
     assert.equal(newLock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.0')
   }
@@ -407,7 +407,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
       const options = { cwd: fixture, nodir: true, ignore: ['**/*.test.js'] }
       for (const [relative, pkg] of modules) {
         const glob = require(path.resolve(root, scope, relative))
-        assert.equal(pkg.version, '15.0.3', 'All consumers must use the official fixed release')
+        assert.equal(pkg.version, '15.0.5', 'All consumers must use the official fixed release')
         assert.deepEqual(normalize(glob.globSync('src/**/*.js', options)), expectedFiles)
         assert.deepEqual(normalize(await glob.glob('src/**/*.js', options)), expectedFiles)
         const controller = new AbortController()
@@ -461,7 +461,7 @@ test('the installed ESLint flat-configuration dependency supports its public ESM
   assert.equal(config.isFileIgnored(path.join(root, 'src', 'index.js')), false)
 })
 
-test('glob 15.0.3 and minimatch 11.0.13 change only the reviewed entries in each lock graph', () => {
+test('glob 15.0.5 and minimatch 11.0.13 change only the reviewed entries in each lock graph', () => {
   const candidate = '10d0e739f0ae06fb4577cde6931e00f9b8a56ef8'
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
@@ -469,9 +469,9 @@ test('glob 15.0.3 and minimatch 11.0.13 change only the reviewed entries in each
     const after = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
     applyApprovedRouterAndToolingPatches(null, before, scope)
     const reviewed = after.packages['node_modules/glob']
-    assert.equal(reviewed.version, '15.0.3')
-    assert.deepEqual(reviewed.dependencies, { minimatch: '^11.0.12', 'path-scurry': '^4.1.0' })
-    assert.equal(reviewed.integrity, 'sha512-jS0UFLp3y/7+mmgtCmiEx/MVMXZFkDZrXXBOKwRD12dDrFCH6LAu0m1Px+irJN2ZMkS6GDpl+SWNNbujFicajg==')
+    assert.equal(reviewed.version, '15.0.5')
+    assert.deepEqual(reviewed.dependencies, { minimatch: '^11.0.13', 'path-scurry': '^4.1.2' })
+    assert.equal(reviewed.integrity, 'sha512-mjC33OaVpvGP6fgQfG4IC/NdDnC50EgW0mTvOqMdW43l8UW7tU5iSUEhR8YgZ3z8lEiCCJKVocWcTmQgpnLIzw==')
     assert.equal(before.packages['node_modules/glob'].version, '14.0.5')
     before.packages['node_modules/glob'] = reviewed
     const previousScurry = before.packages['node_modules/path-scurry']
@@ -480,9 +480,9 @@ test('glob 15.0.3 and minimatch 11.0.13 change only the reviewed entries in each
     assert.deepEqual(previousScurryDependencies, { 'lru-cache': '^11.0.0', minipass: '^7.1.2' })
     before.packages['node_modules/path-scurry'] = {
       ...scurry,
-      version: '4.1.0',
-      resolved: 'https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.0.tgz',
-      integrity: 'sha512-V/lmmLwmIUkQzwMR7vAvmTfFH6Pq3QLJryRRO7QSEH5ZpjxpWXA5hGVH1fVnUaT8q8qb1J08NGaaTu501JLRnA==',
+      version: '4.1.2',
+      resolved: 'https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.2.tgz',
+      integrity: 'sha512-oq4e9nNEdqaaFQVKfx2agcXj8kQbUq0R3dHXYuI5vOUfDKgCamsNKqvpeEaCTJa2MkYSvsfH9s2RH0CSIzoBug==',
       engines: { node: '20 || >=22' },
     }
     assert.ok(before.packages['node_modules/path-scurry/node_modules/lru-cache'])

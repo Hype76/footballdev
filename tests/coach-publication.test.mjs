@@ -4,6 +4,7 @@ import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { factsFor, generateOnce, metering, modelRequest, policyFor, publication } from '../netlify/functions/lib/_coach-publication.js'
 import { reserveReport, servePublication } from '../netlify/functions/lib/_coach-publication-service.js'
+import { socialLayout } from '../netlify/functions/lib/_publication-render.js'
 
 const team = { id: '01', name: 'Moorland', age_group: 'Under 09' }
 const match = { id: '03', club_id: '02', team_id: team.id, home_away: 'away', home_score: 0, away_score: 1, opponent: 'Westfield' }
@@ -110,8 +111,8 @@ test('performances link contributions, interval, late set pieces and competition
     scorer_player_id:i===4?null:goalsFor[i]?.at(-1), assist_player_id:[3,4].includes(i)?null:helpers[i]?.at(-1),
     notes:i===8?'Free kick':'private note'
   }))
-  const previous = Array.from({length:7},(_,i)=>({...game,fixture_type:i<4?'league':'cup'}))
-  previous.push({...game,fixture_type:'friendly',away_score:9})
+  const previous = Array.from({length:7},(_,i)=>({...game,match_date:'2026-10-' + (28-i),fixture_type:i<4?'league':'cup'}))
+  previous.push({...game,match_date:'2026-09-01',fixture_type:'friendly',away_score:9})
   const preview = (timeline=events,policy=policyFor([],team),saved=row) => publication({row:saved,team:{...team,name:'U14'},club:{name:'Hilltown FC'},
     match:game,goals:timeline,previous,policy,awards:['Chris C'],parents:true,facts:factsFor(game,timeline,'',previous)})
   const {text,key} = preview()
@@ -133,8 +134,88 @@ test('performances link contributions, interval, late set pieces and competition
   assert.doesNotMatch(JSON.stringify(modelRequest(factsFor(game,events,'',previous))),/Chris|private note|Harry|Alex|Jamie|Free kick/i)
   const changed = events.map((e,i)=>i===4 ? {...e,scorer_player_id:'different'} : e)
   assert.doesNotMatch(preview(changed).text,/hat-trick/)
-  previous.push({...game,home_score:0})
+  previous.push({...game,match_date:'2026-09-02',home_score:0})
   assert.doesNotMatch(preview().text,/all eight league and cup/)
+})
+test('social reports lead with the story even when two goals share a minute and a penalty seals a hat-trick', () => {
+  const game = { ...match, away_score:12, match_duration_minutes:80, match_date:'2026-10-24', fixture_type:'league' }
+  const previous = Array.from({length:6}, (_,i)=>({...match,fixture_type:i<3?'league':'cup'}))
+  previous.push({...match,fixture_type:'friendly',home_score:2})
+  const scorers = ['Sam','Lee','Sam','Sam','Sam','Alex','Sam','Sam','Alex','Rowan','Sammy','Sammy']
+  const helpers = ['Jo','Sam','Jo',null,'Sammy','Pat','Jo','Jo','Max','Sid',null,'Rowan']
+  const events = [14,21,25,33,37,41,42,42,46,58,61,67].map((minute,i)=>({
+    event_type:'goal', team_side:'club', minute, match_phase:i<5?'first_half':'second_half', is_penalty_goal:i===3,
+    scorer_name:scorers[i]+' Example', scorer_player_id:i===5?null:scorers[i],
+    assist_name:helpers[i] && helpers[i]+' Sample', assist_player_id:helpers[i], notes:'private detail',
+  }))
+  const preview = (timeline=events,policy=policyFor([],team),saved={status:'fallback'}) => publication({
+    row:saved, team:{...team,name:'U14'}, club:{name:'Town FC'},match:game,goals:timeline,policy,
+    awards:['Alex Example'],parents:true,previous,facts:factsFor(game,timeline,'',previous),
+  })
+  const {text,key} = preview()
+  assert.match(text,/^Seven wins from seven in league and cup!\n\nWestfield 0-12 Town FC\nU14 \| Saturday 24 October 2026 \| League/)
+  assert.match(text,/Sam had a hand in all five goals before the break, scoring four and setting up Lee/)
+  assert.match(text,/33rd-minute penalty.*Sam’s first hat-trick.*42nd.*Jo set up four of the six/)
+  assert.equal(text.match(/\bJo\b/g).length,1)
+  assert.match(text,/Alex scored a minute after the restart and again five minutes later. Pat and Max supplied the assists/)
+  assert.match(text,/Sid set up Rowan.*Sammy struck twice in six minutes/)
+  assert.match(text,/Four wins in the league, three in the cup and a clean sheet to take home/)
+  assert.match(text,/Parents’ Player of the Match: Alex$/)
+  assert.doesNotMatch(text,/Goalscorers:|Assists:|Example|Sample|private detail|zero minutes/)
+  assert.ok(text.length < 850)
+  assert.equal(preview(events,undefined,{edit:'A coach’s own report',edit_key:key}).text,'A coach’s own report')
+  assert.doesNotMatch(preview(events,policyFor([],team,true)).text,/\d|Sam|Jo|Alex|Westfield|Town|penalty/)
+  const withoutClock = preview(events.map(e=>({...e,minute:null}))).text
+  assert.match(withoutClock,/Sam scored a double hat-trick. Jo set up four of the six/)
+  assert.match(withoutClock,/Sammy and Alex each scored twice/)
+  assert.doesNotMatch(withoutClock,/minute|restart|break|42nd|Goalscorers:|Assists:/)
+  const tied = events.map((e,i)=>i===2 ? {...e,minute:33} : e)
+  assert.doesNotMatch(preview(tied).text,/penalty sealed/)
+  const separate = events.map((e,i)=>i===7 ? {...e,scorer_player_id:'other'} : e)
+  assert.doesNotMatch(preview(separate).text,/double hat-trick|of the six|second\? In the bag/i)
+  const noRecord = events.map((e,i)=>i===2 ? {...e,event_status:'voided'} : e)
+  assert.doesNotMatch(preview(noRecord).text,/Sam|Jo|hat-trick|minute/)
+  previous.push({...game,home_score:13})
+  assert.doesNotMatch(preview().text,/wins from|unbeaten|in the league|back-to-back/)
+  previous.pop()
+  previous[0].home_score=1
+  assert.doesNotMatch(preview().text,/Seven wins from seven|Four wins in the league/)
+})
+test('close games group credits by player and retain known minutes without inventing the order of tied goals', () => {
+  const game = {...match,away_score:2,home_score:1}
+  const preview = minute => {
+    const timeline = [goals[0], {...goals[0],minute}, {event_type:'goal',team_side:'opponent',minute:35}]
+    return publication({row,team,match:game,goals:timeline,facts:factsFor(game,timeline,'',[]),policy:policyFor([],team)}).text
+  }
+  assert.match(preview(24),/Goalscorers: Alice \(19’, 24’\)\nAssists: Ben \(2\)/)
+  assert.match(preview(19),/Alice scored twice. Ben set up both goals./)
+  assert.doesNotMatch(preview(19),/Ben and Ben|Alice, Alice|minute|equalised|scored the winner/)
+  assert.equal(preview(19).match(/Alice/g).length,1)
+  assert.equal(preview(19).match(/Ben/g).length,1)
+})
+test('a narrow away win mentions the scorer and provider once, keeping the clean sheet and goal time', () => {
+  const game = {...match, match_date:'2026-10-24',fixture_type:'league',match_duration_minutes:80}
+  const timeline = [{...goals[0],match_phase:'first_half'}]
+  const {text} = publication({row,team,match:game,goals:timeline,facts:factsFor(game,timeline,'',[]),policy:policyFor([],team)})
+  assert.match(text,/^A clean sheet on the road for Moorland!/)
+  assert.match(text,/Ben set up Alice to score the only goal of the game in the 19th minute/)
+  assert.equal(text.match(/Alice/g).length,1)
+  assert.equal(text.match(/Ben/g).length,1)
+  assert.doesNotMatch(text,/Goalscorer:|Assist:/)
+})
+test('social exports typeset home and away in order, escape edits and leave non-fixture text alone', () => {
+  const header = 'Town & City 0-12 United\nU14 | Saturday 24 October 2026 | League'
+  const text = 'Seven from seven!\n\n' + header + '\n\nA <script> & some text\n\nParents’ Player of the Match: Alex'
+  const html = socialLayout(text)
+  assert.match(html,/Town &amp; City<\/span><strong>0<\/strong>[\s\S]*United<\/span><strong>12<\/strong>/)
+  assert.match(html,/<h1>Seven from seven!<\/h1>/)
+  assert.match(html,/&lt;script&gt; &amp; some text/)
+  assert.doesNotMatch(html,/<script>/)
+  assert.match(html,/class="award">Parents’ Player of the Match: Alex/)
+  assert.match(socialLayout(header+'\n\nGood game'),/<p>Good game<\/p>/)
+  for (const raw of ['Match day\n\nA good game.', 'Tournament report\n\nGame 1: Town 0 - 2 United', 'Our edited report 1-2', 'U12 2-3 '+header]) {
+    assert.equal(socialLayout(raw),'')
+  }
 })
 test('inconsistent scoreboard drops timeline and later changes invalidate previous drafts', () => {
   const revised = factsFor({ ...match, away_score: 3 }, goals, '', [])
