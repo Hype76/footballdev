@@ -323,3 +323,36 @@ test('archive rolls back every change if any future-event removal fails', async 
     await db.close()
   }
 })
+
+test('Coach mobile last-team confirmation uses the web archive and preserves the recovery window', async () => {
+  const db = await createDatabase()
+  try {
+    const actor = '10000000-0000-4000-8000-000000000001'
+    const club = '10000000-0000-4000-8000-000000000002'
+    const team = '10000000-0000-4000-8000-000000000003'
+    const player = '10000000-0000-4000-8000-000000000004'
+    // Authorisation and multi-team routing use the real preview in the team removal suite.
+    await db.exec(`
+      select set_config('test.uid', '${actor}', false);
+      insert into public.users(id,club_id,role,role_rank,status) values ('${actor}','${club}','admin',100,'active');
+      insert into public.players(id,club_id,team_id,player_name,section,team,status)
+        values ('${player}','${club}','${team}','Player','Squad','Test','active');
+      insert into public.player_team_memberships(id,club_id,team_id,player_id,status)
+        values (gen_random_uuid(),'${club}','${team}','${player}','active');
+      create function public.preview_player_team_removal(uuid,uuid,text) returns jsonb language sql as $$
+        select jsonb_build_object('clubId','${club}'::uuid)
+      $$;`)
+    await db.exec(await readFile(new URL('../supabase/migrations/20261214142800_coach_player_removal.sql', import.meta.url),'utf8'))
+    const call = (action,token) => db.query("select public.coach_player_removal($1,$2,'team_only',$3,$4) as result",[player,team,action,token])
+    assert.equal((await call(null,null)).rows[0].result.playerAction,'archive')
+    const token = '10000000-0000-4000-8000-000000000007'
+    await assert.rejects(call('remove',token),/membership changed/)
+    const {result} = (await call('archive',token)).rows[0]
+    assert.equal(result.status,'archived')
+    assert.equal(result.playerAction,'archive')
+    assert.equal(result.historyPreserved,true)
+    assert.equal(result.parentLinkRecordsPreserved,true)
+    assert.equal(result.endedTeamMembershipCount,1)
+    assert.equal((await db.query("select archived_delete_at=archived_at + interval '3 months' as recoverable from public.players")).rows[0].recoverable,true)
+  } finally { await db.close() }
+})

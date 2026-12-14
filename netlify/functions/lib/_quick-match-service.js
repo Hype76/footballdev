@@ -81,7 +81,7 @@ export async function serveQuickMatch(db, user, input, notify) {
     .select('*').maybeSingle())
   check(saved,409)
   let warning
-  if (['start','next','full','goal','undo_goal'].includes(command.type)) {
+  if (['start','next','full','goal','undo_goal','knocked_out'].includes(command.type)) {
     try {
       const team = await read(db.from('teams').select('id,club_id,name,notification_display_name').eq('id',teamId).eq('club_id',clubId).single())
       warning = (await notify({ db, session:saved, team, command }))?.warning

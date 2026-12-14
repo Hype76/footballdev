@@ -38,6 +38,7 @@ export function allowsMobileNotification(preferences, data = {}) {
   if (category !== 'gameDay') return settings[category]
   if (settings.gameDay === 'off') return false
   if (settings.gameDay === 'full') return true
+  if (data.app === 'parent' && data.route === 'matchday' && data.type === 'tournament_knocked_out') return true
   // Existing match senders use live for kick-off; copy builders call it match_started.
   return ['goal', 'score_correction', 'yellow_card', 'red_card', 'live', 'match_started', 'half_time', 'second_half', 'penalties', 'start_penalties', 'shootout_kick', 'full_time'].includes(String(data.type || '').toLowerCase())
 }
