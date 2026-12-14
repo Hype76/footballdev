@@ -93,7 +93,7 @@
     "argparse@<2.0.1": "2.0.1",
     "node-forge": "1.4.5",
     "minimatch": "11.0.13",
-    "glob": "15.0.3",
+    "glob": "15.0.5",
     "test-exclude": "8.0.0",
     "tar": "8.1.8",
     "terser": "5.51.4",
