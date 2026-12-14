@@ -13,9 +13,9 @@ const baseline = 'a891ce5fea782b6f17052a1cee4c65c271717447'
 const toolingPackages = new Set(['glob', 'minimatch', 'path-scurry', 'test-exclude', '@eslint/config-array', '@eslint/object-schema', '@isaacs/nonrecursive-glob-match', '@isaacs/cliui', 'balanced-match', 'brace-expansion', 'concat-map', 'foreground-child', 'jackspeak', 'package-json-from-dist'])
 const liveMatchPackages = new Set(['expo-task-manager', 'football-player-live-match', 'react-native-widget-extension', 'unimodules-app-loader', '@expo/config-plugins', '@expo/config-types', '@expo/plist', '@expo/require-utils', 'semver', 'xcode', 'argparse', 'sprintf-js'])
 const qualifiedForge = {
-  version: '1.4.4',
-  resolved: 'https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz',
-  integrity: 'sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==',
+  version: '1.4.5',
+  resolved: 'https://registry.npmjs.org/node-forge/-/node-forge-1.4.5.tgz',
+  integrity: 'sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==',
 }
 
 // Reapply the exact approved security refresh, including only its known lock paths.
@@ -52,9 +52,9 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
     } else delete lock.packages[key]
   }
   Object.assign(lock.packages['node_modules/tar'], {
-    version: '8.1.6',
-    resolved: 'https://registry.npmjs.org/tar/-/tar-8.1.6.tgz',
-    integrity: 'sha512-OVLuLW96E2xmF6Ch6ej2wp8l0weK3i/fqilEyzsk59B3lCIOEXo4UvM4nTJ/Im2n9f+7MnJTzDY3BItdNkt/+Q==',
+    version: '8.1.8',
+    resolved: 'https://registry.npmjs.org/tar/-/tar-8.1.8.tgz',
+    integrity: 'sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==',
   })
   if (pkg) {
     if (scope === '.') {
@@ -69,7 +69,7 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
       delete pkg.overrides['ws@>=7.0.0 <7.5.11']
       Object.assign(pkg.overrides, { 'ws@>=6.0.0 <7.0.0': '6.2.7', 'ws@>=7.0.0 <8.0.0': '7.5.14' })
     }
-    Object.assign(pkg.overrides, { tar: '8.1.6', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
+    Object.assign(pkg.overrides, { tar: '8.1.8', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
   }
 }
 
@@ -326,7 +326,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     const { overrides, ...newPackage } = current
     assert.deepEqual(newPackage, oldPackage, `${scope} direct dependencies and scripts match the exact mobile feature additions`)
     delete oldOverrides['glob@>=9.0.0 <=14.0.1']
-    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.12', glob: '15.0.3', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.13', glob: '15.0.3', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
     removeLegacyGlobPackages(previousLock.packages, scope)
     const oldLock = previousLock.packages
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
@@ -373,7 +373,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     }
     applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
     if (scope === '.') applyApprovedExcelArchiveDelta(oldPackage, oldLock)
-    oldPackage.overrides.minimatch = '11.0.12'
+    oldPackage.overrides.minimatch = '11.0.13'
     delete oldPackage.overrides['glob@>=9.0.0 <=14.0.1']
     oldPackage.overrides.glob = '15.0.3'
     assert.deepEqual(newPackage, oldPackage)
@@ -387,7 +387,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       if (name.endsWith('/glob')) assert.equal(entry.version, '15.0.3', `${scope}: affected glob version at ${name}`)
     }
     assert.equal(newLock.packages['node_modules/glob'].version, '15.0.3')
-    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.12')
+    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.13')
     assert.equal(newLock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.0')
   }
 })
@@ -415,7 +415,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
         await assert.rejects(glob.glob('src/**/*.js', { ...options, signal: controller.signal }), /cancelled/)
       }
       const minimatch = require('minimatch')
-      assert.equal(require('minimatch/package.json').version, '11.0.12')
+      assert.equal(require('minimatch/package.json').version, '11.0.13')
       assert.equal(minimatch.minimatch('src/index.js', 'src/**/*.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/nested/player.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/notes.txt'), false)
@@ -461,7 +461,7 @@ test('the installed ESLint flat-configuration dependency supports its public ESM
   assert.equal(config.isFileIgnored(path.join(root, 'src', 'index.js')), false)
 })
 
-test('glob 15.0.3 and minimatch 11.0.12 change only the reviewed entries in each lock graph', () => {
+test('glob 15.0.3 and minimatch 11.0.13 change only the reviewed entries in each lock graph', () => {
   const candidate = '10d0e739f0ae06fb4577cde6931e00f9b8a56ef8'
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
@@ -491,9 +491,9 @@ test('glob 15.0.3 and minimatch 11.0.12 change only the reviewed entries in each
     assert.equal(previousMinimatch.version, '11.0.8')
     before.packages['node_modules/minimatch'] = {
       ...previousMinimatch,
-      version: '11.0.12',
-      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.12.tgz',
-      integrity: 'sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==',
+      version: '11.0.13',
+      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.13.tgz',
+      integrity: 'sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==',
     }
     if (scope !== '.') {
       applyQualifiedForgeLock(before)
