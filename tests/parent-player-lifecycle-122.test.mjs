@@ -10,7 +10,15 @@ const playerProfileUrl = new URL('../src/pages/PlayerProfile.jsx', import.meta.u
 const coreUrl = new URL('../src/lib/domain/core.js', import.meta.url)
 const migrationUrl = new URL('../supabase/migrations/20260828102649_parent_trial_access_and_safe_player_archive.sql', import.meta.url)
 
-test('every player creation and Trial promotion exposes explicit Parent access and future-event choices', async () => {
+test('the new player future-events prompt labels the player and team without a deletion warning', async () => {
+  const source = await readFile(addPlayerPageUrl, 'utf8')
+  const prompt = source.match(/<ConfirmModal\b[^>]*title="Add player to future events\?"[\s\S]*?<\/ConfirmModal>/)?.[0]
+  assert.ok(prompt, 'Expected the future-events confirmation')
+  assert.match(prompt, /itemsTitle="Player and team"/)
+  assert.doesNotMatch(prompt, /This will delete/i)
+})
+
+test('player creation sends Parent invites, Trial promotion offers a choice and future-event options stay explicit', async () => {
   const [addPlayerPage, onboarding, profile, lifecycle] = await Promise.all([
     readFile(addPlayerPageUrl, 'utf8'),
     readFile(onboardingUrl, 'utf8'),
@@ -18,8 +26,11 @@ test('every player creation and Trial promotion exposes explicit Parent access a
     readFile(playerLifecycleUrl, 'utf8'),
   ])
 
+  assert.match(addPlayerPage, /sendParentPortalInvitesForPlayer\(player\)/)
+  assert.match(onboarding, /createParentPortalInvites\(\{[^}]*player: createdPlayer,[\s\S]*?automatic: true,/)
+  assert.match(profile, /Send Parent app invite/)
+
   for (const source of [addPlayerPage, onboarding, profile]) {
-    assert.match(source, /Send Parent app invite/)
     assert.match(source, /Add to all future team events/)
     assert.match(source, /Send event invitations now/)
   }

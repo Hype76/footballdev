@@ -423,6 +423,7 @@ export function AddPlayerPage() {
         isOpen={Boolean(eventSetupPlayer)}
         isBusy={isUpdatingEvents}
         title="Add player to future events?"
+        itemsTitle="Player and team"
         message="You can add this player to upcoming team events and choose whether to send event invitations."
         items={[
           `Player: ${eventSetupPlayer?.playerName || 'Selected player'}`,
