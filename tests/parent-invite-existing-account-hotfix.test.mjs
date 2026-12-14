@@ -6,8 +6,10 @@ import {
   buildParentInviteAcceptancePath,
   buildParentInviteLoginPath,
   buildParentInviteSuccessPath,
+  canUseParentInviteSession,
   getParentInviteToken,
   isParentInviteSignInIntent,
+  isParentInvitationRoute,
   isParentInviteAccountMismatch,
 } from '../src/lib/parent-auth-intent.js'
 
@@ -26,6 +28,19 @@ test('parent invite intent keeps the opaque token and builds the authoritative a
   assert.equal(isParentInviteSignInIntent({ pathname: '/', search: '?parentInvite=token' }), false)
 })
 
+test('only invitation entry routes defer the remembered account workspace lookup', () => {
+  for (const pathname of ['/parent-invite/abc', '/parent-invite/abc/', '/invite/abc']) {
+    assert.equal(isParentInvitationRoute({ pathname }), true)
+  }
+  for (const pathname of ['/sign-in', '/sign-in/parent', '/parent-login', '/parents-login', '/parent/sign-in', '/parents/sign-in']) {
+    assert.equal(isParentInvitationRoute({ pathname, search: '?parentInvite=abc' }), true)
+    assert.equal(isParentInvitationRoute({ pathname, search: '?tab=parent' }), false)
+  }
+  for (const pathname of ['/parent-portal', '/coach', '/parent-invite', '/invite/token/other']) {
+    assert.equal(isParentInvitationRoute({ pathname, search: '?parentInvite=abc' }), false)
+  }
+})
+
 test('successful invite acceptance targets the newly linked child with a visible success marker', () => {
   assert.equal(buildParentInviteSuccessPath('new-child-link'), '/parent-portal?linked=1&parentLinkId=new-child-link')
   assert.equal(buildParentInviteSuccessPath(), '/parent-portal?linked=1')
@@ -38,13 +53,25 @@ test('unified sign-in gives parent invitation intent priority over default works
   ])
 
   assert.match(routerSource, /isParentIntentPath\(location\.pathname\) \|\| isParentInviteSignInIntent\(location\)/)
-  assert.match(loginSource, /session\?\.user && !parentInviteRedirectStartedRef\.current/)
-  assert.match(loginSource, /window\.location\.replace\(buildParentInviteAcceptancePath\(nextParentInviteToken\)\)/)
+  assert.match(loginSource, /!canUseParentInviteSession\(invite, session\?\.user\?\.email\) \|\| parentInviteRedirectStartedRef\.current/)
+  assert.match(loginSource, /window\.location\.replace\(buildParentInviteAcceptancePath\(parentInviteToken\)\)/)
   assert.match(loginSource, /window\.location\.assign\(buildParentInviteAcceptancePath\(parentInviteToken\)\)/)
   assert.doesNotMatch(loginSource, /window\.location\.assign\(`\/parent-invite\/\$\{parentInviteToken\}`\)/)
 })
 
-test('authenticated invite landing keeps the session until the user chooses account recovery', async () => {
+test('an addressed invite only accepts the invited account, regardless of inbox or casing', () => {
+  const invite = { email: ' Parent+Club@Example.Test ' }
+  assert.equal(canUseParentInviteSession(invite, 'parent+club@example.test '), true)
+  for (const other of [null, '', 'parent@example.test', 'other@example.test']) {
+    assert.equal(canUseParentInviteSession(invite, other), false)
+  }
+  assert.equal(canUseParentInviteSession(null, invite.email), false)
+  assert.equal(canUseParentInviteSession({}, invite.email), false)
+  assert.equal(canUseParentInviteSession({ email: '' }, 'first@example.test'), true)
+  assert.equal(canUseParentInviteSession({ email: '' }, ''), false)
+})
+
+test('authenticated invitation checks both remembered and recovered sessions without automatic sign-out', async () => {
   const source = await readFile(parentInvitePageUrl, 'utf8')
 
   assert.match(source, /continueExistingSession/)
@@ -54,7 +81,9 @@ test('authenticated invite landing keeps the session until the user chooses acco
   for (const statement of page.body.body) {
     if (statement.expression?.callee?.name === 'useEffect') assert.doesNotMatch(source.slice(statement.start, statement.end), /signOut\(/)
   }
-  assert.doesNotMatch(source, /sessionEmail.*inviteEmail/s)
+  assert.match(source, /canUseParentInviteSession\(invite, signedInEmail\)/)
+  assert.match(source, /canUseParentInviteSession\(invite, nextSession\?\.user\?\.email\)/)
+  assert.doesNotMatch(source, /Currently signed in as|If the email was forwarded/)
 })
 
 test('forwarded invitation recovery preserves the exact token on the current app host', () => {

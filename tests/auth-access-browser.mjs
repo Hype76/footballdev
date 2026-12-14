@@ -2500,6 +2500,9 @@ try {
         })
         await page.getByTestId('parent-invite-shell').waitFor({ state: 'visible', timeout: 15000 })
         await assertVisibleTextContaining(page, inviteState.visibleText)
+        if (inviteState.invite) {
+          await page.locator('input[name="displayName"]').waitFor({ state: 'visible', timeout: 15000 })
+        }
 
         for (const theme of parentThemeMatrix) {
           await applyTheme(page, theme)
@@ -2528,7 +2531,7 @@ try {
   ]) {
     await runScenario(`${viewport.name} Parent sign-in continuation remains readable in every theme`, async () => {
       const context = await browser.newContext(viewport.options)
-      const { page } = await preparePage(context)
+      const { page } = await prepareParentInvitePage(context)
       await page.goto(`${mainBaseUrl}/sign-in?tab=parent&parentInvite=theme-audit-token`, {
         waitUntil: 'domcontentloaded',
         timeout: 60000,
@@ -2723,7 +2726,7 @@ try {
 
   await runScenario('legacy parent login routes redirect to unified parent sign-in', async () => {
     const context = await browser.newContext()
-    const { page } = await preparePage(context)
+    const { page } = await prepareParentInvitePage(context)
     await page.goto(`${mainBaseUrl}/parent-login?parentInvite=fixture-token&confirmed=1`, { waitUntil: 'domcontentloaded', timeout: 60000 })
     await waitForPathname(page, '/sign-in')
     assert.equal(new URL(page.url()).searchParams.get('tab'), 'parent')
@@ -2738,7 +2741,8 @@ try {
     await page.goto(`${mainBaseUrl}/parent-invite/fixture-parent-invite`, { waitUntil: 'domcontentloaded', timeout: 60000 })
     await page.getByRole('link', { name: 'Sign in with your existing account' }).click()
     assert.equal(new URL(page.url()).searchParams.get('parentInvite'), 'fixture-parent-invite')
-    await page.getByPlaceholder('you@club.com').fill('parent.fixture@footballplayer.test')
+    assert.equal(await page.getByPlaceholder('you@club.com').inputValue(), 'parent.fixture@footballplayer.test')
+    assert.equal(await page.getByPlaceholder('you@club.com').isEditable(), false)
     await page.getByPlaceholder('Enter password').fill(fixturePassword)
     await page.locator('form').filter({ has: page.getByPlaceholder('Enter password') }).getByRole('button', { name: /^Log in$/i }).click()
     await page.waitForURL('**/parent-portal?*', { timeout: 15000 })

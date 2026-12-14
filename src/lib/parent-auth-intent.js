@@ -49,6 +49,14 @@ export function buildParentInviteLoginPath(token = '', isParentHost = false) {
   return `${isParentHost ? '/parent-login' : '/sign-in'}?${params.toString()}`
 }
 
+export function canUseParentInviteSession(invite, accountEmail) {
+  if (typeof invite?.email !== 'string') return false
+  const account = String(accountEmail ?? '').trim().toLowerCase()
+  const invited = invite.email.trim().toLowerCase()
+  // An explicitly unaddressed family link retains the server's existing behaviour.
+  return Boolean(account) && (!invited || account === invited)
+}
+
 export function isParentInviteAccountMismatch(message = '') {
   const normalized = String(message ?? '').toLowerCase()
   return normalized.includes('different email address') || normalized.includes('already connected to another account')
@@ -67,6 +75,13 @@ export function buildParentInviteSuccessPath(parentLinkId = '') {
 
 export function isParentInviteSignInIntent({ pathname = '', search = '' } = {}) {
   return ['/sign-in', '/sign-in/coach', '/sign-in/parent'].includes(normalizeParentIntentPath(pathname)) && Boolean(getParentInviteToken(search))
+}
+
+export function isParentInvitationRoute({ pathname = '', search = '' } = {}) {
+  const path = normalizeParentIntentPath(pathname)
+  if (/^\/(?:parent-invite|invite)\/[^/]+$/.test(path)) return true
+  if (isParentInviteSignInIntent({ pathname, search })) return true
+  return ['/parent-login', '/parents-login', '/parent/sign-in', '/parents/sign-in'].includes(path) && Boolean(getParentInviteToken(search))
 }
 
 export function isIntentionalParentAccessContext({
