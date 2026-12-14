@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "25f9edba221edd4de00eaecc52dbf173670bbd1c07d3a5bbfccf67ccf3d20ba3",
+    "scripts/security-verify-reviewed-backports.mjs": "abdc39955fe232753e5d1b528e7b3c54d5f3fe7fbb294eac4c913f980a77478b",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -1752,7 +1752,7 @@
       "netlify/functions/send-match-day-availability-requests.js": "e459879b19edf41d6b78b95f0d49241d8ac568431093bb24e3bc9c2c36c5d160",
       "netlify/functions/send-match-day-push.js": "a0bbf1b15a2e3811d00f889e0943f54d72f3a3e967cc36108e1bc7ed897bc23b",
       "netlify/functions/send-parent-email.js": "06676038b3cf110acb2e6be6cec7c0efd55ebb33f90ff5320d290806db5e85ff",
-      "netlify/functions/send-parent-portal-invite.js": "02ed9ae4a0176968e220d8354af8cef9bc444ab367b07fdceefd7e459941a410",
+      "netlify/functions/send-parent-portal-invite.js": "3109e888184964a1ff034577eac8923ddd1f628686f1556c657a207db309c027",
       "netlify/functions/send-password-reset.js": "fd2ca758ffd2fd2d719b1a0445009d2fef6eb3cfe223306a79dcae227523e75c",
       "netlify/functions/send-poll-result-notifications.js": "9de969c6abb8977b78857ae0fceac9c782392eec5601c0465c7b1d137bfe3b45",
       "netlify/functions/send-staff-invite.js": "c4f7c8841e73e599b3fdcaae4cb0f99a3ec86592652ee93d598d2684a47e12b2",
@@ -2066,7 +2066,7 @@
       "tests/parent-home-sections-browser.mjs": "a59c1906c6912bf72e849c2d2eabb2febab0516a4b00d65c31a42bdcb765fed7",
       "tests/parent-home-status-actions-browser.mjs": "9ce66d4067fd09f16831950a88820624c4b9db5f43a64ebbae1a3b790fe373f8",
       "tests/parent-invite-branding-pglite.test.mjs": "623cecf4e9240f52161221ad8260b4f8a59bd291951193dcfa5852e3cb2f1609",
-      "tests/parent-invite-team-branding.test.mjs": "0acc0284a464c31bea92e6bfcbfbbe4c4ec312fff2c88c63015dee32d6a0e17a",
+      "tests/parent-invite-team-branding.test.mjs": "493c5e5c869ca81f2002612354279187319060f0fdb0dc6575252b0081983619",
       "tests/parent-invites-scorer-repair.test.mjs": "68e4f137040ab638310535bec567354836a5e22d912cd30d4f7a9c502986560a",
       "tests/parent-match-live-notification.test.mjs": "76e465f82c5b824233358d9d4a1b152f21ef00bb854514b6601b518af612c22f",
       "tests/parent-match-report-branding.test.mjs": "1cee4409561884bee199dc37e72eb2bfa30cc3795d6eb0d319f1a13edef56633",
@@ -4397,7 +4397,7 @@
     "parentAppOnboarding20261214": "Invited parents choose a display name and complete linking on the verified origin. Offer the Parent app, web continuation and one optional reminder, suppressed after mobile use. Includes a service-only preferences table and focused regression checks.",
     "parentAppSignin20261214": "Verified Parent browser handoff, device-bound email codes, opt-in test alerts and account-scoped team invitation acceptance with email fallback."
   },
-  "releasePreparationSha256": "d1e9c809c6f5c901959d897e57f2b2ac4a92a5f5f4bfb4f629c50d04a3fc6fd7",
+  "releasePreparationSha256": "90777ebc8801265614a4c4a5d820fdc1a96d2a33c87ce631bd56c11269e607d9",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
