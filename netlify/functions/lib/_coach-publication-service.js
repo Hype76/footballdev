@@ -49,7 +49,6 @@ export async function servePublication(db, user, input, config) {
   if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
   if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
   const details = !row && action === 'generate' ? socialComments(input.comments) : []
-  if (!row && action === 'generate' && input.comments?.trim() && !details.length) return { status: 'clarify' }
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
   const [goals, report, previous, poll] = await Promise.all([
     read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))

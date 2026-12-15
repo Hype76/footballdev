@@ -138,7 +138,6 @@ export async function serveQuickPublication(db, user, input, config) {
   if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
   if (!row) {
     const details = action === 'generate' ? socialComments(input.comments) : []
-    if (action === 'generate' && input.comments?.trim() && !details.length) return { status: 'clarify' }
     await reserveQuickReport(db, session, facts, config.key, config.send, details)
     row = await getRow()
   }

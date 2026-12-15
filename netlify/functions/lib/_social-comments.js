@@ -19,8 +19,8 @@ const observations = [
   [/\b(?:set pieces?|corners?|free kicks?) (?:were |was |looked )?(?:dangerous|a threat|excellent|brilliant|worked)|\b(?:dangerous|a threat) (?:from|at) (?:set pieces?|corners?|free kicks?)\b/, 'threat from set pieces', 'Our set plays gave the defence plenty to think about.', 'We looked dangerous from dead balls.'],
   [/\b(?:clinical|composed|sharp|ruthless) (?:finishing|in front of goal)|\btook our chances (?:well|brilliantly)/, 'composure in front of goal', 'There was a cool head to the finishing.', 'We showed real composure when the chances came.'],
   [/\b(?:never (?:gave up|stopped|quit|dropped (?:their|our) heads)|kept (?:going|battling|fighting|working)|fought (?:hard|back|to the end)|dug (?:in|deep)|heads (?:never |didn.t )?went? (?:back )?up|resilien(?:ce|t)|determination|character|fighting spirit)\b/, 'resilience', 'Even when it got tough, we kept going together.', 'The players kept digging in for each other.'],
-  [/\b(?:work rate|worked (?:so |really |very )?hard|tireless|put in a shift|gave (?:it )?(?:everything|their all)|ran (?:their|our) socks off|effort from everyone)\b/, 'work rate', 'Everyone put in a shift for the team.', 'The effort across the pitch really stood out.'],
-  [/\b(?:team ?work|team spirit|as a team|worked (?:well )?together|played for each other|backed each other|togetherness|whole squad|team effort|team performance)\b/, 'teamwork', 'What stood out was how well the players backed each other.', 'Everyone played their part in a proper team effort.'],
+  [/\b(?:work ?rate|worked (?:so |really |very )?hard|tireless|put in a shift|gave (?:it )?(?:everything|their all)|ran (?:their|our) socks off|effort from everyone)\b/, 'work rate', 'Everyone put in a shift for the team.', 'The effort across the pitch really stood out.'],
+  [/\b(?:team ?work|team spirit|as a team|worked (?:well )?together|played for each other|backed each other|togetherness|whole squad|team effort|team performance|all round (?:display|performance))\b/, 'teamwork', 'What stood out was how well the players backed each other.', 'Everyone played their part in a proper team effort.'],
   [/\b(?:slow start|slow first half|started (?:slowly|slow|poorly)|took (?:a while|time) to (?:settle|get going))\b/, 'taking time to settle', 'It took us a little while to find our feet.', 'We needed a few minutes to settle into the game.'],
   [/\b(?:(?:strong|great|flying|bright|fast|brilliant|quick) start|started (?:well|brightly|strongly|fast)|straight out of the blocks|(?:on it|ready|sharp|strong) from the (?:first|opening) whistle)\b/, 'bright start', 'We were straight into our stride from kick-off.', 'The players set a good tempo early on.'],
   [/\b(?:(?:much )?(?:stronger|better|best|brilliant|superb|excellent|fantastic|great|strong|improved) (?:in the )?(?:second|2nd) half|(?:second|2nd) half (?:was |we were )?(?:much )?(?:better|brilliant|excellent|superb)|(?:improved|came alive|stepped (?:it )?up|came out (?:flying|stronger)|lifted the tempo) (?:in the (?:second|2nd) half|after (?:the break|half.?time)))\b/, 'improvement after the break', 'We really found our rhythm after the interval.', 'There was a real lift in our play after half-time.'],
@@ -35,22 +35,35 @@ const observations = [
   [/\b(?:support from|supporters|cheering|touchline support|thanks? (?:to |you )?(?:all |the |our )?(?:parents|fans)|travelling support)\b/, 'touchline support', 'A big thank you to everyone who cheered us on.', 'It was lovely to hear the support from the touchline.'],
   [/\b(?:sportsmanship|fair play|played in (?:a )?(?:great|good|fantastic) spirit)\b/, 'sportsmanship', 'It was good to see the game played in such a positive spirit.', 'The spirit in which the game was played deserves a mention.'],
   [/\b(?:proud|pleased with (?:them|the team|the players)|credit to (?:them|the team))\b/, 'pride in the players', 'The players can be proud of their efforts.', 'Plenty for this group to be proud of.'],
+  [/\b(?:(?:fast|quick) ?paced?|(?:fast|quick|high|brisk|frantic|fierce|relentless|lively|cracking) (?:tempo|pace)|(?:tempo|pace)(?: of (?:the )?(?:game|match))? (?:was |felt |stayed )?(?:really |very |so )?(?:high|fast|quick|frantic|relentless)|(?:fast|quick|frantic) (?:game|match)|(?:game|match) (?:was |felt )?(?:really |very |so )?(?:quick|fast|frantic)|(?:at |going )(?:a )?(?:100|hundred) (?:mph|miles an hour)|non ?stop action|(?:set|kept|pushed) (?:the )?(?:tempo|pace) high)\b/, 'high match tempo', 'There was hardly a moment to catch your breath.', 'The game moved at a cracking tempo.'],
+  [/\b(?:end to end|(?:play|game|ball) (?:went|swung|moved) (?:back and forth|from (?:one )?end to (?:the other|end))|chances (?:at|up) both ends)\b/, 'end-to-end play', 'As soon as one attack ended, play was heading back the other way.', 'The action swung from one end of the pitch to the other.'],
+  [/\b(?:(?:hard fought|tough|difficult|testing|challenging|hard|competitive) (?:game|match|fixture|contest|opposition)|(?:game|match|fixture) (?:was |proved )?(?:a |very |really )?(?:hard fought|tough|difficult|competitive)|(?:against|faced|facing) (?:a |an )?(?:very |really )?(?:strong|good|tough|excellent) (?:side|team|opposition))\b/, 'a demanding game', 'We had to work hard for everything we got.', 'It was a real test for the team.'],
+  [/\b(?:(?:creat(?:ed|ing)|made|had|carved out) (?:lots of|a lot of|plenty of|loads of|some|several|many|numerous|so many) (?:good |great |clear cut )?(?:chances|openings|opportunities)|(?:lots of|plenty of|loads of) chances for us)\b/, 'chances created', 'We kept finding ways to get a sight of goal.', 'We gave ourselves plenty of opportunities in front of goal.'],
+  [/\b(?:(?:great|brilliant|fantastic|electric|amazing|lively|superb) atmosphere|atmosphere (?:was |felt )?(?:great|fantastic|brilliant|electric|amazing|lively|superb))\b/, 'lively atmosphere', 'There was a real buzz around the pitch.', 'You could feel the energy on the touchline.'],
+  [/\b(?:dominat(?:ed|ing) possession|control(?:led|ling) (?:the )?(?:ball|possession|play|game)|had (?:most|the majority) of (?:the )?(?:ball|possession))\b/, 'control of possession', 'We spent long spells on the ball, setting the rhythm of the game.', 'We saw plenty of the ball and used it to dictate the tempo.'],
+  [/\b(?:played with (?:real |great |lots of |plenty of )?(?:intensity|energy)|(?:high|great|real) intensity|(?:full|bags) of energy)\b/, 'energetic play', 'There was a real spring in our step.', 'The energy the players brought to the game stood out.'],
+  [/\b(?:tough|tricky|awful|terrible|difficult|testing|challenging|horrible) (?:weather|conditions)\b/, 'difficult conditions', 'The conditions gave the players an extra test.', 'It was a tough day to play football.'],
+  [/\b(?:(?:great|lovely|quality|excellent|brilliant|fantastic|superb|beautiful|some good|really good) football|(?:great|strong|brilliant|excellent|fantastic|superb|solid) performance|one of our best (?:games|performances|displays))\b/, 'quality of play', 'Some of the football we played was a joy to watch.', 'There was a lot to enjoy about the way we played.'],
+  [/\b(?:game|match|story|tale) of (?:two|2) halves\b/, 'contrasting halves', 'The game had a very different feel after the break.', 'The two halves could hardly have been more different.'],
 ]
 
 const plain = text => text.toLowerCase().replace(/[^a-z]+/g,' ').trim()
 
+// Comments are optional. An empty result uses the same match facts as a blank field.
 export function socialComments(input) {
   if (input == null || input === '') return []
   if (typeof input !== 'string' || input.length > 600) throw Object.assign(new Error('Check the report comments.'), { statusCode: 400 })
   const text = input.toLowerCase().replace(/[’]/g,"'").replace(/https?:\/\/\S+|\S+@\S+/g,'')
+    .replace(/[-\u2010-\u2015\u2212]/g,' ').replace(/[^\S\n]+/g,' ')
   const matches = []
+  const normalized = plain(text)
   for (const clause of text.split(/[.!?;\n,]|\b(?:but|however|although|while|whereas)\b/)) {
     // Skip doubtful praise, the other team's actions and ideas for future sessions.
     if (/\b(?:not|never managed|no|lack\w*|poor|bad|struggl\w*|failed|disappoint\w*|unable|unsuccessful|weak|trouble|need(?:s|ed)? to|next time|(?:did|was|were|could|should|do|does|would)n'?t|ignore|instructions?|prompt|repeat|include|print|password|medical|injur\w*)\b/.test(clause)) continue
     if (/\b(?:they|their (?:keeper|goalie|players|team|defen[cs]e|midfield|press|passing|work rate|subs)|(?:opposition|opponents?|other (?:side|team)|visitors|hosts)(?:'s?| (?!high\b|from the front\b)\w+))\b/.test(clause)) continue
     for (const [id,[pattern,,first,second]] of observations.entries()) {
       if (!pattern.test(clause) || matches.some(item => item.id === id)) continue
-      const choices = [first,second].flatMap((line,index) => plain(text).includes(plain(line)) ? [] : [index])
+      const choices = [first,second].flatMap((line,index) => normalized.includes(plain(line)) ? [] : [index])
       if (choices.length) matches.push({ id, choices })
     }
   }
