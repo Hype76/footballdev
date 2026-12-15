@@ -180,7 +180,7 @@ function LoginScreen() {
     }
   }, [signIn])
 
-  if (creatingAccount) return <MobileSignupScreen appRole="coach" logoSource={require('./assets/football-player-logo.png')} onBack={() => setCreatingAccount(false)} onFreshSignupSignIn={signIn} />
+  if (creatingAccount) return <MobileSignupScreen appRole="coach" logoSource={require('./assets/football-player-logo.png')} onBack={() => setCreatingAccount(false)} />
   return (
     <MobileLoginScreen
       appRole="coach"

@@ -40,16 +40,8 @@ export async function takeBrowserVerifier() {
   return liveBrowserProof(saved, Date.now())
 }
 
-export function clearBrowserVerifier() {
+function clearBrowserVerifier() {
   return SecureStore.deleteItemAsync(pending)
-}
-
-export async function requestParentCode(email) {
-  await clearBrowserVerifier()
-  const { verifier, challenge } = await createProof()
-  const response = await request({ action: 'request', email, challenge })
-  if (!response.requested) throw new Error()
-  return verifier
 }
 
 // FP-PARENT-APP-SIGNIN-20261214. Only the HTTPS exchange may supply session

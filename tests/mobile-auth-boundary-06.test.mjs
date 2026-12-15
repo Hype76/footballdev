@@ -12,6 +12,15 @@ import {
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
+test('retired mobile signup and recovery code verification calls are disallowed even in the old source files', () => {
+  for (const [file, content] of [
+    ['apps/mobile-core/src/mobileSignup.js', "supabase.auth.verifyOtp({ email: String(email || '').trim().toLowerCase(), token: code, type: 'signup' })"],
+    ['apps/mobile-core/src/MobilePasswordRecovery.js', "supabase.auth.verifyOtp({ email, token: code.trim(), type: 'recovery' })"],
+  ]) {
+    assert.ok(scanMobileAuthSource({ file, content }).some(rule => rule.category === 'OTP or magic-link Auth API'))
+  }
+})
+
 test('current Coach, Parent and mobile-core preserve guarded Auth and disable URL detection on both clients', async () => {
   const result = await scanMobileAuthBoundary({ repositoryRoot })
   assert.deepEqual(result.failures, [])

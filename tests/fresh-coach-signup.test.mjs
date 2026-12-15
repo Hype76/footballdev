@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { parse } from '@babel/parser'
+import { readFreshSignupLink } from '../src/lib/fresh-coach-signup.js'
 import { isReturningCoachSignupActor } from '../netlify/functions/lib/_fresh-coach-billing.js'
 import { buildFreshSignupEmail, createFreshSignupHandler, createFreshSignupWorker, freshSignupDigest } from '../netlify/functions/lib/_fresh-coach-signup.js'
 
 const actor = '10000000-0000-4000-8000-000000000001', requestId = '20000000-0000-4000-8000-000000000001'
-const email = 'returning@example.test', code = '12345678', password = 'Safer!Demo9372', secret = 'synthetic-only-secret'
+const email = 'returning@example.test', token = 'a1'.repeat(32), password = 'Safer!Demo9372', secret = 'synthetic-only-secret'
 const event = body => ({ httpMethod: 'POST', body: JSON.stringify(body), headers: {} })
 function fixture(options = {}) {
   const calls = [], request = { id: requestId, user_id: actor, email }
@@ -24,16 +25,16 @@ function fixture(options = {}) {
 
 test('begin queues an opaque request without an Auth lookup or password change', async () => {
   const f = fixture(), response = await f.handler(event({ action: 'request', email, name: 'New Coach', teamName: 'Fresh Team' }))
-  assert.deepEqual(JSON.parse(response.body), { success: true, requestId, message: 'If a fresh signup is available for this email, a verification code has been requested. Check your newest email.' })
+  assert.deepEqual(JSON.parse(response.body), { success: true, requestId, message: 'If a fresh signup is available for this email, check your inbox for a link to finish creating your team.' })
   assert.deepEqual(f.calls.map(([name]) => name), ['consume_password_recovery_rate_limit', 'queue_fresh_coach_signup', 'worker'])
   const limited = fixture({ allowed: false })
   assert.equal((await limited.handler(event({ action: 'request', email, name: 'New Coach', teamName: 'Fresh Team' }))).body, response.body)
   assert.equal(limited.calls.length, 1)
 })
 
-test('wrong, expired, limited and wrong-identity codes cannot change a password or provision', async () => {
+test('wrong, expired, limited and wrong-identity links cannot change a password or provision', async () => {
   for (const options of [{ invalid: true }, { allowed: false }, { wrongActor: true }, { wrongEmail: true }, { ineligible: true }]) {
-    const f = fixture(options), response = await f.handler(event({ action: 'verify', requestId, code, password }))
+    const f = fixture(options), response = await f.handler(event({ action: 'verify', requestId, token, password }))
     assert.equal(response.statusCode, 400)
     assert.match(response.body, /could not be verified/)
     assert.equal(f.calls.some(([name]) => ['updatePassword', 'complete_fresh_coach_signup'].includes(name)), false)
@@ -41,37 +42,45 @@ test('wrong, expired, limited and wrong-identity codes cannot change a password 
 })
 
 test('ownership verification precedes password/provisioning and no session or secret is returned', async () => {
-  const f = fixture(), response = await f.handler(event({ action: 'verify', requestId, code, password }))
+  const f = fixture(), response = await f.handler(event({ action: 'verify', requestId, token, password }))
   assert.deepEqual(JSON.parse(response.body), { success: true })
   assert.deepEqual(f.calls.map(([name]) => name), ['consume_password_recovery_rate_limit', 'claim_fresh_coach_signup_code', 'get_fresh_coach_signup_candidate', 'updatePassword', 'complete_fresh_coach_signup'])
   const update = f.calls.find(([name]) => name === 'updatePassword')[1]
   assert.deepEqual(Object.keys(update).sort(), ['id', 'password', 'user_metadata'])
   assert.equal(update.id, actor)
   assert.doesNotMatch(JSON.stringify(update), /factors|email_confirm|app_metadata|ban_duration/)
-  assert.equal(f.calls[1][1].p_digest, freshSignupDigest(secret, 'fresh-signup-code', `${requestId}:${code}`))
-  assert.doesNotMatch(response.body, /access_token|refresh_token|password|12345678/)
+  assert.equal(f.calls[1][1].p_digest, freshSignupDigest(secret, 'fresh-signup-link', `${requestId}:${token}`))
+  assert.doesNotMatch(response.body, /access_token|refresh_token|password|a1a1a1a1/)
 })
 
 test('untrusted purpose, extra privilege fields and weak passwords fail before provisioning', async () => {
-  for (const body of [{ action: 'verify', requestId, code, password, planKey: 'club' }, { action: 'verify', requestId, code, password: 'weak' }, { action: 'revive', requestId, code, password }]) {
+  for (const body of [{ action: 'verify', requestId, code: '12345678', password }, { action: 'verify', requestId, token: '12345678', password }, { action: 'verify', requestId, token, password, planKey: 'club' }, { action: 'verify', requestId, token, password: 'weak' }, { action: 'revive', requestId, token, password }]) {
     const f = fixture(); assert.equal((await f.handler(event(body))).statusCode, 400); assert.equal(f.calls.length, 0)
   }
 })
 
-test('worker resolves retained eligibility before OTP generation and stores only a purpose-bound digest', async () => {
+test('worker resolves retained eligibility before link generation and stores only a purpose-bound digest', async () => {
   for (const eligible of [false, true]) {
     const calls = [], delivered = []
     const db = { rpc: async (name, body) => {
       calls.push([name, body]); return { data: name === 'claim_fresh_coach_signup_delivery' ? { email, team_name: '<New Team>' } : name === 'get_fresh_coach_signup_candidate' ? eligible ? { id: actor, email } : null : true }
     } }
-    const worker = createFreshSignupWorker({ createAdminClient: () => db, secret: () => secret, newCode: () => { calls.push(['generate']); return code }, deliver: async (...args) => delivered.push(args) })
+    const worker = createFreshSignupWorker({ createAdminClient: () => db, secret: () => secret, newToken: () => { calls.push(['generate']); return token }, deliver: async (...args) => delivered.push(args) })
     await worker({ ...event({ requestId }), headers: { authorization: `Bearer ${freshSignupDigest(secret, 'fresh-signup-worker', requestId)}` } })
     assert.equal(delivered.length, Number(eligible))
     assert.equal(calls.some(([name]) => name === 'generate'), eligible)
     if (eligible) {
       assert.ok(calls.findIndex(([name]) => name === 'get_fresh_coach_signup_candidate') < calls.findIndex(([name]) => name === 'generate'))
-      assert.equal(calls.find(([name, body]) => name === 'mark_fresh_coach_signup_delivery' && body.p_state === 'sent')[1].p_digest, freshSignupDigest(secret, 'fresh-signup-code', `${requestId}:${code}`))
-      assert.match(delivered[0][0].html, /&lt;New Team&gt;/)
+      assert.equal(calls.find(([name, body]) => name === 'mark_fresh_coach_signup_delivery' && body.p_state === 'sent')[1].p_digest, freshSignupDigest(secret, 'fresh-signup-link', `${requestId}:${token}`))
+      const { html, subject } = delivered[0][0]
+      assert.match(html, /&lt;New Team&gt;/)
+      assert.doesNotMatch(html + subject, /enter this code|signup code|12345678/i)
+      const url = new URL(html.match(/href="(https:\/\/footballplayer\.online\/finish-signup#[^"]+)"/)[1])
+      assert.deepEqual(readFreshSignupLink(url.hash), { requestId, token })
+      assert.equal(url.search, '')
+      for (const value of [url.hash.slice(0,-1), url.hash+'?next=bad', '#12345678', '#'+requestId+'.12345678', url.hash+'&refresh_token=bad']) {
+        assert.equal(readFreshSignupLink(value), null)
+      }
     }
   }
 })
@@ -79,7 +88,7 @@ test('worker resolves retained eligibility before OTP generation and stores only
 test('forged worker requests do not access the database; email contains purpose and no sign-in link', async () => {
   const worker = createFreshSignupWorker({ createAdminClient() { assert.fail('No unauthorised database access') }, secret: () => secret })
   await worker(event({ requestId }))
-  const html = buildFreshSignupEmail({ code, teamName: 'Fresh Team' })
+  const html = buildFreshSignupEmail({ requestId, token, teamName: 'Fresh Team' })
   assert.match(html, /old workspace stays deleted/); assert.match(html, /10 minutes/); assert.doesNotMatch(html, /token_hash|ConfirmationURL/)
 })
 
@@ -136,7 +145,7 @@ test('real SQL creates exactly one new free team, preserves deletion history and
   } finally { await db.close() }
 })
 
-test('real SQL bounds attempts, supersedes old codes, rejects expired requests and limits service-only authority', async () => {
+test('real SQL bounds attempts, supersedes old links, rejects expired requests and limits service-only authority', async () => {
   const db = await database()
   try {
     await ready(db)
@@ -166,7 +175,7 @@ test('delayed older delivery cannot invalidate the newest request and claims are
       const parameters = Object.values(args), placeholders = parameters.map((_, index) => '$'+(index+1)).join(',')
       try { return { data: (await db.query(`select public.${name}(${placeholders}) as r`, parameters)).rows[0].r } } catch (error) { return { error } }
     } })
-    const worker = id => createFreshSignupWorker({ createAdminClient: () => dbClient(id), secret: () => secret, newCode: () => id === requestId ? '11111111' : '22222222', deliver: async message => {
+    const worker = id => createFreshSignupWorker({ createAdminClient: () => dbClient(id), secret: () => secret, newToken: () => id === requestId ? '1'.repeat(64) : '2'.repeat(64), deliver: async message => {
       if (id === requestId && pauseAt === 'delivery') { reached(); await held }
       delivered.push(message.html)
     } })({ ...event({ requestId: id }), headers: { authorization: `Bearer ${freshSignupDigest(secret, 'fresh-signup-worker', id)}` } })
@@ -176,9 +185,9 @@ test('delayed older delivery cannot invalidate the newest request and claims are
       await paused
       await db.query('select public.queue_fresh_coach_signup($1,$2,$3,$4)', [newer, email, 'Coach', 'Team'])
       await worker(newer); release(); await olderWorker
-      assert.ok(delivered.some(html => html.includes('22222222')))
-      assert.equal((await db.query('select public.claim_fresh_coach_signup_code($1,$2) as r', [requestId, freshSignupDigest(secret, 'fresh-signup-code', `${requestId}:11111111`)])).rows[0].r, null)
-      const claims = await Promise.all([1,2].map(() => db.query('select public.claim_fresh_coach_signup_code($1,$2) as r', [newer, freshSignupDigest(secret, 'fresh-signup-code', `${newer}:22222222`)])))
+      assert.ok(delivered.some(html => html.includes('2'.repeat(64))))
+      assert.equal((await db.query('select public.claim_fresh_coach_signup_code($1,$2) as r', [requestId, freshSignupDigest(secret, 'fresh-signup-link', `${requestId}:${'1'.repeat(64)}`)])).rows[0].r, null)
+      const claims = await Promise.all([1,2].map(() => db.query('select public.claim_fresh_coach_signup_code($1,$2) as r', [newer, freshSignupDigest(secret, 'fresh-signup-link', `${newer}:${'2'.repeat(64)}`)])))
       assert.equal(claims.filter(result => result.rows[0].r?.user_id === actor).length, 1)
     } finally { release(); await db.close() }
   }
@@ -203,9 +212,9 @@ test('email delivery failure clears the usable digest and active or unconfirmed 
   } finally { await db.close() }
 })
 
-test('provider failure invalidates the issued code and provisioning failure rolls back the whole new workspace', async () => {
+test('provider failure invalidates the issued link and provisioning failure rolls back the whole new workspace', async () => {
   const marks=[]
-  const worker=createFreshSignupWorker({secret:()=>secret,newCode:()=>code,createAdminClient:()=>({rpc:async(name,body)=>{
+  const worker=createFreshSignupWorker({secret:()=>secret,newToken:()=>token,createAdminClient:()=>({rpc:async(name,body)=>{
     if(name==='mark_fresh_coach_signup_delivery')marks.push(body.p_state)
     return {data:name==='claim_fresh_coach_signup_delivery'?{email,team_name:'Team'}:name==='get_fresh_coach_signup_candidate'?{id:actor,email}:true}
   }}),deliver:async()=>{throw new Error('provider unavailable')}})

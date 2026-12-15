@@ -47,7 +47,10 @@ test('signup exception allows fixed website confirmation only, with no link sess
   const file = 'apps/mobile-core/src/mobileSignup.js'
   const content = await readFile(new URL(`../${file}`, import.meta.url), 'utf8')
   assert.deepEqual(scanMobileAuthSource({ file, content }), [])
-  assert.ok(scanMobileAuthSource({ file, content: content.replace('https://footballplayer.online/sign-in', 'https://attacker.test') }).length)
+  for (const approved of ['https://footballplayer.online/welcome/coach', 'https://parent.footballplayer.online/sign-in']) {
+    assert.ok(content.includes(approved))
+    assert.ok(scanMobileAuthSource({ file, content: content.replace(approved, 'https://attacker.test') }).length)
+  }
   assert.ok(scanMobileAuthSource({ file, content: content + '\nsupabase.auth.setSession({access_token: token})' }).length)
   assert.ok(scanMobileAuthSource({ file: 'apps/coach-mobile/other.js', content }).length)
 })

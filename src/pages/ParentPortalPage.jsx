@@ -57,7 +57,6 @@ import {
   isParentInvitationPending,
   PARENT_INVITATION_VIEWS,
   respondToParentPortalInvitation,
-  requestPasswordReauthentication,
   recordParentScorerShootoutKick,
   setParentScorerMatchDayExtendedState,
   setParentScorerMatchDayTimerState,
@@ -2093,11 +2092,9 @@ function ParentSettingsPanel({
   const [settingsError, setSettingsError] = useState('')
   const [isSavingPassword, setIsSavingPassword] = useState(false)
   const [isSendingReset, setIsSendingReset] = useState(false)
-  const [isSendingVerification, setIsSendingVerification] = useState(false)
   const [communicationChannel, setCommunicationChannel] = useState('both')
   const [isLoadingCommunicationChannel, setIsLoadingCommunicationChannel] = useState(true)
   const [isSavingCommunicationChannel, setIsSavingCommunicationChannel] = useState(false)
-  const [reauthenticationNonce, setReauthenticationNonce] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -2138,9 +2135,8 @@ function ParentSettingsPanel({
         throw new Error('Passwords do not match.')
       }
 
-      await updateSignedInPassword(passwordData.password, { nonce: reauthenticationNonce })
+      await updateSignedInPassword(passwordData.password)
       setPasswordData({ password: '', confirmPassword: '' })
-      setReauthenticationNonce('')
       setStatusMessage('Password updated.')
       showToast({ title: 'Password updated', message: 'Your password has been changed.' })
     } catch (error) {
@@ -2166,21 +2162,6 @@ function ParentSettingsPanel({
       showToast({ title: 'Reset email failed', message: error.message || 'Password reset email could not be sent.', tone: 'error' })
     } finally {
       setIsSendingReset(false)
-    }
-  }
-
-  const handlePasswordVerification = async () => {
-    setIsSendingVerification(true)
-    clearMessages()
-
-    try {
-      await requestPasswordReauthentication()
-      setStatusMessage('Verification code sent. Enter it before updating your password.')
-    } catch (error) {
-      console.error(error)
-      setSettingsError(error.message || 'Verification code could not be sent.')
-    } finally {
-      setIsSendingVerification(false)
     }
   }
 
@@ -2294,23 +2275,9 @@ function ParentSettingsPanel({
               </label>
             </div>
             <p className={`mt-3 ${bodyTextClass}`}>{PASSWORD_POLICY_SUMMARY}</p>
-            <label className="mt-3 block">
-              <span className="mb-1 block text-xs font-black text-[#4b5f55]">Verification code, when requested</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={reauthenticationNonce}
-                onChange={(event) => setReauthenticationNonce(event.target.value.replace(/\D/g, '').slice(0, 8))}
-                autoComplete="one-time-code"
-                className={fieldClass}
-              />
-            </label>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <button type="submit" disabled={isSavingPassword || !passwordData.password || !passwordData.confirmPassword} className={primaryButtonClass}>
                 {isSavingPassword ? 'Updating...' : 'Update password'}
-              </button>
-              <button type="button" onClick={handlePasswordVerification} disabled={isSendingVerification} className={secondaryButtonClass}>
-                {isSendingVerification ? 'Sending...' : 'Send verification code'}
               </button>
               <button type="button" onClick={handlePasswordReset} disabled={isSendingReset} className={secondaryButtonClass}>
                 {isSendingReset ? 'Sending...' : 'Send reset email'}

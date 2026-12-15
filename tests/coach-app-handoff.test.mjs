@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createCoachWebHandoffHandler } from '../netlify/functions/lib/_coach-web-handoff.js'
 import { buildCoachWebHandoffUrl, exchangeCoachWebHandoff } from '../src/lib/coach-web-handoff.js'
-import { buildMobileConfirmationEmail } from '../scripts/mobile-confirmation-email-template.mjs'
+import { buildMobileConfirmationEmail, signupLinkChanges } from '../scripts/mobile-confirmation-email-template.mjs'
 import { createPasswordRecoveryHandler } from '../netlify/functions/send-password-reset.js'
 
 const actorId = '20000000-0000-4000-8000-000000000001'
@@ -61,19 +61,31 @@ test('expired and wrong-actor handoffs cannot proceed or retain a newly minted w
   await assert.rejects(exchangeCoachWebHandoff({ client, fragment, clearFragment() {} }), /expired/)
   assert.ok(signedOut)
 })
-test('mobile confirmation selects an app code while preserving the complete web template', () => {
-  const existing = '<html><body><a href="{{ .ConfirmationURL }}">Verify email</a></body></html>'
-  const next = buildMobileConfirmationEmail(existing)
-  assert.ok(next.includes(existing)); assert.match(next, /verification_mode/); assert.match(next, /{{ \.Token }}/)
-  assert.equal(buildMobileConfirmationEmail(next), next)
+test('mobile and web confirmation use the same link, preserving downloads and the existing allow list', () => {
+  const existing = '<html><body><a href="{{ .ConfirmationURL }}">Verify email</a>{{ if .Data }}Download the app{{ else }}Web{{ end }}</body></html>'
+  const old = '<!-- fp-mobile-verification:start -->{{ if eq $mode "app_code" }}<p>{{ .Token }}</p>{{ else }}' + existing + '{{ end }}<!-- fp-mobile-verification:end -->'
+  assert.equal(buildMobileConfirmationEmail(old), existing)
+  assert.equal(buildMobileConfirmationEmail(existing), existing)
+  for (const broken of [null, old.replace('{{ else }}', ''), old.slice(0, -1), '{{ .Token }}', existing + '{{ .Token }}']) {
+    assert.throws(() => buildMobileConfirmationEmail(broken))
+  }
+  const config = { site_url: 'https://footballplayer.online', mailer_autoconfirm: false, mailer_templates_confirmation_content: old, uri_allow_list: 'https://parent.footballplayer.online/sign-in' }
+  const changes = signupLinkChanges(config)
+  assert.deepEqual(changes, {
+    mailer_templates_confirmation_content: existing,
+    uri_allow_list: config.uri_allow_list + ',https://footballplayer.online/reset-password,https://footballplayer.online/welcome/coach',
+  })
+  assert.deepEqual(signupLinkChanges({ ...config, ...changes }), {})
+  assert.throws(() => signupLinkChanges({ ...config, mailer_autoconfirm: true }))
+  assert.throws(() => signupLinkChanges({ ...config, site_url: 'https://other.example.test' }))
 })
-test('mobile recovery sends a code without the web reset link or revealing account existence', async () => {
+test('even older mobile recovery requests send only the secure reset link without exposing account existence', async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'synthetic-only'
   const sent = []
   const client = { rpc: async () => ({ data: { allowed: true } }), auth: { admin: { generateLink: async () => ({ data: { properties: { action_link: 'https://private.example.test', email_otp: '12345678' } } }) } } }
   const handler = createPasswordRecoveryHandler({ createAdminClient: () => client, sendRecoveryEmail: async payload => sent.push(payload), sleep: async () => {} })
   const result = await handler({ httpMethod: 'POST', headers: { origin: 'https://footballplayer.online' }, body: JSON.stringify({ email: 'coach@example.test', appRole: 'coach', appOnly: true }) })
   assert.equal(result.statusCode, 200); assert.equal(sent.length, 1)
-  assert.match(sent[0].html, /12345678/); assert.doesNotMatch(sent[0].html, /private\.example|>Reset password<|href=/)
+  assert.match(sent[0].html, /href="https:\/\/private\.example\.test"/); assert.doesNotMatch(sent[0].html, /12345678|enter this code/i)
   assert.doesNotMatch(result.body, /12345678|coach@example/)
 })

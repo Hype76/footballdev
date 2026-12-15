@@ -25,18 +25,18 @@ window.fetch = async (url, options) => {
   if(url !== 'https://footballplayer.online/.netlify/functions/parent-app-signin') throw Error('unexpected origin')
   window.calls.push(body)
   const reply = (value, status=200) => new Response(JSON.stringify(value), {status})
-  if(body.action === 'request') return reply({requested:true},202)
+  if(body.action !== 'browser') throw Error('Only browser approval is available')
   const bytes=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body.verifier))
   const digest=Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,'0')).join('')
-  const phone = body.action==='email' ? window.calls.findLast(item=>item.action==='request').challenge : window.started.split('#')[1]
-  if(digest!==phone || body.code!== (body.action==='email' ? '012345' : 'c'.repeat(64))) return reply({},403)
+  const phone = window.started.split('#')[1]
+  if(digest!==phone || body.code!=='c'.repeat(64)) return reply({},403)
   return reply({userId:'verified-parent',access:'app-only',refresh:'temporary'})
 }
 const root = createRoot(document.getElementById('root'))
 window.showLogin = () => root.render(<MobileLoginScreen appRole="parent" SignInOptions={ParentSignInOptions}
   title="Your team in one place" kicker="Parent and Player access" copy="Use the email address your club invited. If you already have an account, you can sign in here."
   logoSource={require('./apps/parent-mobile/assets/football-player-logo.png')} emailPlaceholder="you@example.com"
-  meta="Only your verified account can accept your team invitation." onCreateAccount={()=>{}} signIn={()=>{}} requestPasswordReset={()=>{}}/>)
+  meta="Only your verified account can accept your team invitation." onCreateAccount={()=>{}} signIn={(email,password)=>{window.login={email,password}}} requestPasswordReset={email=>{window.reset=email}}/>)
 window.showInbox = (response=null,hasParent=true) => root.render(<ParentTeamInvitations hasParent={hasParent} response={response} onHandled={id=>{window.handled=id}}>
   <ParentInvitationRows palette={{text:'#16251e',accentText:'#047857',border:'#cccccc'}} />
 </ParentTeamInvitations>)
@@ -109,18 +109,19 @@ try {
   await button('Continue with browser').click()
   await page.waitForFunction(()=>window.started)
   await emit('footballplayerparents://signin/email')
-  await page.getByLabel('Invited email address').fill('Parent@Example.Test')
-  await button('Send six-digit code').click()
-  await page.getByLabel('Six-digit code').fill('998877')
-  await button('Sign in').click()
-  await page.getByText(/Check the six digits/).waitFor()
-  assert.equal(await page.evaluate(()=>window.sessions.length),0)
-  await page.getByLabel('Six-digit code').fill('012345')
-  await page.screenshot({path:output+'/code.png'})
-  await button('Sign in').click()
-  await page.waitForFunction(()=>window.finished)
-  assert.deepEqual(await page.evaluate(()=>window.calls.map(x=>x.action)),['request','email','email'])
-  assert.equal(await page.evaluate(()=>window.calls[2].email),'parent@example.test')
+  assert.equal(await page.getByText(/Email me a code|six-digit code|resend|verification code/i).count(),0)
+  await page.getByLabel('Email',{exact:true}).fill('parent@example.test')
+  await emit('footballplayerparents://signin/password')
+  await page.waitForFunction(()=>!Object.keys(window.saved).length)
+  await emit(finish)
+  assert.deepEqual(await page.evaluate(()=>[window.calls.length,window.sessions.length]),[0,0])
+  await button('Forgot password?').click()
+  await page.getByText(/open the reset link/).waitFor()
+  assert.equal(await page.evaluate(()=>window.reset),'parent@example.test')
+  await page.getByLabel('Password',{exact:true}).fill('Synthetic!123')
+  await button('Log in').click()
+  assert.deepEqual(await page.evaluate(()=>window.login),{email:'parent@example.test',password:'Synthetic!123'})
+  assert.equal(await page.evaluate(()=>window.calls.length),0)
   await page.evaluate(()=>window.showInbox())
   const acceptance='Accept invitation for Sam Taylor at The Blues'
   await button(acceptance).waitFor()
@@ -139,5 +140,5 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.accepted),{p_accept:'invite',p_sent_at:'2026-12-10T10:00:00Z'})
   assert.equal(await button(acceptance).count(),0)
   assert.deepEqual(errors,[])
-  console.log('PASS Parent React Native components at 320px. Browser and email sign-in, invalid codes, replay, invitation review, rejection and acceptance. Device services and network mocked.')
+  console.log('PASS Parent React Native components at 320px. Browser and password sign-in, no email codes, link recovery, replay, invitation review, rejection and acceptance. Device services and network mocked.')
 } finally { await browser.close() }

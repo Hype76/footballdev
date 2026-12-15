@@ -263,7 +263,7 @@ export function MobileLoginScreen({
 
     try {
       await requestPasswordReset(normalizedEmail)
-      setRecoveryMessage('Check your email for a recovery code to enter in the app.')
+      setRecoveryMessage('If you have an account, open the reset link in your email. Then return here to sign in with your new password.')
     } catch (error) {
       setRecoveryMessage(error?.message || 'Password recovery could not be started. Please try again.')
     } finally {
@@ -286,7 +286,7 @@ export function MobileLoginScreen({
           <Text style={[styles.screenTitle, { color: tokens.textPrimary }]}>{title}</Text>
           <Text style={[styles.screenCopy, { color: tokens.textSecondary }]}>{copy}</Text>
 
-          {SignInOptions ? <SignInOptions email={email} setEmail={setEmail} tokens={tokens} light={mode === 'light'}
+          {SignInOptions ? <SignInOptions tokens={tokens}
             disabled={isSubmitting || isRecovering} hidePasswordForm={setHidePasswordForm} /> : null}
           {!hidePasswordForm ? <View style={{ gap: 14 }}>
             <TextField

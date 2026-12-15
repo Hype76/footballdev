@@ -6,7 +6,13 @@ Steve accepts the hosted Supabase Auth loopback exception for `exp://127.0.0.1` 
 
 This is an accepted and controlled platform limitation. It is not resolved, and the loopback destinations are not approved Footballplayer.online application destinations.
 
-## Parent sign-in review FP-PARENT-APP-SIGNIN-20261214
+## Website confirmation and recovery FP-WEB-CONFIRMATION-20261215
+
+Coach and Parent signup now use the existing website confirmation email. Password recovery opens the website reset form. Neither app handles a recovery link or reads credentials from the URL. The only new approved destinations are the exact website paths `https://footballplayer.online/welcome/coach` and `https://footballplayer.online/reset-password`. The existing Parent website sign-in destination stays in use. No loopback or native callback destination is added.
+
+The Parent app retains password sign-in and the device-bound browser approval reviewed below. Requests for emailed sign-in codes and their redemption are retired. Returning coaches confirm a new team with a single-use link and choose their password on the website. Recent-session requirements and authenticator checks stay enabled.
+
+## Previous Parent sign-in review FP-PARENT-APP-SIGNIN-20261214
 
 The Parent app can request an email code or ask the parent to confirm their browser account. The browser returns an opaque code to a fixed app address. Only the requesting installation holds the verifier. The server checks the current verified address, active or pending Parent access, expiry, attempt limits and single use. Browser approval requires a live session. SSO accounts and accounts with an enrolled, verified second factor are ineligible for these methods.
 

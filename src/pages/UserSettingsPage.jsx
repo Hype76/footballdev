@@ -13,7 +13,6 @@ import { createInitialPasswordState } from '../hooks/user-settings/userSettingsU
 import { canManageClubSettings, canManageTeamSettings, isClubAdmin, isDemoAccount, isParentPortalUser, useAuth } from '../lib/auth.js'
 import {
   requestLoginEmailChange,
-  requestPasswordReauthentication,
   updateClubDisplaySettings,
   updateOwnThemeSettings,
   updateOwnUserSettings,
@@ -85,8 +84,6 @@ export function UserSettingsPage() {
   const [isSavingEmail, setIsSavingEmail] = useState(false)
   const [isSavingPassword, setIsSavingPassword] = useState(false)
   const [isSendingReset, setIsSendingReset] = useState(false)
-  const [isSendingVerification, setIsSendingVerification] = useState(false)
-  const [reauthenticationNonce, setReauthenticationNonce] = useState('')
   const [isOpeningOnboarding, setIsOpeningOnboarding] = useState(false)
   const [onboardingSnapshot, setOnboardingSnapshot] = useState(null)
   const [isLoadingOnboardingSnapshot, setIsLoadingOnboardingSnapshot] = useState(false)
@@ -334,9 +331,8 @@ export function UserSettingsPage() {
         throw new Error('Passwords do not match.')
       }
 
-      await updateSignedInPassword(passwordData.password, { nonce: reauthenticationNonce })
+      await updateSignedInPassword(passwordData.password)
       setPasswordData(createInitialPasswordState())
-      setReauthenticationNonce('')
       setSuccessMessage('Password updated.')
       showToast({ title: 'Password updated', message: 'Your password has been changed.' })
     } catch (error) {
@@ -367,26 +363,6 @@ export function UserSettingsPage() {
       showToast({ title: 'Reset email failed', message: error.message || 'Could not send password reset email.', tone: 'error' })
     } finally {
       setIsSendingReset(false)
-    }
-  }
-
-  const handleSendPasswordVerification = async () => {
-    if (isDemoSettings) {
-      return
-    }
-
-    setIsSendingVerification(true)
-    setSuccessMessage('')
-    setErrorMessage('')
-
-    try {
-      await requestPasswordReauthentication()
-      setSuccessMessage('Verification code sent. Enter it before updating your password.')
-    } catch (error) {
-      console.error(error)
-      setErrorMessage(error.message || 'Verification code could not be sent.')
-    } finally {
-      setIsSendingVerification(false)
     }
   }
 
@@ -740,7 +716,6 @@ export function UserSettingsPage() {
             isDemoSettings={isDemoSettings}
             isSavingPassword={isSavingPassword}
             isSendingReset={isSendingReset}
-            isSendingVerification={isSendingVerification}
             onPasswordDataChange={(fieldName, value) =>
               setPasswordData((current) => ({
                 ...current,
@@ -748,12 +723,9 @@ export function UserSettingsPage() {
               }))
             }
             onResetPassword={() => void handleResetPassword()}
-            onReauthenticationNonceChange={setReauthenticationNonce}
-            onSendVerification={() => void handleSendPasswordVerification()}
             onShowPasswordChange={setShowPassword}
             onSubmit={handlePasswordSubmit}
             passwordData={passwordData}
-            reauthenticationNonce={reauthenticationNonce}
             showPassword={showPassword}
           />
 

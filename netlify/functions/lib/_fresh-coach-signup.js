@@ -1,4 +1,4 @@
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { Buffer } from 'node:buffer'
 import { assertPasswordPolicy } from '../../../src/lib/password-policy.js'
@@ -11,15 +11,23 @@ const emailValue = value => normal(value).toLowerCase()
 const json = (statusCode, value) => ({ statusCode, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' }, body: JSON.stringify(value) })
 const escape = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
 export const freshSignupDigest = (secret, purpose, value) => createHmac('sha256', secret).update(`${purpose}\0${value}`).digest('hex')
-const invalidCode = () => Object.assign(new Error('That code could not be verified. Request another code and use the newest email.'), { statusCode: 400 })
+const validToken = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+const invalidLink = () => Object.assign(new Error('This link could not be verified. Open the newest email or request a new link.'), { statusCode: 400 })
 const checked = result => { if (result.error) throw result.error; return result.data }
 
 function trustedIp(event, context) {
   return normal(context?.ip || context?.clientIp) || (process.env.NETLIFY === 'true' ? normal(event.headers?.['x-nf-client-connection-ip']) : '') || 'unknown'
 }
 
-export function buildFreshSignupEmail({ code, teamName }) {
-  return `${buildEmailLogoMarkup({ altText: 'Football Player', origin: 'https://footballplayer.online' })}<h1>Let's get you started again</h1><p>Enter this code in Football Player to create your new team, <strong>${escape(teamName)}</strong>:</p><p style="font-size:32px;font-weight:bold;letter-spacing:5px">${escape(code)}</p><p>This code expires in 10 minutes. Your old workspace stays deleted, and previous introductory offers cannot be used again.</p><p>If you did not request a fresh signup, you can ignore this email. Your password and access have not been changed.</p>`
+export function buildFreshSignupEmail({ requestId, token, teamName }) {
+  if (typeof requestId !== 'string' || !uuid(requestId) || !validToken(token)) throw new Error('Invalid signup link')
+  const link = `https://footballplayer.online/finish-signup#${requestId}.${token}`
+  return `${buildEmailLogoMarkup({ altText: 'Football Player', origin: 'https://footballplayer.online' })}
+    <h1>Let’s get you started again</h1>
+    <p>Choose a password to create your new team, <strong>${escape(teamName)}</strong>.</p>
+    <p><a href="${link}" style="display:inline-block;padding:14px 20px;background:#047857;color:white;border-radius:8px;font-weight:bold">Finish creating my team</a></p>
+    <p>This link expires in 10 minutes. Your old workspace stays deleted and previous introductory offers cannot be used again.</p>
+    <p>If you did not request this team, ignore this email. Your password and access have not changed.</p>`
 }
 
 export function createFreshSignupHandler({ createAdminClient, triggerWorker, secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY, newId = randomUUID } = {}) {
@@ -45,35 +53,36 @@ export function createFreshSignupHandler({ createAdminClient, triggerWorker, sec
           checked(await db.rpc('queue_fresh_coach_signup', { p_id: id, p_email: email, p_name: name, p_team: team }))
           await triggerWorker(id, freshSignupDigest(key, 'fresh-signup-worker', id))
         }
-        return json(200, { success: true, requestId: id, message: 'If a fresh signup is available for this email, a verification code has been requested. Check your newest email.' })
+        return json(200, { success: true, requestId: id, message: 'If a fresh signup is available for this email, check your inbox for a link to finish creating your team.' })
       }
-      if (body.action !== 'verify' || Object.keys(body).some(name => !['action', 'requestId', 'code', 'password'].includes(name)) || !uuid(body.requestId) || !/^\d{6,10}$/.test(normal(body.code))) throw invalidCode()
+      if (body.action !== 'verify' || Object.keys(body).some(name => !['action', 'requestId', 'token', 'password'].includes(name)) ||
+          typeof body.requestId !== 'string' || !uuid(body.requestId) || !validToken(body.token)) throw invalidLink()
       assertPasswordPolicy(body.password)
       const budget = checked(await db.rpc('consume_password_recovery_rate_limit', {
         p_email_digest: freshSignupDigest(key, 'fresh-signup-verify', body.requestId), p_ip_digest: freshSignupDigest(key, 'fresh-signup-verify-ip', trustedIp(event, context)),
         p_email_limit: 5, p_ip_limit: 30, p_window_seconds: 900,
       }))
-      if (budget?.allowed !== true) throw invalidCode()
-      const request = checked(await db.rpc('claim_fresh_coach_signup_code', { p_id: body.requestId, p_digest: freshSignupDigest(key, 'fresh-signup-code', `${body.requestId}:${normal(body.code)}`) }))
-      if (!request) throw invalidCode()
-      // The one-use purpose-bound email code proves ownership, without creating an Auth session.
+      if (budget?.allowed !== true) throw invalidLink()
+      const request = checked(await db.rpc('claim_fresh_coach_signup_code', { p_id: body.requestId, p_digest: freshSignupDigest(key, 'fresh-signup-link', `${body.requestId}:${body.token}`) }))
+      if (!request) throw invalidLink()
+      // The single-use link is claimed only when the owner submits a new password.
       const candidate = checked(await db.rpc('get_fresh_coach_signup_candidate', { p_email: request.email }))
-      if (candidate?.id !== request.user_id || candidate?.email !== request.email) throw invalidCode()
+      if (candidate?.id !== request.user_id || candidate?.email !== request.email) throw invalidLink()
       const changed = await db.auth.admin.updateUserById(request.user_id, { password: body.password, user_metadata: {
-        name: request.display_name, display_name: request.display_name, club_name: request.team_name, account_type: 'coach', verification_mode: 'app_code',
+        name: request.display_name, display_name: request.display_name, club_name: request.team_name, account_type: 'coach', verification_mode: 'link',
         signup_plan_key: 'matchday', club_signup_intent: null, tester_access_code: null, test_signup_plan_key: null,
       } })
-      if (changed.error) throw new Error('Your email was verified, but the new password could not be saved. Request another code and try again.')
+      if (changed.error) throw new Error('Your email was verified, but the new password could not be saved. Request another link and try again.')
       checked(await db.rpc('complete_fresh_coach_signup', { p_id: body.requestId, p_actor: request.user_id }))
       return json(200, { success: true })
     } catch (error) {
-      // Do not log email addresses, codes, passwords or returned sessions.
-      return json(error.statusCode || 400, { success: false, message: error.statusCode === 400 || /^(Please |Password |Choose |Your email|Your team)/.test(error.message || '') ? error.message : 'We could not finish that signup. Request a new code, or sign in if your team was already created.' })
+      // Do not log email addresses, tokens, passwords or returned sessions.
+      return json(error.statusCode || 400, { success: false, message: error.statusCode === 400 || /^(Please |Password |Choose |Your email|Your team)/.test(error.message || '') ? error.message : 'We could not finish that signup. Request a new link, or sign in if your team was already created.' })
     }
   }
 }
 
-export function createFreshSignupWorker({ createAdminClient, deliver = sendEmail, secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY, newCode = () => randomInt(0, 100_000_000).toString().padStart(8, '0') } = {}) {
+export function createFreshSignupWorker({ createAdminClient, deliver = sendEmail, secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY, newToken = () => randomBytes(32).toString('hex') } = {}) {
   return async (event = {}) => {
     let id
     try { id = JSON.parse(event.body || '{}').requestId } catch { return }
@@ -87,11 +96,11 @@ export function createFreshSignupWorker({ createAdminClient, deliver = sendEmail
       if (!request) return
       const candidate = checked(await db.rpc('get_fresh_coach_signup_candidate', { p_email: request.email }))
       if (!candidate) { checked(await db.rpc('mark_fresh_coach_signup_delivery', { p_id: id, p_state: 'ineligible' })); return }
-      const code = newCode()
-      if (!/^\d{8}$/.test(code)) throw new Error('OTP generation failed')
-      const saved = checked(await db.rpc('mark_fresh_coach_signup_delivery', { p_id: id, p_state: 'sent', p_actor: candidate.id, p_digest: freshSignupDigest(key, 'fresh-signup-code', `${id}:${code}`) }))
+      const token = newToken()
+      if (!validToken(token)) throw new Error('Invalid signup link')
+      const saved = checked(await db.rpc('mark_fresh_coach_signup_delivery', { p_id: id, p_state: 'sent', p_actor: candidate.id, p_digest: freshSignupDigest(key, 'fresh-signup-link', `${id}:${token}`) }))
       if (!saved) return
-      await deliver({ from: createFromAddress('Football Player'), to: [request.email], subject: 'Your Football Player fresh signup code', emailAppRole: 'coach', html: buildFreshSignupEmail({ code, teamName: request.team_name }) }, { idempotencyKey: `fresh-coach-signup-${id}`, context: { emailType: 'fresh_coach_signup' } })
+      await deliver({ from: createFromAddress('Football Player'), to: [request.email], subject: 'Finish creating your Football Player team', emailAppRole: 'coach', html: buildFreshSignupEmail({ requestId: id, token, teamName: request.team_name }) }, { idempotencyKey: `fresh-coach-signup-${id}`, context: { emailType: 'fresh_coach_signup' } })
     } catch {
       await db.rpc('mark_fresh_coach_signup_delivery', { p_id: id, p_state: 'failed' })
     }

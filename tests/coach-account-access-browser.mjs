@@ -29,8 +29,7 @@ const coachSupabase={rpc:async(method,args)=>{
 }};
 function App(){const[mode,setMode]=React.useState(window.initialMode||'removed');window.show=setMode;
 if (mode==='profile'||mode==='offline') return <CoachDisplayName user={{id:'coach-1',displayName:'Old Name'}} offline={mode==='offline'}/>;
-const signedIn=(email,password)=>{window.signedIn={email,password};setMode('done')};
-return mode==='signup'?<MobileSignupScreen appRole="coach" logoSource={require('./apps/coach-mobile/assets/football-player-logo.png')} onBack={()=>setMode('login')} onFreshSignupSignIn={signedIn}/>:mode==='done'||mode==='login'?<p>Sign in ready</p>:<StartupRecoveryScreen diagnosticCode={mode==='removed'?'WORKSPACE_ACCESS_REMOVED':'COACH_PROFILE_LOAD_TIMEOUT'} message="Check your connection and try again." onRetry={()=>window.retried=true} onSignIn={()=>{window.signInClicks=(window.signInClicks||0)+1;setMode('login')}}/>}
+return mode==='signup'?<MobileSignupScreen appRole="coach" logoSource={require('./apps/coach-mobile/assets/football-player-logo.png')} onBack={()=>setMode('login')}/>:mode==='done'||mode==='login'?<p>Sign in ready</p>:<StartupRecoveryScreen diagnosticCode={mode==='removed'?'WORKSPACE_ACCESS_REMOVED':'COACH_PROFILE_LOAD_TIMEOUT'} message="Check your connection and try again." onRetry={()=>window.retried=true} onSignIn={()=>{window.signInClicks=(window.signInClicks||0)+1;setMode('login')}}/>}
 createRoot(document.getElementById('root')).render(<App/>);` }, bundle: true, write: false, jsx: 'automatic', loader: { '.js': 'jsx', '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.css': 'empty' },
   alias: { react: path.join(modules, 'react'), 'react-dom': path.join(modules, 'react-dom'), 'react-native': path.join(modules, 'react-native-web') }, nodePaths: [modules],
   define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false', global: 'globalThis', 'import.meta.env': '{}' },
@@ -55,8 +54,8 @@ try {
       window.fetch = async (_url, options) => {
         const body = JSON.parse(options.body); window.calls.push(body)
         if(body.action==='request'&&window.failBeginOnce){window.failBeginOnce=false;throw new TypeError('Network request failed')}
-        const ok = body.action !== 'verify' || body.code === '12345678'
-        return { ok, json: async () => ok ? body.action === 'request' ? { success: true, requestId: '20000000-0000-4000-8000-'+String(++window.requestCount).padStart(12,'0') } : { success: true } : { success: false, message: 'That code could not be verified. Request another code and use the newest email.' } }
+        if (body.action !== 'request' || body.password || body.token) throw new Error('Unexpected app signup request')
+        return { ok: true, json: async () => ({ success: true, requestId: '20000000-0000-4000-8000-'+String(++window.requestCount).padStart(12,'0') }) }
       }
     })
     await page.addScriptTag({ content: result.outputFiles[0].text })
@@ -75,19 +74,19 @@ try {
     await page.evaluate(() => window.show('signup'))
     for (const [label, value] of [['Your name','New Coach'], ['Team name','Fresh Team'], ['Email', 'returning@example.test'], ['Password','Safer!Demo9372'], ['Confirm password','Safer!Demo9372']]) await page.getByLabel(label, { exact: true }).fill(value)
     await page.getByRole('checkbox').click(); await page.getByRole('button', { name: 'Create account', exact: true }).click()
-    await page.getByRole('button', { name: 'Enter verification code', exact: true }).click()
-    await page.getByText(/If a fresh signup is available/).waitFor()
-    await page.getByLabel('Verification code', { exact: true }).fill('00000000'); await page.getByRole('button', { name: 'Verify and continue', exact: true }).click()
-    await page.getByText(/That code could not be verified/).waitFor()
-    assert.equal(await page.evaluate(() => window.signedIn || null), null)
-    await page.getByRole('button', { name: 'Send another code', exact: true }).click()
-    await page.getByText(/A new code has been requested/).waitFor()
-    await page.getByLabel('Verification code', { exact: true }).fill('12345678')
-    await page.screenshot({ path: `${output}/fresh-code-${width}.png`, fullPage: true })
-    await page.getByRole('button', { name: 'Verify and continue', exact: true }).click()
-    await page.waitForFunction(() => Boolean(window.signedIn))
-    assert.deepEqual(await page.evaluate(() => window.signedIn), { email: 'returning@example.test', password: 'Safer!Demo9372' })
-    assert.equal(await page.evaluate(() => window.calls.at(-1).requestId), '20000000-0000-4000-8000-000000000002')
+    await page.getByText(/We couldn’t confirm account creation/).waitFor()
+    assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'returning@example.test')
+    await page.getByRole('button', { name: 'Create account', exact: true }).click()
+    await page.getByText(/If you can start again/).waitFor()
+    assert.equal(await page.getByText(/verification code|send another code|verify and continue/i).count(),0)
+    await page.getByRole('button', { name: 'Resend confirmation link', exact: true }).click()
+    await page.getByText(/New link requested/).waitFor()
+    assert.equal(await page.evaluate(() => window.requestCount),2)
+    assert.deepEqual(await page.evaluate(() => window.calls.map(call=>call.action)), ['request','request','request'])
+    assert.ok(await page.evaluate(() => window.calls.every(call=>!call.password && !call.token && call.name==='New Coach')))
+    await page.screenshot({ path: `${output}/fresh-link-${width}.png`, fullPage: true })
+    await page.getByRole('button', { name: 'Back to sign in', exact: true }).click()
+    await page.getByText('Sign in ready').waitFor()
     await page.evaluate(() => { window.rpcCalls = []; window.show('offline') })
     const name = page.getByLabel('Display name',{ exact:true })
     await page.getByText('Reconnect to change your display name.').waitFor()
@@ -117,5 +116,5 @@ try {
     assert.deepEqual(errors, [], 'No Coach render or signup errors')
     await page.close()
   }
-  console.log('PASS: Coach display name save, offline, retry, stale refresh, actual Coach recovery with FP logo, friendly removed-access copy, no destructive reset, generic-error distinction, preserved work, and actual fresh signup/resend/verification/sign-in at 320/390px.')
+  console.log('PASS: Coach display name save, offline, retry, stale refresh, actual Coach recovery with FP logo, friendly removed-access copy, no destructive reset, generic-error distinction, preserved work, and fresh signup link request, retry and sign-in return at 320/390px.')
 } finally { await browser.close() }

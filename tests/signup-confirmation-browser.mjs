@@ -25,6 +25,7 @@ try {
   const errors = []
   let provisioned = false
   let provisionRequests = 0
+  const passwordChanges = []
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', async route => {
     const url = new URL(route.request().url())
@@ -39,7 +40,10 @@ try {
       return respond({ success: true, hasPlatformAdminAccess: false })
     }
     if (url.hostname === 'signup.example.test' || url.hostname.endsWith('.supabase.co')) {
-      if (url.pathname === '/auth/v1/user') return respond(authUser)
+      if (url.pathname === '/auth/v1/user') {
+        if (route.request().method() === 'PUT') passwordChanges.push(route.request().postDataJSON())
+        return respond(authUser)
+      }
       if (url.pathname === '/auth/v1/logout') return respond({})
       if (url.pathname.startsWith('/rest/v1/rpc/')) return respond([])
       const table = url.pathname.split('/').pop()
@@ -69,6 +73,19 @@ try {
   assert.equal(provisionRequests, 1, 'existing Coach returns without creating another workspace')
   assert.deepEqual(errors, [])
   console.log('PASS: confirmed account without a staff role provisions once, opens Coach workspace and survives reload')
+  // A recovery link issued to the app opens this browser flow without asking for a code.
+  await page.evaluate(() => localStorage.clear())
+  await page.goto(`${baseUrl}/reset-password#access_token=${token}&refresh_token=fixture-reset&expires_in=3600&token_type=bearer&type=recovery`)
+  await page.getByRole('heading', { name: 'Reset password', exact: true }).waitFor()
+  assert.equal(await page.locator('input[autocomplete=one-time-code]').count(), 0)
+  assert.equal(passwordChanges.length, 0)
+  await page.locator('input[name=password]').fill('NewSafer!Demo9372')
+  await page.locator('input[name=confirmPassword]').fill('NewSafer!Demo9372')
+  await page.getByRole('button', { name: 'Update password', exact: true }).click()
+  await page.getByText(/Password updated. You can now log in/).waitFor()
+  assert.deepEqual(passwordChanges, [{ password: 'NewSafer!Demo9372', code_challenge: null, code_challenge_method: null }])
+  assert.deepEqual(errors, [])
+  console.log('PASS: recovery link opens a password form and updates without requesting a code')
   await mkdir('output/playwright/coach-account-access', { recursive: true })
   for (const width of [390,1280]) {
     const fresh = await browser.newPage({ viewport: { width, height: 900 } }), calls=[], freshErrors=[]
@@ -80,7 +97,9 @@ try {
       if(url.pathname.endsWith('/fresh-coach-signup')){
         calls.push(body)
         if(body.action==='request')return respond({success:true,requestId:'40000000-0000-4000-8000-'+String(++requestCount).padStart(12,'0')})
-        if(body.code!=='12345678')return respond({success:false,message:'That code could not be verified. Request another code and use the newest email.'},400)
+        assert.deepEqual(Object.keys(body).sort(),['action','password','requestId','token'])
+        assert.equal(body.password,'Safer!Demo9372')
+        if(body.token!=='b'.repeat(64))return respond({success:false,message:'This link could not be verified. Open the newest email or request a new link.'},400)
         assert.equal(body.requestId,'40000000-0000-4000-8000-000000000002');verified=true;return respond({success:true})
       }
       if(url.pathname.startsWith('/.netlify/functions/'))return respond({success:true,profile,club,hasPlatformAdminAccess:false})
@@ -106,27 +125,51 @@ try {
     await fresh.locator('.website-auth-panel input[name=email]').fill(authUser.email)
     await fresh.locator('.website-auth-panel input[name=password]').fill('Safer!Demo9372')
     await fresh.getByRole('button',{name:'Create account',exact:true}).click()
-    await fresh.getByRole('heading',{name:"Let's get you started again",exact:true}).waitFor()
+    await fresh.getByRole('heading',{name:'Check your email',exact:true}).waitFor()
     assert.equal(await fresh.getByRole('img',{name:'Football Player',exact:true}).count()>=1,true)
-    await fresh.getByLabel('Verification code',{exact:true}).fill('00000000')
-    await fresh.getByRole('button',{name:'Verify and create my team',exact:true}).click()
-    await fresh.getByRole('alert').filter({hasText:'That code could not be verified'}).waitFor()
-    assert.equal(verified,false)
-    await fresh.getByRole('button',{name:'Send another code',exact:true}).click()
-    await fresh.getByRole('status').filter({hasText:'A new code has been requested'}).waitFor()
+    assert.equal(await fresh.getByText(/verification code|send another code/i).count(),0)
+    await fresh.getByRole('button',{name:'Resend confirmation link',exact:true}).click()
+    await fresh.getByRole('status').filter({hasText:'Use the link in the newest email'}).waitFor()
     assert.equal(calls.filter(body=>body.action==='request').at(-1).name,'signup','Resend retains the original display name')
-    await fresh.getByLabel('Verification code',{exact:true}).fill('12345678')
-    assert.equal(await fresh.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
-    await fresh.screenshot({path:`output/playwright/coach-account-access/web-fresh-${width}.png`,fullPage:true})
-    await fresh.getByRole('button',{name:'Verify and create my team',exact:true}).click()
+    assert.ok(calls.every(body=>body.action==='request' && !body.password && !body.token))
+    const finishUrl = baseUrl + '/finish-signup'
+    await fresh.goto(finishUrl + '#invalid')
+    await fresh.getByRole('heading',{name:'Open your signup email'}).waitFor()
+    assert.equal(await fresh.locator('input[type=password]').count(),0)
+    assert.equal(verified,false)
+    for (const [index, proof] of ['a','b'].entries()) {
+      const id = '40000000-0000-4000-8000-00000000000' + (index+1)
+      const before = calls.length
+      await fresh.goto('about:blank')
+      await fresh.goto(finishUrl + '#' + id + '.' + proof.repeat(64))
+      await fresh.getByRole('heading',{name:'Finish creating your team'}).waitFor()
+      assert.equal(fresh.url(),finishUrl)
+      assert.equal(calls.length,before,'opening an email cannot consume a link or create a team')
+      assert.equal(verified,false)
+      assert.equal(await fresh.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+      await fresh.screenshot({path:`output/playwright/coach-account-access/web-fresh-${width}.png`,fullPage:true})
+      await fresh.locator('input[name=password]').fill('Safer!Demo9372')
+      await fresh.locator('input[name=confirmation]').fill('Other!Demo9372')
+      await fresh.getByRole('button',{name:'Create my team',exact:true}).click()
+      await fresh.getByRole('alert').filter({hasText:'Your passwords do not match.'}).waitFor()
+      assert.equal(calls.length,before)
+      await fresh.locator('input[name=confirmation]').fill('Safer!Demo9372')
+      await fresh.getByRole('button',{name:'Create my team',exact:true}).click()
+      if (!index) await fresh.getByRole('alert').filter({hasText:'This link could not be verified'}).waitFor()
+    }
+    await fresh.getByRole('heading',{name:'Your team is ready'}).waitFor()
+    assert.equal(verified,true)
     await fresh.getByRole('link',{name:'Download for iPhone'}).waitFor()
     await fresh.getByRole('link',{name:'Download for Android'}).waitFor()
-    await fresh.getByRole('link',{name:'Continue on website'}).click()
+    await fresh.getByRole('link',{name:'Sign in on the website'}).click()
+    await fresh.locator('.website-auth-panel input[name=email]').fill(authUser.email)
+    await fresh.locator('.website-auth-panel input[name=password]').fill('Safer!Demo9372')
+    await fresh.locator('.website-auth-panel button[type=submit]').click()
     await fresh.waitForURL(url=>url.pathname==='/coach',{timeout:20000})
     assert.deepEqual(freshErrors,[])
     await fresh.close()
   }
-  console.log('PASS: actual web fresh signup, retained name, resend, wrong code, latest-request verification and sign-in at 390/1280px')
+  console.log('PASS: actual web fresh signup, retained name, resend, expired link, explicit password choice and sign-in at 390/1280px')
 } finally {
   await browser.close()
   if (server) await server.close()

@@ -72,15 +72,13 @@ async function collectSourceFiles(directory) {
 export function scanMobileAuthSource({ content, file = 'fixture.js', module = 'test fixture' }) {
   const failures = []
 
-  // App-only verification phase: only these exact email/code calls are approved.
-  // URL tokens and arbitrary OTP APIs remain prohibited in native code.
+  // Only password signup and its fixed website confirmation destinations are allowed.
+  // Email OTP entry, Auth callbacks and arbitrary redirect targets remain prohibited.
   if (file === 'apps/mobile-core/src/mobileSignup.js') {
-    content = content.replace("emailRedirectTo: appRole === 'coach' ? 'https://footballplayer.online/sign-in' : 'https://parent.footballplayer.online/sign-in'", '')
+    content = content.replace("emailRedirectTo: appRole === 'coach' ? 'https://footballplayer.online/welcome/coach' : 'https://parent.footballplayer.online/sign-in'", '')
     content = content.replace('supabase.auth.signUp({', 'approvedPasswordSignup({')
-    content = content.replace("supabase.auth.verifyOtp({ email: String(email || '').trim().toLowerCase(), token: code, type: 'signup' })", 'approvedSignupCode()')
-    content = content.replace("supabase.auth.resend({ type: 'signup', email: String(email || '').trim().toLowerCase() })", 'approvedSignupResend()')
+    content = content.replace("supabase.auth.resend({ type: 'signup', email: address, options: confirmationOptions(appRole) })", 'approvedSignupResend()')
   }
-  if (file === 'apps/mobile-core/src/MobilePasswordRecovery.js') content = content.replace("supabase.auth.verifyOtp({ email, token: code.trim(), type: 'recovery' })", 'approvedRecoveryCode()')
   // FP-PARENT-APP-SIGNIN-20261214. A single HTTPS response, after the app proves possession.
   // Keep URL session detection, provider redirects and every other session write blocked.
   if (file === 'apps/parent-mobile/src/parentSignin.js' &&

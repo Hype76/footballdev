@@ -97,6 +97,7 @@ const GuestScorerPage = lazyRoute(() => import('../pages/GuestScorerPage.jsx'), 
 const NotFoundPage = lazyRoute(() => import('../pages/NotFoundPage.jsx'), 'NotFoundPage')
 const ParentEmailTemplatesPage = lazyRoute(() => import('../pages/ParentEmailTemplatesPage.jsx'), 'ParentEmailTemplatesPage')
 const ParentInvitePage = lazyRoute(() => import('../pages/ParentInvitePage.jsx'), 'ParentInvitePage')
+const FreshCoachSignupPage = lazyRoute(() => import('../pages/FreshCoachSignupPage.jsx'), 'FreshCoachSignupPage')
 const ParentAppSigninPage = lazyRoute(() => import('../pages/ParentAppSigninPage.jsx'), 'ParentAppSigninPage')
 const ParentLinkingPage = lazyRoute(() => import('../pages/ParentLinkingPage.jsx'), 'ParentLinkingPage')
 const ParentChatPage = lazyRoute(() => import('../pages/ParentChatPage.jsx'), 'ParentChatPage')
@@ -1695,6 +1696,7 @@ function RequirePlatformAdminAccess() {
 export const router = createBrowserRouter([
   { path: '/club-signup', element: <PageSuspense><ClubSignupPage /></PageSuspense> },
   { path: '/welcome/coach', element: <CoachSignupWelcome /> },
+  { path: '/finish-signup', element: <PageSuspense><FreshCoachSignupPage /></PageSuspense> },
   { path: '/player-invite', element: <PageSuspense><AdultPlayerInvitePage /></PageSuspense> },
   { path: '/sign-in/choose', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="sign-in" /></PageSuspense> }] },
   { path: '/matchday', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="matchday" /></PageSuspense> }] },
