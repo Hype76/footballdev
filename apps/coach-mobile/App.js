@@ -36,6 +36,8 @@ import * as Notifications from 'expo-notifications'
 import { StatusBar } from 'expo-status-bar'
 import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PartnersBanner, PartnersScreen } from '../mobile-core/src/PartnersScreen'
+import { TutorialMenu } from '../mobile-core/src/TutorialMenu'
+import { coachTutorialRole } from '../../src/lib/tutorials'
 import {
   Alert,
   AppState,
@@ -2036,11 +2038,14 @@ function FoundationRoute({ context, route, ...props }) {
   )
 }
 
-function MoreScreen({ navigation, onSelectMore }) {
+function MoreScreen({ context, navigation, onSelectMore }) {
+  const role = coachTutorialRole(context)
   const { palette } = useCoachTheme()
   return (
     <ScreenIntro copy="Open the Coach tools available for this role and context." title="More">
       <PartnersBanner onPress={() => onSelectMore('partners')} />
+      <TutorialMenu key={role} role={role} includeBeta={process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true'}
+        accent={palette.accentText} text={palette.textPrimary} border={palette.border} />
       <IconMenu accessibilityLabel="More tools" Icon={CoachIcon} palette={palette} onSelect={onSelectMore} polished
         items={navigation.more.filter(route => !['club-promotion', 'partners'].includes(route.key)).map(route => ({ key: route.key, label: route.label, iconKey: getCoachRouteIconKey(route.key === 'quick-match' ? 'matchday' : route.key), hint: route.description || `Opens ${route.label}`, description: route.description }))} />
     </ScreenIntro>

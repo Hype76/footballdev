@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { TutorialLibrary } from '../tutorials/TutorialLibrary.jsx'
 import pages from './reference-pages.json'
 import { PlatformBannerNotice } from '../platform/PlatformBannerNotice.jsx'
 import { PUBLIC_SITE_BANNER_KEY } from '../../lib/platform-banner-config.js'
@@ -10,8 +12,8 @@ import { WebsiteHelpChat } from '../login/WebsiteHelpChat.jsx'
 import { mountMarketingPricing } from './marketing-pricing.js'
 import './marketing-reference.css'
 import './marketing-inline-pages.css'
-const modules = import.meta.glob(['./reference-*.js', '!./reference-scope.js'])
-const paths = {"app.js":"./reference-app.js","development-builder.js":"./reference-development-builder.js","development.js":"./reference-development.js","footer-qr.js":"./reference-footer-qr.js","kit-preview.js":"./reference-kit-preview.js","offer-share.js":"./reference-offer-share.js","pricing-info.js":"./reference-pricing-info.js","tutorials.js":"./reference-tutorials.js"}
+const modules = import.meta.glob(['./reference-*.js', '!./reference-scope.js', '!./reference-tutorials.js'])
+const paths = {"app.js":"./reference-app.js","development-builder.js":"./reference-development-builder.js","development.js":"./reference-development.js","footer-qr.js":"./reference-footer-qr.js","kit-preview.js":"./reference-kit-preview.js","offer-share.js":"./reference-offer-share.js","pricing-info.js":"./reference-pricing-info.js"}
 
 function scrollToClubhouseOnLoad(root, page) {
   if (page !== 'matchday' || window.location.hash !== '#clubhouse-screen') return () => {}
@@ -39,11 +41,13 @@ function scrollToClubhouseOnLoad(root, page) {
 
 export function MarketingPage({ page = 'home' }) {
   const reference = pages[page] || pages.home, host = useRef(null)
+  const [library] = useState(() => document.createElement('div'))
   const [contactOpen, setContactOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
   useLayoutEffect(() => {
     const root = host.current; let active = true
     root.innerHTML = reference.html
+    if (page === 'how-to') root.querySelector('[data-tutorial-library]').append(library)
     const mainNav = root.querySelector('.main-nav')
     if (mainNav) {
       const makeLink = (href, label, className = '') => {
@@ -90,13 +94,14 @@ export function MarketingPage({ page = 'home' }) {
       root.innerHTML = ''
       document.title = priorTitle
     }
-  }, [reference, page])
+  }, [reference, page, library])
   useEffect(() => { const open = () => setContactOpen(true); window.addEventListener('football-player:open-contact', open); return () => window.removeEventListener('football-player:open-contact', open) }, [])
   return <div className={`marketing-reference marketing-page-${page}`} onClick={event => { if (event.target.closest('[data-club-quote-open]')) { event.preventDefault(); setQuoteOpen(true) } else if (event.target.closest('[data-contact-open]')) { event.preventDefault(); setContactOpen(true) } }}>
     <PlatformBannerNotice ariaLabel="Platform announcement" bannerKey={PUBLIC_SITE_BANNER_KEY} />
     <div ref={host} />
+    {page === 'how-to' && createPortal(<TutorialLibrary help={<WebsiteHelpChat inline />} />, library)}
     <MarketingContactDialog open={contactOpen} onClose={() => setContactOpen(false)} />
     <MarketingClubQuoteDialog open={quoteOpen} onClose={() => setQuoteOpen(false)} />
-    <WebsiteHelpChat />
+    {page !== 'how-to' && <WebsiteHelpChat />}
   </div>
 }

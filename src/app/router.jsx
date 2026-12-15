@@ -2,6 +2,8 @@
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom'
 import { ClubWorkspaceSelection, Layout } from '../components/layout/Layout.jsx'
+import { signupConfirmation } from '../lib/auth-redirect-error.js'
+import { hasPublicFreeSignupMetadata } from '../lib/public-signup.js'
 import { canViewClubMatchdayTv } from '../lib/club-matchday-tv.js'
 import { isClubTvLocked } from '../lib/club-tv-lock.js'
 import {
@@ -120,6 +122,8 @@ const PublicLandingPage = lazyRoute(() => import('../pages/PublicLandingPage.jsx
 const PublicParentsPage = lazyRoute(() => import('../pages/PublicParentsPage.jsx'), 'PublicParentsPage')
 function PublicCompareRedirect() { const { search, hash } = useLocation(); return <Navigate to={'/' + search + hash} replace /> }
 const MarketingPage = lazyRoute(() => import('../components/marketing/MarketingPage.jsx'), 'MarketingPage')
+const FreeSignupGuide = lazyRoute(() => import('../components/tutorials/FreeSignupGuide.jsx'), 'FreeSignupGuide')
+const AppTutorialPage = lazyRoute(() => import('../components/tutorials/TutorialLibrary.jsx'), 'AppTutorialPage')
 const PublicPricingPage = lazyRoute(() => import('../pages/PublicPricingPage.jsx'), 'PublicPricingPage')
 const ResetPasswordPage = lazyRoute(() => import('../pages/ResetPasswordPage.jsx'), 'ResetPasswordPage')
 const ResourceLibraryPage = lazyRoute(() => import('../pages/ResourceLibraryPage.jsx'), 'ResourceLibraryPage')
@@ -1441,6 +1445,11 @@ function PublicOnly() {
 function CoachSignupWelcome() {
   const { isLoading, isProfileLoading, session, user } = useAuth()
   if (isLoading || (session?.user && isProfileLoading)) return <LoadingScreen />
+  if (signupConfirmation && session?.access_token && hasPublicFreeSignupMetadata(session.user) &&
+      user?.id === session.user.id && user.isWorkspaceOwner && user.planKey === 'matchday' &&
+      user.planStatus === 'active' && !user.isPlanComped && user.role === 'head_manager') {
+    return <PageSuspense><FreeSignupGuide key={user.id} accessToken={session.access_token} /></PageSuspense>
+  }
   return (
     <main className="mx-auto max-w-lg space-y-5 p-6">
       <h1 className="text-2xl font-bold">Welcome to Football Player</h1>
@@ -1703,7 +1712,8 @@ export const router = createBrowserRouter([
   { path: '/for-teams', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="teams" /></PageSuspense> }] },
   { path: '/development', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="development" /></PageSuspense> }] },
   { path: '/clubs', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="clubs" /></PageSuspense> }] },
-  { path: '/how-to', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="how-to" /></PageSuspense> }] },
+  { path: '/how-to', element: <PageSuspense><MarketingPage page="how-to" /></PageSuspense> },
+  { path: '/how-to/:audience', element: <PageSuspense><AppTutorialPage /></PageSuspense> },
   { path: '/articles', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="articles" /></PageSuspense> }] },
   { path: '/about-us', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="about-us" /></PageSuspense> }] },
   { path: '/compare', element: <PublicOnly />, children: [{ index: true, element: <PublicCompareRedirect /> }] },

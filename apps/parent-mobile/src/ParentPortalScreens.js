@@ -9,6 +9,7 @@ import { getParentStatusColours, PARENT_SCORER_ICON_COLOURS } from '../../mobile
 import { FormationPitchLines, FormationPlayerArtwork, FormationSubArtwork, formationVisualStyles } from '../../mobile-core/src/FormationBoardVisuals'
 import { getFormationMarkerVisualPosition } from '../../mobile-core/src/formationVisualCore'
 import { PartnersBanner } from './PartnersScreen'
+import { TutorialMenu } from '../../mobile-core/src/TutorialMenu'
 import { useAttendanceUiGuard } from '../../mobile-core/src/useAttendanceOutbox'
 import { canChangeParentMatchAvailability, getParentMatchAttendanceInvitation, getParentMatchAvailability, getParentMatchSquadStatus, getParentMatchVolunteerInvitations } from './parentMatchAvailability'
 import { ClubKitDisplay } from '../../mobile-core/src/ClubKitDisplay'
@@ -1879,6 +1880,7 @@ export function MoreScreen({ conciseLabels = false, viewerKind, onOpen, themeTok
   return <View style={styles.stack}>
     <Text accessibilityRole="header" style={styles.header}>More</Text>
     {allowed.has('partners') ? <PartnersBanner onPress={() => onOpen('partners')} /> : null}
+    {viewerKind ? <TutorialMenu key={viewerKind} role={viewerKind} accent={colors.accentText} text={colors.text} border={colors.border} /> : null}
     {allowed.has('profile') ? <Pressable accessibilityLabel="Profile, your name and account" accessibilityRole="button" onPress={() => onOpen('profile')} style={({ pressed }) => [styles.listSurface, styles.compactRow, pressed && { opacity: 0.72 }]}><ParentIcon color={colors.accentText} iconKey="settings.account" size={26} /><View style={styles.compactCopy}><Text style={styles.cardTitle}>Profile</Text><Text style={styles.helper}>Your name and account</Text></View><ParentIcon color={colors.accentText} iconKey="action.open" size={22} /></Pressable> : null}
     <View style={styles.moreGrid}>{items.filter(([key]) => allowed.has(key)).map(([key, iconKey, title, copy, count]) => <Pressable accessibilityLabel={conciseLabels ? title : `${title}, ${copy}`} accessibilityHint={conciseLabels ? copy : undefined} accessibilityRole="button" key={key} onPress={() => onOpen(key)} style={({ pressed }) => [styles.moreItem, pressed && { opacity: 0.72 }]}><View style={styles.moreIconWrap}><ParentIcon color={colors.accentText} iconKey={iconKey} size={31} />{count ? <View accessibilityLabel={`${count} new`} style={styles.moreIconBadge}><Text style={styles.moreIconBadgeText}>{count > 99 ? '99+' : count}</Text></View> : null}</View><Text style={styles.moreItemTitle}>{title}</Text><Text style={styles.moreItemCopy}>{copy}</Text></Pressable>)}</View>
   </View>

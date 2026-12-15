@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { chromium, devices } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir } from 'node:fs/promises'
 
@@ -20,8 +20,10 @@ const server = liveBaseUrl ? null : await createServer({ server: { host: '127.0.
 if (server) await server.listen()
 const baseUrl = liveBaseUrl || `http://127.0.0.1:${server.httpServer.address().port}`
 const browser = await chromium.launch()
+const fixtureMedia = cut => ({ video: baseUrl + '/test-setup-' + cut + '.mp4', poster: baseUrl + '/marketing-v70/assets/fp-logo.webp', captions: baseUrl + '/test-captions.vtt' })
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } })
+  let guideRequests = 0
   const errors = []
   let provisioned = false
   let provisionRequests = 0
@@ -31,6 +33,13 @@ try {
     const url = new URL(route.request().url())
     const respond = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (url.pathname.startsWith('/.netlify/functions/')) {
+      if (url.pathname.endsWith('/welcome-guide')) {
+        assert.equal(provisioned, true)
+        assert.equal(route.request().headers().authorization, 'Bearer ' + token)
+        assert.deepEqual(route.request().postDataJSON(), { cut: 'phone' })
+        guideRequests++
+        return respond({ media: fixtureMedia('phone') })
+      }
       if (url.pathname.endsWith('/ensure-signup-club-profile')) {
         assert.equal(route.request().headers().authorization, `Bearer ${token}`)
         provisionRequests++
@@ -62,6 +71,8 @@ try {
   await page.goto(`${baseUrl}/welcome/coach#access_token=${token}&refresh_token=fixture-refresh&expires_in=3600&token_type=bearer&type=signup`)
   await page.getByRole('link',{name:'Download for iPhone'}).waitFor()
   await page.getByRole('link',{name:'Download for Android'}).waitFor()
+  await page.locator('.fp-welcome video[src$="setup-phone.mp4"]').waitFor()
+  assert.ok(guideRequests > 0)
   await page.getByRole('link',{name:'Continue on website'}).click()
   await page.waitForURL(url => url.pathname === '/coach', { timeout: 20000 })
   await page.getByText('FP TEST Signup', { exact: true }).first().waitFor({ timeout: 15000 })
@@ -99,8 +110,9 @@ try {
         if(body.action==='request')return respond({success:true,requestId:'40000000-0000-4000-8000-'+String(++requestCount).padStart(12,'0')})
         assert.deepEqual(Object.keys(body).sort(),['action','password','requestId','token'])
         assert.equal(body.password,'Safer!Demo9372')
+        assert.equal(route.request().headers()['x-fp-guide-format'], 'wide', 'desktop stays landscape at either window width')
         if(body.token!=='b'.repeat(64))return respond({success:false,message:'This link could not be verified. Open the newest email or request a new link.'},400)
-        assert.equal(body.requestId,'40000000-0000-4000-8000-000000000002');verified=true;return respond({success:true})
+        assert.equal(body.requestId,'40000000-0000-4000-8000-000000000002');verified=true;return respond(width === 1280 ? {success:true, media:fixtureMedia('wide')} : {success:true})
       }
       if(url.pathname.startsWith('/.netlify/functions/'))return respond({success:true,profile,club,hasPlatformAdminAccess:false})
       if(url.hostname==='signup.example.test'||url.hostname.endsWith('.supabase.co')){
@@ -157,7 +169,8 @@ try {
       await fresh.getByRole('button',{name:'Create my team',exact:true}).click()
       if (!index) await fresh.getByRole('alert').filter({hasText:'This link could not be verified'}).waitFor()
     }
-    await fresh.getByRole('heading',{name:'Your team is ready'}).waitFor()
+    if (width === 1280) await fresh.locator('.fp-welcome video[src$="setup-wide.mp4"]').waitFor()
+    else await fresh.getByRole('heading',{name:'Your team is ready'}).waitFor()
     assert.equal(verified,true)
     await fresh.getByRole('link',{name:'Download for iPhone'}).waitFor()
     await fresh.getByRole('link',{name:'Download for Android'}).waitFor()

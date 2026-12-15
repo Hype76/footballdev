@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { SignupAppLinks } from '../components/login/SignupAppLinks.jsx'
+import { FreeSignupGuide } from '../components/tutorials/FreeSignupGuide.jsx'
+import { tutorialCut } from '../components/tutorials/device.js'
 import { usePublicThemeScope } from '../components/login/PublicThemeScope.jsx'
 import '../components/login/website-auth.css'
 import { readFreshSignupLink, verifyFreshCoachSignup } from '../lib/fresh-coach-signup.js'
@@ -9,6 +11,7 @@ export function FreshCoachSignupPage() {
   usePublicThemeScope()
   const [link, setLink] = useState(() => readFreshSignupLink(window.location.hash))
   const [complete, setComplete] = useState(false)
+  const [guide, setGuide] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef(false)
@@ -28,7 +31,8 @@ export function FreshCoachSignupPage() {
     try {
       const password = assertPasswordPolicy(data.get('password'))
       if (password !== data.get('confirmation')) throw new Error('Your passwords do not match.')
-      await verifyFreshCoachSignup({ ...link, password })
+      const result = await verifyFreshCoachSignup({ ...link, password, guideFormat: tutorialCut() })
+      setGuide(result.media || null)
       form.reset()
       setLink(null)
       setComplete(true)
@@ -39,6 +43,8 @@ export function FreshCoachSignupPage() {
       setBusy(false)
     }
   }
+
+  if (complete && guide) return <FreeSignupGuide signedMedia={guide} />
 
   return <main className="website-auth flex min-h-dvh items-center justify-center px-4 py-8">
     <section className="website-auth-panel website-auth-fresh-signup w-full max-w-md">
