@@ -171,6 +171,13 @@ async function optionLabels(locator) {
   return locator.locator('option').allTextContents()
 }
 
+async function checkTeamRolesOnly(page) {
+  const users = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Active users', exact: true }) })
+  assert.doesNotMatch(await users.innerText(), /club(?:-level| profile)? role/i)
+  assert.equal(await users.getByLabel(/^Club role for /i).count(), 0)
+  assert.equal(await users.getByRole('button', { name: 'Review club role change' }).count(), 0)
+}
+
 const server = startServer()
 let browser
 
@@ -192,6 +199,9 @@ try {
     await signIn(page, 'team-admin.fixture@footballplayer.test')
     const selector = page.getByLabel('Team role for Coach Target in U12 Fixture Team')
     await selector.waitFor({ state: 'visible' })
+    await checkTeamRolesOnly(page)
+    assert.ok(await page.getByRole('button', { name: 'Save name', exact: true }).count() > 0)
+    assert.ok(await page.getByRole('button', { name: 'Remove', exact: true }).count() > 0)
     assert.deepEqual(await optionLabels(selector), ['Team Admin', 'Manager', 'Coach', 'Assistant Coach'])
     assert.equal((await optionLabels(selector)).includes('Club Admin'), false)
     await selector.focus()
@@ -210,6 +220,7 @@ try {
     await signIn(page, 'club.fixture@footballplayer.test', { roleRank: 90 })
     const clubSelector = page.getByLabel('Club role for Coach Target')
     await clubSelector.waitFor({ state: 'visible' })
+    assert.ok(await page.getByText(/^Club role: Coach$/i).count() > 0)
     assert.equal((await optionLabels(clubSelector)).includes('Platform Admin'), false)
     const firstTeamSelector = page.getByLabel('Team role for Coach Target in U12 Fixture Team')
     const secondTeamSelector = page.getByLabel('Team role for Coach Target in U14 Fixture Team')
@@ -229,6 +240,7 @@ try {
     await page.getByText('Scope: U12 Fixture Team.', { exact: false }).waitFor()
     await firstTeamSelector.waitFor()
     const activeUsers = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Active users', exact: true }) })
+    await checkTeamRolesOnly(page)
     assert.equal(await secondTeamSelector.count(), 0)
     assert.equal(await clubSelector.count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Save name', exact: true }).count(), 0)
@@ -266,8 +278,9 @@ try {
       isMobile: true,
       viewport: { width: 390, height: 844 },
     })
-    await signIn(page, 'team-admin.fixture@footballplayer.test')
+    await signIn(page, 'team-admin.fixture@footballplayer.test', { planKey: 'single_team' })
     await page.getByLabel('Team role for Coach Target in U12 Fixture Team').waitFor({ state: 'visible' })
+    await checkTeamRolesOnly(page)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
     await context.close()
     console.log('ok mobile Team User Access has no horizontal overflow')

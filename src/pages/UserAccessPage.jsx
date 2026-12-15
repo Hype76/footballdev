@@ -30,6 +30,7 @@ import {
   writeViewCache,
 } from '../lib/supabase.js'
 import { getPermittedTeamRoleOptions } from '../lib/team-staff-role-policy.js'
+import { isTeamWorkspace } from '../lib/workspace-scope.js'
 
 const staffAccessRules = [
   {
@@ -710,6 +711,7 @@ function UserAccessView({ refreshTeamSelection, user }) {
         pageSize={MEMBER_PAGE_SIZE}
         paginatedMembers={paginatedMembers}
         showClubControls={!isClubAdminTeamView}
+        showClubRoles={isClubView && !isTeamWorkspace(user)}
         teamSelected={Boolean(activeTeamId)}
         user={user}
       />

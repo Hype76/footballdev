@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "4ee04e1c62fa0530fa3e6494862cc237852ab16f4f1b1fcda8b678be8421f9df",
+    "scripts/security-verify-reviewed-backports.mjs": "4ea0f69911b1db630118877104f8ee070553898db903addbb15363b9bd14824b",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2737,10 +2737,10 @@
       "src/lib/fan-schedule.js": "9751ccd3c6baa76a9090042477904bbca6d44ae9c827c6bcdc6fc826bdb1eacc",
       "supabase/migrations/20261130135352_formation_board_creator_names.sql": "8ed63c888aaca65cae38598a33b854f4406c2f515ecd4e8e9c155201a5a0b0a7",
       "apps/parent-mobile/src/usePlayerHomeSchedule.js": "1c94722f9a7edafc60ad41fff9882d2f8b5557027c57657b95b522b014e27efd",
-      "src/components/user-access/ActiveUsersSection.jsx": "fedd048eae3cbe35a53fd3de5ea596eed6bd18825eaea02684872c0293d8f3d3",
+      "src/components/user-access/ActiveUsersSection.jsx": "ecfc3c5808bfcb7846157dc8a9146ff18718daf38fccacf100ddab484249de34",
       "src/components/user-access/AllocateRoleSection.jsx": "0bdc6dbbb9db6b60983c35f44520b9ce530044be713c1f40a79c320a08fffee1",
-      "src/pages/UserAccessPage.jsx": "070a8209a2b6f3ac3b0e201b4041c4eaa688fdbd39fa3bacd17fbfdb7ec5d565",
-      "tests/active-staff-role-controls-13b-browser.mjs": "ebe6e7866b280db69d2a8c57ee2c7af6a9ce0894436b8dc7c65fa43de6cb5d2f",
+      "src/pages/UserAccessPage.jsx": "2b15dbdfa0f54014ab2aae827a5029ae8717405a9a026840bd8a2ed849c84b64",
+      "tests/active-staff-role-controls-13b-browser.mjs": "b1f5ee328508393b2d792ca6cc0dd04ab1e32fc67a6b80f889abbc7a1ebc4d8e",
       "tests/active-staff-role-controls-13b.test.mjs": "8c8193cc3436ea3d4caca61f54d3c154940815e47c83e38ea3882dc17db0bec9",
       "src/lib/player-match-snapshot.js": "508818ec94d4a8575d275ca254321a9a516b255612ca56a14f0b5a5fac4d7cba",
       "tests/player-match-saved-browser.mjs": "e6973f28fdec1aa327c1d4539b0f2189008bc91a56f157f151f8801e39338e20",
@@ -4427,9 +4427,10 @@
     "coachQuickOffline20261215": "Coach offline Quick Match sync, squad notification confirmations, text social reports with coach observations, staff display names and ten Matchday TV adverts.",
     "coachSocialComments20261215": "Allow natural Coach comments, including match tempo. Generate from verified fixture or Quick Match facts when no safe observations match.",
     "emailConfirmationLinks20261215": "Retire emailed sign-in codes. Use website links for account confirmation, returning Coach signup and password recovery. Keep browser approval, email ownership checks and privileged MFA.",
-    "socialPostTerra20261215": "Use Terra to write only the social post for Coach and Quick Match. Keep names and credits local, constrain wording to supported observations and match facts, and preserve official reports and saved social edits."
+    "socialPostTerra20261215": "Use Terra to write only the social post for Coach and Quick Match. Keep names and credits local, constrain wording to supported observations and match facts, and preserve official reports and saved social edits.",
+    "coachAccessTeamRoles20261215": "Show team roles only in Team accounts. Preserve Club role controls in Club view, staff permissions and existing name and removal actions."
   },
-  "releasePreparationSha256": "5c7ac7668c4d5a8786be7982c3f79323b80240d759ad7e3bee988888a08e3e13",
+  "releasePreparationSha256": "1a3fded5aaba8a600e8f45209b6d3c55940daa57f912f699bdd12ded551dd5a7",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
