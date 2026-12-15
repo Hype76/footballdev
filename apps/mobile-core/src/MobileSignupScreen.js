@@ -3,25 +3,21 @@ import { Image, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-na
 import { useDeviceAppearance } from './useDeviceAppearance'
 import { createParentMobileTheme } from './parentThemeCore'
 import { PrimaryButton, TextField } from './ui'
-import { createMobileAccount, resendMobileAccountCode, verifyMobileAccount } from './mobileSignup'
+import { createMobileAccount, resendMobileSignupLink } from './mobileSignup'
 import { MobileLegalNotice } from './MobileLegalNotice'
 import { getMobileConnectionErrorMessage } from './mobileFetchCore'
 import { PASSWORD_POLICY_SUMMARY } from '../../../src/lib/password-policy.js'
-import { requestFreshCoachSignup, verifyFreshCoachSignup } from '../../../src/lib/fresh-coach-signup.js'
-import { getMobileRuntimeConfig } from './config'
 
-export function MobileSignupScreen({ appRole, logoSource, onBack, onFreshSignupSignIn }) {
+export function MobileSignupScreen({ appRole, logoSource, onBack }) {
   const [form, setForm] = useState({ name: '', teamName: '', email: '', password: '', confirmation: '' })
   const [accepted, setAccepted] = useState(false)
   const [pendingAction, setPendingAction] = useState('')
   const busy = Boolean(pendingAction)
   const [error, setError] = useState('')
   const [complete, setComplete] = useState(false)
-  const [code, setCode] = useState('')
   const [notice, setNotice] = useState('')
   const [status, setStatus] = useState('')
-  const [freshSignupRequestId, setFreshSignupRequestId] = useState('')
-  const [freshSignupPending, setFreshSignupPending] = useState(false)
+  const [freshSignup, setFreshSignup] = useState(false)
   const inFlight = useRef(false)
   const mode = useDeviceAppearance(appRole)
   const tokens = createParentMobileTheme({ mode }).tokens
@@ -35,47 +31,30 @@ export function MobileSignupScreen({ appRole, logoSource, onBack, onFreshSignupS
     inFlight.current = true; setPendingAction('signup')
     try {
       const result = await createMobileAccount({ ...form, appRole })
-      setFreshSignupRequestId(result.freshSignupRequestId || '')
-      setFreshSignupPending(false)
+      setForm(current => ({ ...current, password: '', confirmation: '' }))
+      if (!result.needsEmailVerification) { onBack(); return }
+      setFreshSignup(Boolean(result.freshSignup))
       setComplete(true)
-      if (!result.freshSignupRequestId) setForm(current => ({ ...current, password: '', confirmation: '' }))
-    }
-    catch (failure) { setFreshSignupPending(Boolean(failure.freshSignupPending)); setError(getMobileConnectionErrorMessage(failure) ? 'We could not confirm account creation. Check your connection and try again. If your code has arrived, choose Enter verification code below. Your details are still here.' : failure.message || 'Account creation could not be completed. Please try again.') }
-    finally { inFlight.current = false; setPendingAction('') }
+    } catch (failure) {
+      setError(getMobileConnectionErrorMessage(failure)
+        ? 'We couldn’t confirm account creation. If the email arrived, open the link inside. Otherwise check your connection and try again. Your details are still here.'
+        : failure.message || 'Account creation could not be completed. Please try again.')
+    } finally { inFlight.current = false; setPendingAction('') }
   }
-  async function enterVerification() {
+  async function resendLink() {
     if (inFlight.current) return
-    if (!freshSignupPending) { setError(''); setComplete(true); return }
-    inFlight.current = true; setPendingAction('resend'); setError('')
+    inFlight.current = true; setPendingAction('resend'); setStatus(''); setError('')
     try {
-      setFreshSignupRequestId(await requestFreshCoachSignup({ apiBaseUrl: getMobileRuntimeConfig('coach').apiBaseUrl, ...form }))
-      setFreshSignupPending(false); setComplete(true)
-    } catch (failure) { setError(failure.message || 'Please check your connection and try again. Your details are still here.') }
-    finally { inFlight.current = false; setPendingAction('') }
-  }
-  async function verification(resend = false) {
-    if (inFlight.current) return
-    inFlight.current = true; setPendingAction(resend ? 'resend' : 'verify'); setError(''); setStatus('')
-    try {
-      if (freshSignupRequestId) {
-        const apiBaseUrl = getMobileRuntimeConfig('coach').apiBaseUrl
-        if (resend) { setFreshSignupRequestId(await requestFreshCoachSignup({ apiBaseUrl, ...form })); setStatus('A new code has been requested. Check your newest email.'); setCode('') }
-        else {
-          if (!onFreshSignupSignIn) throw new Error('Please sign in to finish creating your team.')
-          await verifyFreshCoachSignup({ apiBaseUrl, requestId: freshSignupRequestId, code, password: form.password })
-          await onFreshSignupSignIn(form.email, form.password)
-        }
-      }
-      else if (resend) { await resendMobileAccountCode(form.email); setStatus('A new code has been requested. Check your newest email.'); setCode('') }
-      else await verifyMobileAccount(form.email, code)
-    } catch (failure) { setError(failure.message || 'Verification could not be completed. Try again.') }
+      await resendMobileSignupLink({ appRole, email: form.email, name: form.name, teamName: form.teamName, freshSignup })
+      setStatus('New link requested. Use the most recent email.')
+    } catch (failure) { setError(failure.message || 'We could not request another link. Please try again.') }
     finally { inFlight.current = false; setPendingAction('') }
   }
   return <SafeAreaView style={{ flex: 1, backgroundColor: tokens.portalBackground }}>
     <ScrollView bounces={false} alwaysBounceVertical={false} overScrollMode="never" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 24, paddingTop: 48, gap: 18, maxWidth: 560, width: '100%', alignSelf: 'center' }}>
       <Image source={logoSource} style={{ width: 72, height: 72 }} />
       <Text style={{ fontSize: 30, fontWeight: '800', color: tokens.textPrimary }}>{complete ? 'Check your email' : 'Create your account'}</Text>
-      <Text style={{ fontSize: 16, lineHeight: 24, color: tokens.textSecondary }}>{complete ? freshSignupRequestId ? 'If a fresh signup is available for this email, we will send a code. Enter it here to create a new free Match Day team. Your old workspace stays deleted and previous introductory offers cannot be used again. Already have an active account? Sign in instead.' : `If your signup is awaiting verification, check the inbox and junk folder for ${form.email.trim()}. Enter the newest code below. If you already have an account, sign in or use Forgot password.` : coach ? 'Start with free Match Day. Set up your team, invite parents and share live match alerts.' : 'Stay close to your player. Create your account now, then connect using an invitation from your team.'}</Text>
+      <Text style={{ fontSize: 16, lineHeight: 24, color: tokens.textSecondary }}>{complete ? freshSignup ? 'If you can start again, open the link in your email to choose a password and create your free Match Day team. Your old workspace stays deleted and previous introductory offers cannot be used again. If you already have an active account, sign in instead.' : `Open the confirmation link sent to ${form.email.trim()}, then return here to sign in. Check your junk folder if you can’t see the email.` : coach ? 'Start with free Match Day. Set up your team, invite parents and share live match alerts.' : 'Stay close to your player. Create your account now, then connect using an invitation from your team.'}</Text>
       {!complete && <View style={{ gap: 14 }}>
         <TextField editable={!busy} light={mode === 'light'} label="Your name" autoCapitalize="words" value={form.name} onChangeText={set('name')} />
         {coach && <TextField editable={!busy} light={mode === 'light'} label="Team name" autoCapitalize="words" value={form.teamName} onChangeText={set('teamName')} />}
@@ -89,16 +68,14 @@ export function MobileSignupScreen({ appRole, logoSource, onBack, onFreshSignupS
         </View>
         {error ? <Text accessibilityRole="alert" style={{ color: tokens.danger }}>{error}</Text> : null}
         <PrimaryButton themeTokens={tokens} loading={pendingAction === 'signup'} disabled={busy || !accepted} onPress={submit}>Create account</PrimaryButton>
-        {error && form.email.trim() ? <PrimaryButton themeTokens={tokens} loading={pendingAction === 'resend'} disabled={busy} variant="secondary" onPress={enterVerification}>Enter verification code</PrimaryButton> : null}
       </View>}
       {complete && <View style={{ gap: 14 }}>
-        <TextField light={mode === 'light'} label="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={code} onChangeText={setCode} />
         {error ? <Text accessibilityRole="alert" style={{ color: tokens.danger }}>{error}</Text> : null}
-        {pendingAction === 'resend' || status ? <Text accessibilityLiveRegion="polite" style={{ color: tokens.textSecondary }}>{pendingAction === 'resend' ? 'Requesting a new code...' : status}</Text> : null}
-        <PrimaryButton themeTokens={tokens} loading={pendingAction === 'verify'} disabled={busy} onPress={() => verification()}>Verify and continue</PrimaryButton>
-        <PrimaryButton themeTokens={tokens} loading={pendingAction === 'resend'} disabled={busy} variant="secondary" onPress={() => verification(true)}>Send another code</PrimaryButton>
+        {pendingAction === 'resend' || status ? <Text accessibilityLiveRegion="polite" style={{ color: tokens.textSecondary }}>{pendingAction === 'resend' ? 'Requesting a new link...' : status}</Text> : null}
+        <PrimaryButton themeTokens={tokens} disabled={busy} onPress={onBack}>Back to sign in</PrimaryButton>
+        <PrimaryButton themeTokens={tokens} loading={pendingAction === 'resend'} disabled={busy} variant="secondary" onPress={resendLink}>Resend confirmation link</PrimaryButton>
       </View>}
-      <PrimaryButton themeTokens={tokens} disabled={busy} variant="secondary" onPress={onBack}>{complete ? 'Back to sign in' : 'Already have an account? Sign in'}</PrimaryButton>
+      {!complete && <PrimaryButton themeTokens={tokens} disabled={busy} variant="secondary" onPress={onBack}>Already have an account? Sign in</PrimaryButton>}
     </ScrollView>
     <MobileLegalNotice notice={notice} tokens={tokens} onClose={() => setNotice('')} />
   </SafeAreaView>

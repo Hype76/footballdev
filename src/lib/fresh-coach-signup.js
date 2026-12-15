@@ -16,10 +16,15 @@ async function request(apiBaseUrl, body) {
 
 export async function requestFreshCoachSignup({ apiBaseUrl = '', email, name, teamName }) {
   const result = await request(apiBaseUrl, { action: 'request', email, name, teamName })
-  if (!/^[a-f0-9-]{36}$/i.test(result.requestId || '')) throw new Error('A verification code could not be requested. Please try again.')
+  if (!/^[a-f0-9-]{36}$/i.test(result.requestId || '')) throw new Error('A signup link could not be requested. Please try again.')
   return result.requestId
 }
 
-export async function verifyFreshCoachSignup({ apiBaseUrl = '', requestId, code, password }) {
-  return request(apiBaseUrl, { action: 'verify', requestId, code: String(code || '').trim(), password })
+export function readFreshSignupLink(fragment) {
+  const match = /^#([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.([0-9a-f]{64})$/.exec(fragment)
+  return match ? { requestId: match[1], token: match[2] } : null
+}
+
+export async function verifyFreshCoachSignup({ requestId, token, password }) {
+  return request('', { action: 'verify', requestId, token, password })
 }

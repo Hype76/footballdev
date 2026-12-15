@@ -1,12 +1,39 @@
 import { pathToFileURL } from 'node:url'
 
 const START = '<!-- fp-mobile-verification:start -->'
-const END = '<!-- fp-mobile-verification:end -->'
+const END = '{{ end }}<!-- fp-mobile-verification:end -->'
+const destinations = ['https://footballplayer.online/reset-password', 'https://footballplayer.online/welcome/coach']
+
+// Keep the existing web confirmation and app download links intact. Refuse
+// to edit an unfamiliar conditional or a template without a confirmation URL.
 export function buildMobileConfirmationEmail(existing) {
   if (typeof existing !== 'string' || !existing.trim()) throw new Error('The existing confirmation template is required.')
-  if (existing.startsWith(START) && existing.endsWith(END)) return existing
-  const code = '<div style="font-family:Arial,sans-serif;padding:24px;color:#142a1d;"><h1>Verify your Football Player account</h1><p>Enter this code in the app to finish creating your account.</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;">{{ .Token }}</p><p>If you did not request this account, ignore this email.</p></div>'
-  return `${START}{{ $mode := "" }}{{ with .Data }}{{ $mode = printf "%v" .verification_mode }}{{ end }}{{ if eq $mode "app_code" }}${code}{{ else }}${existing}{{ end }}${END}`
+  let html = existing
+  if (existing.startsWith(START)) {
+    const branch = existing.indexOf('{{ else }}')
+    const prefix = existing.slice(0, branch)
+    if (!existing.endsWith(END) || branch < 0 || !prefix.includes('{{ if eq $mode "app_code" }}') ||
+        !prefix.includes('{{ .Token }}') || prefix.includes('.ConfirmationURL') || prefix.includes('{{ if ', prefix.indexOf('{{ if ') + 1)) {
+      throw new Error('Unrecognised mobile confirmation template. No changes made.')
+    }
+    html = existing.slice(branch + '{{ else }}'.length, -END.length)
+  }
+  if (!html.includes('{{ .ConfirmationURL }}') || /\.Token\b|app_code|fp-mobile-verification/.test(html)) {
+    throw new Error('A link-only confirmation template is required.')
+  }
+  return html
+}
+
+export function signupLinkChanges(current) {
+  if (current.site_url !== 'https://footballplayer.online' || current.mailer_autoconfirm !== false ||
+      typeof current.uri_allow_list !== 'string') throw new Error('Unexpected site or confirmation settings.')
+  const html = buildMobileConfirmationEmail(current.mailer_templates_confirmation_content)
+  const allowed = current.uri_allow_list.split(',').map(url => url.trim())
+  const missing = destinations.filter(url => !allowed.includes(url))
+  const changes = {}
+  if (missing.length) changes.uri_allow_list = [current.uri_allow_list, ...missing].filter(Boolean).join(',')
+  if (html !== current.mailer_templates_confirmation_content) changes.mailer_templates_confirmation_content = html
+  return changes
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -20,13 +47,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     return response.json()
   }
   const current = await read()
-  if (current.mailer_otp_length !== undefined && (!Number.isInteger(Number(current.mailer_otp_length)) || Number(current.mailer_otp_length) < 6 || Number(current.mailer_otp_length) > 10)) throw new Error('Auth code length must match the app before applying this template.')
-  const key = 'mailer_templates_confirmation_content'
-  const value = buildMobileConfirmationEmail(current[key])
-  if (process.argv.includes('--apply') && value !== current[key]) {
-    const response = await fetch(endpoint, { method: 'PATCH', headers, body: JSON.stringify({ [key]: value }) })
-    if (!response.ok) throw new Error(`Confirmation template update failed (${response.status}).`)
-    if ((await read())[key] !== value) throw new Error('Confirmation template readback did not match.')
+  const changes = signupLinkChanges(current)
+  const apply = process.argv.includes('--apply')
+  if (apply && Object.keys(changes).length) {
+    const latest = await read()
+    if (latest.mailer_templates_confirmation_content !== current.mailer_templates_confirmation_content ||
+        latest.uri_allow_list !== current.uri_allow_list || latest.site_url !== current.site_url ||
+        latest.mailer_autoconfirm !== current.mailer_autoconfirm) throw new Error('Auth settings changed during review.')
+    const response = await fetch(endpoint, { method: 'PATCH', headers, body: JSON.stringify(changes) })
+    if (!response.ok) throw new Error(`Confirmation update failed (${response.status}).`)
+    const actual = await read()
+    if (Object.keys(signupLinkChanges(actual)).length || Object.keys(changes).some(key => actual[key] !== changes[key]) ||
+        actual.security_update_password_require_reauthentication !== current.security_update_password_require_reauthentication) {
+      throw new Error('Confirmation settings readback did not match.')
+    }
   }
-  console.log(JSON.stringify({ projectRef: ref, mobileCodeTemplate: current[key] === value || process.argv.includes('--apply'), webTemplatePreserved: value.includes(current[key]), applied: process.argv.includes('--apply') }))
+  console.log(JSON.stringify({ projectRef: ref, fields: Object.keys(changes), linkOnly: apply || !Object.keys(changes).length, applied: apply && Boolean(Object.keys(changes).length) }))
 }

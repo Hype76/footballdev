@@ -41,7 +41,7 @@ test('parent settings use URL-backed task areas and retain every account action'
   assert.match(settings, /settingsArea === 'display'/)
   assert.match(settings, /<ParentAccountContactPanel/)
   assert.match(settings, /Update password/)
-  assert.match(settings, /Send verification code/)
+  assert.doesNotMatch(settings, /Send verification code|one-time-code|requestPasswordReauthentication/)
   assert.match(settings, /Send reset email/)
   assert.match(settings, /<PushNotificationPanel/)
   assert.match(settings, /<ParentPortalSignOutButton/)

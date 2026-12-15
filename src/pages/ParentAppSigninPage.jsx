@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth.js'
 import { supabase } from '../lib/supabase-client.js'
 import { isParentPortalHost } from '../lib/app-origins.js'
 
-const emailRoute = 'footballplayerparents://signin/email'
+const passwordRoute = 'footballplayerparents://signin/password'
 const action = 'flex min-h-12 w-full items-center justify-center rounded-lg bg-[#047857] px-4 py-3 text-center font-extrabold text-white disabled:opacity-60'
 
 export function ParentAppSigninPage() {
@@ -70,14 +70,14 @@ export function ParentAppSigninPage() {
             <p className="leading-6">Use the account signed in on this phone?</p>
             <p className="break-all text-lg font-bold">{account}</p>
             <p className="text-sm leading-6">Only continue if you just started sign-in in your Parent app and this is the email your club invited.</p>
-            {error ? <p role="alert">We couldn’t confirm this account. Return to the app and use your password or request an email code.</p> : null}
+            {error ? <p role="alert">We couldn’t confirm this account. Return to the app and sign in with your password.</p> : null}
             <button type="button" className={action} onClick={approve} disabled={busy}>{busy ? 'Checking account...' : 'Continue with this account'}</button>
           </>
         ) : (
-          <p className="leading-6">There’s no sign-in ready in this browser. Return to the app and request a six-digit code using the email address your club invited.</p>
+          <p className="leading-6">There’s no sign-in ready in this browser. Return to the app and sign in with the email address your club invited and your password.</p>
         )}
-        {!isLoading && !ready && !busy ? <a href={emailRoute} referrerPolicy="no-referrer" className={canApprove ? 'flex min-h-12 items-center justify-center text-center font-bold text-[#047857] underline' : action}>
-          {canApprove ? 'Use a different email in the app' : 'Get a code in the app'}
+        {!isLoading && !ready && !busy ? <a href={passwordRoute} referrerPolicy="no-referrer" className={canApprove ? 'flex min-h-12 items-center justify-center text-center font-bold text-[#047857] underline' : action}>
+          Sign in with a password in the app
         </a> : null}
       </div>
     </main>

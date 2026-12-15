@@ -20,7 +20,7 @@ import {
 } from '../lib/public-signup.js'
 import { getWorkspaceScope } from '../lib/workspace-scope.js'
 import { normalizeCoachClubCode } from '../lib/coach-club-promotion.js'
-import { requestFreshCoachSignup, verifyFreshCoachSignup } from '../lib/fresh-coach-signup.js'
+import { requestFreshCoachSignup } from '../lib/fresh-coach-signup.js'
 
 const initialFormData = {
   displayName: '',
@@ -102,7 +102,6 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   const [localError, setLocalError] = useState(readAuthRedirectError)
   const [freshSignupRequestId, setFreshSignupRequestId] = useState('')
   const [freshSignupName, setFreshSignupName] = useState('')
-  const [verificationCode, setVerificationCode] = useState('')
   const parentInviteToken = getParentInviteToken(window.location.search)
   const { invite, inviteError } = useParentInvitation(parentInviteToken)
   const formData = invite?.email ? { ...enteredData, email: invite.email } : enteredData
@@ -193,7 +192,6 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   const handleModeChange = (nextMode) => {
     setShowSignupDownloads(false)
     setFreshSignupRequestId('')
-    setVerificationCode('')
     setMode(nextMode)
     setLocalError('')
     setLocalMessage('')
@@ -266,7 +264,7 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
         } else if (signupResult?.freshSignupRequestId) {
           setFreshSignupRequestId(signupResult.freshSignupRequestId)
           setFreshSignupName(signupResult.freshSignupName)
-          setVerificationCode('')
+          setFormData(current => ({ ...current, password: '' }))
         } else if (signupResult?.needsEmailVerification) {
           setShowSignupDownloads(!parentInviteToken)
           setMode(parentInviteToken ? 'parent-login' : 'login')
@@ -333,21 +331,17 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
 
   const parentAccess = role === 'parent' || Boolean(parentInviteToken) || mode === 'parent-login'
   const playerAccess = !parentAccess && !clubSignup && mode !== 'signup' && new URLSearchParams(window.location.search).get('access') === 'player'
-  const finishFreshSignup = async (event, resend = false) => {
+  const resendFreshSignup = async event => {
     event.preventDefault()
     if (submitLockRef.current) return
-    submitLockRef.current = true; setIsSubmitting(true); setLocalError(''); setLocalMessage('')
+    submitLockRef.current = true
+    setIsSubmitting(true)
+    setLocalError('')
+    setLocalMessage('')
     try {
-      if (resend) {
-        setFreshSignupRequestId(await requestFreshCoachSignup({ email: formData.email, name: freshSignupName, teamName: formData.clubName }))
-        setVerificationCode(''); setLocalMessage('A new code has been requested. Please check your newest email.')
-      } else {
-        await verifyFreshCoachSignup({ requestId: freshSignupRequestId, code: verificationCode, password: formData.password })
-        await signInWithPassword({ email: formData.email.trim(), password: formData.password, preferredAccessMode: 'team' })
-        setFreshSignupRequestId(''); setFormData(current => ({ ...current, password: '' }))
-        if (!clubSignup) window.location.replace('/welcome/coach')
-      }
-    } catch (error) { setLocalError(error.message || 'Please request a new code and try again.') }
+      setFreshSignupRequestId(await requestFreshCoachSignup({ email: formData.email, name: freshSignupName, teamName: formData.clubName }))
+      setLocalMessage('Check your inbox and junk folder. Use the link in the newest email.')
+    } catch (error) { setLocalError(error.message || 'Please request a new link and try again.') }
     finally { submitLockRef.current = false; setIsSubmitting(false) }
   }
   return (
@@ -370,16 +364,14 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
                 <h2>Parent invitation</h2>
                 <p role={inviteError ? 'alert' : 'status'}>{inviteError || 'Checking your invitation...'}</p>
               </section>
-            ) : freshSignupRequestId ? <form className="website-auth-panel website-auth-fresh-signup" onSubmit={finishFreshSignup}>
+            ) : freshSignupRequestId ? <form className="website-auth-panel website-auth-fresh-signup" onSubmit={resendFreshSignup}>
               <img src="/marketing-v70/assets/fp-logo.webp" alt="Football Player" width="128" height="128" />
-              <h2>Let's get you started again</h2>
-              <p>If a fresh signup is available for this email, we will send a code. Enter it below to create a new free Matchday team. Your old workspace stays deleted and previous introductory offers cannot be used again.</p>
-              <label htmlFor="fresh-signup-code">Verification code</label>
-              <input id="fresh-signup-code" autoComplete="one-time-code" inputMode="numeric" value={verificationCode} maxLength={10} onChange={event => setVerificationCode(event.target.value)} required />
+              <h2>Check your email</h2>
+              <p>If you can start again, open the link in your email to choose a password and create a new free Matchday team. Your old workspace stays deleted and previous introductory offers cannot be used again.</p>
+              <p>Already have an active account? Sign in with your existing password.</p>
               {localError ? <p role="alert">{localError}</p> : null}
               {localMessage ? <p role="status">{localMessage}</p> : null}
-              <button className="website-auth-submit" disabled={isSubmitting} type="submit">{isSubmitting ? 'Please wait...' : 'Verify and create my team'}</button>
-              <button disabled={isSubmitting} type="button" onClick={event => finishFreshSignup(event, true)}>Send another code</button>
+              <button className="website-auth-submit" disabled={isSubmitting} type="submit">{isSubmitting ? 'Please wait...' : 'Resend confirmation link'}</button>
               <button disabled={isSubmitting} type="button" onClick={() => handleModeChange('login')}>Back to sign in</button>
             </form> : <LoginAuthPanel
                 clubSignup={clubSignup}

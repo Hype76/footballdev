@@ -1067,30 +1067,15 @@ export async function requestLoginEmailChange({ authUser, email }) {
   }
 }
 
-export async function requestPasswordReauthentication() {
-  const { error } = await supabase.auth.reauthenticate()
-
-  if (error) {
-    console.error(error)
-    throw new Error('A verification code could not be sent. Try again in a moment.')
-  }
-}
-
-export async function updateSignedInPassword(password, { nonce = '' } = {}) {
+export async function updateSignedInPassword(password) {
   await blockDemoMutation()
 
-  const normalizedPassword = assertPasswordPolicy(password)
-  const normalizedNonce = String(nonce ?? '').trim()
-
-  const { error } = await supabase.auth.updateUser({
-    password: normalizedPassword,
-    ...(normalizedNonce ? { nonce: normalizedNonce } : {}),
-  })
-
-  if (error) {
-    console.error(error)
-    throw error
+  const { error } = await supabase.auth.updateUser({ password: assertPasswordPolicy(password) })
+  if (!error) return
+  if (['reauthentication_needed', 'reauthentication_not_valid'].includes(error.code) || /reauthentication required/i.test(error.message || '')) {
+    throw new Error('For your security, sign in again or use the reset email to change your password.')
   }
+  throw error
 }
 
 export async function getEvaluations({ user, status, playerName, section, includeArchivedPlayers = false } = {}) {

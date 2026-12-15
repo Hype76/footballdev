@@ -793,7 +793,8 @@ apps.forEach((app) => {
     assertIncludes(appSource, 'SignInOptions={config.isProduction ? ParentSignInOptions : undefined}', 'Parent production sign-in scope')
     const parentOptions = read('apps/parent-mobile/src/ParentSignInOptions.js')
     assertIncludes(parentOptions, 'Continue with browser', 'Parent browser sign-in choice')
-    assertIncludes(parentOptions, 'Email me a code', 'Parent email code choice')
+    assertNotIncludes(parentOptions, 'Email me a code', 'Parent email code sign-in is retired')
+    assertNotIncludes(parentOptions, 'requestParentCode', 'Parent sign-in cannot request email codes')
     assertIncludes(parentOptions, 'Or sign in with your password', 'Parent password fallback')
     assertIncludes(read('apps/parent-mobile/src/parentSignin.js'), 'FP-PARENT-APP-SIGNIN-20261214', 'Reviewed Parent sign-in boundary')
   } else {

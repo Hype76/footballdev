@@ -18,7 +18,8 @@ test('both mobile apps expose the shared secure password recovery action', () =>
   }
 
   assert.match(sharedUi, /Forgot password\?/)
-  assert.match(sharedUi, /Check your email for a recovery code to enter in the app\./)
+  assert.match(sharedUi, /open the reset link in your email/)
+  assert.doesNotMatch(sharedUi + sharedAuth, /MobilePasswordRecovery|recovery code|appOnly|verifyOtp/)
   assert.match(sharedAuth, /\.netlify\/functions\/send-password-reset/)
   assert.doesNotMatch(sharedAuth, /resetPasswordForEmail/)
   assert.doesNotMatch(sharedAuth, /\/auth\/v1\/recover/)

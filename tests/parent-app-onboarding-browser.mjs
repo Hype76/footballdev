@@ -123,7 +123,8 @@ try {
       const invitation = `${base}/parent-invite/sample-invite`
       const browserStart = base + '/parent-app-signin#' + 'c'.repeat(64)
       await page.goto(browserStart)
-      await page.getByRole('link', { name: 'Get a code in the app' }).waitFor()
+      await page.getByRole('link', { name: 'Sign in with a password in the app' }).waitFor()
+      assert.equal(await page.getByText(/email me a code|six-digit code|get a code|request an email code/i).count(), 0)
       assert.equal(approvals.length, 0)
       // Use a different account already signed in on both origins, just as on a shared phone.
       if (name !== 'desktop') {
@@ -256,7 +257,7 @@ try {
       await page.getByText(expectedEmail, { exact: true }).waitFor()
       assert.equal(approvals.length, 0)
       assert.equal(new URL(page.url()).hash, '')
-      assert.equal(await page.getByRole('link', { name: 'Use a different email in the app' }).getAttribute('href'), 'footballplayerparents://signin/email')
+      assert.equal(await page.getByRole('link', { name: 'Sign in with a password in the app' }).getAttribute('href'), 'footballplayerparents://signin/password')
       assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
       await page.screenshot({ path: output + '/browser-' + name + '.png' })
       if (name !== 'android') {

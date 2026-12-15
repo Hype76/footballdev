@@ -16,7 +16,7 @@ const verifier = 'a'.repeat(64)
 const challenge = createHash('sha256').update(verifier).digest('hex')
 
 function fixture() {
-  const f = { lookups: [], limits: [], issued: [], sent: [], signedOut: [], provider: [], revoked: false, current: user }
+  const f = { lookups: [], limits: [], issued: [], signedOut: [], provider: [], revoked: false, current: user }
   const admin = {
     auth: {
       getUser: async token => ({ data: { user: token === auth.slice(7) ? user : null } }),
@@ -59,10 +59,7 @@ function fixture() {
     if (f.enrolMfa) f.revoked = true
     return { data: { session: { user: f.sessionUser || user, access_token: 'app-access', refresh_token: 'app-refresh' } } }
   } } })
-  const endpoint = createParentSignin(admin, publicAuth, async (mail, settings) => {
-    assert.equal(settings.telemetryClient, false)
-    f.sent.push(mail)
-  })
+  const endpoint = createParentSignin(admin, publicAuth)
   f.call = async (body, headers = {}, context = {}) => {
     const tasks = []
     const response = await endpoint(new Request(origin + '/.netlify/functions/parent-app-signin', {
@@ -73,8 +70,6 @@ function fixture() {
     await Promise.all(tasks)
     return { status: response.status, ...await response.json() }
   }
-  f.request = (email = user.email) => f.call({ action: 'request', challenge, email })
-  f.code = () => f.sent.at(-1).html.match(/>(\d{6})</)?.[1]
   f.browser = () => f.call({ action: 'approve', challenge })
   return f
 }
@@ -82,7 +77,8 @@ function fixture() {
 test('only exact Parent routes and a live device verifier can start an exchange', () => {
   const url = 'footballplayerparents://signin/finish#' + challenge
   assert.deepEqual(parentSigninReturn(url), { code: challenge })
-  assert.deepEqual(parentSigninReturn('footballplayerparents://signin/email'), { email: true })
+  assert.equal(parentSigninReturn('footballplayerparents://signin/email'), null)
+  assert.deepEqual(parentSigninReturn('footballplayerparents://signin/password'), { password: true })
   for (const bad of [null, url + '?param=1', url + '&refresh_token=fake', url.replace('signin', 'signin.example'), url.replace('footballplayerparents', 'https'), url.replace('#', '?code='), url.slice(0, -1)]) {
     assert.equal(parentSigninReturn(bad), null)
   }
@@ -116,53 +112,35 @@ test('browser approval is explicit, bound to the original session, app and origi
   assert.deepEqual(f.provider,[{type:'magiclink',email:user.email}])
 })
 
-test('email requests hide account availability, use the verified address and require the requesting phone', async () => {
+test('retired email routes never look up accounts, send mail, save a proof or mint a session', async () => {
   const f = fixture()
-  const accepted = {status:202,requested:true}
-  assert.deepEqual(await f.request('other@example.test'),accepted)
-  assert.equal(f.sent.length,0)
-  f.throttled = true
-  assert.deepEqual(await f.request(),accepted)
-  assert.equal(f.sent.length,0)
-  f.throttled = false
-  assert.deepEqual(await f.request('SAM@EXAMPLE.TEST'),accepted)
-  assert.deepEqual(f.sent[0].to,[user.email])
-  const code = f.code()
-  assert.match(code,/^\d{6}$/)
-  assert.equal(Object.values(f.row).includes(code),false)
-  assert.equal(JSON.stringify(f.limits).includes(user.email),false)
-  assert.equal(JSON.stringify(f.limits).includes('192.0.2.1'),false)
-  const body = parentSigninRequest({ code,email:user.email,verifier })
-  assert.equal((await f.call({...body, email:'elsewhere@example.test'})).status,403)
-  assert.equal((await f.call({...body, verifier:'f'.repeat(64)})).status,403)
-  assert.equal((await f.call({...body, code:'123'})).status,400)
-  assert.equal(f.provider.length,0)
-  assert.equal((await f.call(body)).status,200)
-  assert.equal((await f.call(body)).status,403)
+  for (const email of [user.email, 'other@example.test']) {
+    assert.equal((await f.call({ action: 'request', challenge, email })).status, 400)
+    const old = { action: 'email', code: '012345', email, verifier }
+    assert.equal(parentSigninRequest(old), null)
+    assert.equal((await f.call(old)).status, 400)
+    assert.equal((await f.call({ ...old, action: 'browser', code: challenge })).status, 400)
+  }
+  assert.deepEqual([f.lookups.length, f.limits.length, f.issued.length, f.provider.length], [0, 0, 0, 0])
 })
 
-test('new code replaces previous verifier and neither channel issues a session after eligibility changes', async () => {
-  const first=fixture()
-  await first.request()
-  const code=first.code()
-  await first.call({ action:'request', challenge:'e'.repeat(64), email:user.email })
-  assert.equal((await first.call({action:'email',code,verifier,email:user.email})).status,403)
-  for (const method of ['browser','email']) {
-    for (const scenario of ['revoked','address','provider','user','mfa','throttled']) {
-      const f = fixture()
-      const body = method === 'browser'
-        ? { action:method, code:(await f.browser()).code, verifier }
-        : (await f.request(), { action:method, code:f.code(), verifier, email:user.email })
-      const other = { ...user, id:'other' }
-      if (scenario === 'address') f.current = { ...user, email:'elsewhere@example.test' }
-      if (scenario === 'revoked') f.revoked = true
-      if (scenario === 'provider') f.issuedUser = other
-      if (scenario === 'user') f.sessionUser = other
-      if (scenario === 'mfa') f.enrolMfa = true
-      if (scenario === 'throttled') f.throttled = true
-      assert.deepEqual(await f.call(body), { status:scenario === 'throttled' ? 429 : 403 },method + scenario)
-      assert.equal(f.signedOut.length,['user','mfa'].includes(scenario) ? 1 : 0)
-    }
+test('new browser approval replaces the previous proof and eligibility is checked before issuing a session', async () => {
+  const first = fixture()
+  const code = (await first.browser()).code
+  await first.call({ action: 'approve', challenge: 'e'.repeat(64) })
+  assert.equal((await first.call({ action: 'browser', code, verifier })).status, 403)
+  for (const scenario of ['revoked', 'address', 'provider', 'user', 'mfa', 'throttled']) {
+    const f = fixture()
+    const body = { action: 'browser', code: (await f.browser()).code, verifier }
+    const other = { ...user, id: 'other' }
+    if (scenario === 'address') f.current = { ...user, email: 'elsewhere@example.test' }
+    if (scenario === 'revoked') f.revoked = true
+    if (scenario === 'provider') f.issuedUser = other
+    if (scenario === 'user') f.sessionUser = other
+    if (scenario === 'mfa') f.enrolMfa = true
+    if (scenario === 'throttled') f.throttled = true
+    assert.deepEqual(await f.call(body), { status: scenario === 'throttled' ? 429 : 403 }, scenario)
+    assert.equal(f.signedOut.length, ['user', 'mfa'].includes(scenario) ? 1 : 0)
   }
 })
 

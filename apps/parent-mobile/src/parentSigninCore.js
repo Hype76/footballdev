@@ -1,9 +1,9 @@
 const hex = /^[a-f0-9]{64}$/
 const browserReturn = /^footballplayerparents:\/\/signin\/finish#([a-f0-9]{64})$/
-const useEmail = 'footballplayerparents://signin/email'
+const usePassword = 'footballplayerparents://signin/password'
 
 export function parentSigninReturn(url) {
-  if (url === useEmail) return { email: true }
+  if (url === usePassword) return { password: true }
   if (typeof url !== 'string') return null
   const code = browserReturn.exec(url)?.[1]
   return code ? { code } : null
@@ -18,8 +18,6 @@ export function liveBrowserProof(stored, now) {
 }
 
 export function parentSigninRequest({ code, email, verifier }) {
-  if (!hex.test(verifier) || typeof code !== 'string') return null
-  if (email && /^\d{6}$/.test(code)) return { action: 'email', code, email, verifier }
-  if (!email && hex.test(code)) return { action: 'browser', code, verifier }
-  return null
+  if (email !== undefined || typeof verifier !== 'string' || !hex.test(verifier) || typeof code !== 'string' || !hex.test(code)) return null
+  return { action: 'browser', code, verifier }
 }

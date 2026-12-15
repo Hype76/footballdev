@@ -24,6 +24,10 @@ export async function mobileAccountRequest(appRole, name, body, expectedActorId 
   return result
 }
 
+const confirmationOptions = appRole => ({
+  emailRedirectTo: appRole === 'coach' ? 'https://footballplayer.online/welcome/coach' : 'https://parent.footballplayer.online/sign-in',
+})
+
 export async function createMobileAccount({ appRole, name, email, password, teamName }) {
   if (!['coach', 'parent'].includes(appRole)) throw new Error('Choose a valid app.')
   const displayName = String(name || '').trim()
@@ -35,42 +39,35 @@ export async function createMobileAccount({ appRole, name, email, password, team
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(), password,
     options: {
-      emailRedirectTo: appRole === 'coach' ? 'https://footballplayer.online/sign-in' : 'https://parent.footballplayer.online/sign-in',
-      data: { name: displayName, display_name: displayName, account_type: appRole, verification_mode: 'app_code',
+      ...confirmationOptions(appRole),
+      data: { name: displayName, display_name: displayName, account_type: appRole,
         ...(appRole === 'coach' ? { club_name: clubName, signup_plan_key: 'matchday' } : {}) },
     },
   })
   if (error?.code === 'weak_password' || (error?.status === 422 && /password is known to be weak/i.test(error.message || ''))) {
-    throw new Error('Choose a stronger, unique password before we can request a verification code.')
+    throw new Error('Choose a stronger, unique password to create your account.')
   }
   if (error) throw error
   if (appRole === 'coach' && data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-    try {
-      const freshSignupRequestId = await requestFreshCoachSignup({ apiBaseUrl: getMobileRuntimeConfig('coach').apiBaseUrl, email: email.trim().toLowerCase(), name: displayName, teamName: clubName })
-      return { needsEmailVerification: true, freshSignupRequestId }
-    } catch (failure) {
-      failure.freshSignupPending = true
-      throw failure
-    }
+    await requestFreshCoachSignup({ apiBaseUrl: getMobileRuntimeConfig('coach').apiBaseUrl, email, name: displayName, teamName: clubName })
+    return { needsEmailVerification: true, freshSignup: true }
   }
   return { needsEmailVerification: !data?.session }
 }
 
-export async function verifyMobileAccount(email, token) {
-  const code = String(token || '').trim()
-  if (!/^\d{6,10}$/.test(code)) throw new Error('Enter the verification code from your newest email.')
-  const { error } = await supabase.auth.verifyOtp({ email: String(email || '').trim().toLowerCase(), token: code, type: 'signup' })
-  if (error) throw new Error(getMobileConnectionErrorMessage(error) || 'That code could not be verified. Use the newest email or request another code.')
-}
-
-export async function resendMobileAccountCode(email) {
-  const { error } = await supabase.auth.resend({ type: 'signup', email: String(email || '').trim().toLowerCase() })
+export async function resendMobileSignupLink({ appRole, email, name, teamName, freshSignup }) {
+  if (!['coach', 'parent'].includes(appRole)) throw new Error('Choose a valid app.')
+  if (freshSignup && appRole === 'coach') {
+    return requestFreshCoachSignup({ apiBaseUrl: getMobileRuntimeConfig('coach').apiBaseUrl, email, name, teamName })
+  }
+  const address = String(email || '').trim().toLowerCase()
+  const { error } = await supabase.auth.resend({ type: 'signup', email: address, options: confirmationOptions(appRole) })
   if (!error) return
   if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
-    throw new Error('A new code was requested too recently. Wait a minute before trying again.')
+    throw new Error('A new link was requested too recently. Wait a minute before trying again.')
   }
   if (getMobileConnectionErrorMessage(error)) {
     throw new Error('We could not confirm the request. Check your inbox and junk folder before trying again.')
   }
-  throw new Error('We could not request a new code. Please try again in a moment.')
+  throw new Error('We could not request a new link. Please try again in a moment.')
 }
