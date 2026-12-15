@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "f543246cb6f3e0f58dc60f774002ebfe14f205232f99e9d2943d5938420013ff",
+    "scripts/security-verify-reviewed-backports.mjs": "15f65d1ccdf20d91864fd236f70e2ba97c406876b5bbbc81b08462a848c6c321",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2839,7 +2839,7 @@
       "netlify/functions/lib/_quick-match-service.js": "ede6c15d4e0f19cf7a2097ae0d4b08b3eb02d5a76ab563b73791f098ac363fbe",
       "netlify/functions/quick-match.mjs": "f0b64d59b479baa43d67f820e07ab03ac2c8285e53a732aea5ece3467f0adb01",
       "supabase/migrations/20261214085500_coach_publication_beta.sql": "5c09e3b18f1c62c971b47221476c35a32a7484873f288f080b4050a7c52b546b",
-      "tests/coach-publication.test.mjs": "632c246ae38ad94ae5b6a1f67a986215a0ddb160bebafd9b8ea9dcf5cd8b3397",
+      "tests/coach-publication.test.mjs": "b671eb86a1fed0c6488d49fde01bb675745fef023b5db29a337303213a9183ce",
       "tests/coach-quick-match-browser.mjs": "698260a9b3a9c8a99d3173d582ea2e9dd33078b94cca634c1acfbadb7058dcf6",
       "tests/quick-match-core.test.mjs": "01893917bb1ec5de25257c56c11731257a45a6f73a10a389290c5a42cdbb9f26",
       "tests/quick-match-push.test.mjs": "25a48ab1057647b3ebb49e94c109ec605a45b81aa9c9ad0d5a221ae5d67caabc",
@@ -2884,7 +2884,7 @@
       "tests/mobile-signup-referral.test.mjs": "7cd67bc746893d7b884a0d2849dc8eef61537eac9f6228d07cabadaef728ee08",
       "tests/page-length-parent-workspaces-06f.test.mjs": "93d0478705f92209f39971786ae5d42dc20d71b57b10547f9021fc517fffc014",
       "netlify/functions/lib/_social-draft.js": "5970156a6ba0f42d8fb212afaac637f90131cd4c1ca270fe805e87653b0c24b0",
-      "netlify/functions/lib/_social-recognition.js": "c86b1433525e404816abd1b11595ffb1a2c100cf108f895954543169729fcdf5",
+      "netlify/functions/lib/_social-recognition.js": "18f8bf5ef9be80643b148e729c1949b2f311af3787df8c2b855a75f37572aae6",
       "netlify/functions/lib/_social-rewrites.js": "56b273741d7d74ce9e34587c685a6ec9d71bb36d3116766b4f0c4fff37a3f432"
     },
     "externalTrustInputs": [
@@ -4433,7 +4433,7 @@
     "coachAccessTeamRoles20261215": "Show team roles only in Team accounts. Preserve Club role controls in Club view, staff permissions and existing name and removal actions.",
     "coachSocialStories20261215": "Preserve anonymised coach observations and squad praise in social posts. Use verified goal sequences, apply privacy on read, and let Coach compare up to two explicitly requested alternatives without changing the official report."
   },
-  "releasePreparationSha256": "ebb26656d3cde149cead60c7dea8009d06976dd2930c51df994e758987f9ccb1",
+  "releasePreparationSha256": "6c76d085d889f5c9f00cc9613ddfb1d74ce0a3ac07ba6ae5f06a002b3cb96fdd",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
