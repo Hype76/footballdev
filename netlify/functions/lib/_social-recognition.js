@@ -100,25 +100,36 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
       else missed=true
     }
   } else {
+    const individualTopics = new Set(), teamTopics = new Set()
     for (const part of clauses(input)) {
+      const topics = socialComments(part).map(detail=>detail.id)
       if (opponentSubject(part,opponent)) {
+        topics.forEach(id=>individualTopics.add(id))
         if (/\b(?:better|best|stronger|superior) (?:side|team|outfit|than us)\b|\b(?:outplayed us|deserved (?:the |to )?win)\b/.test(part)) opposition='better'
         else if (quality.test(part) || /\b(?:strong|tough|impressive)\b/.test(part)) opposition ||= 'strong'
         continue
       }
-      if (!personal(part)) continue
+      if (!personal(part)) {
+        topics.forEach(id=>teamTopics.add(id))
+        continue
+      }
       const pair = /^(.+?) and (.+?) ((?:both )?(?:played|were|stood out|worked|had) .+)$/.exec(part)
       const subjects = pair ? [pair[1],pair[2]].map(name=>name+' '+pair[3].replace(/^both /,'').replace(/^were /,'was ')) : [part]
       const identified = subjects.map(value=>identify(value,squad)).filter(Boolean)
       if (identified.length) {
+        topics.forEach(id=>individualTopics.add(id))
         if (identified.length!==subjects.length) missed=true
         for (const person of identified) {
           if (players.some(p=>p.id===person.id)) continue
           if (players.length<3) players.push(person)
           else missed=true
         }
-      } else if (/\b(?:played|was|is|had|shout out|special mention|well done|stood out|shone)\b/.test(part) && !socialComments(part).length) missed=true
+      } else {
+        topics.forEach(id=>teamTopics.add(id))
+        if (/\b(?:played|was|is|had|shout out|special mention|well done|stood out|shone)\b/.test(part) && !topics.length) missed=true
+      }
     }
+    base.details = base.details.filter(d=>!individualTopics.has(d.id) || teamTopics.has(d.id))
   }
   const recognition = { ...(opposition && {opposition}), players }
   const background = [...new Set(String(staffNotes || '').slice(0,5000).split(/[.!?;\n]/)

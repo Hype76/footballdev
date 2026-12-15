@@ -5,11 +5,15 @@ export function socialInstructions({recognition={},coachComments=[],observations
   const opponent = recognition['[opposition]']
   return [
     'Write the actual words for our grassroots football club’s social post. Warm British English, a coach talking to parents on the touchline. Speak as we and our. Return post and a closing index from 0 to 2 for a separate restricted view.',
-    'Use the details in coachComments. Make it sound human. Tell readers what we did with active verbs. Avoid echoing the labels you are given. No stock phrases, filler, performance reviews or lists. Use short, complete sentences.',
+    'Keep it human. Rephrase what stood out in short, complete sentences. Use active verbs. No stock phrases or lists.',
+    coachComments.length ? 'Lead with the football described by coachComments. Cover the main points together in one short paragraph.' :
+      'There are no comments about how our team played. Add no general reflections about us.',
     'The app will insert the verified match story, including the score, minutes, scorers, assists and awards. Never repeat those facts, announce a result or write numbers. The score and goals are guidance only, us first. Only write the surrounding commentary, no headings or markers.',
-    'Use observations as supporting background only. No names, gender, guesses, invented events, conditions, emotions or praise. No hashtags or emoji.',
+    'Only team observations and coachComments concern us. Never invent a performance, result, event or feeling. No names, gender, hashtags or emoji.',
+    observations.length && 'Use observations as supporting background only.',
+    (opponent || players) && 'Recognition is essential. Give each recognition tag a single sentence, with its exact tag and the reason in that same sentence. Separate these sentences with a blank line. Do not add anything else.',
     opponent && 'Give credit to [opposition] in a sentence of its own. Preserve the coach’s judgement. Use that exact tag once. The opponent name replaces the tag.',
-    players && 'Finish with a personal highlight or special mention in a separate paragraph. Use each supplied player tag exactly once. Give the specific reason in conversational language. Address the player directly if it reads well. No pronouns.',
+    players && 'Finish with the player. Make that player the subject of a short sentence, then say what stood out. Keep it direct and warm.',
     !opponent && !players && !coachComments.length && !observations.length && 'There is no commentary to add. Return an empty post string.',
   ].filter(Boolean).join(' ')
 }
@@ -42,7 +46,7 @@ const terms = [
   [/quality|strong|better|excellent|outstanding|brilliant|work rate|teamwork|resilience|great|bright|improv|pass|combination|defen|goalkeeping|tempo|support|press|opposition|practice|pride|energetic|demanding|competitive|finish|halves|sportsmanship|play|saves|first appearance|work in goal/,
     'good well great fine nice fantastic superb lovely excellent quality class first sharp outstanding wonderful terrific impressive brilliant brilliantly standout display performance performances effort highlight highlights stood shine shone showed watch watching pleasure best special praise credit deserve deserved deserves important worth mention clear clearly strength strong hard big'],
   [/better side|strong opponents/, 'opponents opposition better stronger superior tough facing faced fair respect full credit deserved quality outplayed'],
-  [/this player|excellent work|excellent passing|excellent defending|exceptional work rate/, 'amazing amazingly exceptional exceptionally blinder tremendous immense magnificent incredible incredibly thank thanks shout mention mentions goes bow individual personal huge hats recognition congratulate congratulations really impressed deserves deserved difference pick standout top notch tireless example'],
+  [/this player|excellent work|excellent passing|excellent defending|exceptional work rate/, 'amazing amazingly exceptional exceptionally blinder tremendous immense magnificent incredible incredibly thank thanks shout mention mentions goes bow individual personal huge hats recognition contribution congratulate congratulations really impressed deserves deserved difference pick standout top notch tireless example'],
   [/high match tempo|energetic|speed on the break|end-to-end/, 'tempo high pace frantic non stop quick quickly energy energetic intensity fast breath catch barely hardly draw flew brisk lively relentless speed moved moving let slowed slow never pause paused room spare start instant cracking action'],
   [/end-to-end|chances|behind/, 'ends attack attacks attacking chance chances spaces space openings opportunities breaking created create creating kept looking dangerous threat'],
   [/chances went begging/, 'missed take sharper clinical finish finishing convert front better openings'],
@@ -77,7 +81,8 @@ function grounded(line,evidence) {
   for (const [topic,allowed] of terms) if (topic.test(evidence)) {
     for (const term of allowed) known.add(term)
   }
-  const plain=line.replace(/\[(?:player[1-3]|opposition)\]/g,'')
+  const roles=line.replace(/\[(?:player[1-3]|opposition)\]/g,'')
+  const plain = /goalkeeping|work in goal/.test(evidence) ? roles.replace(/\bin goal\b/g,'') : roles
   if (/\b(?:on top|got the better of|job done|had the better of|took it|came away with|got the result|out in front|more than enough|came out ahead)\b/i.test(plain)) return false
   if (/\b(?:saw|watched|seeing|watching) (?!us |our |the |how |them )\w+ (?:play|come|make|do|give|take|show|put|work)\b/i.test(plain)) return false
   return words(plain).every(word=>known.has(word))
@@ -105,6 +110,14 @@ const start = /^(?:A|An|And|As|After|Against|All|At|Across|Back|Both|Big|Brillia
 function supported(line,topics,recognition) {
   const mentions = Object.entries(recognition).filter(([tag])=>line.includes(tag))
   const lower = line.toLowerCase()
+  // A statement about us is never evidence about our opponents or a
+  // specific player. Do not infer who an unqualified pronoun refers to.
+  const opposition = line.includes('[opposition]')
+  if (/\b(?:they|their|theirs|themselves|opponents?|opposing|visitors|hosts|other (?:team|side)|both (?:sides|teams)|either (?:side|team))\b/.test(lower)) return false
+  if (/\bopposition\b/.test(lower.replace('[opposition]',''))) return false
+  if (!mentions.length && /\b(?:a|one|our|the|this|that) player\b|\b(?:them|you) (?:play\w*|were|had|show\w*|put|gave|stood|did|work\w*)\b/.test(lower)) return false
+  if (opposition && (mentions.length!==1 || /\b(?:our (?:side|team|players)|we (?!faced|came up against|(?:have to )?give credit to \[opposition\])|against \[opposition\])/.test(lower))) return false
+  if (mentions.length && !opposition && (/\b(?:we|our (?:side|team|players))\b/.test(lower) || new Set(mentions.map(([,meaning])=>meaning)).size>1)) return false
   for (const [tag,meaning] of mentions) {
     if (tag==='[opposition]') {
       if (!(/\b(?:better|stronger|superior|best|outplayed)\b/.test(lower) && meaning.includes('better') ||
@@ -112,7 +125,8 @@ function supported(line,topics,recognition) {
       if (/\b(?:not|never|weren.t|wasn.t|we (?:were|looked|played) (?:the )?(?:better|stronger|best))\b/.test(lower)) return false
     } else if (!personalPraise.test(line) || /\b(?:poor|bad|awful|weak|terrible|useless|lazy|rubbish|worst|mistakes?|blame|fault|let us down|didn.t|wasn.t|couldn.t|not|disappoint\w*|struggled|unlucky)\b/.test(lower)) return false
   }
-  const available = [topics,...mentions.map(([,meaning])=>meaning)].filter(Boolean).join(' ').toLowerCase()
+  const available = (mentions.length ? mentions.map(([,meaning])=>meaning).join(' ') : topics).toLowerCase()
+  if (!available) return false
   if (/\b(?:better|stronger|superior|best) (?:team|side)\b/.test(lower) && !line.includes('[opposition]')) return false
   if (!grounded(lower,available)) return false
   // Result phrases from older drafts are handled before this check.
@@ -126,7 +140,11 @@ function supported(line,topics,recognition) {
 
 export function checkedPost(post,{observations=[],coachComments=[],recognition={},matchPhrases=[]},legacy=false) {
   if (typeof post !== 'string' || post.length>1150) return ''
-  const text = post.trim().replace(/\r\n?/g,'\n').replace(/\n+/g,'\n\n')
+  const tagged = recognition['[opposition]'] && !post.includes('[opposition]') ?
+    post.replace(/\bthe opposition\b/,'[opposition]') : post
+  const text = tagged.trim().replace(/\r\n?/g,'\n').replace(/\n+/g,'\n\n')
+    .replace(/\bmention for (\[player[1-3]\]) for\b/g,'mention to $1 for')
+    .replace(/\bmention (?:to|for) (\[player[1-3]\])\. You were ([a-z ]+)\./g,'mention for $1, who was $2.')
   if ((!text || text==='[match]') && !coachComments.length && !Object.keys(recognition).length) return '[match]'
   if ((!text || text==='[match]') && !legacy) return ''
   if (text.split('\n\n').length>5 || !new RegExp(socialFormat({recognition}).json_schema.schema.properties.post.pattern).test(text) || text.includes('--')) return ''
@@ -138,7 +156,6 @@ export function checkedPost(post,{observations=[],coachComments=[],recognition={
   for (const line of lines) {
     if (line.length<9 || !/[.!]$/.test(line) || !start.test(line) || /[A-Z]/.test(line.slice(1)) || /[,.!?]([,.!?]|$)/.test(line.slice(0,-1))) return ''
     if (legacy) continue
-    if (/\bmention for \[player[1-3]\] for\b/i.test(line)) return ''
     if (generic.test(line) || /\b(?:outstanding individual performance|warm shout.out|a contribution worth recognising|special shout.out goes out|showing strength in goalkeeping)\b/i.test(line)) return ''
     if (matchPhrases.includes(line.slice(0,-1).toLowerCase())) continue
     if (!supported(line,topics,recognition)) return ''

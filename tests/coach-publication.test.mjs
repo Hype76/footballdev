@@ -57,10 +57,30 @@ test('recognition respects the subject, polarity and the selected squad',()=>{
   assert.deepEqual(intake('Great saves from Sam and we pressed high.').recognition.players,[{id:'a',kind:'keeper'}])
   assert.deepEqual(intake('Harbur were the better team and Sam played amazing.').recognition,{opposition:'better',players:[{id:'a',kind:'display'}]})
   assert.equal(intake('We were the better side.').recognition.opposition,undefined)
+  assert.deepEqual(commentIntake(intake('Harbour played great football. Sam made some great saves. We pressed high.').details),['pressing high up the pitch'])
+  assert.deepEqual(commentIntake(intake('Harbour played great football. We played great football.').details),['quality of play'])
   assert.equal(intake('They were not the better side.').recognition.opposition,undefined)
   assert.equal(intake('Sam was outstanding today.').copied('[player1] was outstanding today.'),true)
   assert.deepEqual(commentIntake(socialComments('We missed some chances. We stayed compact. Good movement off the ball.')),['chances went begging','staying compact in defence','movement off the ball'])
   assert.deepEqual(commentIntake(socialComments('They missed some chances.')),[])
+})
+
+test('recognition can credit the other side without transferring the team assessment or inventing a player detail',async()=>{
+  const squad=[{id:'a',player_name:'Sam Sample'}]
+  const check=async(comment,post) => (await generateOnce(facts,'test',async()=>Response.json({
+    choices:[{finish_reason:'stop',message:{content:JSON.stringify({post,closing:0})}}],
+  }),matchSubmission(comment,{squad,opponent:'Harbour Rangers FC'}))).status
+  const note='Harbur was teh better team but Sam played amazing.'
+  for(const post of ['We give credit to [opposition], who were the better side.\n\n[player1], you were brilliant.',
+    'We have to give credit to the opposition, who were the better side.\n\n[player1] was brilliant.',
+    '[opposition] were the better side.\n\nA special mention for [player1]. You were brilliant.']){
+    assert.equal(await check(note,post),'ready',post)
+  }
+  assert.equal(await check('Strong second half, some great saves from Sam and we pressed high all game.',
+    'We pressed high up the pitch and improved after the break.\n\n[player1] did excellent work in goal.'),'ready')
+  assert.equal(await check('Great football.','The opposition played brilliant football.'),'fallback')
+  assert.equal(await check('Great saves. Sam played brilliantly.','[player1] was outstanding in goal.'),'fallback')
+  assert.equal(await check('They were the better team.','We were the better team against [opposition].'),'fallback')
 })
 
 test('Terra rewrites the public comments with the saved report as background and never sees raw notes', async () => {
@@ -172,6 +192,11 @@ test('schema limits private references and the server rejects names, unsupported
     ['We won it back quickly.','We won the game.'],
     ['Thanks to our supporters','We came from behind.'],
     ['Getting in behind','We came from behind.'],
+    ['Great football','They played great football.'],
+    ['Great football','Their team played great football.'],
+    ['Great football','The other side played great football.'],
+    ['Great football','Both sides played great football.'],
+    ['Great football','The opposition played great football.'],
     ['Great football','We saw alice play well.'],
     ['Great football','We faced a physical side and enjoyed sunshine.'],
     ['Great football','We enjoyed sunshine.'],
