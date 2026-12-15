@@ -24,6 +24,7 @@ export function ActiveUsersSection({
   pageSize,
   paginatedMembers,
   showClubControls,
+  showClubRoles,
   teamSelected,
   user,
 }) {
@@ -31,7 +32,9 @@ export function ActiveUsersSection({
     <SectionCard
       title="Active users"
       tourId="active-users-section"
-      description="Review active Coaches, keep names readable, and manage each accepted team assignment without changing the club profile role."
+      description={showClubRoles
+        ? 'Review active Coaches, keep names readable, and manage each accepted team assignment without changing the club profile role.'
+        : 'Find a coach and check the team name before changing their team role.'}
     >
       {isLoading ? (
         <div className={`${panelClass} px-4 py-4 text-sm font-semibold text-[#4b5f55]`}>
@@ -54,7 +57,7 @@ export function ActiveUsersSection({
                   <p className={`mt-1 ${bodyTextClass}`}>{member.name || 'No display name yet'}</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  {showClubControls ? (
+                  {showClubRoles ? (
                     <div className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] px-3 py-1 text-xs font-black uppercase tracking-[0.14em] text-[#047857]">
                       Club role: {getRoleLabel(member)}
                     </div>
@@ -72,7 +75,7 @@ export function ActiveUsersSection({
                   ) : null}
                 </div>
               </div>
-              {member.clubRoleOptions?.length ? (
+              {showClubRoles && member.clubRoleOptions?.length ? (
                 <ClubRoleControl
                   key={`${member.id}:${member.role}`}
                   isSaving={isSaving}
