@@ -1,8 +1,7 @@
 import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { commentText, socialSubmission } from './_social-comments.js'
-import { checkedPost } from './_social-draft.js'
-import { closings, fingerprint, generateOnce, numberWord, scoringPhrase, socialContributions } from './_coach-publication.js'
+import { closings, fingerprint, generateOnce, numberWord, savedSocial, scoringPhrase, socialContributions } from './_coach-publication.js'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
 function check(valid, statusCode = 400) {
@@ -44,8 +43,8 @@ export async function reserveQuickReport(db, session, facts, key, send = fetch, 
     request.messages[0].content += facts.mode === 'tournament'
       ? ' This is one tournament summary covering all supplied games. Scores are per game, never an overall match result. Do not claim a trophy, tournament placing or qualification. Penalties are shootout scores, not match goals.'
       : ' Penalties are shootout scores, not match goals.'
-    const { coachComments } = JSON.parse(request.messages[1].content)
-    request.messages[1].content = JSON.stringify({ coachComments, games: facts.games.map(game => ({ score: game.score,
+    const { coachComments, words, matchPhrases } = JSON.parse(request.messages[1].content)
+    request.messages[1].content = JSON.stringify({ coachComments, words, matchPhrases, games: facts.games.map(game => ({ score: game.score,
       penalties: game.penalties, goals: game.goals.map(goal => [goal.ours, goal.minute]) })) })
     return send(url, { ...options, body: JSON.stringify(request) })
   }, submission)
@@ -112,7 +111,7 @@ export function quickPublication({ row, session, team, facts, names }) {
   const display = id => names[id]?.trim().split(/\s+/)[0] || ''
   const current = row.story?.key === fingerprint(facts)
   const plan = current ? row.story.plan : null
-  const social = current && row.status === 'ready' && checkedPost(row.story.social, facts)
+  const social = current && row.status === 'ready' && savedSocial(facts, row.story)
   const results = session.state.games.map((game, index) => {
     const numeric = facts.games[index]
     const title = [facts.mode === 'tournament' ? 'Game ' + (index + 1) + (game.label ? ' (' + game.label + ')' : '') + ':' : '',

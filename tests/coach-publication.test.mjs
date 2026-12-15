@@ -131,6 +131,31 @@ test('first names default, club controls full names, stricter rules override eve
     assert.equal(publication({ row:{...row,edit:'Alice won 99-0',edit_key:safe.key},team,match,facts,goals,policy }).text, safe.text)
   }
 })
+test('both the response schema and the server reject names, unsupported conditions and contradictory leads', async () => {
+  const loss = factsFor({...match,home_score:2,away_score:0}, [], '', [])
+  const generate = (data,post,notes='') => generateOnce(data,'test',async()=>Response.json({
+    choices:[{finish_reason:'stop',message:{content:JSON.stringify({post,closing:1})}}],
+  }),socialSubmission(notes))
+  const schema = modelRequest(loss).response_format.json_schema.schema
+  const pattern = new RegExp(schema.properties.post.pattern)
+  for (const draft of ['We took the lead early on.', 'We took the lead.', 'We dominated possession and played in heavy rain.',
+    'We played in the rain.', 'Alice played really well.', 'Our scorer was called emma.', 'We earned the win.']) {
+    assert.equal(pattern.test(draft),false,draft)
+    const rejected = await generate(loss,draft)
+    assert.equal(rejected.status,'fallback',draft)
+    assert.equal(rejected.story?.social,undefined)
+  }
+  assert.equal((await generate(loss,'We played in the rain.', 'Wet conditions.')).status,'ready')
+  assert.equal((await generate(facts,'We took the lead.')).status,'ready')
+  const comeback = factsFor({...match,home_score:1,away_score:2},[
+    {...goals[0],team_side:'opponent',minute:5},goals[0],{...goals[0],minute:28},
+  ],'',[])
+  assert.equal((await generate(comeback,'We came from behind.')).status,'ready')
+  assert.equal((await generate(comeback,'We came from behind twice.')).status,'fallback')
+  assert.equal((await generate({...comeback,goals:[]},'We came from behind.')).status,'fallback')
+  const tied = {...comeback,goals:comeback.goals.map(g=>({...g,minute:5}))}
+  assert.equal((await generate(tied,'We came from behind.')).status,'fallback')
+})
 test('away winner, short reply and previous meeting context come from verified events, even for cached reports', async () => {
   const game = { ...match, opponent:'Haverhill Rovers', match_date:'2026-12-13', venue_name:'The New Croft', match_duration_minutes:70, home_score:1, away_score:2 }
   const previous = [{ ...match, opponent:'Yaxley', home_score:2, away_score:5, match_date:'2026-12-06' }]

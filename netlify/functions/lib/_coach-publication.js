@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { commentIntake, commentPlan, commentText } from './_social-comments.js'
-import { checkedPost, socialFormat, socialInstructions } from './_social-draft.js'
+import { checkedPost, socialFormat, socialInstructions, socialLanguage } from './_social-draft.js'
 
 // Raw notes and fixture strings never enter the model request.
 const themes = [
@@ -58,17 +58,28 @@ export function factsFor(match, goals, notes, previous) {
 export function fingerprint(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
+function reportLanguage(facts, details) {
+  const observations = facts.themes.map(i => themes[Number(i)]?.[1]).filter(Boolean)
+  const coachComments = commentIntake(details)
+  return { observations, ...(coachComments.length && { coachComments }),
+    ...socialLanguage(facts, [...observations, ...coachComments]) }
+}
+
+export function savedSocial(facts, story) {
+  if (!story?.social || !Array.isArray(story.topics)) return ''
+  return checkedPost(story.social, reportLanguage(facts, story.topics.map(id => ({id}))))
+}
+
 export function modelRequest(facts, details = []) {
   // Rebuild the boundary even if a caller later supplies additional fields.
   const safe = {
     score: [facts.ours, facts.theirs].map(Number), unbeaten: Number(facts.unbeaten),
-    observations: facts.themes.map(i => themes[Number(i)]?.[1]),
-    ...(details.length && { coachComments: commentIntake(details) }),
+    ...reportLanguage(facts, details),
     goals: facts.goals.map(g => [Boolean(g.ours), Number.isInteger(g.minute) ? g.minute : null, Boolean(g.penalty), Boolean(g.ownGoal)]),
   }
   return {
     model: 'gpt-6.1-terra', store: false, reasoning_effort: 'none',
-    max_completion_tokens: 720, response_format: socialFormat,
+    max_completion_tokens: 720, response_format: socialFormat(safe),
     messages: [
       { role: 'system', content: socialInstructions },
       { role: 'user', content: JSON.stringify(safe) },
@@ -101,9 +112,9 @@ export async function generateOnce(facts, key, send = fetch, { details = [], cop
     const choice = payload.choices?.[0]
     if (!response.ok || choice?.finish_reason !== 'stop' || choice.message.refusal) return result
     const { post, closing } = JSON.parse(choice.message.content)
-    const social = checkedPost(post, facts)
+    const social = checkedPost(post, reportLanguage(facts, details))
     if (!social || copied?.(social)) return result
-    return { ...result, status: 'ready', story: { ...story, social },
+    return { ...result, status: 'ready', story: { ...story, social, topics: details.map(d => d.id) },
       closing: [0,1,2].includes(closing) ? closing : 0 }
   } catch {
     // An ambiguous provider timeout must never initiate another paid call.
@@ -608,6 +619,6 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
   const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
     match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null,
-    social: current && row.status === 'ready' && checkedPost(row.story.social, facts) })
+    social: current && row.status === 'ready' && savedSocial(facts, row.story) })
   return { key, text: row.edit_key === key && row.edit ? row.edit : text }
 }

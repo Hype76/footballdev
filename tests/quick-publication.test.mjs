@@ -68,7 +68,7 @@ function setup(mode = 'tournament') {
     const topics = JSON.parse(requests.at(-1).messages[1].content).coachComments || []
     const post = topics.includes('high match tempo') ? 'We barely had time to draw breath as the game flew by.'
       : topics.includes('building from the back') ? 'We started moves deep and did our chasing high up the pitch.'
-      : 'We played with commitment.'
+      : 'There was plenty to take from the game.'
     return Response.json({ usage:{prompt_tokens:100,completion_tokens:30}, choices:[{finish_reason:'stop',message:{content:JSON.stringify({post,closing:0})}}] })
   } }
   const run = (action = 'read', fields = {}, currentUser = user) => mode === 'fixture'
@@ -176,6 +176,7 @@ test('creating, editing and sharing the social post never writes the official re
 test('a verbatim submission or an unsafe rewrite falls back without saving provider text or retrying', async()=>{
   for (const post of ['We pressed high from the start.', 'We won 99-0 today.', 'Alice scored for us.', 'We lost the game.',
     'We came from behind to take the points.', 'A penalty settled it.', 'Our striker scored a hat-trick.',
+    'Alice played really well.', 'Our scorer was called emma.', 'We dominated possession and played in heavy rain.',
     'Contact us at bad@example.test.', 'A very long post ' + 'and more '.repeat(160) + '.']) {
     const fixture = setup('fixture')
     let calls = 0
