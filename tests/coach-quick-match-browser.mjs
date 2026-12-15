@@ -12,48 +12,11 @@ const font = (await readFile(path.join(iconsPath, 'Fonts/MaterialIcons.ttf'))).t
 const api = `
   export async function requestQuickPublication(match, action, fields) {
     const f = window.fixture
-    f.publications.push({ id: match.id, action })
+    f.publications.push({ id: match.id, action, fields })
     if (action === 'edit') f.edit = fields.text
-    if (['pdf','png'].includes(action)) return {version:'v',base64:'ZmlsZQ=='}
+    if (action === 'generate') f.created[match.id] = true
+    if (!f.created[match.id]) return {status:'new'}
     return { status:'ready', version:'v', text:f.edit || 'A hard fought match.', policy:{ mode: f.hidden ? 'hidden' : 'first' } }
-  }
-  let serial = 0
-  const copy = value => JSON.parse(JSON.stringify(value))
-  export async function loadQuickMatches(user, event) {
-    window.fixture.loads.push({ user, event })
-    if (window.fixture.failLoad) throw new Error('Match service unavailable')
-    return { teamDisplayName: window.fixture.team || "Demo Team", sessions: copy(window.fixture.sessions), players: [{ id: 'p1', playerName: 'Alex' }, { id: 'p2', playerName: 'Sam' }], nowMs: Date.now() + 120000 }
-  }
-  export async function sendQuickCommand(user, current, command, event) {
-    const f = window.fixture
-    f.calls.push(copy({ command, event, user, sessionId: current?.id }))
-    if (f.failSave) { f.failSave = false; throw new Error('Save failed. Try again.') }
-    if (f.delay) await new Promise(resolve => setTimeout(resolve, f.delay))
-    const now = Date.now() + 120000
-    const game = () => ({ opponent: command.opponent || 'Opposition', label: command.label || '', phase: 'first', elapsedMs: 0, runningSinceMs: now, goals: [], kicks: [] })
-    let session = current ? copy(current) : { id: 's' + (++serial), createdAt: new Date().toISOString(), revision: 0, state: { mode: command.mode, status: 'active', games: [] } }
-    const s = session.state
-    let g = s.games.at(-1)
-    const stop = () => { g.elapsedMs += g.runningSinceMs == null ? 0 : Math.max(0, now - g.runningSinceMs); g.runningSinceMs = null }
-    switch (command.type) {
-      case 'start': s.games.push(game()); break
-      case 'next': s.games.push(game()); break
-      case 'half': stop(); g.phase = 'half'; break
-      case 'resume': g.phase = 'second'; g.runningSinceMs = now; break
-      case 'full': stop(); g.phase = 'full'; break
-      case 'goal': g.goals.push({ id: 'g' + (++serial), side: command.side, scorerId: command.scorerId, assistId: command.assistId, elapsedMs: g.elapsedMs + (g.runningSinceMs == null ? 0 : now - g.runningSinceMs) }); break
-      case 'undo_goal': g.goals = g.goals.filter(item => item.id !== command.goalId); break
-      case 'shootout': g.phase = 'shootout'; break
-      case 'kick': g.kicks.push({ side: command.side, scored: command.scored }); break
-      case 'undo_kick': g.kicks.pop(); break
-      case 'end_shootout': g.phase = 'full'; break
-      case 'finish': s.status = 'finished'; break
-      case 'knocked_out': s.status = 'knocked_out'; break
-      default: throw new Error('Unexpected command ' + command.type)
-    }
-    session.revision++
-    f.sessions = [session, ...f.sessions.filter(item => item.id !== session.id)]
-    return { session: copy(session), nowMs: now }
   }
 `
 const entry = `
@@ -61,14 +24,48 @@ const entry = `
   import { createRoot } from 'react-dom/client'
   import { createCoachTheme } from './apps/coach-mobile/src/coachThemeCore.js'
   import { CoachQuickMatch } from './apps/coach-mobile/src/CoachQuickMatch.js'
-  window.fixture = { sessions: [], calls: [], loads: [], publications: [], failLoad: false, failSave: false, delay: 0 }
+  import { createQuickMatchJournal } from './apps/mobile-core/src/quickMatchJournal.js'
+  import { applyQuickCommand } from './apps/mobile-core/src/quickMatchCore.js'
+  const f = window.fixture = { sessions: [], calls: [], loads: [], publications: [], created:{}, failLoad: false, failSave: false, delay: 0 }
+  let serial = 0
+  const players = [{id:'p1',playerName:'Alex'},{id:'p2',playerName:'Sam'}]
+  const workspace = () => createQuickMatchJournal({
+    actorId:'coach-1', online:()=>!f.offline,
+    uuid:()=> '11111111-1111-4111-8111-' + String(++serial).padStart(12,'0'),
+    storage: {
+      key:'coach-team', read:async()=>structuredClone(f.storage), roster:async()=>players,
+      update: async change=>{ f.storage=structuredClone(change(f.storage));return f.storage }
+    },
+    async load(event) {
+      f.loads.push({event})
+      if (f.failLoad) throw new Error('Match service unavailable')
+      if (f.delayLoad) await new Promise(resolve=>f.releaseLoad=resolve)
+      return { teamDisplayName:'Demo Team', sessions:structuredClone(f.sessions), players, nowMs:Date.now()+120000 }
+    },
+    async send(body) {
+      f.calls.push(structuredClone(body))
+      if (f.failSave) { f.failSave=false;throw new Error('Offline') }
+      if (f.hold) await new Promise(resolve=>f.release=resolve)
+      const event=body.event
+      const item = structuredClone(f.sessions.find(s=>s.id===body.sessionId)) || {
+        id:body.sessionId, createdAt:new Date().toISOString(), revision:0, state:null, eventId:event?.id,eventKind:event?.kind,occurrenceDate:event?.occurrenceDate }
+      for (const entry of body.entries) {
+        item.state = applyQuickCommand(item.state,entry.command,entry.atMs,['p1','p2'])
+        item.revision++
+      }
+      f.sessions=[item,...f.sessions.filter(s=>s.id!==item.id)]
+      return { session:structuredClone(item), nowMs:Date.now()+120000, accepted:item.revision }
+    },
+  })
   function App() {
     const [revision, setRevision] = React.useState(0)
     const [dark, setDark] = React.useState(false)
     window.remount = () => setRevision(v => v + 1)
     window.dark = setDark
     const palette = createCoachTheme({ mode: dark ? 'dark' : 'light', context: { teamAccent: 'blue' } }).tokens
-    return <CoachQuickMatch key={revision} user={{ id: 'coach-1', activeTeamId: 'team-1' }} context={{ teamName: 'Our team' }} palette={palette} event={window.fixture.event} onBack={() => { window.fixture.back = true }} />
+    const controller=React.useMemo(workspace,[revision])
+    React.useEffect(()=>()=>controller.stop(),[controller])
+    return <CoachQuickMatch workspace={controller} key={revision} user={{ id: 'coach-1', activeTeamId: 'team-1' }} context={{ teamName: 'Our team' }} palette={palette} event={window.fixture.event} onBack={() => { window.fixture.back = true }} />
   }
   createRoot(document.getElementById('root')).render(<App />)
 `
@@ -180,24 +177,26 @@ try {
   await click('Knocked Out')
   await visible('Knocked Out')
   await visible('Tournament report · Beta')
+  await page.getByLabel('Social media report comments').fill('Really good passing')
+  await click('Create social report')
+  assert.equal(await page.evaluate(()=>window.fixture.publications.find(c=>c.action==='generate').fields.comments),'Really good passing')
   await click('Edit report')
   await page.getByLabel('Edit social report').fill('Our tournament summary')
   await click('Save edits')
   await visible('Our tournament summary')
-  await click('Share report')
-  await visible('Share PDF')
-  await visible('Share image')
-  await visible('Share text')
   await page.evaluate(() => {
     window.shared = []
+    document.addEventListener('copy',()=>{window.copied=window.getSelection().toString()})
     Object.defineProperty(navigator, 'share', { value: async ({ text }) => window.shared.push(text) })
   })
-  await click('Share text')
-  await click('Share PDF')
-  await click('Share image')
-  assert.deepEqual(await page.evaluate(() => window.shared), ['Our tournament summary', 'application/pdf', 'image/png'])
+  await click('Copy to Clipboard')
+  await visible('Copied to clipboard.')
+  await click('Share')
+  await page.waitForFunction(()=>window.shared.length)
+  assert.equal(await page.evaluate(()=>window.copied),'Our tournament summary')
+  assert.deepEqual(await page.evaluate(() => window.shared), ['Our tournament summary'])
+  assert.equal(await page.getByRole('button',{name:/Share PDF|Share image|Share text/}).count(),0)
   assert.equal(await page.getByRole('checkbox').count(), 0)
-  await click('Back to draft')
   assert.equal((await state()).status, 'knocked_out', 'Coach decides tournament completion regardless of score')
 
   // A single game can go directly to full time; failed saves retain the draft and result.
@@ -207,13 +206,14 @@ try {
   await board('Demo Team 0 : 0 Opposition')
   await page.evaluate(() => { window.fixture.failSave = true })
   await saveGoal('Demo Team')
-  await visible('Save failed. Try again.')
-  await click('Save Goal')
+  await visible('Saved on this phone. 1 action waiting to sync.')
+  await click('Retry sync')
   await board('Demo Team 1 : 0 Opposition')
   await click('Full Time')
   await page.evaluate(() => { window.fixture.hidden = true; window.fixture.edit = '' })
   await click('Finish Match')
   await visible('Match report · Beta')
+  await click('Create social report')
   await visible('Scores and player names are hidden by the club’s Matchday TV setting.')
   assert.equal(await page.getByRole('checkbox').count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Edit report' }).count(), 0)
@@ -247,7 +247,7 @@ try {
   assert.equal(await page.getByTestId('coach-quick-match').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(243, 247, 246)')
 
   // Planned event context is passed to both loading and writes.
-  await page.evaluate(() => { window.fixture.sessions = []; window.fixture.event = { id: 'event-1', kind: 'calendar', title: 'Sunday tournament', mode: 'tournament', opponent: 'City' }; window.remount() })
+  await page.evaluate(() => { window.fixture.sessions = []; window.fixture.event = { id: 'event-1', kind: 'calendar', occurrenceDate:'2026-12-13', title: 'Sunday tournament', mode: 'tournament', opponent: 'City' }; window.remount() })
   await visible('Sunday tournament')
   await click('Start Match')
   await board('Demo Team 0 : 0 City')
@@ -261,13 +261,36 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Start Match', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: 'New Match or Tournament', exact: true }).count(), 0)
 
-  await page.evaluate(() => { window.fixture.sessions = []; window.fixture.failLoad = true; window.remount() })
-  await visible('Match service unavailable')
-  assert.equal(await page.getByRole('button', { name: 'Start Match', exact: true }).isDisabled(), true)
-  await page.evaluate(() => { window.fixture.failLoad = false })
-  await click('Retry')
+  await page.evaluate(() => {
+    const f=window.fixture;f.sessions=[];f.storage=null;f.event=null;f.offline=true;f.team='Our team';window.remount()
+  })
+  await visible('Offline. You can keep score on this phone.')
+  await click('Choose Match')
   await click('Start Match')
-  await board('Demo Team 0 : 0 City')
+  await board('Our team 0 : 0 Opposition')
+  await saveGoal('Our team')
+  await page.evaluate(()=>window.remount())
+  await board('Our team 1 : 0 Opposition')
+  await click('Full Time')
+  await click('Finish Match')
+  await visible('Connect and sync this result to create the social report.')
+  await page.evaluate(()=>{window.fixture.offline=false})
+  await click('Retry sync')
+  await page.waitForFunction(()=>!window.fixture.storage.pending.length)
+  assert.equal((await state()).games[0].goals.length,1)
+  await page.evaluate(()=>{ const f=window.fixture; f.sessions=[]; f.storage=null; f.hold=true; f.delayLoad=true; window.remount() })
+  await click('Choose Match')
+  await click('Start Match')
+  await board('Our team 0 : 0 Opposition')
+  await saveGoal('Our team')
+  await board('Our team 1 : 0 Opposition')
+  await click('Half Time')
+  await visible('Half Time')
+  assert.equal(await page.evaluate(()=>window.fixture.storage.pending.length),3)
+  await page.evaluate(()=>{const f=window.fixture; f.hold=false; f.releaseLoad(); f.release()})
+  await page.waitForFunction(()=>!window.fixture.storage.pending.length)
+  assert.equal((await state()).games[0].goals.length,1)
+  assert.equal((await state()).games[0].phase,'half')
   assert.deepEqual(errors, [])
   console.log('Coach Quick Match browser: PASS (goal correction, optional players, clock/pause, shootout, tournament results/stats/resume, single match, retry, planned context and themes)')
 } finally {

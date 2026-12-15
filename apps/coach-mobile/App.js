@@ -111,6 +111,8 @@ import {
 } from './src/localState'
 import { prepareCoachMobileStartup } from './src/startup'
 import { CoachQuickMatch } from './src/CoachQuickMatch'
+import { createCoachQuickMatch } from '../mobile-core/src/coachQuickMatchData'
+import { coachQuickMatchStorage, countPendingQuickMatchActions } from './src/offline'
 import { CoachCalendarScreen, CoachPlayersScreen, CoachSessionsScreen } from './src/CoachOperationalScreens'
 import { CoachFormationScreen } from './src/CoachFormationScreen'
 import { CoachFormationWorkspace } from './src/CoachFormationWorkspace'
@@ -204,7 +206,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
   })
   const signOutWithPendingCheck = async () => {
     let count
-    try { count = (await countPendingCoachMatchDayActions(user.id)) + (await countPendingCoachDevelopmentDrafts(user.id)) }
+    try { count = (await countPendingCoachMatchDayActions(user.id)) + (await countPendingCoachDevelopmentDrafts(user.id)) + (await countPendingQuickMatchActions(user.id)) }
     catch { count = null }
     if (count === 0) return requestSignOut()
     Alert.alert('Saved work on this phone', count === null
@@ -325,6 +327,17 @@ function CoachHome({ onStartupReady, startupVisible }) {
   )
   const navigation = useMemo(() => getCoachNavigationModel(activeContext, matchdayPlanConfig), [activeContext, matchdayPlanConfig])
   const quickActions = useMemo(() => getCoachQuickActions(activeContext, matchdayPlanConfig), [activeContext, matchdayPlanConfig])
+  const contextOwnedByCurrentUser = Boolean(user?.id && contextReady && contextOwnerUserId === user.id && activeContext)
+  const quickWorkspace = useMemo(() => contextOwnedByCurrentUser && selectedMobileUser && navigation.more.some(route => route.key === 'quick-match')
+    ? createCoachQuickMatch(selectedMobileUser, coachQuickMatchStorage(selectedMobileUser, activeContext)) : null,
+  [contextOwnedByCurrentUser, selectedMobileUser, navigation, activeContext])
+  useEffect(() => {
+    if (!quickWorkspace) return undefined
+    quickWorkspace.start()
+    const resume = AppState.addEventListener('change', state => { if (state === 'active') quickWorkspace.resume() })
+    const interval = setInterval(() => { if (AppState.currentState === 'active') quickWorkspace.resume() }, 15000)
+    return () => { clearInterval(interval); resume.remove(); quickWorkspace.stop() }
+  }, [quickWorkspace])
   const isMatchInvitesRoute = activeRoute === 'more' && moreRoute === 'invites'
   const themeModel = useMemo(
     () => {
@@ -335,7 +348,6 @@ function CoachHome({ onStartupReady, startupVisible }) {
   )
   const themeContext = useMemo(() => createCoachThemeContext(themeModel), [themeModel])
   const { palette, styles } = themeContext
-  const contextOwnedByCurrentUser = Boolean(user?.id && contextReady && contextOwnerUserId === user.id && activeContext)
   const hasMatchdayPlanContext = isMatchdayPlan(activeContext)
   useEffect(() => {
     let cancelled = false
@@ -1717,6 +1729,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
       calendarTarget={calendarTarget}
       matchDayTarget={matchDayTarget}
       quickEvent={quickEvent}
+      quickWorkspace={quickWorkspace}
       moreRoute={moreRoute}
       navigation={navigation}
       notificationState={notificationState}
@@ -1814,7 +1827,7 @@ function CoachRoute(props) {
   if (activeRoute === 'more') {
     if (moreRoute === 'quick-match') {
       const event = props.quickEvent
-      return <CoachQuickMatch key={[accountScope, event?.id, event?.occurrenceDate].join(':')} event={event} user={user} context={context} palette={palette}
+      return <CoachQuickMatch onRequestScrollTo={props.onRequestScrollTo} workspace={props.quickWorkspace} key={[accountScope, event?.id, event?.occurrenceDate].join(':')} event={event} user={user} context={context} palette={palette}
         onBack={() => event ? props.onNavigate('calendar', { sourceId: event.id, sourceType: event.kind === 'fixture' ? 'match_day' : 'calendar_event' }) : props.onNavigate('more')} />
     }
     if (['feedback', 'bug'].includes(moreRoute)) return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><UserFeedbackScreen key={moreRoute} type={moreRoute} appRole="coach" textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
@@ -2052,6 +2065,52 @@ function CoachPartnerPromotionAction({ onPress }) {
   )
 }
 
+function CoachDisplayName({ user, offline }) {
+  const { palette, styles } = useCoachTheme()
+  const { refreshUserProfile } = useMobileAuth()
+  const current = user.displayName || user.name || ''
+  const [draft, setDraft] = useState(null)
+  const [savedName, setSavedName] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const inFlight = useRef(false)
+  const saved = savedName ?? current
+  const value = (draft ?? saved).trim()
+  const disabled = saving || offline || !value || value === saved || value.length > 80
+  async function save() {
+    if (disabled || inFlight.current) return
+    inFlight.current = true
+    setSaving(true)
+    setNotice('')
+    try {
+      const { data, error } = await coachSupabase.rpc('set_own_coach_display_name', {
+        expected_user_id: user.id, new_display_name: value,
+      })
+      if (error || data !== value) throw new Error('Name not confirmed')
+      setSavedName(data)
+      setDraft(null)
+      setNotice('Display name saved.')
+      // Refresh can return the encrypted snapshot before the live profile replaces it.
+      void refreshUserProfile().catch(() => setNotice('Name saved. Reconnect to refresh your profile.'))
+    } catch {
+      setNotice('Could not confirm your display name. Check your connection and try again.')
+    } finally {
+      inFlight.current = false
+      setSaving(false)
+    }
+  }
+  return <View style={{ gap: 8 }}>
+    <Text style={styles.bodyText}>Display name</Text>
+    <TextInput accessibilityLabel="Display name" autoCapitalize="words" autoCorrect={false} maxLength={80}
+      value={draft ?? saved} editable={!saving && !offline} onChangeText={text => { setDraft(text); setNotice('') }}
+      style={{ minHeight: 48, fontSize: 16, color: palette.textPrimary, borderBottomWidth: 1, borderBottomColor: palette.border }}
+      returnKeyType="done" onSubmitEditing={save} />
+    {offline ? <Text style={styles.bodyText}>Reconnect to change your display name.</Text> :
+      <PrimaryAction label={saving ? 'Saving name...' : 'Save display name'} disabled={disabled} onPress={save} />}
+    {notice ? <Text accessibilityLiveRegion="polite" style={styles.bodyText}>{notice}</Text> : null}
+  </View>
+}
+
 function SettingsScreen({
   appBadgeEnabled,
   biometricAvailable,
@@ -2152,7 +2211,7 @@ function SettingsScreen({
         footer={<SecondaryAction label="Log out" onPress={onSignOut} />}>
       <SettingsSection id="account" label="Account" iconKey="settings.account">
       <Section compact iconKey="settings.account" title="Account">
-        <InfoRow iconName="person-outline" label="Name" value={user.displayName || user.name} />
+        <CoachDisplayName key={user.id} user={user} offline={user.isOfflineProfile || connectionOffline} />
         <InfoRow iconName="mail-outline" label="Email" value={user.email} />
         <InfoRow iconName="shield" label="Role" value={context.roleLabel} />
         <InfoRow iconName="groups" label="Context" value={context.teamName || context.clubName} />

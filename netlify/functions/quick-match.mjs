@@ -12,7 +12,7 @@ export default async function handle(req) {
   if (!/^Bearer \S+$/i.test(authorization)) return reply(401)
   try {
     const body = await req.text()
-    if (Buffer.byteLength(body) > 8192) return reply(413)
+    if (Buffer.byteLength(body) > 32768) return reply(413)
     const input = JSON.parse(body)
     if (typeof input?.teamId !== 'string') return reply(400)
     const profile = await getAuthenticatedPlanProfile({ headers: { authorization } }, { teamId: input.teamId })

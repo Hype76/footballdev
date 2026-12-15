@@ -54,7 +54,7 @@ function normalizeStaffProfile(row, authUser) {
     clubLogoUrl: normalizeText(club?.logo_url),
     clubName: normalizeText(club?.name || 'Club workspace'),
     clubStatus: normalizeText(club?.status || 'active') || 'active',
-    displayName: normalizeText(authUser?.user_metadata?.display_name || authUser?.user_metadata?.name || row.display_name || row.name || row.username || row.email),
+    displayName: normalizeText(normalizeText(row.display_name) || authUser?.user_metadata?.display_name || authUser?.user_metadata?.name || row.name || row.username || row.email),
     email: normalizeEmail(row.email),
     hasActivePlanAccess: false,
     id: row.id,

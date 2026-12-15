@@ -1,11 +1,20 @@
 import * as Crypto from 'expo-crypto'
 import { getMobileRuntimeConfig } from './config'
-import { getAccessToken } from './supabase'
-import { fetchJsonWithTimeout, joinApiPath } from './http'
+import { getAccessToken, supabase } from './supabase'
+import { createQuickMatchJournal, quickDeviceClock } from './quickMatchJournal'
+import { fetchJsonWithTimeout, joinApiPath, withMobileAsyncTimeout } from './http'
 
 async function request(user, body) {
-  const token = await getAccessToken()
-  if (!token || !user.activeTeamId || user.isOfflineProfile) throw new Error('Sign in and select a team to use Quick Match.')
+  if (!user.activeTeamId || user.isOfflineProfile) throw new Error('Waiting for a connection.')
+  const generation = user.getCoachAuthorityGeneration?.()
+  const session = await withMobileAsyncTimeout(async () => {
+    await user.waitForCoachAuthority?.()
+    return (await supabase.auth.getSession()).data?.session
+  })
+  if (!session?.access_token || session.user?.id !== user.id || generation !== user.getCoachAuthorityGeneration?.()) {
+    throw new Error('Reconnect and confirm your account.')
+  }
+  const token = session.access_token
   const url = joinApiPath(getMobileRuntimeConfig('coach').apiBaseUrl, '.netlify/functions/quick-match')
   const { ok, response, result } = await fetchJsonWithTimeout(url, {
     method: 'POST', timeoutMs: 25000,
@@ -13,14 +22,16 @@ async function request(user, body) {
     body: JSON.stringify({ teamId: user.activeTeamId, ...body }),
   })
   if (!ok || !result?.nowMs) {
-    if (response?.status === 409) throw new Error('Match changed or already started. Refresh Quick Match before continuing.')
-    if (response?.status === 403) throw new Error('This team or calendar event is unavailable.')
-    throw new Error('Could not confirm the score. Refresh before trying again.')
+    throw Object.assign(new Error('Quick Match could not sync.'), { status: response?.status })
   }
   return result
 }
 
-export const loadQuickMatches = (user, event) => request(user, { event, action: 'load' })
+export function createCoachQuickMatch(user, storage) {
+  return createQuickMatchJournal({ storage, now: quickDeviceClock(), actorId: user.id, online: () => !user.isOfflineProfile,
+    uuid: () => Crypto.randomUUID(), load: event => request(user, { event, action: 'load' }),
+    send: body => request(user, body) })
+}
 
 export async function requestQuickPublication(match, action, fields) {
   const token = await getAccessToken()
@@ -36,8 +47,3 @@ export async function requestQuickPublication(match, action, fields) {
   }
   return result
 }
-
-export const sendQuickCommand = (user, session, command, event) => request(user, {
-  event, action: 'save', sessionId: session?.id, revision: session?.revision,
-  command: { ...command, id: Crypto.randomUUID() },
-})

@@ -28,7 +28,7 @@ export function CoachSquadPanel({ actions, busy, match, onSetDecisions, onNotify
   const [drafts, setDrafts] = useState({})
   const pendingCount = Object.keys(drafts).length
   useEffect(() => { onPendingChange?.(pendingCount) }, [onPendingChange, pendingCount])
-  const rows = savedSquad.rows.map((player) => drafts[player.id] ? { ...player, decision: drafts[player.id].decision, notifiedAt: '', decisionRevision: '' } : player)
+  const rows = savedSquad.rows.map((player) => drafts[player.id] ? { ...player, decision: drafts[player.id].decision, notifiedAt: '', notificationConfirmed: false, decisionRevision: '' } : player)
     .sort((left, right) => Number(left.availability === 'unavailable') - Number(right.availability === 'unavailable')
       || left.playerName.localeCompare(right.playerName))
   const squad = { rows, summary: {
@@ -46,7 +46,7 @@ export function CoachSquadPanel({ actions, busy, match, onSetDecisions, onNotify
   const sendingRef = useRef(false)
   const decidingRef = useRef(false)
   const locked = busy || sending || deciding || !actions.canSetSquad
-  const wasSent = (player) => Boolean(player.notifiedAt) || (results[player.id]?.revision === player.decisionRevision && results[player.id]?.sent === true)
+  const wasSent = (player) => Boolean(player.notifiedAt || player.notificationConfirmed) || (results[player.id]?.revision === player.decisionRevision && results[player.id]?.sent === true)
   const available = squad.rows.filter((player) => player.canNotify && ['selected', 'not_selected'].includes(player.decision) && player.decisionRevision && !wasSent(player))
   const chosenPlayers = available.filter((player) => chosen[player.id] === player.decisionRevision)
   const alertDeliveryProblem = (message) => {
@@ -86,17 +86,18 @@ export function CoachSquadPanel({ actions, busy, match, onSetDecisions, onNotify
     try {
       const choices = Object.values(drafts)
       const detail = await onSetDecisions(choices)
-      const confirmed = buildCoachMatchDaySquad(players, detail).rows
-      if (choices.some(({ player, decision }) => confirmed.find(row => row.id === player.id)?.decision !== decision)) throw new Error('Squad save not confirmed')
-      for (const { player, decision } of choices) {
-        const saved = buildCoachMatchDaySquad(players, detail).rows.find((row) => row.id === player.id)
-        if (saved?.decision !== decision) throw new Error('Selection not confirmed')
+      const confirmed = new Map(buildCoachMatchDaySquad(players, detail).rows.map(row => [row.id, row]))
+      if (choices.some(({ player, decision }) => confirmed.get(player.id)?.decision !== decision)) throw new Error('Squad save not confirmed')
+      const selections = {}
+      for (const { player } of choices) {
+        const saved = confirmed.get(player.id)
         savedCount++
-
-        if (saved.canNotify && saved.decisionRevision && !saved.notifiedAt && chosen[player.id] !== 'skip') savedRows.push(saved)
-        setDrafts((current) => { const next = { ...current }; delete next[player.id]; return next })
-        setChosen((current) => ({ ...current, [player.id]: chosen[player.id] !== 'skip' && saved.canNotify && saved.decisionRevision && !saved.notifiedAt ? saved.decisionRevision : '' }))
+        const selected = saved.canNotify && saved.decisionRevision && !wasSent(saved) && chosen[player.id] !== 'skip'
+        if (selected) savedRows.push(saved)
+        selections[player.id] = selected ? saved.decisionRevision : ''
       }
+      setDrafts({})
+      setChosen(current => ({ ...current, ...selections }))
       setSummary('')
       return [...chosenPlayers, ...savedRows]
     } catch {

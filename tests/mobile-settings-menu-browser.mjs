@@ -20,7 +20,7 @@ for (const app of ['parent', 'coach']) {
   const functions = parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body.filter(node => node.type === 'FunctionDeclaration')
   const names = app === 'parent'
     ? ['SettingsScreen', 'ScreenIntro', 'InfoPanel', 'InfoRow', 'Badge', 'PrimaryAction', 'useParentTheme', 'createParentAppPalette', 'createParentAppStyles', 'labelize', 'formatDateTime', 'normalizeText']
-    : ['SettingsScreen', 'ScreenIntro', 'Section', 'InfoRow', 'SettingRow', 'SecondaryAction', 'CoachIcon', 'useCoachTheme', 'createCoachThemeContext', 'createCoachStyles']
+    : ['SettingsScreen', 'CoachDisplayName', 'PrimaryAction', 'ScreenIntro', 'Section', 'InfoRow', 'SettingRow', 'SecondaryAction', 'CoachIcon', 'useCoachTheme', 'createCoachThemeContext', 'createCoachStyles']
   const selected = names.map(name => {
     const node = functions.find(candidate => candidate.id.name === name)
     assert.ok(node, `Missing actual ${app} function ${name}`)
@@ -60,6 +60,7 @@ for (const app of ['parent', 'coach']) {
     const createCoachSavedPage=()=>undefined;
     const inspectCoachOfflineState=async()=>({hasDocument:true});
     const coachSupabase={};
+    const useMobileAuth=()=>({refreshUserProfile:async()=>{}});
     const canChooseTrainingAttendanceVisibility=user=>Boolean(user.activeTeamId && window.trainingEligible);
     const getTrainingAttendanceVisibility=async()=>{window.trainingReads=(window.trainingReads||0)+1;return true};
     const setTrainingAttendanceVisibility=async(client,user,visible)=>visible;
@@ -158,6 +159,7 @@ try {
     assert.equal(await page.locator('input').count(), 0, 'No editable controls on the menu')
     const readsBeforeNavigation = await page.evaluate(() => window.reads)
     await open(labels[0])
+    if (app === 'coach') await page.getByLabel('Display name',{exact:true}).waitFor()
     assert.equal(await page.evaluate(() => window.hardwareBack()), true, 'Android back returns to Settings')
     await page.getByRole('button', { name: labels[0], exact: true }).waitFor()
     assert.equal(await page.evaluate(() => window.hardwareBack()), false, 'Menu releases Android back to app navigation')

@@ -9,6 +9,7 @@ export const TV_ROTATION_SECONDS = 30
 export const TV_REFRESH_MS = 10000
 export const TV_RECOVERY_MS = 15 * 60000
 export const TV_SPONSOR_BUCKET = 'club-matchday-tv-sponsors'
+export const TV_SPONSOR_LIMIT = 10
 export const TV_SPONSOR_MAX_BYTES = 5 * 1024 * 1024
 export const TV_SPONSOR_EXTENSIONS = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })
 export const CLUB_TV_VIEW_PATH = '/club-matchday-tv/view/'
@@ -253,7 +254,7 @@ export function clubTvChristmasSaveInterval(random = Math.random) {
 export function normalizeTvPreferences(value) {
   const saved = value ?? {}
   const map = isTvArtwork(saved.map, 2850000) ? saved.map : ''
-  const sponsorAds = (Array.isArray(saved.sponsorAds) ? saved.sponsorAds : []).slice(0, 3)
+  const sponsorAds = (Array.isArray(saved.sponsorAds) ? saved.sponsorAds : []).slice(0, TV_SPONSOR_LIMIT)
     .filter(ad => isTvSponsorPath(ad?.imagePath) || isTvArtwork(ad?.image, 750000))
     .map(ad => ({ ...(isTvSponsorPath(ad.imagePath) ? { imagePath: ad.imagePath } : { image: ad.image }), name: text(ad.name).slice(0, 80), enabled: ad.enabled !== false, startDate: text(ad.startDate), endDate: text(ad.endDate) }))
   const sponsorSeconds = [10, 15, 30, 60].includes(saved.sponsorSeconds) ? saved.sponsorSeconds : 30

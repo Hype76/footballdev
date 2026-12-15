@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { getMobileIconName } from '../../mobile-core/src/mobileIconSystem'
 import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display'
 import { CoachPublication } from './CoachPublication'
-import { loadQuickMatches, sendQuickCommand, requestQuickPublication } from '../../mobile-core/src/coachQuickMatchData'
+import { quickElapsedMs } from '../../mobile-core/src/quickMatchCore'
+import { requestQuickPublication } from '../../mobile-core/src/coachQuickMatchData'
 import { formatFootballSeasonLabel, getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season'
 
 const score = game => [game.goals.filter(goal => goal.side === 'us').length, game.goals.filter(goal => goal.side === 'opposition').length]
@@ -15,13 +16,12 @@ const clock = milliseconds => {
 const date = value => new Date(value).toLocaleDateString('en-GB').replaceAll('/', ':')
 
 const reportIcons = {
-  'Save edits': 'check', 'Edit report': 'edit', 'Share PDF': 'picture-as-pdf', 'Share image': 'image',
-  'Share text': 'share', 'Share report': 'share', 'Refresh preview': 'refresh',
-  'Back to draft': 'arrow-back', 'Change closing line': 'autorenew', Cancel: 'close',
+  'Save edits': 'check', 'Edit report': 'edit', 'Copy to Clipboard': 'content-copy', Share: 'share', 'Refresh preview': 'refresh',
+  'Change closing line': 'autorenew', Cancel: 'close',
 }
 
-function ReportAction({ label, onPress, disabled, styles }) {
-  const primary = ['Save edits', 'Share report'].includes(label) || label.startsWith('Create report')
+function ReportAction({ label, onPress, disabled, styles, compact }) {
+  const primary = !compact || label === 'Save edits'
   const text = [styles.actionText, primary && styles.primaryText]
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.action, primary ? styles.primary : styles.link, disabled && styles.disabled, pressed && { opacity: 0.74 }]}>
@@ -30,13 +30,32 @@ function ReportAction({ label, onPress, disabled, styles }) {
   </Pressable>
 }
 
-function ReportField({ maxLength, label, value, onChangeText, styles }) {
-  return <TextInput accessibilityLabel={label} multiline textAlignVertical="top" value={value} onChangeText={onChangeText}
-    style={[styles.input, { minHeight: 148 }]} maxLength={maxLength} />
+function ReportField({ maxLength, label, value, onChangeText, styles, editable }) {
+  return <View style={{ gap: 6 }}>
+    <Text style={styles.fieldLabel}>{label}</Text>
+    <TextInput accessibilityLabel={label} multiline textAlignVertical="top" value={value} onChangeText={onChangeText}
+      editable={editable} style={[styles.input, { minHeight: maxLength === 600 ? 96 : 148 }]} maxLength={maxLength} />
+  </View>
 }
 
-export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) {
-  const styles = makeStyles(palette)
+function MatchClock({ game, offset, styles, time }) {
+  const [now, setNow] = useState(time)
+  const running = game.runningSinceMs != null
+  useEffect(() => {
+    if (!running) return undefined
+    const timer = setInterval(() => setNow(time()), 1000)
+    return () => clearInterval(timer)
+  }, [running, time])
+  const label = clock(quickElapsedMs(game, now + offset))
+  return <Text testID="quick-match-clock" accessibilityLabel={`Match clock ${label}`} style={styles.clock}>{label}</Text>
+}
+
+export function CoachQuickMatch({ user, context, palette = {}, onBack, event, workspace, onRequestScrollTo }) {
+  const styles = useMemo(() => makeStyles(palette), [palette])
+  const scroll = useRef(null)
+  const bodyY = useRef(0)
+  const Body = onRequestScrollTo ? View : ScrollView
+  const focusReport = useRef(false)
   const [displayName, setDisplayName] = useState('')
   const teamName = displayName || resolveTeamNotificationDisplayName({
     name: context?.teamName || user?.activeTeamName,
@@ -59,8 +78,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [warning, setWarning] = useState('')
-  const [now, setNow] = useState(Date.now())
-  const offset = useRef(0)
+  const [sync, setSync] = useState({ pending: [], offset: 0 })
   const lock = useRef(false)
   const mounted = useRef(true)
   const session = sessions.find(item => item.id === selectedId)
@@ -70,61 +88,59 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
   const running = active && ['first', 'second'].includes(game?.phase)
   const playerName = id => players.find(player => player.id === id)?.playerName || 'Unknown player'
 
-  const syncClock = nowMs => {
-    if (Number.isFinite(nowMs)) offset.current = nowMs - Date.now()
-    setNow(Date.now() + offset.current)
-  }
-  const load = async () => {
-    setLoading(true)
+  const waiting = sync.pending.some(item => item.id === session?.id)
+  const retry = () => {
     setError('')
-    try {
-      const response = await loadQuickMatches(user, event)
-      if (!mounted.current) return
-      setDisplayName(response.teamDisplayName || '')
-      setSessions(response.sessions)
-      setPlayers(response.players)
-      setLoaded(true)
-      setSelectedId(response.sessions.find(item => item.state.status === 'active')?.id || (event ? response.sessions[0]?.id : null) || null)
-      syncClock(response.nowMs)
-    } catch (failure) {
-      if (mounted.current) setError(failure.message || 'Could not load matches. Please try again.')
-    } finally {
-      if (mounted.current) setLoading(false)
-    }
+    void workspace?.retry().catch(() => setError('Check your connection and try again.'))
   }
   useEffect(() => {
     mounted.current = true
-    load()
-    return () => { mounted.current = false }
-    // Account, team and planned event changes remount this screen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  useEffect(() => {
-    if (!running) return undefined
-    const timer = setInterval(() => setNow(Date.now() + offset.current), 1000)
-    return () => clearInterval(timer)
-  }, [running])
+    if (!workspace) return undefined
+    const close = workspace.open(event, snapshot => {
+      if (!mounted.current) return
+      setDisplayName(snapshot.teamDisplayName || '')
+      setSessions(snapshot.sessions)
+      setPlayers(snapshot.players)
+      setSync(snapshot)
+      setLoaded(snapshot.ready && !snapshot.blocked && !snapshot.error)
+      setSelectedId(current => snapshot.sessions.some(item => item.id === current) ? current
+        : snapshot.sessions.find(item => item.state.status === 'active')?.id || (event ? snapshot.sessions[0]?.id : null) || null)
+      setWarning(snapshot.warning || '')
+      setLoading(false)
+    })
+    return () => { mounted.current = false; close() }
+  }, [workspace, event])
 
   const command = async payload => {
-    if (lock.current) return false
+    if (lock.current || !loaded || sync.problem) return false
     lock.current = true
     setBusy(true)
     setError('')
     try {
-      const response = await sendQuickCommand(user, session || null, payload, event)
+      const id = await workspace.record(session || null, payload, event)
       if (!mounted.current) return false
-      setSessions(previous => [response.session, ...previous.filter(item => item.id !== response.session.id)])
-      setSelectedId(response.session.id)
-      syncClock(response.nowMs)
-      setWarning(response.warning || '')
+      setSelectedId(id)
       return true
     } catch (failure) {
-      if (mounted.current) setError(failure.message || 'Could not save. Your match has not changed. Please try again.')
+      if (mounted.current) setError(failure.statusCode === 400 || /already saved|score has changed/.test(failure.message)
+        ? failure.message : 'Could not save this action on the phone. Check storage and retry.')
       return false
     } finally {
       lock.current = false
       if (mounted.current) setBusy(false)
     }
+  }
+  const reviewConflict = () => {
+    const id = sync.pending[0]?.id
+    const local = sessions.find(item => item.id === id)
+    if (!local) return
+    const last = local.state.games[local.state.games.length - 1]
+    Alert.alert('Discard unsynced actions?', `${teamName} ${score(last).join(' - ')} ${last.opponent}. This removes the unsynced changes for this session from the phone. The online match will stay unchanged.`, [
+      { text: 'Keep on phone', style: 'cancel' },
+      { text: 'Discard local changes', style: 'destructive', onPress: () => {
+        void workspace.discard(id).catch(() => setError('Could not discard while syncing. Try again in a moment.'))
+      } },
+    ])
   }
   const begin = async () => {
     if (!loaded) return
@@ -199,18 +215,43 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
       stats.get(id)[field] += 1
     }
   }
-  const elapsed = game ? game.elapsedMs + (game.runningSinceMs == null ? 0 : Math.max(0, now - game.runningSinceMs)) : 0
   const totals = game ? score(game) : [0, 0]
+  const remoteGame = sync.comparison?.saved?.state.games.slice(-1)[0]
 
-  return <View testID="coach-quick-match" style={styles.screen}>
+  if (!workspace) return <View testID="coach-quick-match">
+    {button('Back', onBack, { tone: 'link', icon: getMobileIconName('action.back') })}
+    <Text accessibilityRole="alert" style={styles.error}>Select an eligible team before starting Quick Match.</Text>
+  </View>
+  return <View testID="coach-quick-match" style={!onRequestScrollTo && styles.screen}>
     <View style={styles.header}>
       {button('Back', onBack, { tone: 'link', icon: getMobileIconName('action.back') })}
       <Text accessibilityRole="header" style={styles.heading}>Quick Match</Text>
     </View>
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Body ref={scroll} onLayout={e => { bodyY.current = e.nativeEvent.layout.y }} {...(onRequestScrollTo
+      ? { style: styles.content }
+      : { contentContainerStyle: styles.content, keyboardShouldPersistTaps: 'handled' })}>
       {event?.title ? <Text style={styles.secondary}>{event.title}</Text> : null}
       {loading ? <View style={styles.section}><ActivityIndicator color={palette.accentText || '#17603b'} /><Text style={styles.secondary}>Loading matches...</Text></View> : <>
-        {error ? <View accessibilityRole="alert" style={styles.section}><Text style={styles.error}>{error}</Text>{button(sessions.length ? 'Refresh match' : 'Retry', () => { resetGoal(); setSetupNext(false); setTab('match'); void load() })}</View> : null}
+        {error || sync.error ? <View accessibilityRole="alert" style={styles.section}><Text style={styles.error}>{error || sync.error}</Text>{button('Retry', retry)}</View> : null}
+        {sync.blocked ? <Text style={styles.error}>Another match is in progress. Open Quick Match from More to resume it.</Text> : null}
+        {sync.problem ? <View style={styles.section}>
+          <Text accessibilityRole="alert" style={styles.error}>{sync.problem === 409
+            ? 'Another match or score is already online. Check the saved match in History before discarding any changes.'
+            : 'Check your team, squad and calendar access. Your unsynced score is still on this phone.'}</Text>
+          {remoteGame && <Text style={styles.text}>Online · {teamName} {score(remoteGame).join(' - ')} {remoteGame.opponent}</Text>}
+          {sync.comparison?.missingIds?.length && sessions.some(item => item.id === sync.pending[0]?.id)
+            ? button('Keep goals without unavailable players', () => Alert.alert('Squad changed', 'Remove only the scorer or assist details for unavailable players? All goals will still count.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Keep goals', onPress: () => { void workspace.removeUnavailableCredits(sync.pending[0].id).catch(() => setError('Check storage and retry.')) } },
+            ])) : null}
+          {button('Retry sync', retry)}
+          {sessions.some(item => item.id === sync.pending[0]?.id) && button('Review unsynced changes', reviewConflict, { tone: 'link' })}
+        </View> : sync.pending.length || sync.offline ? <View style={styles.row}>
+          <Text accessibilityLiveRegion="polite" style={[styles.secondary, styles.grow]}>{sync.pending.length
+            ? 'Saved on this phone. ' + sync.pending.length + (sync.pending.length === 1 ? ' action' : ' actions') + ' waiting to sync.'
+            : 'Offline. You can keep score on this phone.'}</Text>
+          {sync.offline && button('Retry sync', retry, { tone: 'link', icon: 'sync' })}
+        </View> : null}
         {warning ? <Text accessibilityRole="alert" style={styles.secondary}>{warning}</Text> : null}
         <View style={styles.nav}>
           {nav('match', 'Match', getMobileIconName('route.matchday'))}
@@ -224,7 +265,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
           {sessions.length === 0 && <Text style={styles.secondary}>No saved matches yet.</Text>}
           {sessions.map(item => <View key={item.id} style={styles.section}>
             <Text style={styles.text}>{item.state.mode === 'tournament' ? 'Tournament' : 'Match'} · {date(item.createdAt)} · {item.state.status === 'active' ? 'In progress' : item.state.status === 'knocked_out' ? 'Knocked Out' : 'Finished'}</Text>
-            {button(`${item.state.status === 'active' ? 'Resume' : item.state.mode === 'tournament' ? 'Tournament report for' : 'Match report for'} ${item.state.games[0]?.opponent || 'Opposition'}`, () => { setSelectedId(item.id); setSetupNext(false); resetGoal(); setTab('match') })}
+            {button(`${item.state.status === 'active' ? 'Resume' : item.state.mode === 'tournament' ? 'Tournament report for' : 'Match report for'} ${item.state.games[0]?.opponent || 'Opposition'}`, () => { focusReport.current = item.state.status !== 'active'; setSelectedId(item.id); setSetupNext(false); resetGoal(); setTab('match') })}
           </View>)}
         </> : tab === 'stats' || tab === 'season' ? <>
           <Text style={styles.title}>{tab === 'season' ? `${formatFootballSeasonLabel(season)} tournament goals and assists` : 'Tournament goals and assists'}</Text>
@@ -239,7 +280,7 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
             <Text style={styles.text}>Opponent (optional)</Text>
             <TextInput accessibilityLabel="Opponent (optional)" value={opponent} onChangeText={setOpponent} placeholder="Opposition" placeholderTextColor={palette.textSecondary || '#586a60'} maxLength={120} editable={!busy} style={styles.input} />
             {(mode === 'tournament' || setupNext) && <><Text style={styles.text}>Round or stage (optional)</Text><TextInput accessibilityLabel="Round or stage (optional)" value={label} onChangeText={setLabel} placeholder="e.g. Group Stage" placeholderTextColor={palette.textSecondary || '#586a60'} maxLength={120} editable={!busy} style={styles.input} /></>}
-            {button('Start Match', begin, { tone: 'primary', icon: 'play-arrow', disabled: !loaded })}
+            {button('Start Match', begin, { tone: 'primary', icon: 'play-arrow', disabled: !loaded || Boolean(sync.problem) })}
           </>}
           {setupNext && button('Cancel', () => setSetupNext(false))}
         </View> : <>
@@ -251,14 +292,14 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
             {scoreboard(game, totals)}
             <View style={styles.clockRow}>
               <MaterialIcons name={getMobileIconName('match.timer')} style={styles.linkText} size={26} />
-              <Text testID="quick-match-clock" accessibilityLabel={`Match clock ${clock(elapsed)}`} style={styles.clock}>{clock(elapsed)}</Text>
+              <MatchClock game={game} offset={sync.offset} time={workspace.now} styles={styles} />
             </View>
             <View style={styles.period}>
               <MaterialIcons name={running ? getMobileIconName('panel.live') : game.phase === 'half' ? getMobileIconName('match.pause') : getMobileIconName('match.full-time')} size={17} style={running ? styles.live : styles.inactive} />
               <Text style={styles.phase}>{active ? ({ first: 'First half', half: 'Half Time', second: 'Second half', full: 'Full Time', shootout: 'Penalty shootout' }[game.phase]) : state.status === 'knocked_out' ? 'Knocked Out' : state.mode === 'tournament' ? 'Tournament finished' : 'Match finished'}</Text>
             </View>
           </View>
-          {active && <>
+          {active && !sync.problem && loaded && <>
             {['first', 'second'].includes(game.phase) && !goalSide && button('Goal', () => setGoalSide('choose'), { tone: 'primary', icon: getMobileIconName('match.goal') })}
             {goalSide && <View style={styles.section}>
               <Text style={styles.title}>Goal for</Text>
@@ -300,17 +341,26 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event }) 
             <Text style={styles.title}>Goals</Text>
             {game.goals.map((goal, index) => <View key={goal.id} style={styles.statRow}>
               <View style={styles.grow}><Text style={styles.text}>{clock(goal.elapsedMs)} · {sideName(goal.side)}{goal.scorerId ? ` · ${playerName(goal.scorerId)}` : ''}</Text>{goal.assistId && <Text style={styles.secondary}>Assist: {playerName(goal.assistId)}</Text>}</View>
-              {active && button('Undo', () => command({ type: 'undo_goal', goalId: goal.id }), { icon: 'undo', tone: 'link', label: `Undo goal ${index + 1}` })}
+              {active && !sync.problem && loaded && button('Undo', () => command({ type: 'undo_goal', goalId: goal.id }), { icon: 'undo', tone: 'link', label: `Undo goal ${index + 1}` })}
             </View>)}
           </View>}
-          {!active && <CoachPublication key={session.id} visible match={{ id: session.id, teamId: user.activeTeamId }}
+          {!active && <View onLayout={e => {
+            if (!focusReport.current) return
+            focusReport.current = false
+            const y = e.nativeEvent.layout.y
+            if (onRequestScrollTo) onRequestScrollTo(bodyY.current + y)
+            else scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: true })
+          }}>
+            {waiting || sync.offline ? <Text style={styles.secondary}>Connect and sync this result to create the social report.</Text> :
+            <CoachPublication key={session.id} visible match={{ id: session.id, teamId: user.activeTeamId }}
             quickMode={state.mode} user={user} request={requestQuickPublication} Button={ReportAction} Field={ReportField}
             styles={{ ...styles, stack: styles.section, cardTitle: styles.title, fieldLabel: styles.title, body: styles.text, meta: styles.secondary }} />}
+          </View>}
           {!active && !event && button('New Match or Tournament', newSession, { tone: 'primary', icon: 'add' })}
         </>}
         {busy && <Text accessibilityLiveRegion="polite" style={styles.secondary}>Saving...</Text>}
       </>}
-    </ScrollView>
+    </Body>
   </View>
 }
 

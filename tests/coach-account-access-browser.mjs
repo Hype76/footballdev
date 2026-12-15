@@ -8,21 +8,27 @@ import { chromium } from 'playwright'
 const root = process.cwd(), modules = path.join(root, 'apps/coach-mobile/node_modules'), output = 'output/playwright/coach-account-access'
 await mkdir(output, { recursive: true })
 const source = await readFile('apps/coach-mobile/App.js', 'utf8'), nodes = parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body
-const selected = ['StartupRecoveryScreen', 'PrimaryAction', 'SecondaryAction', 'createCoachStyles'].map(name => {
+const selected = ['StartupRecoveryScreen', 'CoachDisplayName', 'PrimaryAction', 'SecondaryAction', 'createCoachStyles'].map(name => {
   const node = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === name)
   assert.ok(node, 'Exercise the actual Coach '+name)
   return source.slice(node.start, node.end).replaceAll("require('./assets/football-player-logo.png')", "require('./apps/coach-mobile/assets/football-player-logo.png')")
 }).join('\n')
 const result = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
-import React from 'react';import{createRoot}from'react-dom/client';
-import{View,Text,Image,Pressable,ScrollView,StyleSheet}from'react-native';
+import React,{useState,useRef} from 'react';import{createRoot}from'react-dom/client';
+import{View,Text,TextInput,Image,Pressable,ScrollView,StyleSheet}from'react-native';
 import{MobileSignupScreen}from'./apps/mobile-core/src/MobileSignupScreen';
 import{createCoachTheme}from'./apps/coach-mobile/src/coachThemeCore.js';import{getCoachBottomNavigationPadding}from'./apps/coach-mobile/src/coachNavigationCore.js';
 const CoachThemeContext=React.createContext(null),Constants={expoConfig:{version:'1.0.25'}};
 ${selected}
 const base=createCoachTheme({mode:'dark'}),defaultThemeContext={...base,palette:base.tokens,styles:createCoachStyles(base.tokens)};
 const useCoachTheme=()=>defaultThemeContext;
+const useMobileAuth=()=>({refreshUserProfile:async()=>({displayName:'Old Name'})});
+const coachSupabase={rpc:async(method,args)=>{
+  window.rpcCalls.push({method,args});
+  return window.failSave?{error:true}:{data:args.new_display_name};
+}};
 function App(){const[mode,setMode]=React.useState(window.initialMode||'removed');window.show=setMode;
+if (mode==='profile'||mode==='offline') return <CoachDisplayName user={{id:'coach-1',displayName:'Old Name'}} offline={mode==='offline'}/>;
 const signedIn=(email,password)=>{window.signedIn={email,password};setMode('done')};
 return mode==='signup'?<MobileSignupScreen appRole="coach" logoSource={require('./apps/coach-mobile/assets/football-player-logo.png')} onBack={()=>setMode('login')} onFreshSignupSignIn={signedIn}/>:mode==='done'||mode==='login'?<p>Sign in ready</p>:<StartupRecoveryScreen diagnosticCode={mode==='removed'?'WORKSPACE_ACCESS_REMOVED':'COACH_PROFILE_LOAD_TIMEOUT'} message="Check your connection and try again." onRetry={()=>window.retried=true} onSignIn={()=>{window.signInClicks=(window.signInClicks||0)+1;setMode('login')}}/>}
 createRoot(document.getElementById('root')).render(<App/>);` }, bundle: true, write: false, jsx: 'automatic', loader: { '.js': 'jsx', '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.css': 'empty' },
@@ -82,8 +88,34 @@ try {
     await page.waitForFunction(() => Boolean(window.signedIn))
     assert.deepEqual(await page.evaluate(() => window.signedIn), { email: 'returning@example.test', password: 'Safer!Demo9372' })
     assert.equal(await page.evaluate(() => window.calls.at(-1).requestId), '20000000-0000-4000-8000-000000000002')
+    await page.evaluate(() => { window.rpcCalls = []; window.show('offline') })
+    const name = page.getByLabel('Display name',{ exact:true })
+    await page.getByText('Reconnect to change your display name.').waitFor()
+    assert.equal(await name.isEditable(),false)
+    await page.evaluate(() => window.show('profile'))
+    const save = page.getByRole('button',{ name:'Save display name' })
+    await save.waitFor()
+    assert.equal(await name.inputValue(),'Old Name')
+    for (const draft of ['   ','Old Name ']) {
+      await name.fill(draft)
+      assert.equal(await save.isEnabled(),false)
+    }
+    await name.fill('  Jo Smith  ')
+    await page.evaluate(() => { window.failSave = true })
+    await save.click()
+    await page.getByText(/Could not confirm your display name/).waitFor()
+    assert.equal(await name.inputValue(),'  Jo Smith  ')
+    await page.evaluate(() => { window.failSave = false })
+    await save.click()
+    await page.getByText('Display name saved.').waitFor()
+    assert.equal(await name.inputValue(),'Jo Smith','Stale profile refresh must not overwrite a confirmed save')
+    assert.equal(await save.isEnabled(),false)
+    assert.deepEqual(await page.evaluate(() => window.rpcCalls),Array(2).fill({
+      method:'set_own_coach_display_name',args:{expected_user_id:'coach-1',new_display_name:'Jo Smith'},
+    }))
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true)
     assert.deepEqual(errors, [], 'No Coach render or signup errors')
     await page.close()
   }
-  console.log('PASS: actual Coach recovery with FP logo, friendly removed-access copy, no destructive reset, generic-error distinction, preserved work, and actual fresh signup/resend/verification/sign-in at 320/390px.')
+  console.log('PASS: Coach display name save, offline, retry, stale refresh, actual Coach recovery with FP logo, friendly removed-access copy, no destructive reset, generic-error distinction, preserved work, and actual fresh signup/resend/verification/sign-in at 320/390px.')
 } finally { await browser.close() }

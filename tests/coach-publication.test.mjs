@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { socialComments } from '../netlify/functions/lib/_social-comments.js'
 import { factsFor, generateOnce, metering, modelRequest, policyFor, publication } from '../netlify/functions/lib/_coach-publication.js'
 import { reserveReport, servePublication } from '../netlify/functions/lib/_coach-publication-service.js'
 import { socialLayout } from '../netlify/functions/lib/_publication-render.js'
@@ -15,6 +16,36 @@ const send = async () => Response.json({ usage: { prompt_tokens: 100, completion
   choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ body: 'We scored once.', closing: 1 }) } }] })
 const row = await generateOnce(facts, 'test', send)
 const view = policy => publication({ row, match, team, goals, facts, policy })
+
+test('AI picks the order and phrasing of coach observations without receiving raw comments or writing facts', async () => {
+  const notes = 'We kept going. Lovely passing. We pressed high all game. Private: Alice Example 07700000000.'
+  const intake = socialComments(notes)
+  const story = await generateOnce(facts,'test',async(_url,options)=>{
+    const prompt=JSON.parse(options.body)
+    assert.deepEqual(JSON.parse(prompt.messages[1].content).coachComments,['resilience','quality of passing','pressing high up the pitch'])
+    assert.doesNotMatch(options.body,/Alice|07700|lovely passing|private/i)
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+      lead:'result',opening:'direct',comments:[[2,1],[1,0],[100,'Injected text']],body:'Made up result',closing:1,
+    })}}]})
+  },intake)
+  assert.equal(story.status,'ready')
+  assert.doesNotMatch(JSON.stringify(story),/Alice|07700|lovely passing|Injected|Made up/)
+  for (const mode of ['first','full','hidden']) {
+    const {text} = publication({ row:story,match,team,goals,facts,policy:{mode} })
+    assert.match(text,/work off the ball started right up front.*way we moved the ball/)
+    assert.doesNotMatch(text,/lovely passing|made up|injected|private|07700/i)
+    if (mode === 'hidden') assert.doesNotMatch(text,/Alice|Ben|[0-9]/)
+  }
+  assert.deepEqual(socialComments('We did not play out from the back.'),[])
+  for (const comment of ["We struggled to play out from the back", "They pressed high", "The opposition kept going", "Their keeper made a great save", "We need to switch play"]) {
+    assert.deepEqual(socialComments(comment),[])
+  }
+  assert.deepEqual(socialComments('Their keeper made a great save but we pressed the opposition high.'),socialComments('We pressed high.'))
+  assert.throws(()=>socialComments({}),{statusCode:400})
+  const fallback = await generateOnce(facts,'test',async()=>{throw Error('network')},intake)
+  assert.equal(fallback.status,'fallback')
+  assert.match(publication({row:fallback,match,team,goals,facts,policy:{mode:'first'}}).text,/kept going together/)
+})
 
 test('only numeric data, boolean flags and fixed observations cross the provider boundary', async () => {
   const dirty = { ...facts, ...team, ...match, goals: [{ ...facts.goals[0], ...goals[0], minute: notes }], notes }
@@ -238,6 +269,8 @@ test('private tables deny mobile roles and unique claim prevents concurrent or r
       await db.query('insert into ' + table + ' values ($1)',[id])
     }
     await db.exec(await readFile(new URL('../supabase/migrations/20261214085500_coach_publication_beta.sql',import.meta.url),'utf8'))
+    await db.exec('create schema app_private; grant usage on schema app_private to authenticated;')
+    await db.exec(await readFile(new URL('../supabase/migrations/20261215061804_coach_display_name_and_quick_match_sync.sql',import.meta.url),'utf8'))
     for (const role of ['anon','authenticated']) {
       await db.exec('set role ' + role)
       for (const table of ['coach_publications','coach_publication_rules','coach_quick_matches']) await assert.rejects(db.query('select * from ' + table), /permission denied/)
@@ -245,6 +278,11 @@ test('private tables deny mobile roles and unique claim prevents concurrent or r
     }
     const start = "insert into coach_quick_matches (id,club_id,team_id,created_by,last_command_id,state) values ($1,$2,$2,$2,$1,'{\"status\":\"active\"}')"
     await db.query(start,[id,id])
+    assert.deepEqual((await db.query('select sync_receipts from coach_quick_matches')).rows[0].sync_receipts,[])
+    const saveReceipts = values => db.query('update coach_quick_matches set sync_receipts=$1',[JSON.stringify(values)])
+    await saveReceipts(Array(32).fill({revision:1}))
+    await assert.rejects(saveReceipts(Array(33).fill({revision:1})),{code:'23514'})
+    await assert.rejects(saveReceipts({}),{code:'23514'})
     await assert.rejects(db.query(start,['00000000-0000-4000-8000-000000000002',id]), /coach_quick_matches_live/)
     await db.query("update coach_quick_matches set state = '{\"status\":\"finished\"}'")
     await db.query(start,['00000000-0000-4000-8000-000000000002',id])

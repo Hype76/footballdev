@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth.js'
-import { clubTvSlugStatus, clubTvStorageKey, clubTvViewerUrl, hasLocalTvPreferences, normalizeClubTvSlug, normalizeTvOrderingUrl, normalizeTvPreferences, readTvPreferences, TV_ORDERING_URL_MAX_LENGTH, TV_SPONSOR_EXTENSIONS, TV_SPONSOR_MAX_BYTES, validTvSponsorSchedule } from '../lib/club-matchday-tv.js'
+import { clubTvSlugStatus, clubTvStorageKey, clubTvViewerUrl, hasLocalTvPreferences, normalizeClubTvSlug, normalizeTvOrderingUrl, normalizeTvPreferences, readTvPreferences, TV_ORDERING_URL_MAX_LENGTH, TV_SPONSOR_EXTENSIONS, TV_SPONSOR_LIMIT, TV_SPONSOR_MAX_BYTES, validTvSponsorSchedule } from '../lib/club-matchday-tv.js'
 import { getClubMatchdayTv, uploadClubTvSponsor } from '../lib/domain/club-matchday-tv.js'
 import { ClubTvSponsorImage } from '../components/ClubTvSponsorImage.jsx'
 import { useClubTvOrderingQr } from '../lib/use-club-tv-ordering-qr.js'
@@ -123,7 +123,11 @@ function DisplaySettings({ clubId, settings, storageKey }) {
   }
   async function uploadSponsors(files) {
     if (sponsorsUploading) return
-    const incoming = [...files].slice(0, Math.max(0, 3 - draft.sponsorAds.length))
+    const incoming = [...files]
+    if (incoming.length + draft.sponsorAds.length > TV_SPONSOR_LIMIT) {
+      setError(`You can have up to ${TV_SPONSOR_LIMIT} adverts. Choose fewer images or remove an advert first.`)
+      return
+    }
     if (!incoming.length) return
     if (incoming.some(file => !Object.hasOwn(TV_SPONSOR_EXTENSIONS, file.type) || !file.size || file.size > TV_SPONSOR_MAX_BYTES)) {
       setError('Each sponsor image must be PNG, JPG or WebP and up to 5 MB.')
@@ -141,7 +145,7 @@ function DisplaySettings({ clubId, settings, storageKey }) {
           if (!decoded.width || !decoded.height || decoded.width > 12000 || decoded.height > 12000) throw new Error('Invalid image dimensions')
           const imagePath = await uploadClubTvSponsor(clubId, file)
           const ad = { image, imagePath, name: '', enabled: true, startDate: '', endDate: '' }
-          setDraft(current => ({ ...current, sponsorAds: [...current.sponsorAds, ad].slice(0, 3) }))
+          setDraft(current => ({ ...current, sponsorAds: [...current.sponsorAds, ad].slice(0, TV_SPONSOR_LIMIT) }))
         } catch (failure) {
           URL.revokeObjectURL(image)
           sponsorPreviews.current.delete(image)
@@ -248,8 +252,8 @@ function DisplaySettings({ clubId, settings, storageKey }) {
         <label className={`club-tv-upload${dragTarget === 'map' ? ' club-tv-upload-active' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragTarget('map') }} onDragLeave={() => setDragTarget('')} onDrop={(event) => dropFiles(event, 'map')}>Pitch map <span>Drag and drop or click to upload</span><input aria-label="Pitch map" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = '' }} /></label>
         <small>PNG, JPG or WebP, up to 5 MB. The map stays beside the rotating scores.</small>
         {draft.map ? <><img className="club-tv-map-preview" src={draft.map} alt="Uploaded pitch map preview" /><label className="club-tv-check"><input type="checkbox" checked={draft.showMap} onChange={(event) => setDraft({ ...draft, showMap: event.target.checked })} /> Show map on half the display</label><button type="button" onClick={() => { uploadVersion.current++; setMapUploading(false); setDraft({ ...draft, map: '' }) }}>Remove map</button></> : null}
-        <label className={`club-tv-upload${dragTarget === 'sponsor' ? ' club-tv-upload-active' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragTarget('sponsor') }} onDragLeave={() => setDragTarget('')} onDrop={(event) => dropFiles(event, 'sponsor')}>Sponsor artwork <span>Drag and drop or click to upload</span><input aria-label="Sponsor artwork" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={sponsorsUploading} onChange={(event) => { void uploadSponsors(event.target.files || []); event.target.value = '' }} /></label>
-        <small>Add up to three adverts, up to 5 MB each. New sponsor images are saved at their original quality.</small>
+        <label className={`club-tv-upload${dragTarget === 'sponsor' ? ' club-tv-upload-active' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragTarget('sponsor') }} onDragLeave={() => setDragTarget('')} onDrop={(event) => dropFiles(event, 'sponsor')}>Sponsor artwork <span>Drag and drop or click to upload</span><input aria-label="Sponsor artwork" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={sponsorsUploading || draft.sponsorAds.length >= TV_SPONSOR_LIMIT} onChange={(event) => { void uploadSponsors(event.target.files || []); event.target.value = '' }} /></label>
+        <small>{draft.sponsorAds.length} of {TV_SPONSOR_LIMIT} adverts. Up to 5 MB each. New sponsor images are saved at their original quality.</small>
         {draft.sponsorAds.length ? <label>Time per advert <select aria-label="Time per advert" value={draft.sponsorSeconds} onChange={(event) => setDraft({ ...draft, sponsorSeconds: Number(event.target.value) })}>{[10, 15, 30, 60].map(seconds => <option key={seconds} value={seconds}>{seconds} seconds</option>)}</select></label> : null}
         {draft.sponsorAds.map((ad, index) => <div className="club-tv-sponsor-settings" key={index}>
           <div className="club-tv-sponsor-edit"><ClubTvSponsorImage ad={ad} clubId={clubId} alt={`Sponsor ${index + 1} preview`} /><strong>Advert {index + 1}</strong><button type="button" onClick={() => setPreviewIndex(previewIndex === index ? null : index)} aria-label={`Preview sponsor ${index + 1}`}>Preview</button><button type="button" aria-label={`Move sponsor ${index + 1} up`} disabled={index === 0} onClick={() => moveSponsor(index, -1)}>↑</button><button type="button" aria-label={`Move sponsor ${index + 1} down`} disabled={index === draft.sponsorAds.length - 1} onClick={() => moveSponsor(index, 1)}>↓</button><button type="button" aria-label={`Remove sponsor ${index + 1}`} onClick={() => { setPreviewIndex(null); setDraft(current => ({ ...current, sponsorAds: current.sponsorAds.filter((_, itemIndex) => itemIndex !== index) })) }}>Remove</button></div>

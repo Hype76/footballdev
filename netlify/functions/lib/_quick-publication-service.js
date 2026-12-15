@@ -1,6 +1,7 @@
 import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
-import { closings, fingerprint, generateOnce } from './_coach-publication.js'
+import { commentText, socialComments } from './_social-comments.js'
+import { closings, fingerprint, generateOnce, numberWord, scoringPhrase } from './_coach-publication.js'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
 function check(valid, statusCode = 400) {
@@ -30,7 +31,7 @@ export function quickReportFacts(state) {
     goals: games.flatMap(game => game.goals), mode: state.mode, games }
 }
 
-export async function reserveQuickReport(db, session, facts, key, send = fetch) {
+export async function reserveQuickReport(db, session, facts, key, send = fetch, details = []) {
   check(key, 503)
   const { error } = await db.from('coach_quick_publications').insert({ session_id: session.id, club_id: session.club_id, team_id: session.team_id })
   if (error?.code === '23505') return
@@ -42,11 +43,54 @@ export async function reserveQuickReport(db, session, facts, key, send = fetch) 
     request.messages[0].content += facts.mode === 'tournament'
       ? ' This is one tournament summary covering all supplied games. Scores are per game, never an overall match result. Do not claim a trophy, tournament placing or qualification. Penalties are shootout scores, not match goals.'
       : ' Penalties are shootout scores, not match goals.'
-    request.messages[1].content = JSON.stringify({ games: facts.games.map(game => ({ score: game.score,
+    const { coachComments } = JSON.parse(request.messages[1].content)
+    request.messages[1].content = JSON.stringify({ coachComments, games: facts.games.map(game => ({ score: game.score,
       penalties: game.penalties, goals: game.goals.map(goal => [goal.ours, goal.minute]) })) })
     return send(url, { ...options, body: JSON.stringify(request) })
-  })
+  }, details)
   await read(db.from('coach_quick_publications').update(story).eq('session_id', session.id).eq('status', 'pending'))
+}
+
+// Group credits by player ID before applying first names. A long game should
+// read as a story, not repeat a scorer and an assist for every goal.
+function quickHighlights(game, display, direct) {
+  const ours = game.goals.filter(goal => goal.side === 'us')
+  if (ours.length === 1) {
+    const [goal] = ours
+    const name = display(goal.scorerId), helper = display(goal.assistId)
+    const minute = Math.floor(goal.elapsedMs / 60000)
+    if (name || helper) return [name || 'Goal', minute > 0 ? '(' + minute + "')" : '', helper ? 'assisted by ' + helper : ''].filter(Boolean).join(' ')
+  }
+  if (!ours.length) return ''
+  const people = new Map()
+  for (const goal of ours) for (const [id, field] of [[goal.scorerId,'goals'],[goal.assistId,'assists']]) {
+    if (!display(id)) continue
+    if (!people.has(id)) people.set(id,{name:display(id),goals:0,assists:0})
+    people.get(id)[field]++
+  }
+  const joinNames = list => list.length > 1 ? list.slice(0,-1).join(', ') + ' and ' + list.at(-1) : list[0]
+  const credits = [...people.values()].sort((a,b) => b.goals-a.goals || b.assists-a.assists)
+  const lines = []
+  const allGoals = credits.find(player => player.goals === ours.length)
+  const allAssists = credits.find(player => player.assists === ours.length)
+  if (allGoals && allAssists && ours.length > 1) {
+    lines.push(allGoals.name + ' scored all ' + numberWord(ours.length) + ', with ' + allAssists.name + ' setting up every one.')
+    credits.length = 0
+  }
+  const groups = new Map()
+  for (const {name,goals,assists} of credits) {
+    const finish = goals ? scoringPhrase(goals) : ''
+    const setup = assists ? (assists === 1 ? 'provided an assist' : 'set up ' + numberWord(assists) + ' goals') : ''
+    const phrase = [finish,setup].filter(Boolean).join(' and ')
+    if (!groups.has(phrase)) groups.set(phrase,[])
+    groups.get(phrase).push(name)
+  }
+  for (const [phrase, names] of groups) lines.push(joinNames(names) + (names.length > 1 ? ' each ' : ' ') + phrase + '.')
+  const first = game.goals.findIndex(goal => goal.side === 'us')
+  const balance = ours.length * 2 - game.goals.length
+  if (first > 0 && balance >= 0) lines.unshift('We came from ' + first + '-0 down to ' + (balance ? 'win.' : 'earn a draw.'))
+  if (!lines.length && game.goals.length === ours.length) lines.push(direct ? 'We kept a clean sheet.' : 'A clean sheet to go with the goals.')
+  return lines.join(' ')
 }
 
 export function quickPublication({ row, session, team, facts, names }) {
@@ -55,47 +99,29 @@ export function quickPublication({ row, session, team, facts, names }) {
   const us = resolveTeamNotificationDisplayName(team)
   const key = fingerprint([facts, session.state, us, policy, names])
   const closing = closings[row.closing] || closings[0]
+  const observation = commentText(row.story)
   if (hidden) return { key, policy, text: [facts.mode === 'tournament' ? 'Tournament day' : 'Match day',
-    closing].join('\n\n') }
+    observation, closing].filter(Boolean).join('\n\n') }
   const display = id => names[id]?.trim().split(/\s+/)[0] || ''
   const plan = row.story?.key === fingerprint(facts) ? row.story.plan : null
   const results = session.state.games.map((game, index) => {
     const numeric = facts.games[index]
     const title = [facts.mode === 'tournament' ? 'Game ' + (index + 1) + (game.label ? ' (' + game.label + ')' : '') + ':' : '',
       us, numeric.score.join(' - '), game.opponent].filter(Boolean).join(' ')
-    const goals = game.goals.filter(goal => goal.side === 'us').map(goal => {
-      const scorer = display(goal.scorerId)
-      const assist = display(goal.assistId)
-      const minute = Number.isSafeInteger(goal.elapsedMs) ? Math.floor(goal.elapsedMs / 60000) : null
-      return [scorer || 'Goal', minute !== null ? '(' + minute + "')" : '', assist ? 'assisted by ' + assist : ''].filter(Boolean).join(' ')
-    })
-    let a = 0, b = 0
-    const lines = game.goals.map((goal,i) => {
-      const ours = goal.side === 'us'
-      if (ours) a++
-      else b++
-      const side = ours ? us : game.opponent || 'The opposition'
-      const scorer = ours && display(goal.scorerId)
-      const assist = ours && display(goal.assistId)
-      const verb = !i ? (plan?.opening === 'direct' ? 'open the scoring' : 'break the deadlock')
-        : a === b ? 'bring the sides level' : 'make it ' + a + '-' + b
-      if (assist && scorer) return assist + ' set up ' + scorer + ' to ' + verb + '.'
-      return (scorer || side) + ' ' + verb.replace('open ', 'opened ').replace('break ', 'broke ').replace('bring ', 'brought ').replace('make ', 'made ') + '.'
-    })
-    return [title, lines.length <= 5 ? lines.join(' ') : lines.slice(0,2).join(' ') + ' After ' + (lines.length - 3) + ' more goals, ' + lines.at(-1).replace(/^The opposition/, 'the opposition'), numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : '',
-      goals.length ? 'Goals: ' + goals.join(', ') : ''].filter(Boolean).join('\n')
+    return [title, quickHighlights(game,display,plan?.opening === 'direct'),
+      numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : ''].filter(Boolean).join('\n')
   })
   const wins = facts.games.filter(g => g.score[0] > g.score[1]).length
   const body = facts.mode === 'tournament' && facts.games.length > 1
     ? us + ' scored ' + facts.ours + (facts.ours === 1 ? ' goal' : ' goals') + ' across ' + facts.games.length + ' games' +
       (wins && !facts.games.some(g => g.penalties) ? ', winning ' + wins : '') + '.' : ''
-  const text = [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, ...results].filter(Boolean).join('\n\n')
+  const text = [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, observation, ...results].filter(Boolean).join('\n\n')
   return { key, policy, text: row.edit_key === key && row.edit ? row.edit : text }
 }
 
 export async function serveQuickPublication(db, user, input, config) {
   const { teamId, sessionId, action } = input
-  check(uuid(teamId) && uuid(sessionId) && ['read','historical','edit','closing','share','pdf','png'].includes(action))
+  check(uuid(teamId) && uuid(sessionId) && ['inspect','generate','read','historical','edit','closing','share','pdf','png'].includes(action))
   const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
   check(clubId === user.clubId && Number(profile.role_rank) >= 20, 403)
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
@@ -108,9 +134,12 @@ export async function serveQuickPublication(db, user, input, config) {
   const getRow = () => read(scoped(db.from('coach_quick_publications').select('*')).eq('session_id',sessionId).maybeSingle())
   let row = await getRow()
   const auto = Date.parse(session.updated_at) >= Date.parse(config.since)
-  if (!row && action !== 'historical' && !(action === 'read' && auto)) return { status: 'historical' }
+  if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
+  if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
   if (!row) {
-    await reserveQuickReport(db, session, facts, config.key, config.send)
+    const details = action === 'generate' ? socialComments(input.comments) : []
+    if (action === 'generate' && input.comments?.trim() && !details.length) return { status: 'clarify' }
+    await reserveQuickReport(db, session, facts, config.key, config.send, details)
     row = await getRow()
   }
   check(row, 409)
@@ -125,7 +154,7 @@ export async function serveQuickPublication(db, user, input, config) {
       policy, text, version: fingerprint([key,text,value.revision]), closing: value.closing ?? 0 }
   }
   const view = makeView(row)
-  if (['read','historical'].includes(action)) return view
+  if (['read','inspect','generate','historical'].includes(action)) return view
   check(view.version === input.version, 409)
   if (['share','pdf','png'].includes(action)) return view
   const patch = { revision: row.revision + 1 }

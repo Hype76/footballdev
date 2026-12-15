@@ -528,9 +528,6 @@ export async function syncCoachMatchDayCommand(user, command, baseMatch, { signa
       })
     }).catch(() => {})
   }
-  if (publicationBeta && command.kind === 'timer' && command.payload.action === 'conclude') {
-    void requestCoachPublication(baseMatch, 'read').catch(() => {})
-  }
   const events = result.savedEvent
     ? [...(baseMatch.events || []).filter(event => event.requestId !== command.id), result.savedEvent]
     : baseMatch.events || []
@@ -554,7 +551,6 @@ export async function runCoachMatchDayTimerAction(user, match, action) {
   else if (STANDARD_TIMER_ACTIONS.has(value)) await rpc('set_match_day_timer_state', { match_day_id_value: match.id, action_value: value })
   else if (EXTENDED_TIMER_ACTIONS.has(value)) await rpc('set_match_day_extended_state', { match_day_id_value: match.id, action_value: value })
   else throw new Error('Choose a supported Match Day clock action.')
-  if (publicationBeta && value === 'conclude') void requestCoachPublication(match, 'read').catch(() => {})
   const pushType = value === 'start'
     ? 'live'
     : value === 'resume' && normalize(match?.status).toLowerCase() === 'half_time'
@@ -624,7 +620,7 @@ export async function notifyCoachMatchDaySquadDecisions(user, match, decisions) 
   await prepareMutation(user, match)
   const config = getMobileRuntimeConfig('coach')
   if (!config.isProduction) throw new Error('Parent notifications are disabled in the test app.')
-  const token = await getAccessToken()
+  const token = await withMobileAsyncTimeout(getAccessToken, { timeoutMs: 5000 })
   if (!token) throw new Error('Sign in again before notifying parents.')
   const { ok, result } = await fetchJsonWithTimeout(joinApiPath(config.apiBaseUrl, '.netlify/functions/notify-match-day-squad'), {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

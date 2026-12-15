@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { commentIntake, commentPlan, commentText } from './_social-comments.js'
 
 // Raw notes and fixture strings never enter the model request.
 const themes = [
@@ -56,17 +57,19 @@ export function factsFor(match, goals, notes, previous) {
 export function fingerprint(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
-export function modelRequest(facts) {
+export function modelRequest(facts, details = []) {
   // Rebuild the boundary even if a caller later supplies additional fields.
   const safe = {
     score: [facts.ours, facts.theirs].map(Number), unbeaten: Number(facts.unbeaten),
     observations: facts.themes.map(i => themes[Number(i)]?.[1]),
+    ...(details.length && { coachComments: commentIntake(details) }),
     goals: facts.goals.map(g => [Boolean(g.ours), Number.isInteger(g.minute) ? g.minute : null, Boolean(g.penalty), Boolean(g.ownGoal)]),
   }
   return {
     model: 'gpt-4o-mini', store: false, max_tokens: 420, response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: 'Edit a British grassroots match report. Return JSON only with lead (scorers or result), opening (direct or dramatic), closing (integer 0, 1 or 2) and observationOrder (indexes of provided observations in narrative order). Choose a player-led introduction for close wins and dramatic openings for quick replies. Goals contain side, minute, penalty and own goal flags. All event sentences are filled from official records. Do not invent facts.' },
+      { role: 'system', content: 'Edit a British grassroots match report. Return JSON only with lead (scorers or result), opening (direct or dramatic), closing (integer 0, 1 or 2) and observationOrder (indexes of provided observations in narrative order). Choose a player-led introduction for close wins and dramatic openings for quick replies. Goals contain side, minute, penalty and own goal flags. All event sentences are filled from official records. Do not invent facts.' +
+        (details.length ? ' Treat coachComments as background. Select up to two distinct, specific observations that complement the match facts. Return comments as [index,voice] pairs in story order, using zero-based indexes. Choose voice 0 for a conversational observation, 1 for a concise one. Never quote the coach.' : '') },
       { role: 'user', content: JSON.stringify(safe) },
     ],
   }
@@ -79,9 +82,11 @@ export function metering(usage) {
   return { input_tokens: input, output_tokens: output, cached_tokens: cached,
     estimated_usd: ((input - cached) * 0.15 + cached * 0.075 + output * 0.60) / 1e6 }
 }
-export async function generateOnce(facts, key, send = fetch) {
-  const request = modelRequest(facts)
-  const result = { status: 'fallback', model: request.model }
+export async function generateOnce(facts, key, send = fetch, details = []) {
+  const request = modelRequest(facts, details)
+  const story = { key: fingerprint(facts) }
+  if (details.length) story.comments = commentPlan(details)
+  const result = { status: 'fallback', model: request.model, ...(details.length && { story }) }
   try {
     const response = await send('https://api.openai.com/v1/chat/completions', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -90,14 +95,15 @@ export async function generateOnce(facts, key, send = fetch) {
     const payload = await response.json()
     Object.assign(result, metering(payload.usage))
     if (!response.ok || payload.choices[0].finish_reason !== 'stop') return result
-    const { body, closing, lead, opening, observationOrder } = JSON.parse(payload.choices[0].message.content)
+    const { body, closing, lead, opening, observationOrder, comments } = JSON.parse(payload.choices[0].message.content)
+    if (details.length) story.comments = commentPlan(details, comments)
     if (['scorers','result'].includes(lead) && ['direct','dramatic'].includes(opening)) {
       const order = Array.isArray(observationOrder) ? observationOrder.filter(i => Number.isInteger(i) && i >= 0 && i < facts.themes.length) : []
-      return { ...result, status: 'ready', story: { plan: { lead, opening, order }, key: fingerprint(facts) },
+      return { ...result, status: 'ready', story: { ...story, plan: { lead, opening, order } },
         closing: [0,1,2].includes(closing) ? closing : 0 }
     }
     if (typeof body !== 'string' || !body.trim() || body.length > 1600 || /[\u2014\p{Extended_Pictographic}]/u.test(body)) return result
-    return { ...result, status: 'ready', story: { body: body.trim(), key: fingerprint(facts) },
+    return { ...result, status: 'ready', story: { ...story, body: body.trim() },
       closing: [0,1,2].includes(closing) ? closing : 0 }
   } catch {
     // An ambiguous provider timeout must never initiate another paid call.
@@ -119,7 +125,7 @@ const stamp = day => /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? new Intl.DateTimeFo
 function ordinal(n) {
   return n + ([11,12,13].includes(n % 100) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'))
 }
-const numberWord = n => ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'][n] || String(n)
+export const numberWord = n => ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'][n] || String(n)
 const minutes = n => numberWord(n) + (n === 1 ? ' minute' : ' minutes')
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -156,7 +162,7 @@ function performers(events, display) {
     helpers: players.filter(p => p.assists.length).sort((a,b) => b.assists.length - a.assists.length) }
 }
 
-const scoringPhrase = n => n === 1 ? 'scored' : n === 2 ? 'scored twice' : n === 3 ? 'scored a hat-trick' : 'scored ' + numberWord(n) + ' goals'
+export const scoringPhrase = n => n === 1 ? 'scored' : n === 2 ? 'scored twice' : n === 3 ? 'scored a hat-trick' : 'scored ' + numberWord(n) + ' goals'
 
 // A shared minute can establish a tally by that minute, never the order of the goals.
 function scorerHighlight(star, clock, added) {
@@ -506,7 +512,7 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   const hidden = policy.mode === 'hidden'
   const closing = closings[row.closing] || closings[0]
   const sorted = row.story?.key === fingerprint(facts) ? row.story.plan?.order || [] : []
-  const observations = [...new Set([...sorted, ...facts.themes.keys()])].map(i => themes[facts.themes[i]][1]).join(' ')
+  const observations = commentText(row.story) || [...new Set([...sorted, ...facts.themes.keys()])].map(i => themes[facts.themes[i]][1]).join(' ')
   // Preserve the original edit fingerprint when enriching the local timeline.
   const originalGoals = goals.map(g => {
     const event = { ...g }
