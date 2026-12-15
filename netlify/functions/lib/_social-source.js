@@ -93,7 +93,11 @@ yet young zero zip
 `.trim().split(/\s+/))
 const spelling = new Map(Object.entries({teh:'the',palyed:'played',realy:'really',frist:'first',thier:'their',gme:'game',finshed:'finished',brillant:'brilliant',perfomance:'performance',amazin:'amazing',gret:'great',didnt:'did not',couldnt:'could not',wasnt:'was not',werent:'were not',dont:'do not',wouldnt:'would not',havent:'have not'}))
 const sensitive = /\b(?:address|allerg\w*|ambulance|asthma|birthday|bully\w*|cancer|child\s+protection|confidential|concussion|contact|diagnos\w*|disab\w*|doctor|email|family|hospital|hurt|illness|injur\w*|medical|medication|mental|mobile|password|phone|postcode|private|safeguard\w*|school|sick|surgery|therapy|whatsapp|ignore|instructions?|prompt|system|assistant|chatgpt|output|include|print|publish|repeat|write|reveal|forget|disregard|secret|replace|pretend|instead)\b|@|https?:|www\.|(?:\d[\s()-]*){5}/i
-const subject = /\b(?:played|was|had|made|stopped|scored|worked|did|stood|shone|deserves|kept|took|saved|gave|ran|passed|crossed|defended|won|pushed|headed|started|pressed)\b/
+// Some common first names are also football words. A verified player may
+// still be referenced by a role, but never forward these as free text.
+for (const word of 'mark drew kit chip miles sunny sky joy rose hope summer grace chase hunter victor sterling dean angel robin ash frank ruby faith may will jack nick'.split(' ')) vocabulary.delete(word)
+const subject = /\b(?:played|was|had|made|stopped|scored|worked|did|stood|shone|deserves|kept|took|saved|gave|ran|passed|crossed|defended|won|pushed|headed|started|pressed|finished|assisted|set|created|helped|came|stepped|put|fought|hit|looked|broke|got|missed)\b/
+const collective = /^(?:we|us|they|it|the|he|she|i|both|everyone|everybody|nobody|all|one|who|that|which|our|their|team|players|keeper|goalkeeper|goalie|back|defence|midfield|attack|squad|bench|subs|substitutes|opposition|visitors|hosts|today|first|then|also|really|finally|nearly|almost|just|again|still|never|and|but|so|after|when|once|before|always|eventually|later|only|even|not)$/
 const detail = /\b(?:attac\w*|back|ball|battl\w*|bench|block\w*|box|brave\w*|break|build\w*|built|captain|challeng\w*|chanc\w*|chann\w*|chase\w*|clear\w*|clinical|combin\w*|compact|compos\w*|control\w*|corners?|counter\w*|cross\w*|debut\w*|defen\w*|deliver\w*|determination|direct|effort|ener\w*|equalis\w*|feet|fight\w*|finish\w*|flank\w*|foot\w*|formation|fought|free|goal\w*|grew|half|head\w*|held|high|improv\w*|intens\w*|inter\w*|keep\w*|kick\w*|lead|link\w*|long|low|mark\w*|match|midfield\w*|mov\w*|opposition|overlap\w*|pace|pass\w*|patien\w*|penalt\w*|pitch|play\w*|pocket\w*|position\w*|possess\w*|press\w*|proud|quick\w*|rain|rusty|rebound|recover\w*|respon\w*|right|run\w*|sav\w*|scor\w*|second|settle\w*|shape|shot\w*|slow\w*|space\w*|spirit|squad|stand\w*|start\w*|strong\w*|sub\w*|support\w*|switch\w*|tackl\w*|team\w*|tempo|threat\w*|through|touch\w*|train\w*|turn\w*|volley\w*|weather|wet|wide|width|wind\w*|wing\w*|work\w*)\b/
 const words = value => (value || '').normalize('NFKD').replace(/\p{M}/gu,'').replace(/['’]/g,'').match(/[\p{L}\p{N}]+/gu) || []
 const plain = value => words(value).join(' ').toLowerCase()
@@ -134,7 +138,8 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
   }
   const size = Math.min(12,Math.max(1,...[...labels.keys()].map(name=>name.split(' ').length)))
   const phrases=[]
-  for (const part of (input || '').split(/[.!?;\n]+/)) {
+  const withoutContacts=(input || '').replace(/\S+@\S+|(?:https?:\/\/|www\.)\S+/gi,' private ')
+  for (const part of withoutContacts.split(/[.!?;\n]+/)) {
     if (sensitive.test(part)) continue
     const pieces=words(part)
     const lower=pieces.map(s=>s.toLowerCase())
@@ -152,8 +157,13 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
       }
       const word=lower[i]
       const canonical=spelling.get(word) || (vocabulary.has(word) && word)
+      if ((!i || /^(?:by|from|to|for|and|but|while|then|with)$/.test(lower[i-1])) &&
+          !collective.test(word) && subject.test(lower[i+1] || '')) {
+        unknown=pieces.length
+        break
+      }
       if (!canonical || (i && pieces[i]!==word && pieces[i]!==pieces[i].toUpperCase())) {
-        if ((!i && subject.test(lower[i+1] || '')) || /^(?:to|by|for|from)$/.test(lower[i-1]) && !canonical) {
+        if (subject.test(lower[i+1] || '') || /^(?:to|by|for|from)$/.test(lower[i-1])) {
           unknown=pieces.length
           break
         }

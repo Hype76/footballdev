@@ -139,7 +139,7 @@ export function writingRequest(context,language,score,variant) {
     variant===1 && 'Give this rewrite a fresh angle, starting with the coach’s most distinctive point if possible.',
     variant===2 && 'Use a different opening and close on the coach’s most memorable point.',
     'Use direct verbs. Avoid technical wording like "on the end of an assist", "from a contribution" or "with someone providing". A time gap or partnership can make a good opening. No need to describe the same goal twice. With rich notes lead on the coach’s perspective.',
-    'Edit before returning. Do not name the same player twice for one goal, repeat the same connection, or use vague phrases like "our opening scorer". One scene should lead naturally into the next.',
+    'Edit before returning. Keep role tags lowercase even at the start of a sentence. Avoid pronouns for a single child. Write "[p2] set up [p1] for the opener", never "[p1] scored after [p2] teed them up". Do not name the same player twice for one goal, repeat the same connection, or use vague phrases like "our opening scorer". One scene should lead naturally into the next.',
   ].filter(Boolean).join(' ')
   return {model:'gpt-6.1-terra',store:false,reasoning_effort:'low',max_completion_tokens:720,
     response_format:{type:'json_schema',json_schema:{name:'football_story',strict:true,schema:{
@@ -192,14 +192,18 @@ const evidence=[
 function verifiableNumbers(text,brief,score) {
   const goals=brief.timeline || []
   const known=new Set([score.join('-'),...goals.map(g=>g.score)])
-  // The side leading is conventionally named first in "cut the deficit".
-  if (/\b(?:deficit|behind|down|trailed)\b/.test(text)) {
+  // A leading opponent is conventionally named first when describing
+  // their lead or our response. Only accept a score reached in this match.
+  if (/\b(?:deficit|behind|down|trailed|back to|(?:they|x|the (?:visitors|hosts)) [^.!]*\d+-\d+ lead)\b/i.test(text)) {
     for (const g of goals) {
       const [us,them]=g.score.split('-').map(Number)
       if (us<them) known.add(them+'-'+us)
     }
   }
   if (Array.from(text.matchAll(/\b(\d+\s*-\s*\d+)\b/g)).some(m=>!known.has(m[1].replace(/ /g,'')))) return false
+  for(const m of text.matchAll(/\b(\d+)(?:st|nd|rd|th)[ -]minute\b/gi)){
+    if (!goals.some(g=>g.minute===Number(m[1]))) return false
+  }
   const numbers=new Set([...score,...goals.map(g=>g.minute),...Object.values(brief.form||{}),
     ...(brief.links||[]).flatMap(link=>[link.minutesBetween,link.goals]).filter(Number.isInteger)])
   for(const item of Object.values(brief.contributions)) {
@@ -237,7 +241,9 @@ export function acceptArticle(post,request,context) {
   const {game}=context
   const data=JSON.parse(request.messages[1].content)
   const body=post.trim().replace(/\r\n?/g,'\n').replace(/\n+/g,'\n\n').replace(/[ \t]+/g,' ')
-    .replace(/(?:getting )?on the end of (\[p(?:layer)?\d+\])[’']s assist\b/gi,'from a chance created by $1')
+    .replace(new RegExp(tags.source,'gi'),tag=>tag.toLowerCase())
+    .replace(/\b(got|getting) on the end of (\[p(?:layer)?\d+\])[’']s assist\b/gi,
+      (_,verb,tag)=>(verb.toLowerCase()==='got'?'converted':'converting')+' a chance created by '+tag)
   if (!body || body.length>1800 || !/[.!]$/.test(body) || unsafe.test(body.replace(/\bcalled upon\b/gi,'')) || /\[match\]/i.test(body)) return null
   if (body.match(tags)?.some(t=>!game.labels.has(t))) return null
   const plain=body.replace(tags,'x')

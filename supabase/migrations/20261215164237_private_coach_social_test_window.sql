@@ -9,6 +9,7 @@ create unlogged table public.coach_social_test_windows (
   check (expires_at > started_at and expires_at <= started_at + interval '168 hours'),
   check (expires_at = date_trunc('day', expires_at at time zone 'UTC') at time zone 'UTC')
 );
+create unique index coach_social_one_test_window on public.coach_social_test_windows ((true));
 create unlogged table public.coach_social_test_samples (
   id uuid primary key default gen_random_uuid(),
   tester_id uuid not null,
@@ -36,3 +37,27 @@ grant insert (tester_id,expires_at,kind,action,comments,model_request,model_repl
 -- Ending a window manually or via the existing daily retention function
 -- removes the entire sample set and rejects writes still in flight.
 comment on table public.coach_social_test_samples is 'Temporary report diagnostics. Database operator review only. Purge by deleting the parent window.';
+
+-- Enrolment is operator-only. Schedule an independent database expiry at
+-- the UTC boundary with hourly retries until cleanup succeeds. Early purge
+-- is the same cascading delete. No recurring task survives an empty trial.
+create function app_private.expire_coach_social_test()
+returns void language plpgsql security invoker set search_path = '' as $$
+begin
+  delete from public.coach_social_test_windows where expires_at <= clock_timestamp();
+  if not exists (select 1 from public.coach_social_test_windows) then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'expire-coach-social-test';
+  end if;
+end;
+$$;
+create function app_private.schedule_coach_social_expiry()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  perform cron.schedule('expire-coach-social-test','0 * * * *','select app_private.expire_coach_social_test()');
+  return new;
+end;
+$$;
+revoke all on function app_private.expire_coach_social_test(), app_private.schedule_coach_social_expiry()
+  from public,anon,authenticated,service_role;
+create trigger start_coach_social_expiry after insert on public.coach_social_test_windows
+  for each row execute function app_private.schedule_coach_social_expiry();

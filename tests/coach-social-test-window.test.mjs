@@ -9,12 +9,27 @@ test('disposable social samples are write-only to the server and cannot outlive 
   const db=new PGlite()
   try {
     await db.exec('create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key);')
+    await db.exec(`
+      create schema app_private;
+      create schema cron;
+      create table cron.job(jobid bigint primary key,jobname text unique,schedule text,command text);
+      create function cron.schedule(text,text,text) returns void language sql as $$
+        insert into cron.job values(1,$1,$2,$3) on conflict(jobname) do update set schedule=$2,command=$3;
+      $$;
+      create function cron.unschedule(bigint) returns void language sql as $$delete from cron.job where jobid=$1;$$;
+    `)
     await db.exec(await readFile('supabase/migrations/20261215164237_private_coach_social_test_window.sql','utf8'))
     const id=randomUUID(), other=randomUUID()
     await db.query('insert into auth.users values ($1),($2)',[id,other])
     const insert="insert into coach_social_test_windows(tester_id,expires_at) values ($1,date_trunc('day',now())+interval '7 days')"
     await assert.rejects(db.query(insert.replace('7 days','8 days'),[id]),/check constraint/)
     await db.query(insert,[id])
+    await assert.rejects(db.query(insert,[other]),/unique constraint/)
+    const scheduled=(await db.query('select schedule,command from cron.job')).rows[0]
+    assert.equal(scheduled.schedule,'0 * * * *')
+    assert.equal(scheduled.command,'select app_private.expire_coach_social_test()')
+    await db.query(scheduled.command)
+    assert.equal((await db.query('select * from coach_social_test_windows')).rows.length,1)
     const sql="insert into coach_social_test_samples(tester_id,expires_at,kind,action,comments,model_request,shown_draft,outcome) values ($1,date_trunc('day',now())+interval '7 days','fixture','generate','  notes  ','{}','Test draft.','ready')"
     for (const role of ['anon','authenticated','service_role']){
       await db.exec('set role '+role)
@@ -47,6 +62,12 @@ test('disposable social samples are write-only to the server and cannot outlive 
     await db.query('delete from coach_social_test_windows where tester_id=$1',[id])
     await assert.rejects(db.query(sql,[id]),/foreign key/)
     assert.deepEqual((await db.query('select * from coach_social_test_samples')).rows,[])
+    await db.query(scheduled.command)
+    assert.equal((await db.query('select * from cron.job')).rows.length,0)
+    await db.query("insert into coach_social_test_windows values($1, date_trunc('day',now())-interval '1 day',date_trunc('day',now()))",[id])
+    await db.query(scheduled.command)
+    assert.equal((await db.query('select * from coach_social_test_windows')).rows.length,0)
+    assert.equal((await db.query('select * from cron.job')).rows.length,0)
   } finally { await db.close() }
 })
 
