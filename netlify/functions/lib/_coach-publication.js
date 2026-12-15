@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { commentIntake, commentPlan, commentText } from './_social-comments.js'
+import { checkedPost, socialFormat, socialInstructions } from './_social-draft.js'
 
 // Raw notes and fixture strings never enter the model request.
 const themes = [
@@ -66,10 +67,10 @@ export function modelRequest(facts, details = []) {
     goals: facts.goals.map(g => [Boolean(g.ours), Number.isInteger(g.minute) ? g.minute : null, Boolean(g.penalty), Boolean(g.ownGoal)]),
   }
   return {
-    model: 'gpt-4o-mini', store: false, max_tokens: 420, response_format: { type: 'json_object' },
+    model: 'gpt-6.1-terra', store: false, reasoning_effort: 'none',
+    max_completion_tokens: 720, response_format: socialFormat,
     messages: [
-      { role: 'system', content: 'Edit a British grassroots match report. Return JSON only with lead (scorers or result), opening (direct or dramatic), closing (integer 0, 1 or 2) and observationOrder (indexes of provided observations in narrative order). Choose a player-led introduction for close wins and dramatic openings for quick replies. Goals contain side, minute, penalty and own goal flags. All event sentences are filled from official records. Do not invent facts.' +
-        (details.length ? ' Treat coachComments as background. Select up to two distinct, specific observations that complement the match facts. Return comments as [index,voice] pairs in story order, using zero-based indexes. Choose voice 0 for a conversational observation, 1 for a concise one. Never quote the coach.' : '') },
+      { role: 'system', content: socialInstructions },
       { role: 'user', content: JSON.stringify(safe) },
     ],
   }
@@ -78,11 +79,14 @@ export function metering(usage) {
   const input = usage?.prompt_tokens
   const output = usage?.completion_tokens
   const cached = usage?.prompt_tokens_details?.cached_tokens ?? 0
-  if (![input, output, cached].every(n => Number.isSafeInteger(n) && n >= 0) || cached > input) return {}
+  const written = usage?.prompt_tokens_details?.cache_write_tokens ?? 0
+  if (![input, output, cached, written].every(n => Number.isSafeInteger(n) && n >= 0) || cached + written > input) return {}
+  // Standard Terra rates per million tokens, with the default 30-minute cache.
+  const uncached = input - cached - written
   return { input_tokens: input, output_tokens: output, cached_tokens: cached,
-    estimated_usd: ((input - cached) * 0.15 + cached * 0.075 + output * 0.60) / 1e6 }
+    estimated_usd: (uncached + cached * 0.05 + written * 1.25 + output * 5) / 1e6 }
 }
-export async function generateOnce(facts, key, send = fetch, details = []) {
+export async function generateOnce(facts, key, send = fetch, { details = [], copied } = {}) {
   const request = modelRequest(facts, details)
   const story = { key: fingerprint(facts) }
   if (details.length) story.comments = commentPlan(details)
@@ -94,16 +98,12 @@ export async function generateOnce(facts, key, send = fetch, details = []) {
     })
     const payload = await response.json()
     Object.assign(result, metering(payload.usage))
-    if (!response.ok || payload.choices[0].finish_reason !== 'stop') return result
-    const { body, closing, lead, opening, observationOrder, comments } = JSON.parse(payload.choices[0].message.content)
-    if (details.length) story.comments = commentPlan(details, comments)
-    if (['scorers','result'].includes(lead) && ['direct','dramatic'].includes(opening)) {
-      const order = Array.isArray(observationOrder) ? observationOrder.filter(i => Number.isInteger(i) && i >= 0 && i < facts.themes.length) : []
-      return { ...result, status: 'ready', story: { ...story, plan: { lead, opening, order } },
-        closing: [0,1,2].includes(closing) ? closing : 0 }
-    }
-    if (typeof body !== 'string' || !body.trim() || body.length > 1600 || /[\u2014\p{Extended_Pictographic}]/u.test(body)) return result
-    return { ...result, status: 'ready', story: { ...story, body: body.trim() },
+    const choice = payload.choices?.[0]
+    if (!response.ok || choice?.finish_reason !== 'stop' || choice.message.refusal) return result
+    const { post, closing } = JSON.parse(choice.message.content)
+    const social = checkedPost(post, facts)
+    if (!social || copied?.(social)) return result
+    return { ...result, status: 'ready', story: { ...story, social },
       closing: [0,1,2].includes(closing) ? closing : 0 }
   } catch {
     // An ambiguous provider timeout must never initiate another paid call.
@@ -344,7 +344,76 @@ function performanceStory({plays, scorers, helpers, shortClub, shortOpponent, ou
   return [header,...lines,observations,award,form].filter(Boolean).join('\n\n')
 }
 
-function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents }) {
+// Each entry is one player, identified before applying the club's name policy.
+// Group identical contributions and combine shorter credits into a sentence.
+export function socialContributions(people, total, partner) {
+  const groups = new Map()
+  for (const person of people) {
+    const { goals, assists } = person
+    if (!goals && !assists) continue
+    const key = person.paired ? 'pair' : goals + '/' + assists
+    if (!groups.has(key)) groups.set(key, {goals,assists,names:[],paired:person.paired})
+    groups.get(key).names.push(person.name)
+  }
+  const lines = []
+  let joinNext = false
+  const sorted = [...groups.values()].sort((a,b) => b.goals - a.goals || b.assists - a.assists)
+  for (const {goals,assists,names,paired} of sorted) {
+    const many = names.length > 1
+    const who = list(names)
+    let words = scoringPhrase(goals)
+    if (goals && assists) {
+      if (goals === 1 && assists === 1) words = 'scored one and set up another'
+      else if (goals > 3 && assists === 1) words = 'hit ' + numberWord(goals) + ' and set up another'
+      else words = 'contributed ' + numberWord(goals) + (goals === 1 ? ' goal' : ' goals') +
+        ' and ' + (assists === 1 ? 'an assist' : numberWord(assists) + ' assists')
+    } else if (!goals) {
+      words = assists === total && total > 1 ? 'set up all ' + numberWord(total)
+        : assists === 1 ? 'provided an assist' : 'supplied ' + numberWord(assists) + ' assists'
+    } else if (goals > 3) words = 'hit ' + numberWord(goals)
+    if (paired) {
+      const count = partner.assists.length
+      const extent = count === goals ? (count === 2 ? 'both goals' : 'all ' + numberWord(count)) :
+        numberWord(count) + ' of the ' + numberWord(goals)
+      lines.push(who + ' ' + words + '. ' + partner.label + ' set up ' + extent + '.')
+      joinNext = false
+    } else if (joinNext && goals) {
+      const link = !assists && goals === 1 ? ', with ' + who + ' also on target' :
+        ', while ' + who + (many ? ' each ' : ' ') + words
+      lines[lines.length-1] = lines.at(-1).slice(0,-1) + link + '.'
+      joinNext = false
+    } else {
+      lines.push(who + (many ? ' each ' : ' ') + words + '.')
+      joinNext = goals > 0
+    }
+  }
+  return lines.map((line, i) => (i ? (i % 2 ? ' ' : '\n\n') : '') + line).join('')
+}
+
+function socialCredits({ scorers, helpers }, timed, total) {
+  const [star] = scorers
+  const solo = scorers.length === 1 && star.goals.length === 1
+  if (solo && star.goals[0].helper && star.goals[0].helper !== star && !star.goals[0].event.is_penalty_goal) {
+    const { helper, event } = star.goals[0]
+    return helper.label + ' set up ' + star.label + (timed ? ' in the ' + ordinal(event.minute) + ' minute.' : '.')
+  }
+  if (solo && !helpers.some(p => p !== star && p.assists.some(a => !a.event.is_penalty_goal))) {
+    const event = star.goals[0].event
+    return star.label + (event.is_penalty_goal ? ' scored from the spot' : ' scored') +
+      (timed ? ' in the ' + ordinal(event.minute) + ' minute.' : '.')
+  }
+  const leadingPair = star && helpers.find(p => p !== star && !p.goals.length &&
+    p.assists.length > 1 && p.assists.every(play => play.scorer === star && !play.event.is_penalty_goal))
+  const people = []
+  for (const person of new Set([...scorers, ...helpers])) {
+    if (person === leadingPair) continue
+    const assists = person.assists.filter(play => !play.event.is_penalty_goal && play.scorer !== person).length
+    people.push({name:person.label,goals:person.goals.length,assists,paired:person === star && Boolean(leadingPair)})
+  }
+  return socialContributions(people, total, leadingPair)
+}
+
+function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents, social }) {
   const away = match.home_away === 'away'
   const us = club?.name || team.name
   const them = match.opponent || 'the opposition'
@@ -387,6 +456,14 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   } : null
   const perfect = record ? shortClub + ' have now won all ' + numberWord(record.total) + ' league and cup games this season, ' +
     numberWord(record.league) + ' in the league and ' + numberWord(record.cup) + ' in the cup.' : ''
+  if (social) {
+    const form = record ? capital(numberWord(record.total)) + ' wins from ' + numberWord(record.total) + ' in league and cup!' : ''
+    const credits = socialCredits(roster, timed && !events.some(added), ours)
+    const post = [form, header, social, credits, award].filter(Boolean).join('\n\n')
+    if (post.length <= 2000) return post
+    // Never slice through a child's name or a sentence.
+    return [header, social, award].filter(Boolean).join('\n\n')
+  }
   const bigWin = ours >= 4 && ours-theirs >= 3
   const solo = roster.scorers.length === 1 && credited === ours && ours >= 2
   if (win && credited && (bigWin || (solo && theirs === 0 && (!timed || ours >= 3 || roster.helpers[0]?.assists.length === ours)))) {
@@ -530,6 +607,7 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   // A date alone cannot establish which of two fixtures was played first.
   const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
   const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
-    match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null })
+    match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null,
+    social: current && row.status === 'ready' && checkedPost(row.story.social, facts) })
   return { key, text: row.edit_key === key && row.edit ? row.edit : text }
 }
