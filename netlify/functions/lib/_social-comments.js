@@ -45,6 +45,10 @@ const observations = [
   [/\b(?:tough|tricky|awful|terrible|difficult|testing|challenging|horrible) (?:weather|conditions)\b/, 'difficult conditions', 'The conditions gave the players an extra test.', 'It was a tough day to play football.'],
   [/\b(?:(?:great|lovely|quality|excellent|brilliant|fantastic|superb|beautiful|some good|really good) football|(?:great|strong|brilliant|excellent|fantastic|superb|solid) performance|one of our best (?:games|performances|displays))\b/, 'quality of play', 'Some of the football we played was a joy to watch.', 'There was a lot to enjoy about the way we played.'],
   [/\b(?:game|match|story|tale) of (?:two|2) halves\b/, 'contrasting halves', 'The game had a very different feel after the break.', 'The two halves could hardly have been more different.'],
+  [/\b(?:wasteful in front of goal|missed (?:some|a few|too many|our|several) (?:good |big )?chances|(?:couldn.t|could not|didn.t|did not|struggled to) (?:finish|convert|take) (?:the |our |those )?(?:chances|opportunities))\b/, 'chances went begging', 'We had openings and will look to make more of them.', 'We could have been sharper in front of goal.'],
+  [/\b(?:won|winning|picked up|first to|strong on) (?:most of |all )?(?:the |our )?second balls?\b/, 'getting to second balls', 'We were quick to pick up the loose ball.', 'We did well to get to the second ball.'],
+  [/\b(?:movement off the ball|off the ball (?:movement|runs)|runs off the ball|created space for (?:each other|one another))\b/, 'movement off the ball', 'Our runs gave the player on the ball options.', 'Our movement helped us find space for each other.'],
+  [/\b(?:kept (?:our|their) shape|stayed compact|held (?:our|their) shape|kept it tight at the back)\b/, 'staying compact in defence', 'We kept our shape well without the ball.', 'We stayed compact and worked together at the back.'],
 ]
 
 const plain = text => text.toLowerCase().replace(/[^a-z]+/g,' ').trim()
@@ -58,8 +62,10 @@ export function socialComments(input) {
   const matches = []
   const normalized = plain(text)
   for (const clause of text.split(/[.!?;\n,]|\b(?:but|however|although|while|whereas)\b/)) {
+    // Preserve an explicit self-assessment without reversing other negations.
+    const ownMisses = /^(?:we )?(?:couldn.t|could not|didn.t|did not|struggled to) (?:finish|convert|take) (?:the |our |those )?(?:chances|opportunities)$/.test(clause.trim())
     // Skip doubtful praise, the other team's actions and ideas for future sessions.
-    if (/\b(?:not|never managed|no|lack\w*|poor|bad|struggl\w*|failed|disappoint\w*|unable|unsuccessful|weak|trouble|need(?:s|ed)? to|next time|(?:did|was|were|could|should|do|does|would)n'?t|ignore|instructions?|prompt|repeat|include|print|password|medical|injur\w*)\b/.test(clause)) continue
+    if (!ownMisses && /\b(?:not|never managed|no|lack\w*|poor|bad|struggl\w*|failed|disappoint\w*|unable|unsuccessful|weak|trouble|need(?:s|ed)? to|next time|(?:did|was|were|could|should|do|does|would)n'?t|ignore|instructions?|prompt|repeat|include|print|password|medical|injur\w*)\b/.test(clause)) continue
     if (/\b(?:they|their (?:keeper|goalie|players|team|defen[cs]e|midfield|press|passing|work rate|subs)|(?:opposition|opponents?|other (?:side|team)|visitors|hosts)(?:'s?| (?!high\b|from the front\b)\w+))\b/.test(clause)) continue
     for (const [id,[pattern,,first,second]] of observations.entries()) {
       if (!pattern.test(clause) || matches.some(item => item.id === id)) continue
