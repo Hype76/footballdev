@@ -65,6 +65,31 @@ test('recognition respects the subject, polarity and the selected squad',()=>{
   assert.deepEqual(commentIntake(socialComments('They missed some chances.')),[])
 })
 
+test('unmatched individual praise stays separate from explicit team observations',()=>{
+  const inspect = input=>matchSubmission(input,{squad:[],opponent:'Other'})
+  for(const value of ['Alex played great football.','Sam made some great saves.','Great saves from Pat.',
+    'Jess West had a great performance.','Well done Alex.','Alex pressed high.']){
+    const details=inspect(value)
+    assert.deepEqual(commentIntake(details.details),[],value)
+    assert.equal(details.missed,true,value)
+  }
+  for(const [value,topic] of [
+    ['We played great football.','quality of play'],
+    ['Our keeper made some great saves.','goalkeeping'],
+    ['The team played great football.','quality of play'],
+    ['The passing was brilliant.','quality of passing'],
+    ['A fast paced match.','high match tempo'],
+  ]){
+    const result=inspect(value)
+    assert.deepEqual(commentIntake(result.details),[topic],value)
+    assert.equal(result.missed,false,value)
+  }
+  const mixed=inspect('Alex played great football. We pressed high.')
+  assert.deepEqual(commentIntake(mixed.details),['pressing high up the pitch'])
+  assert.equal(mixed.missed,true)
+  assert.deepEqual(commentIntake(inspect('Sam made some great saves. Our keeper made great saves.').details),['goalkeeping'])
+})
+
 test('recognition can credit the other side without transferring the team assessment or inventing a player detail',async()=>{
   const squad=[{id:'a',player_name:'Sam Sample'}]
   const check=async(comment,post) => (await generateOnce(facts,'test',async()=>Response.json({

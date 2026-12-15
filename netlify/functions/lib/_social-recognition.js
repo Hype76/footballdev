@@ -14,7 +14,7 @@ const normal = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu,
   .replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const doubtful = /\b(?:not|never|no|nothing|wasnt|werent|didnt|isnt|should|could|would|might|barely|hardly|wish|if|needs?|hope|poor|bad|awful|worse|worst|except|injur\w*|hospital|medical|private|password|contact|ignore|instructions?|prompt|write|print|repeat|pretend|pretending)\b/
 const quality = /\b(?:amazi(?:ng|ngly|n)|brilliant(?:ly)?|fantastic(?:ally)?|exceptional(?:ly)?|excellent(?:ly)?|tremendous|terrific|impressive|outstanding|superb(?:ly)?|superstar|incredible|incredibly well|class|immense|unreal|super|great|played well|really well|very well|so well|a blinder|shone|stood out|standout|stand out|first class|best player|star of the show|special mention|shout out|shoutout|well done|hats off|credit to|take a bow|worked (?:really |so )?hard|ran \w+ socks off|put in a shift)\b/
-const edges = /\b(?:but|though|however|although|while|whereas|yet)\b|[.,;!?\n]/
+const edges = /\b(?:but|though|however|although|while|whereas|yet)\b|[.,:;!?\n]/
 function clauses(value) {
   return String(value || '').replace(/https?:\/\/\S+|\S+@\S+/gi,'').split(edges)
     .map(part => normal(part).replace(/\bteh\b/g,'the').replace(/\bpalyed\b/g,'played'))
@@ -46,6 +46,16 @@ function category(part) {
   if (/\b(?:passing|passes|distribution)\b/.test(part)) return 'passing'
   if (/\b(?:work(?:ed|ing)? hard|great work|shift|effort|work rate|socks off|tireless)\b/.test(part)) return 'effort'
   return 'display'
+}
+// A missing or ambiguous person cannot turn into a team observation. Keep
+// an independent team clause, even if it happens to describe the same skill.
+const collective = /^(?:we|our|us|ours|all|everyone|everybody|team|players|squad|the|a|an|some|there|it|this|that|what|such|both|very|really|passing|pressing|defending|defence|midfield|attack|movement|football|game|match|tempo|pace|conditions|atmosphere|support|goalkeeping|first half|second half)\b/
+function namedSubject(part) {
+  const target = /\b(?:mention|shout out|shoutout|well done|credit|performance|display|work|saves?|passing|defending|effort|shift) (?:goes )?(?:for|to|from|by) (.+)$/.exec(part)?.[1]
+  if (target && !collective.test(target)) return true
+  if (collective.test(part)) return false
+  return /^(?:\p{L}+ ){1,3}(?:was|is|were|had|has|did|made|played|looked|put|gave|worked|shone|stood|kept|saved|ran|pulled|defended|pressed|passed|scored|deserves)\b/u.test(part) ||
+    /^(?:well done|take a bow) /.test(part)
 }
 const personal = part => quality.test(part) && !/^(?:we|our team|everyone|the (?:team|players|lads|girls|boys)|all the players)\b/.test(part)
 export function needsSquad(comments,story) {
@@ -109,13 +119,14 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
         else if (quality.test(part) || /\b(?:strong|tough|impressive)\b/.test(part)) opposition ||= 'strong'
         continue
       }
-      if (!personal(part)) {
+      const named = namedSubject(part)
+      if (!personal(part) && !named) {
         topics.forEach(id=>teamTopics.add(id))
         continue
       }
       const pair = /^(.+?) and (.+?) ((?:both )?(?:played|were|stood out|worked|had) .+)$/.exec(part)
       const subjects = pair ? [pair[1],pair[2]].map(name=>name+' '+pair[3].replace(/^both /,'').replace(/^were /,'was ')) : [part]
-      const identified = subjects.map(value=>identify(value,squad)).filter(Boolean)
+      const identified = personal(part) ? subjects.map(value=>identify(value,squad)).filter(Boolean) : []
       if (identified.length) {
         topics.forEach(id=>individualTopics.add(id))
         if (identified.length!==subjects.length) missed=true
@@ -124,6 +135,9 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
           if (players.length<3) players.push(person)
           else missed=true
         }
+      } else if (named) {
+        missed=true
+        topics.forEach(id=>individualTopics.add(id))
       } else {
         topics.forEach(id=>teamTopics.add(id))
         if (/\b(?:played|was|is|had|shout out|special mention|well done|stood out|shone)\b/.test(part) && !topics.length) missed=true
