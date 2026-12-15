@@ -1,20 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Pressable, Share, Text, View } from 'react-native'
-import * as FileSystem from 'expo-file-system/legacy'
-import * as Sharing from 'expo-sharing'
+import { Clipboard, Keyboard, Pressable, Share, Text, View } from 'react-native'
 import { requestCoachPublication } from '../../mobile-core/src/coachMatchDayData'
-
-async function shareFile(format, base64, current) {
-  if (!FileSystem.cacheDirectory || !await Sharing.isAvailableAsync()) throw new Error('Sharing is unavailable.')
-  const file = FileSystem.cacheDirectory + 'match-report-' + Date.now() + '.' + format
-  try {
-    await FileSystem.writeAsStringAsync(file, base64, { encoding: FileSystem.EncodingType.Base64 })
-    if (current()) await Sharing.shareAsync(file, { mimeType: format === 'pdf' ? 'application/pdf' : 'image/png',
-      UTI: format === 'pdf' ? 'com.adobe.pdf' : 'public.png' })
-  } finally {
-    await FileSystem.deleteAsync(file, { idempotent: true }).catch(() => {})
-  }
-}
 
 function Check({ value, disabled, label, onChange, styles }) {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }}
@@ -30,56 +16,75 @@ export function CoachPublication(props) {
   const [error, setError] = useState('')
   const editLimit = quickMode ? 12000 : 2400
   const [draft, setDraft] = useState(null)
-  const [preview, setPreview] = useState(false)
+  const [comments, setComments] = useState('')
+  const [notice, setNotice] = useState('')
+  const running = useRef(false)
   const [settings, setSettings] = useState(false)
   const sequence = useRef(0)
   const timer = useRef(null)
   const run = async (action, fields = {}) => {
+    if (running.current) return
+    running.current = true
     clearTimeout(timer.current)
     const id = ++sequence.current
     const generation = user.getCoachAuthorityGeneration?.()
     const current = () => sequence.current === id && generation === user.getCoachAuthorityGeneration?.()
     setBusy(true)
     setError('')
+    setNotice('')
+    if (action === 'generate') Keyboard.dismiss()
     try {
-      const result = await request(match, action, { version: report?.version, ...fields })
+      const result = await request(match, action === 'copy' ? 'share' : action, { version: report?.version, ...fields })
       if (!current()) return
-      if (['share','pdf','png'].includes(action)) {
-        if (!report?.version || result.version !== report.version) throw new Error('Refresh the report before sharing.')
-        if (action === 'share') await Share.share({ message: result.text })
-        else await shareFile(action, result.base64, current)
+      if (action === 'copy' || action === 'share') {
+        if (!report?.version || result.version !== report.version || !result.text || result.text !== report.text) {
+          throw new Error('Refresh the report before sharing.')
+        }
+        if (action === 'copy') {
+          if (Clipboard.setString(result.text) === false) throw new Error('Clipboard unavailable. Try sharing instead.')
+          setNotice('Copied to clipboard.')
+        } else await Share.share({ message: result.text })
         return
       }
       setReport(result)
       setDraft(null)
-      setPreview(false)
-      if (result.status === 'pending') timer.current = setTimeout(() => run('read'), 3000)
+      if (result.text) setComments('')
+      if (result.status === 'pending') timer.current = setTimeout(() => run('inspect'), 3000)
     } catch (e) {
-      if (current()) {
-        setError(e.message || 'Refresh the report to try again.')
-        setPreview(false)
-      }
+      if (current()) setError(e.message || 'Refresh the report to try again.')
     } finally {
-      if (current()) setBusy(false)
+      if (sequence.current === id) {
+        running.current = false
+        setBusy(false)
+      }
     }
   }
-  // The parent keys this component by account, fixture and saved report revision.
+  // Inspecting a fixture or reopening the screen must never spend the one generation.
   const initial = useRef(run)
   useEffect(() => {
-    void initial.current('read')
-    const cancel = () => { sequence.current++; clearTimeout(timer.current) }
+    if (!visible) return undefined
+    const cancel = () => { sequence.current++; running.current = false; clearTimeout(timer.current) }
+    void initial.current('inspect')
     return cancel
-  }, [])
+  }, [visible])
   if (!visible) return null
-  const button = (label, handler, disabled = false) => <Button compact secondary disabled={busy || disabled} label={label} onPress={handler} styles={styles} />
+  const button = (label, handler, disabled = false, primary = false) =>
+    <Button compact={!primary} secondary={!primary} disabled={busy || disabled} label={label} onPress={handler} styles={styles} />
+  const canCreate = ['new','historical','clarify'].includes(report?.status)
   const policy = report?.policy
   const restricted = policy?.mode === 'hidden'
   const rule = (scope, setting) => run('rule', { scope, setting })
   return <View style={styles.stack}>
     <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'} · Beta</Text>
-    {busy || report?.status === 'pending' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Preparing report...</Text> : null}
-    {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('read'))}</> : null}
-    {report?.status === 'historical' ? button(quickMode === 'tournament' ? 'Create report for this past tournament' : 'Create report for this past match', () => run('historical')) : null}
+    {busy || report?.status === 'pending' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
+    {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('inspect'))}</> : null}
+    {canCreate ? <>
+      <Text style={styles.meta}>Optional. What stood out? Tell us about the play, conditions or team spirit. Leave out names and private details.</Text>
+      <Field label="Social media report comments" value={comments} maxLength={600} editable={!busy} multiline
+        onChangeText={setComments} styles={styles} />
+      {report.status === 'clarify' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Try a football detail such as pressing high or playing out from the back. You can also clear the comments and use the match facts.</Text> : null}
+      {button('Create social report', () => run('generate', { comments: comments.trim() }), Boolean(error), true)}
+    </> : null}
     {policy && draft === null ? <>
       {!quickMode && <>
       <Check label="Hide scores and player names from published reports" value={restricted} disabled={busy || policy.locked} styles={styles}
@@ -97,20 +102,14 @@ export function CoachPublication(props) {
       </>}
       {quickMode && restricted ? <Text style={styles.meta}>Scores and player names are hidden by the club’s Matchday TV setting.</Text> : null}
       {report.status === 'fallback' ? <Text style={styles.meta}>Using the recorded match details. No further AI call will be made.</Text> : null}
-      <Text style={styles.fieldLabel}>{preview ? 'Publication preview' : 'Draft'}</Text>
-      <Text selectable={preview && !busy && !error} style={styles.body}>{report.text}</Text>
-      {preview ? <>
-        <Text style={styles.meta}>Check names, details and permissions before sharing. The PDF and image use this text.</Text>
-        <View style={styles.row}>
-          {button('Share text', () => run('share'))}
-          {button('Share PDF', () => run('pdf'))}
-          {button('Share image', () => run('png'))}
-        </View>
-        {button('Back to draft', () => setPreview(false))}
-      </> : <View style={styles.row}>
-        {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : button('Edit report', () => setDraft(report.text))}
-        {button('Share report', () => setPreview(true), Boolean(error))}
-      </View>}
+      <Text style={styles.fieldLabel}>Check before sharing</Text>
+      <Text style={styles.body}>{report.text}</Text>
+      {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : button('Edit report', () => setDraft(report.text))}
+      <View style={styles.row}>
+        {button('Copy to Clipboard', () => run('copy'), Boolean(error), true)}
+        {button('Share', () => run('share'), Boolean(error), true)}
+      </View>
+      {notice ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{notice}</Text> : null}
     </> : null}
     {draft !== null ? <>
       <Field label="Edit social report" value={draft} maxLength={editLimit} onChangeText={setDraft} multiline styles={styles} />

@@ -274,6 +274,7 @@ export function buildCoachMatchDaySquad(players = [], match = {}) {
       decidedAt: decision?.decidedAt || '',
       decisionRevision: decision?.decisionRevision || '',
       notifiedAt: decision?.notifiedAt || '',
+      notificationConfirmed: decision?.notificationConfirmed === true,
       canNotify: contact?.canNotify === true,
       notificationContactState: contact ? contact.canNotify ? 'ready' : contact.hasContact ? 'disabled' : 'no_contact' : 'unknown',
       appRecipientCount: Number(contact?.appRecipientCount || 0),
@@ -285,7 +286,7 @@ export function buildCoachMatchDaySquad(players = [], match = {}) {
 
 export function isCoachMatchDaySquadNotificationApplied(match, playerId, revision) {
   return (match?.squadDecisions || []).some((decision) => decision.playerId === playerId
-    && decision.decisionRevision === revision && Boolean(decision.notifiedAt))
+    && decision.decisionRevision === revision && Boolean(decision.notifiedAt || decision.notificationConfirmed))
 }
 
 export function reconcileCoachSquadNotificationResults(choices, results = [], match, error = '') {

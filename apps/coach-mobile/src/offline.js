@@ -147,6 +147,69 @@ const formationJournalOptions = { storage: coachStorage, preserveOnFailure: true
 const formationJournalStore = config.isUsable && projectRef === expectedRef
   ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'formation', formationJournalOptions)
   : unavailableStore()
+// Keep taps independent of the large team archive and its background downloads.
+const quickMatchStore = config.isUsable && projectRef === expectedRef
+  ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'quick', { storage: coachStorage, preserveOnFailure: true })
+  : unavailableStore()
+
+export function coachQuickMatchStorage(user, context) {
+  const guard = captureCoachOfflineAccount(user.id)
+  const key = outboxAuthority(context)
+  const valid = () => {
+    guard()
+    if (!user.id || !context.teamId || context.teamId !== user.activeTeamId || context.clubId !== user.clubId
+        || Number(context.roleRank || 0) < 20 || context.paymentAccess?.canMutate !== true
+        || !user.coachContexts?.some(item => outboxAuthority(item) === key)
+        || revokedStartupProfiles.has(user.id) || peekCoachWorkspaceDenied(user.id, context.clubId)) {
+      throw new Error('Check your team access before using Quick Match.')
+    }
+  }
+  const prepare = async () => {
+    valid()
+    if (await isCoachWorkspaceDenied(user.id, context.clubId) || await readStartupRevocation(user.id)) throw new Error('Reconnect to check your team access.')
+    valid()
+    quickMatchStore.activate(user.id)
+  }
+  return {
+    key: JSON.stringify([user.id, key]),
+    async read() {
+      await prepare()
+      const result = await quickMatchStore.readSnapshot(user.id, doc => doc?.workspaces?.[key] || null)
+      valid()
+      if (!['ready','missing'].includes(result.status)) throw new Error('Quick Match could not open the saved scores on this phone.')
+      return result.document
+    },
+    async update(change) {
+      await prepare()
+      const doc = await quickMatchStore.update(user.id, previous => {
+        valid()
+        const before = previous?.workspaces?.[key] || null
+        const after = change(before)
+        if (after === before) return previous
+        return { workspaces: { ...previous?.workspaces, [key]: after } }
+      })
+      valid()
+      return doc?.workspaces?.[key] || null
+    },
+    async roster() {
+      const cache = await readCoachOfflineResources(user.id, context, ['matchDayPlayers', 'players'], { skipDrafts: true })
+      valid()
+      const roster = cache?.resources?.matchDayPlayers || cache?.resources?.players
+      return Array.isArray(roster) ? roster.filter(item => item.id && item.playerName).map(({ id, playerName }) => ({ id, playerName })) : []
+    },
+  }
+}
+
+export async function countPendingQuickMatchActions(userId) {
+  const guard = captureCoachOfflineAccount(userId)
+  guard()
+  quickMatchStore.activate(userId)
+  const { document, status } = await quickMatchStore.read(userId)
+  guard()
+  if (!['ready','missing'].includes(status)) throw new Error('Quick Match storage unavailable')
+  return Object.values(document?.workspaces || {}).reduce((sum, scope) => sum + (scope.pending?.length || 0), 0)
+}
+
 function formationDraftStoreFor(environment, ref) {
   return createCoachFormationDraftStore({
     index: createCoachStartupProfileStore(environment, ref, 'formation-index', formationJournalOptions),
@@ -429,6 +492,7 @@ export async function quarantineIncompatibleCoachOfflineState() {
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'home').clear(),
     createOfflinePageCache('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'formation', formationJournalOptions).clear(),
+    createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'quick', { storage: coachStorage }).clear(),
     formationDraftStoreFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear()])
   return { previousEnvironment: 'test', quarantined: true }
 }
@@ -437,7 +501,7 @@ export async function clearCoachOfflineState() {
   const previousUserId = invalidateCoachOfflineAccount()
   const clearFormation = () => Promise.all([formationJournalStore.clear(), formationDraftStore?.clear()])
   const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(),
-    pageSnapshots?.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
+    pageSnapshots?.clear(), quickMatchStore.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
   const failed = results.find(result => result.status === 'rejected')
   if (failed) throw failed.reason
 }

@@ -24,6 +24,33 @@ const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
 await writeFile(file,bundle.outputFiles[0].text)
 const storage=await import(pathToFileURL(file))
 
+test('Quick Match has a separate encrypted queue for each authority and counts work before logout', async () => {
+  await storage.clearCoachOfflineState()
+  const context = { id: 'team:one', teamId: 'one', clubId: 'club', authorityId: 'staff-1',
+    authoritySource: 'team_staff', role: 'coach', roleRank: 30, paymentAccess:{canMutate:true}, hasActivePlanAccess:true }
+  const other = { ...context, id:'team:two', teamId:'two', authorityId:'staff-2' }
+  const user = { id:'offline-coach', activeTeamId:'one', clubId:'club', coachContexts:[context,other] }
+  await storage.coachOfflineProfileStore.read(user.id)
+  await storage.coachOfflineProfileStore.write(user)
+  const device = storage.coachQuickMatchStorage(user,context)
+  const action = { pending:[{ command:{ opponent:'Sensitive Example',type:'start' } }] }
+  assert.equal(await device.read(),null)
+  await device.update(()=>action)
+  assert.deepEqual(await storage.coachQuickMatchStorage(user,context).read(),action)
+  assert.equal(await storage.countPendingQuickMatchActions(user.id),1)
+  assert.equal(await storage.coachQuickMatchStorage({...user,activeTeamId:'two'},other).read(),null)
+  await assert.rejects(storage.coachQuickMatchStorage(user,{...context,authorityId:'revoked'}).read())
+  await assert.rejects(storage.coachQuickMatchStorage(user,{...context,paymentAccess:{canMutate:false}}).update(()=>action))
+  assert.doesNotMatch([...globalThis.offlineCiphertext.values()].join(''),/Sensitive Example/)
+  await storage.markCoachWorkspaceDenied(user.id,context.clubId)
+  await assert.rejects(device.read())
+  await storage.allowVerifiedCoachWorkspace(user.id,context.clubId,()=>true)
+  await storage.clearCoachOfflineState()
+  await assert.rejects(device.update(()=>action))
+  await storage.coachOfflineProfileStore.read(user.id)
+  assert.equal(await storage.countPendingQuickMatchActions(user.id),0)
+})
+
 test('Coach startup keeps separate encrypted Home snapshots for authorised workspaces', async () => {
   await storage.clearCoachOfflineState()
   const account = 'startup-home-coach'
