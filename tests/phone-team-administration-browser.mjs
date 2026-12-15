@@ -10,7 +10,7 @@ const root = process.cwd(), modules = path.join(root, 'apps/coach-mobile/node_mo
 await mkdir(out, { recursive: true })
 const source = await readFile('apps/coach-mobile/App.js', 'utf8')
 const functions = parse(source, { sourceType: 'module', plugins: ['jsx'] }).program.body.filter(node => node.type === 'FunctionDeclaration')
-const selected = ['FoundationRoute', 'SettingsScreen', 'ScreenIntro', 'Section', 'InfoRow', 'SettingRow', 'PrimaryAction', 'SecondaryAction', 'CoachIcon', 'useCoachTheme', 'createCoachThemeContext', 'createCoachStyles'].map(name => {
+const selected = ['FoundationRoute', 'SettingsScreen', 'CoachDisplayName', 'ScreenIntro', 'Section', 'InfoRow', 'SettingRow', 'PrimaryAction', 'SecondaryAction', 'CoachIcon', 'useCoachTheme', 'createCoachThemeContext', 'createCoachStyles'].map(name => {
   const node = functions.find(candidate => candidate.id.name === name)
   assert.ok(node, `Actual app function ${name} is present`)
   return source.slice(node.start, node.end)
