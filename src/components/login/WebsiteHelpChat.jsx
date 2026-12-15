@@ -6,7 +6,7 @@ import { websiteHelpArticles, websiteHelpFallback, websiteHelpPrivacyReply } fro
 const starters = ['What is Football Player?', 'What can parents see?', 'Where can I see pricing?']
 const welcome = 'Ask about Football Player features, signing in, or using the website. Please do not include personal details. Replies come from our product help library.'
 
-export function WebsiteHelpChat() {
+export function WebsiteHelpChat({ inline = false }) {
   const [isOpen, setIsOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [replies, setReplies] = useState([])
@@ -78,13 +78,17 @@ export function WebsiteHelpChat() {
     window.dispatchEvent(new CustomEvent('football-player:open-contact'))
   }
 
-  return createPortal(
-    <>
+  return <>
+    {inline ? (
+      <button type="button" ref={triggerRef} aria-label={isOpen ? 'Close Football Player help' : 'Open Football Player help'} aria-expanded={isOpen}
+        aria-controls="website-help-chat" onClick={() => isOpen ? close() : setIsOpen(true)}>Help</button>
+    ) : createPortal(
       <button ref={triggerRef} type="button" aria-label={isOpen ? 'Close Football Player help' : 'Open Football Player help'} aria-expanded={isOpen} aria-controls="website-help-chat" onClick={() => isOpen ? close() : setIsOpen(true)} className="fixed bottom-5 right-4 z-50 inline-flex min-h-12 items-center gap-3 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c6ff1a] sm:right-6">
         {!isOpen ? <span className="relative rounded-full bg-[#ffffff] px-4 py-2 text-sm font-semibold text-[#06110a] shadow-md after:absolute after:-right-1 after:top-1/2 after:h-2 after:w-2 after:-translate-y-1/2 after:rotate-45 after:bg-[#ffffff]">Here to help</span> : null}
         <img src={helpLogo} alt="" className="h-12 w-12 rounded-full object-contain shadow-md" />
-      </button>
-      {isOpen ? (
+      </button>, document.body,
+    )}
+    {isOpen && createPortal(
         <aside id="website-help-chat" role="dialog" aria-modal="false" aria-labelledby="website-help-title" onKeyDown={(event) => { if (event.key === 'Escape') close() }} className="fixed bottom-20 right-3 z-[70] flex max-h-[min(640px,calc(100dvh-110px))] w-[calc(100%-24px)] flex-col overflow-hidden rounded-lg border border-white/15 bg-[#06110a] text-white shadow-2xl sm:right-6 sm:w-96">
           <div className="flex items-center justify-between border-b border-white/15 px-4 py-3">
             <div>
@@ -115,7 +119,7 @@ export function WebsiteHelpChat() {
             </div>
           </form>
         </aside>
-      ) : null}
-    </>, document.body,
-  )
+      , document.body,
+    )}
+  </>
 }

@@ -29,6 +29,7 @@ import { FanPlayerCard } from './FanPlayerCard'
 import { UserFeedbackScreen } from '../../mobile-core/src/UserFeedbackScreen'
 import { PartnersScreen } from './PartnersScreen'
 import { MoreScreen } from './ParentPortalScreens'
+import { familyTutorialRole } from '../../../src/lib/tutorials'
 import { disableFanDeviceNotifications } from './fanDeviceNotifications'
 import { useFanDeviceNotifications } from './useFanDeviceNotifications'
 import { formatParentProductDateTime } from '../../mobile-core/src/parentDateTimeCore'
@@ -318,7 +319,7 @@ function FansScreenContent({ embedded = false, themeTokens, themeMode, onBack, b
   const showSection = next => { setSection(next); closeContent(); localScrollRef.current?.scrollTo({ y: 0, animated: false }) }
   const content = <FansTheme.Provider value={tokens}><View style={[styles.container, embedded && styles.embedded]}>{!embedded && viewerShell && (section === 'settings' || (section === 'home' && !state.view)) ? <Image accessible={false} pointerEvents="none" source={require('../../mobile-core/assets/club-feature-wave.png')} resizeMode="stretch" style={styles.viewerWave} /> : null}{!embedded && !viewerShell && brandSource ? <ClubBrand source={brandSource} matchdayPolicy={matchdayPolicy} /> : null}<MobileFailureNotice message={isTransientConnectionMessage(state.error) ? state.error : ''} scopeKey={user.id} onRetry={state.reload} />
     {section === 'more' && !state.view ? <>
-      <MoreScreen conciseLabels onOpen={showSection} themeTokens={tokens} visibleKeys={viewerMoreKeys} />
+      <MoreScreen conciseLabels viewerKind={familyTutorialRole(viewerConnection)} onOpen={showSection} themeTokens={tokens} visibleKeys={viewerMoreKeys} />
       {embedded ? <Action label="Back to players" icon="action.back" onPress={() => showSection('home')} /> : null}
     </> : ['feedback', 'bug'].includes(section) && !state.view ? <>
       <Action label="Back to More" icon="action.back" onPress={() => showSection('more')} />

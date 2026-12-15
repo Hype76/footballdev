@@ -41,6 +41,27 @@ test('wrong, expired, limited and wrong-identity links cannot change a password 
   }
 })
 
+test('a fresh Free signup signs only after single-use verification and can succeed without video hosting', async () => {
+  for (const mode of ['invalid', 'ready', 'offline']) {
+    const f = fixture({ invalid: mode === 'invalid' })
+    const signed = []
+    f.db.storage = { from: bucket => ({ createSignedUrls: async paths => {
+      assert.equal(bucket, 'fp-welcome-guides')
+      assert.equal(f.calls.at(-1)[0], 'complete_fresh_coach_signup')
+      signed.push(...paths)
+      if (mode === 'offline') throw new Error('storage unavailable')
+      return { data: paths.map(path => ({ path, signedUrl: 'https://media.example.test/' + path })) }
+    } }) }
+    const confirmation = event({ action: 'verify', requestId, token, password })
+    confirmation.headers['x-fp-guide-format'] = 'phone'
+    const response = await f.handler(confirmation)
+    assert.equal(response.statusCode, mode === 'invalid' ? 400 : 200)
+    assert.equal(signed.length, mode === 'invalid' ? 0 : 3)
+    assert.ok(signed.every(path => path.startsWith('v1/setup-phone-')))
+    assert.equal(Boolean(JSON.parse(response.body).media), mode === 'ready')
+  }
+})
+
 test('ownership verification precedes password/provisioning and no session or secret is returned', async () => {
   const f = fixture(), response = await f.handler(event({ action: 'verify', requestId, token, password }))
   assert.deepEqual(JSON.parse(response.body), { success: true })

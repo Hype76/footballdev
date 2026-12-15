@@ -11,6 +11,17 @@ export function getAuthRedirectErrorMessage(search = '', hash = '') {
   return ''
 }
 
+// Supabase removes the confirmation fragment before the welcome page renders.
+// Remember only the event type. The server checks the account independently.
+function arrivedFromSignup(location) {
+  if (location?.pathname?.replace(/\/$/, '') !== '/welcome/coach') return false
+  const fragment = new URLSearchParams(location.hash.slice(1))
+  return (fragment.get('type') === 'signup' && fragment.has('access_token')) ||
+    new URLSearchParams(location.search).has('code')
+}
+
+export const signupConfirmation = arrivedFromSignup(globalThis.location)
+
 let pendingAuthRedirectError = typeof window === 'undefined'
   ? ''
   : getAuthRedirectErrorMessage(window.location.search, window.location.hash)

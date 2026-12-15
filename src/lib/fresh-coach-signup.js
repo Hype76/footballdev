@@ -1,9 +1,10 @@
-async function request(apiBaseUrl, body) {
+async function request(apiBaseUrl, body, guideFormat) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15000)
   try {
     const response = await fetch(`${String(apiBaseUrl || '').replace(/\/$/, '')}/.netlify/functions/fresh-coach-signup`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal,
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(guideFormat && { 'X-FP-Guide-Format': guideFormat }) },
+      body: JSON.stringify(body), signal: controller.signal,
     })
     const result = await response.json()
     if (!response.ok || result.success !== true) throw new Error(result.message || 'We could not finish that signup. Please try again.')
@@ -25,6 +26,6 @@ export function readFreshSignupLink(fragment) {
   return match ? { requestId: match[1], token: match[2] } : null
 }
 
-export async function verifyFreshCoachSignup({ requestId, token, password }) {
-  return request('', { action: 'verify', requestId, token, password })
+export async function verifyFreshCoachSignup({ requestId, token, password, guideFormat }) {
+  return request('', { action: 'verify', requestId, token, password }, guideFormat)
 }

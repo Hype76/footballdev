@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { Buffer } from 'node:buffer'
+import { freshWelcomeGuide } from './_welcome-guide.js'
 import { assertPasswordPolicy } from '../../../src/lib/password-policy.js'
 import { buildEmailLogoMarkup } from '../../../src/lib/email-branding.js'
 import { createFromAddress, sendEmail } from './_email-provider.js'
@@ -73,8 +74,9 @@ export function createFreshSignupHandler({ createAdminClient, triggerWorker, sec
         signup_plan_key: 'matchday', club_signup_intent: null, tester_access_code: null, test_signup_plan_key: null,
       } })
       if (changed.error) throw new Error('Your email was verified, but the new password could not be saved. Request another link and try again.')
-      checked(await db.rpc('complete_fresh_coach_signup', { p_id: body.requestId, p_actor: request.user_id }))
-      return json(200, { success: true })
+      const clubId = checked(await db.rpc('complete_fresh_coach_signup', { p_id: body.requestId, p_actor: request.user_id }))
+      const media = clubId && await freshWelcomeGuide(db, event.headers?.['x-fp-guide-format'])
+      return json(200, media ? { success: true, media } : { success: true })
     } catch (error) {
       // Do not log email addresses, tokens, passwords or returned sessions.
       return json(error.statusCode || 400, { success: false, message: error.statusCode === 400 || /^(Please |Password |Choose |Your email|Your team)/.test(error.message || '') ? error.message : 'We could not finish that signup. Request a new link, or sign in if your team was already created.' })
