@@ -92,7 +92,7 @@ function quickHighlights(game, display, direct, social) {
   for (const [phrase, names] of groups) lines.push(joinNames(names) + (names.length > 1 ? ' each ' : ' ') + phrase + '.')
   const first = game.goals.findIndex(goal => goal.side === 'us')
   const balance = ours.length * 2 - game.goals.length
-  if (first > 0 && balance >= 0 && !/behind|comeback|trailed|fought back/i.test(social)) {
+  if (first > 0 && balance >= 0 && !/behind|comeback|trailed|fought back|turned the game around/i.test(social)) {
     lines.unshift('We came from ' + first + '-0 down to ' + (balance ? 'win.' : 'earn a draw.'))
   }
   if (!social && !lines.length && game.goals.length === ours.length) lines.push(direct ? 'We kept a clean sheet.' : 'A clean sheet to go with the goals.')

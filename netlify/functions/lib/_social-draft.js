@@ -6,13 +6,16 @@ export const socialInstructions = [
   'Write in our voice with warmth and respect for both sides. Use a natural hook and tell a story. For a comeback, lead with the turnaround. Use two short paragraphs when there are details to weave in. Avoid filler and repetition.',
   'Scores are us then them. Goal entries are [ours, minute, penalty, own goal]. The app adds scores, players, awards and fixture details. Leave them out. Never invent events, conditions or praise.',
   'Compose freely using ONLY the supplied words and optional intact matchPhrases. Words are a vocabulary, not evidence. Each football detail must come from coachComments or observations. Only a complete matchPhrase may describe the result, a goal or a change of lead.',
-  'Use sentence case. Plain text with commas, full stops and exclamation marks. No names, headings, numbers, hashtags or emojis.',
+  'Start each sentence with We, Our, The, It, There, What, A, With, On, In, From, This or When. Use sentence case. Full stops, commas and exclamation marks only. No names, numbers, hashtags or emojis.',
 ].join(' ')
+
+const starts = ['We','Our','The','It','There','What','A','With','On','In','From','This','When']
 
 export function socialFormat({ words, matchPhrases }) {
   // All options come from fixed lowercase English words or verified clauses.
-  const options = [...words.split(' '), ...matchPhrases].map(word => '[' + word[0].toUpperCase() + word[0] + ']' + word.slice(1))
-  const pattern = '^((?:' + options.join('|') + ')[ ,.!?\\n-]+)+$'
+  const first = [...starts, ...matchPhrases.map(phrase => phrase[0].toUpperCase() + phrase.slice(1)).filter(phrase => opening.test(phrase))]
+  const options = [...words.split(' '), ...matchPhrases]
+  const pattern = '^(?:(?:' + first.join('|') + ')(?:[ ,-]+(?:' + options.join('|') + '))*[.!?][ \\n]*)+$'
   return {
     type: 'json_schema',
     json_schema: {
@@ -57,7 +60,7 @@ const vocabulary = [
   [/touchline support|atmosphere/, 'touchline cheering cheers crowd support supporters thanks thank everyone behind voice voices heard energy atmosphere'],
   [/sportsmanship/, 'spirit sporting respect sides'],
   [/demanding|competitive/, 'hard test tough demanding competitive challenge'],
-  [/quality of play/, 'quality performance joy'],
+  [/quality of play/, 'quality performance'],
 ]
 
 // Only offer outcome clauses supported by this game. A scoreboard alone
@@ -83,12 +86,20 @@ function matchPhrases({ ours, theirs, goals, games, mode }) {
 }
 
 const wordsIn = text => text.toLowerCase().match(/[a-z]+/g) || []
+// Do not let two observations combine into an outcome. In particular, a
+// high press does not imply "won", nor does support imply "from behind".
+const reserved = new Set(wordsIn('win wins won victory winning winner lost loss defeat beaten draw drew level equalise equalised lead led scored goals sheet ahead behind trailed comeback turned result'))
+const opening = new RegExp('^(?:' + starts.join('|') + ')\\b')
 
 export function socialLanguage(facts, labels) {
   const topics = labels.join(' ').toLowerCase()
   const extra = vocabulary.filter(([pattern]) => pattern.test(topics)).map(([,words]) => words)
-  const words = new Set(wordsIn([common, topics, ...extra].join(' ')))
-  return { words: [...words].join(' '), matchPhrases: matchPhrases(facts) }
+  const words = new Set(wordsIn([common, topics, ...extra].join(' ')).filter(word => !reserved.has(word)))
+  const phrases = matchPhrases(facts)
+  if (topics.includes('quick ball recovery')) phrases.push('we won the ball back')
+  if (topics.includes('getting in behind')) phrases.push('we got in behind')
+  if (topics.includes('high match tempo')) phrases.push('draw breath')
+  return { words: [...words].join(' '), matchPhrases: phrases }
 }
 
 // Enforce the same vocabulary locally on both generation and readback.
@@ -98,10 +109,14 @@ export function checkedPost(post, language) {
   const text = post.trim().replace(/\r\n?/g, '\n').replace(/\n+/g, '\n\n')
   if (text.length < 12 || text.split('\n\n').length > 3 || /[^a-zA-Z ,.!?\n-]|--/.test(text)) return ''
   const sentences = text.split(/(?<=[.!?])\s+/)
-  if (sentences.some(line => !/^[A-Z][a-z ,-]+[.!?]$/.test(line)) || new Set(sentences).size !== sentences.length) return ''
+  if (sentences.some(line => !opening.test(line) || !/^[A-Z][a-z ,-]+[.!?]$/.test(line)) || new Set(sentences).size !== sentences.length) return ''
   const allowed = new Set(language.words.split(' '))
-  let prose = ' ' + wordsIn(text).join(' ') + ' '
-  for (const clause of language.matchPhrases) prose = prose.replace(' ' + clause + ' ', ' ')
-  if (wordsIn(prose).some(word => !allowed.has(word))) return ''
+  let prose = text.toLowerCase()
+  for (const clause of language.matchPhrases) {
+    // Match whole clauses without crossing punctuation or sentence boundaries.
+    prose = prose.replace(new RegExp('\\b' + clause + '\\b'), ' ')
+  }
+  if (wordsIn(prose).some(word => reserved.has(word) || !allowed.has(word))) return ''
+  if (/\b(?:came|coming|brought|fought|got|fighting) back (?:to|from|after)\b/.test(prose)) return ''
   return text
 }

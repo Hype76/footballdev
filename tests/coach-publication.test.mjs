@@ -145,6 +145,15 @@ test('both the response schema and the server reject names, unsupported conditio
     assert.equal(rejected.status,'fallback',draft)
     assert.equal(rejected.story?.social,undefined)
   }
+  for (const [note,post] of [
+    ['Pressing high','We won the game.'],
+    ['We won it back quickly.','We won the game.'],
+    ['Thanks to our supporters','We came from behind.'],
+    ['Getting in behind','We came from behind.'],
+    ['Great football','Joy played well.'],
+    ['Great football','We saw joy play well.'],
+    ['Quality of passing','Quality played well.'],
+  ]) assert.equal((await generate(loss,post,note)).status,'fallback',post)
   assert.equal((await generate(loss,'We played in the rain.', 'Wet conditions.')).status,'ready')
   assert.equal((await generate(facts,'We took the lead.')).status,'ready')
   const comeback = factsFor({...match,home_score:1,away_score:2},[
