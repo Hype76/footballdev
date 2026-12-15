@@ -21,8 +21,9 @@ test('disposable social samples are write-only to the server and cannot outlive 
     await db.exec(await readFile('supabase/migrations/20261215164237_private_coach_social_test_window.sql','utf8'))
     const id=randomUUID(), other=randomUUID()
     await db.query('insert into auth.users values ($1),($2)',[id,other])
-    const insert="insert into coach_social_test_windows(tester_id,expires_at) values ($1,date_trunc('day',now())+interval '7 days')"
-    await assert.rejects(db.query(insert.replace('7 days','8 days'),[id]),/check constraint/)
+    const insert="insert into coach_social_test_windows(tester_id,expires_at) values ($1,date_trunc('day',now())+interval '6 days')"
+    await assert.rejects(db.query(insert.replace('6 days','8 days'),[id]),/check constraint/)
+    await assert.rejects(db.query("insert into coach_social_test_windows values($1,date_trunc('day',now()),date_trunc('day',now())+interval '7 days')",[id]),/check constraint/)
     await db.query(insert,[id])
     await assert.rejects(db.query(insert,[other]),/unique constraint/)
     const scheduled=(await db.query('select schedule,command from cron.job')).rows[0]
@@ -30,9 +31,10 @@ test('disposable social samples are write-only to the server and cannot outlive 
     assert.equal(scheduled.command,'select app_private.expire_coach_social_test()')
     await db.query(scheduled.command)
     assert.equal((await db.query('select * from coach_social_test_windows')).rows.length,1)
-    const sql="insert into coach_social_test_samples(tester_id,expires_at,kind,action,comments,model_request,shown_draft,outcome) values ($1,date_trunc('day',now())+interval '7 days','fixture','generate','  notes  ','{}','Test draft.','ready')"
+    const sql="insert into coach_social_test_samples(tester_id,expires_at,kind,action,comments,model_request,shown_draft,outcome) values ($1,date_trunc('day',now())+interval '6 days','fixture','generate','  notes  ','{}','Test draft.','ready')"
     for (const role of ['anon','authenticated','service_role']){
       await db.exec('set role '+role)
+      await assert.rejects(db.query('select * from app_private.active_coach_social_test_samples'),/permission denied/)
       for (const table of ['coach_social_test_samples','coach_social_test_windows']) {
         await assert.rejects(db.query('select * from '+table),/permission denied/)
         await assert.rejects(db.query('update '+table+' set tester_id=$1',[other]),/permission denied/)
@@ -41,12 +43,14 @@ test('disposable social samples are write-only to the server and cannot outlive 
       if (role==='service_role'){
         assert.equal((await db.query('select expires_at from coach_social_test_windows where tester_id=$1',[id])).rows.length,1)
         await assert.rejects(db.query(sql,[other]),/foreign key/)
-        await assert.rejects(db.query(sql.replace('7 days','0 days'),[id]),/check constraint/)
+        await assert.rejects(db.query(sql.replace('6 days','0 days'),[id]),/check constraint/)
         await db.query(sql,[id])
       } else await assert.rejects(db.query(sql,[id]),/permission denied/)
       await db.exec('reset role')
     }
-    assert.equal((await db.query('select comments from coach_social_test_samples')).rows[0].comments,'  notes  ')
+    assert.equal((await db.query('select comments from app_private.active_coach_social_test_samples')).rows[0].comments,'  notes  ')
+    const {rows:[definition]}=await db.query("select pg_get_viewdef('app_private.active_coach_social_test_samples'::regclass) as body")
+    assert.match(definition.body,/expires_at > clock_timestamp\(\)/)
     const cleanup={from:table=>({delete:()=>({lte:async(col,now)=>{
       assert.equal(table,'coach_social_test_windows')
       assert.equal(col,'expires_at')

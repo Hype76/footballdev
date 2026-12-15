@@ -230,18 +230,18 @@ test('Terra writes the whole passage of play even with blank comments, without a
 })
 
 test('a football word used as an unlisted name cannot reach the model, while verified names become roles',async()=>{
-  const notes='Mark played a great game and scored. DREW MADE A GREAT SAVE. kit was superb in goal. Our goal came from Chip. Bright played well in midfield. We used the wings to stretch the play.'
+  const notes='Mark played a great game and scored. DREW MADE A GREAT SAVE. kit was superb in goal. Our goal came from Chip. Bright played well in midfield. Our player patience was outstanding in defence. We used the wings to stretch the play.'
   const context={squad:[],roles:new Map()}
-  assert.deepEqual(footballNotes(notes,context),['we used the wings to stretch the play'])
+  assert.deepEqual(footballNotes(notes,context),['using the width stretching play'])
   assert.deepEqual(footballNotes('Mark played a great game and scored.',{
     squad:[{id:playerId,player_name:'Mark Tester'}],roles:new Map([[playerId,'[p1]']]),
-  }),['[p1] played a great game and scored'])
+  }),['[p1] praised by the coach'])
   const {config,run}=threeGoals()
   let payload
   config.send=async(_,opts)=>{payload=JSON.parse(opts.body).messages[1].content;return writer(threeStory)()}
   await run('generate',{comments:notes})
-  assert.doesNotMatch(payload,/\b(?:mark|drew|kit|chip|bright)\b/i)
-  assert.match(payload,/stretch the play/)
+  assert.doesNotMatch(payload,/\b(?:mark|drew|kit|chip|bright|patience)\b/i)
+  assert.match(payload,/stretching play/)
 })
 
 test('a long coach report keeps the most distinctive detail at the end and removes names, addresses, advice and private notes',async()=>{

@@ -1,6 +1,7 @@
-// Build a sequence of football observations locally. A text token can only
-// leave this service if it comes from this public vocabulary or is an opaque
-// role assigned by the service. Unknown words never pass through as names.
+import { commentIntake, socialComments } from './_social-comments.js'
+
+// This dictionary checks sentence openings in generated prose and helps
+// recognise local squad names. It never supplies words to the model.
 const vocabulary = new Set(`
 eleven thirteen fourteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
 a able about above absolutely across action adapted adapting add added adjust adjusted advance aerial
@@ -97,8 +98,87 @@ const sensitive = /\b(?:address|allerg\w*|ambulance|asthma|birthday|bully\w*|can
 // still be referenced by a role, but never forward these as free text.
 for (const word of 'mark drew kit chip miles sunny sky joy rose hope summer grace chase hunter victor sterling dean angel robin ash frank ruby faith may will jack nick'.split(' ')) vocabulary.delete(word)
 const subject = /\b(?:played|was|had|made|stopped|scored|worked|did|stood|shone|deserves|kept|took|saved|gave|ran|passed|crossed|defended|won|pushed|headed|started|pressed|finished|assisted|set|created|helped|came|stepped|put|fought|hit|looked|broke|got|missed)\b/
-const collective = /^(?:we|us|they|it|the|he|she|i|both|everyone|everybody|nobody|all|one|who|that|which|our|their|team|players|keeper|goalkeeper|goalie|back|defence|midfield|attack|squad|bench|subs|substitutes|opposition|visitors|hosts|today|first|then|also|really|finally|nearly|almost|just|again|still|never|and|but|so|after|when|once|before|always|eventually|later|only|even|not)$/
-const detail = /\b(?:attac\w*|back|ball|battl\w*|bench|block\w*|box|brave\w*|break|build\w*|built|captain|challeng\w*|chanc\w*|chann\w*|chase\w*|clear\w*|clinical|combin\w*|compact|compos\w*|control\w*|corners?|counter\w*|cross\w*|debut\w*|defen\w*|deliver\w*|determination|direct|effort|ener\w*|equalis\w*|feet|fight\w*|finish\w*|flank\w*|foot\w*|formation|fought|free|goal\w*|grew|half|head\w*|held|high|improv\w*|intens\w*|inter\w*|keep\w*|kick\w*|lead|link\w*|long|low|mark\w*|match|midfield\w*|mov\w*|opposition|overlap\w*|pace|pass\w*|patien\w*|penalt\w*|pitch|play\w*|pocket\w*|position\w*|possess\w*|press\w*|proud|quick\w*|rain|rusty|rebound|recover\w*|respon\w*|right|run\w*|sav\w*|scor\w*|second|settle\w*|shape|shot\w*|slow\w*|space\w*|spirit|squad|stand\w*|start\w*|strong\w*|sub\w*|support\w*|switch\w*|tackl\w*|team\w*|tempo|threat\w*|through|touch\w*|train\w*|turn\w*|volley\w*|weather|wet|wide|width|wind\w*|wing\w*|work\w*)\b/
+// Each match emits a football observation written here, never a capture
+// group or a word from the coach. Keep the order and links between moments.
+// "Patience was outstanding" must never become an outbound player name.
+const moments = [
+  [/\b(?:rusty|rustiness|out of practice|lack of match fitness)\b/, 'rusty'],
+  [/\b(?:few|several|some) weeks? (?:off|away|without a game)\b/, 'after a few weeks off'],
+  [/\b(?:first (?:game|match|fixture) (?:back |in )|back (?:in action|after) (?:a|the|several|some))/, 'first game after a break'],
+  [/\b(?:slow start|started (?:really |very )?slowly|took (?:time|a while) to (?:settle|get going))\b/, 'slow start'],
+  [/\b(?:started (?:fast|well|quickly|strongly)|flying start|quick start|out of the blocks)\b/, 'quick start'],
+  [/\b(?:end to end|end to end action)\b/, 'end to end play'],
+  [/\b(?:high (?:tempo|intensity)|fast paced?|quick game|frantic (?:game|pace))\b/, 'high tempo'],
+  [/\b(?:struggled to (?:get|play) (?:the ball )?out|pinned (?:us )?back|could not get out of our half)\b/, 'difficulty getting out of our half'],
+  [/\b(?:pressed|pressing|press|squeezed|closed down) (?:us |them |the opposition )?(?:much |really |very )?high(?:er)?\b|\bhigh press\b/, 'high press'],
+  [/\b(?:played|playing|built|building|play) (?:it |the ball )?(?:out )?from (?:the )?back\b/, 'building from the back'],
+  [/\b(?:midfield|middle) (?:stayed|kept|remained|were|was) (?:really |very )?(?:composed|calm)\b/, 'composure in midfield'],
+  [/\b(?:stayed|kept|remained) (?:really |very )?(?:compact|tight|organised)\b/, 'compact shape'],
+  [/\b(?:new|different|changed?|changing|switch(?:ed)?(?: to)?|tried|altered) (?:to |of )?(?:our |a |the )?(?:formation|shape|system)\b/, 'change in formation'],
+  [/\b(?:switch(?:ing|ed|es)? (?:the )?(?:ball|play)|side to side|across the pitch)\b/, 'switching play'],
+  [/\b(?:found|finding|made|create[d]?|creating|had|got) (?:more |some |the |a lot of )?space\b/, 'space opened up'],
+  [/\b(?:wide players|out wide|(?:used?|using) (?:the |both |our )?(?:flanks|width|wings)|down both (?:wings|sides))\b/, 'using the width'],
+  [/\b(?:stretch(?:ed|ing)? (?:the )?(?:pitch|play|defence))\b/, 'stretching play'],
+  [/\b(?:overlaps?|overlapping (?:runs?|fullbacks?))\b/, 'overlaps'],
+  [/\b(?:down|on|along|from|through|off|to|up) (?:our |the )?(?:right|right hand side)\b|\bright (?:wing|flank|channel)\b/, 'down the right'],
+  [/\b(?:down|on|along|from|through|off|to|up) (?:our |the )?(?:left|left hand side)\b|\bleft (?:wing|flank|channel)\b/, 'down the left'],
+  [/\b(?:through the middle|through midfield|down the centre)\b/, 'through the middle'],
+  [/\b(?:move[ds]?|moving|played|passed) (?:it|the ball) (?:much |so |a lot )?(?:faster|quicker|quickly)\b/, 'quicker ball movement'],
+  [/\b(?:got the ball moving|kept the ball moving|moving the ball well)\b/, 'good ball movement'],
+  [/\b(?:made|created|had) two (?:good |great )?(?:openings|chances)\b/, 'two chances'],
+  [/\b(?:both keepers|both goalkeepers)\b/, 'both goalkeepers'],
+  [/\b(?:one touch|first time) (?:pass\w*|football|play)\b/, 'one touch passing'],
+  [/\b(?:one twos?|give and go|quick exchanges?)\b/, 'quick exchanges'],
+  [/\b(?:patient|calm|composed) (?:build up|in possession|on the ball)\b/, 'composed play on the ball'],
+  [/\b(?:won|winning|regained) (?:it |the ball |possession )?back\b/, 'winning the ball back'],
+  [/\b(?:counter attack\w*|on the counter|on the break|broke quickly)\b/, 'counterattack'],
+  [/\b(?:through ball|slipped (?:a |the )?(?:ball|pass) through|pass(?:ed)? in behind)\b/, 'through ball'],
+  [/\b(?:team move|move (?:involving|started)|team goal|worked goal)\b/, 'team move'],
+  [/\b(?:pull(?:ed|ing)?|laid|laying|cut(?:ting)?|roll(?:ed|ing)?) (?:the ball |it )?back\b|\bcutback\b/, 'cut the ball back'],
+  [/\bsquared (?:it|the ball|for|to)\b/, 'squared the ball'],
+  [/\b(?:picked out|found a teammate|set up|teed up|laid on)\b/, 'created the chance'],
+  [/\b(?:cross(?:ed|es)? (?:in|for|from|into)|(?:low|high|deep|perfect|superb|great|good|brilliant|lovely) cross|ball across the box)\b/, 'cross into the box'],
+  [/\b(?:corner kick|from (?:a |the )?corner|delivered (?:a |the )?corner)\b/, 'from a corner'],
+  [/\bfree kicks?\b/, 'free kick'],
+  [/\b(?:far|back) post\b/, 'far post'],
+  [/\bnear post\b/, 'near post'],
+  [/\b(?:outside (?:of )?(?:the )?(?:area|box)|from distance|long range)\b/, 'from distance'],
+  [/\b(?:headers?|headed (?:in|home|the|it|clear|away))\b/, 'header'],
+  [/\bvolley(?:ed|s)?\b/, 'volley'],
+  [/\b(?:curled|curling) (?:it|the ball|one|a shot)\b/, 'curling shot'],
+  [/\b(?:rebound|second attempt|followed (?:it |the shot )?up)\b/, 'follow up'],
+  [/\b(?:hit|struck|off|against|rattled) (?:the )?(?:crossbar|bar)\b/, 'hit the crossbar'],
+  [/\b(?:hit|struck|off|against|rattled) (?:the )?post\b/, 'hit the post'],
+  [/\b(?:cleared|clearance|block\w*) (?:it |one )?(?:off|on) (?:the )?line\b|\bgoal line clearance\b/, 'goal line clearance'],
+  [/\b(?:last ditch|sliding|perfectly timed|well timed|crucial|brilliant) tackle\b/, 'important tackle'],
+  [/\b(?:double save|two saves in (?:quick )?succession)\b/, 'double save'],
+  [/\b(?:one on one|1 on 1|one v one|1 v 1)\b/, 'one on one'],
+  [/\b(?:keeper|goalkeeper|goalie|in goal|between the sticks)\b/, 'in goal'],
+  [/\b(?:low shot|low strike|low drive)\b/, 'low shot'],
+  [/\b(?:round|around) (?:the )?post\b/, 'around the post'],
+  [/\b(?:tipped|pushed|turned|palm\w*) (?:it |one |a shot |the ball )?over (?:the )?(?:cross)?bar\b/, 'tipped over the bar'],
+  [/\b(?:low save|saved low|got down (?:well|low|quickly))\b/, 'low save'],
+  [/\b(?:big|great|good|excellent|amazing|fantastic|crucial|important|brilliant|superb|fine|outstanding) (?:low |diving |late )?saves?\b/, 'important save'],
+  [/\b(?:clean sheet|without conceding)\b/, 'clean sheet'],
+  [/\b(?:substitutes?|subs?|bench) (?:all |really )?(?:made a difference|changed the game|made an impact|had an impact)\b/, 'substitutes made a difference'],
+  [/\b(?:debut|first ever (?:match|game)|first game for us|first appearance)\b/, 'debut'],
+  [/\b(?:in training|training ground|at training|training sessions?|practi[sc]ed|worked on in the week)\b/, 'work from training'],
+  [/\b(?:proud of|so proud|very proud|couldnt be prouder)\b/, 'proud of the players'],
+  [/\b(?:thanks?|thank you|grateful|brilliant|great|fantastic|superb|support) (?:to |for |from )?(?:all )?(?:the |our )?(?:parents|supporters|fans|support)\b/, 'thanks for the support'],
+  [/\b(?:parents|families) (?:for |on |were |support|cheer)|\b(?:support|cheers?) from (?:the |our )?parents\b/, 'parents on the touchline'],
+  [/\b(?:cold|freezing|frosty) morning\b/, 'cold morning'],
+  [/\b(?:rain|raining|downpour|rainy|pouring down)\b/, 'rain'],
+  [/\b(?:strong wind|windy|gusts|into the wind)\b/, 'windy conditions'],
+  [/\b(?:muddy|heavy|wet|waterlogged) (?:pitch|surface|ground)\b/, 'heavy pitch'],
+  [/\b(?:near the end|late on|closing stages|last few minutes|final minutes|right at the end)\b/, 'near the end'],
+]
+const phase = [
+  [/\b(?:before (?:the )?(?:break|half time|interval)|end of the first half)\b/,'before half time'],
+  [/\b(?:second half|after (?:half time|the (?:break|interval|restart)))\b/,'after half time'],
+  [/\b(?:first half|opening half)\b/,'first half'],
+  [/\b(?:first few minutes|opening minutes|early on)\b/,'early on'],
+]
+
 const words = value => (value || '').normalize('NFKD').replace(/\p{M}/gu,'').replace(/['’]/g,'').match(/[\p{L}\p{N}]+/gu) || []
 const plain = value => words(value).join(' ').toLowerCase()
 const phrase = (text,name) => name && (' '+text+' ').includes(' '+name+' ')
@@ -143,39 +223,42 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
     if (sensitive.test(part)) continue
     const pieces=words(part)
     const lower=pieces.map(s=>s.toLowerCase())
-    const cleaned=[]
-    let unknown=0
+    const local=[]
+    const actors=[]
     for (let i=0; i<lower.length; i++) {
       let length=Math.min(size,lower.length-i)
       while (length && !labels.has(lower.slice(i,i+length).join(' '))) length--
       if (length && !(length===1 && vocabulary.has(lower[i]) && pieces[i]===lower[i] && !subject.test(lower[i+1] || ''))) {
         const tag=labels.get(lower.slice(i,i+length).join(' '))
-        if (!tag) { unknown=pieces.length; break }
-        cleaned.push(tag)
-        i+=length-1
-        continue
-      }
-      const word=lower[i]
-      const canonical=spelling.get(word) || (vocabulary.has(word) && word)
-      if ((!i || /^(?:by|from|to|for|and|but|while|then|with)$/.test(lower[i-1])) &&
-          !collective.test(word) && subject.test(lower[i+1] || '')) {
-        unknown=pieces.length
-        break
-      }
-      if (!canonical || (i && pieces[i]!==word && pieces[i]!==pieces[i].toUpperCase())) {
-        if (subject.test(lower[i+1] || '') || /^(?:to|by|for|from)$/.test(lower[i-1])) {
-          unknown=pieces.length
-          break
+        if (!tag) { local.length=0; break }
+        if (tag==='we') local.push('we')
+        else {
+          actors.push(tag)
+          local.push('role'+actors.length)
         }
-        if (cleaned.at(-1)!=='...') cleaned.push('...')
-        unknown++
-        continue
-      }
-      cleaned.push(canonical)
+        i+=length-1
+      } else local.push(/^role\d+$/.test(lower[i]) ? 'unknown' : spelling.get(lower[i]) || lower[i])
     }
-    const line=cleaned.join(' ')
-    if (unknown>pieces.length/4 || !detail.test(line) || cleaned.length<4 || phrases.includes(line)) continue
-    phrases.push(line)
+    // Search text is local only. Use an internal marker no user input can
+    // impersonate. Only server-assigned roles can be placed in the result.
+    const sentence=local.join(' ')
+    const time=phase.find(([pattern])=>pattern.test(sentence))?.[1]
+    for (const clause of sentence.split(/\b(?:but|though|whereas|however|while)\b|(?:and|before|then) (?=(?:the )?(?:visitors|hosts|opponents|they|we)\b|role\d+ (?:laid|passed|pulled|set|picked|found|scored|played|was|made|came|took|saved|hit|created|teed|crossed))/)) {
+      if (!clause.trim() || /\b(?:not|never|no|failed|unable|should|might|wish|next time|if|hardly|barely|need to|unlike|lack of)\b/.test(clause)) continue
+      const persons=Array.from(clause.matchAll(/\brole(\d+)\b/g),m=>actors[Number(m[1])-1]).filter(Boolean)
+      if (/\b(?:our player|called|named|known as|shout out to|mention for) (?!role\d+\b)/.test(clause) ||
+          /^(?!(?:it|we|they|team|everyone|keeper|midfield|defence|squad|players|visitors|hosts|subs|substitutes|role\d+)\b)\w+ (?:played|scored|was|assisted|saved|made|worked)\b/.test(clause.trim()) && !persons.length) continue
+      const facts=moments.filter(([pattern])=>pattern.test(clause)).map(([,fact])=>fact)
+      if (persons.length && /\b(?:outstanding|great|brilliant|good|excellent|superb|amazing|exceptional|fantastic|magnificent|stood out|impressive)\b/.test(clause)) facts.push('praised by the coach')
+      const opposed=/\b(?:they|their|visitors|hosts|the opposition|opponents?|pressed us|squeezed us)\b/.test(clause) || persons.includes('[opposition]')
+      if (!opposed && !facts.length) facts.push(...commentIntake(socialComments(clause)))
+      if (!facts.length) continue
+      const roles=persons.filter(tag=>/^\[p(?:layer)?\d+\]$/.test(tag))
+      const lead=[time,opposed && '[opposition]',roles[0]].filter(Boolean)
+      const notes=facts.join(' ').replace('overlaps down the right down the left','overlaps on both flanks')
+      const line=[...lead,notes,...roles.slice(1)].join(' ')
+      if (!phrases.includes(line)) phrases.push(line)
+    }
   }
   return phrases
 }
