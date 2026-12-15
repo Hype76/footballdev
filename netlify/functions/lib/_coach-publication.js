@@ -82,8 +82,12 @@ export function savedSocial(facts, story, {names={},opponent}={}) {
   if (valid) {
     // Spoken observations lead into the game. A personal mention finishes it.
     const paragraphs = post.split('\n\n')
-    const mention = paragraphs.findIndex(line=>line.includes('[player'))
-    if (mention>=0 && !paragraphs[mention].includes('[opposition]')) paragraphs.splice(mention,0,'[match]')
+    const isMention = line=>line.includes('[player') && !line.includes('[opposition]')
+    const close = paragraphs.filter(isMention)
+    if (close.length) {
+      const lead = paragraphs.filter(line=>!isMention(line))
+      paragraphs.splice(0,paragraphs.length,...lead,'[match]',...close)
+    }
     return paragraphs.join('\n\n').replace(/\[(opposition|player([1-3]))\]/g,(_,tag,n)=>tag==='opposition' ? opponent || 'the opposition' : display(Number(n)-1))
   }
   // Preserve the coach's actual points on a timeout, a missing tag or a
@@ -120,7 +124,7 @@ export function modelRequest(facts, details = [], context = {}) {
   const safe = { ...numeric, ...reportLanguage(facts,details,context) }
   const extra = facts.mode==='tournament' ? ' One tournament summary across all games. No aggregate result, trophy, placing or qualification. Penalties are separate shootouts.' :
     facts.mode ? ' Penalties are separate shootouts.' : ''
-  const variant = context.variant ? ' Use a fresh angle. '+(context.variant===1?'Start with a personal highlight when available.':'Keep it conversational, with a brief closing thought drawn from the supplied details.') : ''
+  const variant = context.variant ? ' Use a fresh angle. '+(context.variant===1?'Make a direct personal mention when available.':'Keep it conversational, with a brief closing thought drawn from the supplied details.') : ''
   return {
     model: 'gpt-6.1-terra', store: false, reasoning_effort: 'none',
     max_completion_tokens: 720, response_format: socialFormat(safe),

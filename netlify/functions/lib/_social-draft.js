@@ -26,27 +26,62 @@ export function socialFormat({recognition}) {
   }
 }
 
-// Map claims to evidence, not to a list of words the model is allowed to use.
-const claims = [
-  [/\b(?:rain\w*|wet|soaked|downpour|soggy)\b/,/wet conditions/],
-  [/\b(?:wind\w*|gust\w*)\b/,/windy/],
-  [/\b(?:mud\w*|boggy|heavy pitch)\b/,/heavy pitch/],
-  [/\b(?:fan[s]?|crowd|cheer\w*|parents|supporters|touchline|support from)\b/,/support|atmosphere/],
-  [/\b(?:keeper|goalkeep\w*|saves?|between the posts|in goal)\b/,/goalkeeping|work in goal/],
-  [/\b(?:defend\w*|defen[cs]e|tackl\w*|blocks?)\b/,/defen/],
-  [/\b(?:press(?:ing|ed)?|chas\w*|clos\w* down)\b/,/pressing|recovery|resilience|work rate/],
-  [/\b(?:switche?s?|switching|switched|flanks?|width|out wide|wide areas)\b/,/switching|width/],
-  [/\b(?:pass(?:es|ed|ing)?|distribution)\b/,/pass|combination|switch|width|behind|back|possession/],
-  [/\b(?:possession|dominat\w*|in control)\b/,/possession|midfield/],
-  [/\b(?:chances?|opportunities|openings)\b/,/chances|end-to-end/],
-  [/\b(?:work rate|worked hard|effort|commitment|determination|spirit|kept going|never gave up)\b/,/work rate|teamwork|resilience|pride|sportsmanship/],
-  [/\b(?:training|practi[cs]\w*)\b/,/practice/],
-  [/\b(?:pace|tempo|breath\w*|frantic|intensity|non-stop)\b/,/tempo|energetic|speed|end-to-end/],
-  [/\b(?:midfield\w*)\b/,/midfield/],
-  [/\b(?:bench|substitute\w*|subs)\b/,/substitutes/],
-  [/\b(?:debut\w*|first appearance)\b/,/first appearance/],
-  [/\b(?:well|great|lovely|best|brilliant|excellent|superb|outstanding|amazing|superior|fantastic|better|stronger|good football)\b/, /brilliant|quality|strong|better|excellent|outstanding|effort|work rate|teamwork|resilience|great|bright|improv|pass|combination|defen|goalkeeping|tempo|support|press|opposition|training|practice|pride|energetic|keeper|tough|demanding|competitive|finish|halves|sportsmanship|play|saves/],
-]
+// The provider gets no vocabulary or prewritten match phrases. On return,
+// accept neutral language and football terms grounded in a supplied point.
+// Unknown entities (including lowercase names) and new events fail closed.
+// This is also checked when reading saved social text back.
+const words = text => text.toLowerCase().replace(/[’']/g,'').match(/[a-z]+/g) || []
+const neutral = new Set(words([
+  'a an the we our us ourselves you your they them themselves their this that these those it its there here as and or so but too even yet also just each every both all any other one another',
+  'of for to by from with at on out in up down off over through against into across around between than about when while then after before what where how who which why whatever whenever',
+  'be am can did does do doing done had have has having was were is are being been could would should will weve theres thats didnt wasnt couldnt never really quite very plenty some more most little much such once again enough particularly especially still always throughout together onwards',
+  'football match game side sides team squad group players everyone player pitch ball play played playing work worked working made make making keep keeps kept keeping came come going went put gave give giving got get getting taking took take looked looking felt see seeing saw find finding found showed showing brought needed helped wanted',
+  'same today day time moment moments way part bit right left back stand stood stands standing real difference during whole start started starting finish end whistle beginning last early response us front',
+].join(' ')))
+const terms = [
+  [/quality|strong|better|excellent|outstanding|brilliant|work rate|teamwork|resilience|great|bright|improv|pass|combination|defen|goalkeeping|tempo|support|press|opposition|practice|pride|energetic|demanding|competitive|finish|halves|sportsmanship|play|saves|first appearance|work in goal/,
+    'good well great fine nice fantastic superb lovely excellent quality class first sharp outstanding wonderful terrific impressive brilliant brilliantly standout display performance performances effort highlight highlights stood shine shone showed watch watching pleasure best special praise credit deserve deserved deserves important worth mention clear clearly strength strong hard big'],
+  [/better side|strong opponents/, 'opponents opposition better stronger superior tough facing faced fair respect full credit deserved quality outplayed'],
+  [/this player|excellent work|excellent passing|excellent defending|exceptional work rate/, 'amazing amazingly exceptional exceptionally blinder tremendous immense magnificent incredible incredibly thank thanks shout mention mentions goes bow individual personal huge hats recognition congratulate congratulations really impressed deserves deserved difference pick standout top notch tireless example'],
+  [/high match tempo|energetic|speed on the break|end-to-end/, 'tempo high pace frantic non stop quick quickly energy energetic intensity fast breath catch barely hardly draw flew brisk lively relentless speed moved moving let slowed slow never pause paused room spare start instant cracking action'],
+  [/end-to-end|chances|behind/, 'ends attack attacks attacking chance chances spaces space openings opportunities breaking created create creating kept looking dangerous threat'],
+  [/chances went begging/, 'missed take sharper clinical finish finishing convert front better openings'],
+  [/pressing|quick ball recovery|work rate|resilience|second balls/, 'pressed press pressing chasing chased chase high higher loose close closed closing hurry rushed quickly quick regain regained winning second balls front forwards gave minutes opposition'],
+  [/passing|combinations|switching|width|from the back|getting in behind|possession|movement off the ball|practice/, 'passes passed pass passing distribution moves move moving moved deep build built building short quick sharp quickly beautifully linked linking link exchanged exchanges combinations forward space spaces opened open created carried picked tight wide movement options attack attacks own half runs found spread'],
+  [/switching|width/, 'switch switched switches switching flanks wing wings wide width areas stretch stretched side other change point'],
+  [/movement off the ball/, 'runs running clever space options created offer create'],
+  [/possession|midfield|settle/, 'patient patience composure time possession rhythm control controlled settled settle calm spell spells while took taking feet dictated'],
+  [/goalkeeping|work in goal/, 'keeper goalkeeper keepers goalkeeping saves save saved saving stops stop important posts sharp called upon busy hands safe crucial vital'],
+  [/defen|compact/, 'defender defenders defending defend defended defence shape organisation organised solid compact tight tackles tackle tackling blocks block line protected held back unit'],
+  [/midfield/, 'middle midfield midfielders park battled ran controlled central'],
+  [/speed on the break/, 'break counter attack attacked broke pace fast speed'],
+  [/set pieces/, 'set pieces piece dead threat dangerous deliveries'],
+  [/composure in front/, 'composure finishing finish finished sharp clinical took chances calm'],
+  [/teamwork|work rate|resilience|pride|sportsmanship/, 'worked together team teamwork back backed battling battled dug dig deep sticking stuck fighting fight fought spirit character hard hardest efforts commitment effort resilience heads kept determination rate shift run ran everything tough proud pride supported persistence tried pushed pushing never support others patience'],
+  [/bright start|settle|after the break|contrasting halves|closing stages|finish|after the interval|after the restart/, 'first second half halves break interval restart rhythm began begin started bright brighter brightly lifted picked improved improvement better stronger late finished finishing closing final stages soon grew different looked settled settle slow push pushing'],
+  [/practice/, 'practice training practised practises work week ground clear paid came skills sessions'],
+  [/substitutes/, 'bench changes subs substitutes difference impact coming came lift'],
+  [/appearance/, 'debut shirt appearance debutants first time pulling'],
+  [/older/, 'older opposition opponents challenge'],
+  [/conditions|heavy pitch/, 'conditions weather made challenge challenging tricky difficult tough test'],
+  [/wet conditions/, 'rain wet soaked downpour raining soggy rainy'],
+  [/windy/, 'wind windy gusts breeze'],
+  [/heavy pitch/, 'heavy mud muddy boggy'],
+  [/support|atmosphere/, 'fans parents supporters crowd touchline support supporting cheering cheered atmosphere thank thanks loud voices noise lovely travelled'],
+  [/sportsmanship/, 'fair sportsmanship respect spirit'],
+  [/demanding|competitive/, 'hard tough demanding challenge test competitive challenging close tight'],
+].map(([evidence,text])=>[evidence,words(text)])
+
+function grounded(line,evidence) {
+  const known = new Set(neutral)
+  for (const [topic,allowed] of terms) if (topic.test(evidence)) {
+    for (const term of allowed) known.add(term)
+  }
+  const plain=line.replace(/\[(?:player[1-3]|opposition)\]/g,'')
+  if (/\b(?:on top|got the better of|job done|had the better of|took it|came away with|got the result|out in front|more than enough|came out ahead)\b/i.test(plain)) return false
+  if (/\b(?:saw|watched|seeing|watching) (?!us |our |the |how |them )\w+ (?:play|come|make|do|give|take|show|put|work)\b/i.test(plain)) return false
+  return words(plain).every(word=>known.has(word))
+}
 const personalPraise = /\b(?:outstanding|superb|stood out|standout|special mention|excellent|brilliant\w*|fantastic|terrific|class|exceptional\w*|impressive|shone|immense|wonderful|great|magnificent|credit|praise|highlight|blinder|take a bow|real shift|tremendous|quality|deserves|top drawer|top class|incredible)\b/i
 // Require evidence of the main point even when the writer has otherwise
 // produced fluent prose. Personal and opposition claims are checked separately.
@@ -79,13 +114,13 @@ function supported(line,topics,recognition) {
   }
   const available = [topics,...mentions.map(([,meaning])=>meaning)].filter(Boolean).join(' ').toLowerCase()
   if (/\b(?:better|stronger|superior|best) (?:team|side)\b/.test(lower) && !line.includes('[opposition]')) return false
-  if (claims.some(([claim,evidence])=>claim.test(lower) && !evidence.test(available))) return false
+  if (!grounded(lower,available)) return false
   // Result phrases from older drafts are handled before this check.
   const plain = lower.replaceAll(/\[(?:opposition|player[1-3])\]/g,'').replace(/\b(?:in goal|goalkeeping|goal line|getting in behind|called upon|draw breath|in front of goal)\b/g,'')
   const prose = /improvement after|contrasting halves/.test(available) ? plain.replace(/\b(?:second half|first half|half.time)\b/g,'') : plain
   if (unverified.test(prose) || /\b(?:won|lost|drew)\b/.test(plain.replace(/\bwon (?:it|the ball) back\b/g,''))) return false
   if (/\b(?:helped|could|to) (?:stretched|switched|moved|kept|found|played|worked|created|opened|started|chased|pressed|passed)\b/.test(plain)) return false
-  if (/\b(?:both side|had both|joy play|was called|named|came back (?:to|from|after))\b/.test(plain)) return false
+  if (/\b(?:both side|had both|was called|named|came back (?:to|from|after))\b/.test(plain)) return false
   return true
 }
 
@@ -103,6 +138,7 @@ export function checkedPost(post,{observations=[],coachComments=[],recognition={
   for (const line of lines) {
     if (line.length<9 || !/[.!]$/.test(line) || !start.test(line) || /[A-Z]/.test(line.slice(1)) || /[,.!?]([,.!?]|$)/.test(line.slice(0,-1))) return ''
     if (legacy) continue
+    if (/\bmention for \[player[1-3]\] for\b/i.test(line)) return ''
     if (generic.test(line) || /\b(?:outstanding individual performance|warm shout.out|a contribution worth recognising|special shout.out goes out|showing strength in goalkeeping)\b/i.test(line)) return ''
     if (matchPhrases.includes(line.slice(0,-1).toLowerCase())) continue
     if (!supported(line,topics,recognition)) return ''
