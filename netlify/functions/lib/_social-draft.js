@@ -3,17 +3,19 @@
 export const socialInstructions = [
   'Write a social post in natural British English for our grassroots football club. Return the actual prose in post. Choose a closing number from 0 to 2 for a separate restricted view.',
   'Make coachComments the story. Pick the most interesting detail, rephrase it and connect it to the game. Use observations from the saved match report as background only. Never mention the coach or the notes.',
-  'Write in our voice with warmth and respect for both sides. Use a natural hook and tell a story. For a comeback, lead with the turnaround. Use two short paragraphs when there are details to weave in. Avoid filler and repetition.',
+  'Write like a coach talking to parents. Use we and our, direct verbs and short sentences. For a comeback, lead with the verified phrase about coming from behind. Avoid filler, repetition and awkward phrases. Read it back for grammar.',
   'Scores are us then them. Goal entries are [ours, minute, penalty, own goal]. The app adds scores, players, awards and fixture details. Leave them out. Never invent events, conditions or praise.',
   'Compose freely using ONLY the supplied words and optional intact matchPhrases. Words are a vocabulary, not evidence. Each football detail must come from coachComments or observations. Only a complete matchPhrase may describe the result, a goal or a change of lead.',
-  'Start each sentence with We, Our, The, It, There, What, A, With, On, In, From, This or When. Use sentence case. Full stops, commas and exclamation marks only. No names, numbers, hashtags or emojis.',
+  'Use sentence case. Full stops, commas and exclamation marks only. No names, numbers, hashtags or emojis.',
 ].join(' ')
 
-const starts = ['We','Our','The','It','There','What','A','With','On','In','From','This','When']
+const starts = ['We','Our','The','It','There','What','A','With','On','In','From','This','When',
+  'Switching','Moving','Keeping','Playing','Getting','Building','Pressing','Passing','Training']
 
 export function socialFormat({ words, matchPhrases }) {
   // All options come from fixed lowercase English words or verified clauses.
-  const first = [...starts, ...matchPhrases.map(phrase => phrase[0].toUpperCase() + phrase.slice(1)).filter(phrase => opening.test(phrase))]
+  const first = [...starts.filter(word => words.split(' ').includes(word.toLowerCase())),
+    ...matchPhrases.map(phrase => phrase[0].toUpperCase() + phrase.slice(1)).filter(phrase => opening.test(phrase))]
   const options = [...words.split(' '), ...matchPhrases]
   const pattern = '^(?:(?:' + first.join('|') + ')(?:[ ,-]+(?:' + options.join('|') + '))*[.!?][ \\n]*)+$'
   return {
@@ -28,14 +30,14 @@ export function socialFormat({ words, matchPhrases }) {
 
 // Function words and neutral team language only. Football-specific vocabulary
 // is enabled by the corresponding approved observation, never by raw notes.
-const common = 'a an the our we us this that these those it its there what how where when as to at of on up down in from out across through with for by into around off over about and but or so then too again together just even also every all each other both very really right more still much plenty some same was were is are had have has did doing do could made make making gave give giving took take taking got get getting came come kept keep keeping went going put found find finding saw see seeing showed showing helped played play playing felt feel set left looked stayed stood brought back way day game games match side team players squad group football pitch ball today moment moments time work worked forward little part watch watching'
+const common = 'a an the our we us this that these those it its there what how where when as to at of on up down in from out across through with for by into around off over about and but or so then too again together just even also every all each other very really right more still much plenty some same was were is are had have has did doing do could made make making gave give giving took take taking got get getting came come kept keep keeping went going put found find finding saw see seeing showed showing helped played play playing felt feel set left looked stayed stood brought back way day game games match team players squad group football pitch ball today moment moments time work worked forward little part watch watching'
 
 const vocabulary = [
   [/tempo|energetic play/, 'speed energy intensity lively high tempo pace fast quick quickly sharp brisk breath barely catch draw flew stopped pause moment moving moved cracking throughout'],
   [/end-to-end/, 'end one speed attack attacks action swung straight straightaway either lively chances'],
-  [/passing|combinations|switching|width|building from the back|getting in behind/, 'passed pass passes passing moving move moved moves forward space spaces quickly sharp short link linked build building built deep attacks started'],
-  [/switching|width/, 'switch switches switched switching wide width flanks opposite far stretched'],
-  [/pressing|ball recovery/, 'press pressed pressing front high chasing chased quickly close closed working loose win won possession'],
+  [/passing|combinations|switching|width|building from the back|getting in behind/, 'passed pass passes passing moving move moved moves forward space spaces quickly sharp short link linked build building built deep attacks start started'],
+  [/switching|width/, 'switch switches switched switching wide width flanks opposite far stretch stretched stretching open opened opening create created'],
+  [/pressing|ball recovery/, 'press pressed pressing front high chase chasing chased quickly close closed working loose possession'],
   [/possession/, 'patient patience composed composure possession control controlled rhythm dictated spells calm'],
   [/midfield|defen|goalkeeping/, 'solid strong organised sharp needed important worked'],
   [/goalkeeping/, 'keeper goalkeeping saves save called upon there'],
@@ -50,7 +52,7 @@ const vocabulary = [
   [/improvement after|contrasting halves|after the break/, 'half halves break after better stronger changed improved difference contrast'],
   [/finish|closing stages/, 'finished finish whistle kept pushing strong strongly closing stages'],
   [/substitutes/, 'changes bench substitutes impact lift'],
-  [/practice/, 'practised practising practice training week worked hard paid paying showing'],
+  [/practice/, 'practise practised practising training week work worked hard pay paid paying show showing'],
   [/appearance/, 'first appearance debut shirt special'],
   [/older opposition/, 'older opposition challenge'],
   [/windy|wet conditions|heavy pitch|difficult conditions/, 'conditions challenge challenging tricky'],
@@ -58,7 +60,7 @@ const vocabulary = [
   [/wet conditions/, 'rain wet raining'],
   [/heavy pitch/, 'heavy muddy mud ground underfoot'],
   [/touchline support|atmosphere/, 'touchline cheering cheers crowd support supporters thanks thank everyone behind voice voices heard energy atmosphere'],
-  [/sportsmanship/, 'spirit sporting respect sides'],
+  [/sportsmanship/, 'spirit sporting respect sides both'],
   [/demanding|competitive/, 'hard test tough demanding competitive challenge'],
   [/quality of play/, 'quality performance good well great lovely pleasure enjoy enjoyed'],
   [/teamwork|resilience|work rate|goalkeeping|passing|support|practice/, 'difference highlight real important'],
@@ -95,7 +97,7 @@ const opening = new RegExp('^(?:' + starts.join('|') + ')\\b')
 export function socialLanguage(facts, labels) {
   const topics = labels.join(' ').toLowerCase()
   const extra = vocabulary.filter(([pattern]) => pattern.test(topics)).map(([,words]) => words)
-  const words = new Set(wordsIn([common, topics, ...extra].join(' ')).filter(word => !reserved.has(word)))
+  const words = new Set(wordsIn([common, topics, ...extra].join(' ')).filter(word => !reserved.has(word) && word !== 'practice'))
   const phrases = matchPhrases(facts)
   if (topics.includes('touchline support')) phrases.push('great support')
   if (topics.includes('quick ball recovery')) phrases.push('we won the ball back')
@@ -119,6 +121,7 @@ export function checkedPost(post, language) {
     prose = prose.replace(new RegExp('\\b' + clause + '\\b'), ' ')
   }
   if (wordsIn(prose).some(word => reserved.has(word) || !allowed.has(word))) return ''
+  if (/\b(?:helped|could|to) (?:stretched|switched|moved|kept|found|played|worked|created|opened|started|chased|pressed|passed)\b/.test(prose)) return ''
   if (/\b(?:came|coming|brought|fought|got|fighting) back (?:to|from|after)\b/.test(prose)) return ''
   return text
 }

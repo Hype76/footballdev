@@ -158,6 +158,14 @@ test('both the response schema and the server reject names, unsupported conditio
   assert.equal((await generate(loss,'We played in the rain.', 'Wet conditions.')).status,'ready')
   assert.equal((await generate(loss,'We played great football.', 'A strong performance.')).status,'ready')
   assert.equal((await generate(loss,'We played great football.', 'Wet conditions.')).status,'fallback')
+  const switching = 'Switched the play well.'
+  const guide = modelRequest(loss, socialComments(switching)).response_format.json_schema.schema
+  const natural = 'Switching the play helped stretch the game.'
+  assert.ok(new RegExp(guide.properties.post.pattern).test(natural))
+  assert.equal((await generate(loss,natural,switching)).status,'ready')
+  assert.equal((await generate(loss,'Switching the play helped stretched the game.',switching)).status,'fallback')
+  assert.equal((await generate(loss,'We had both side and team working hard.','Worked hard.')).status,'fallback')
+  assert.equal((await generate(loss,natural,'Fast paced game.')).status,'fallback')
   assert.equal((await generate(facts,'We took the lead.')).status,'ready')
   const comeback = factsFor({...match,home_score:1,away_score:2},[
     {...goals[0],team_side:'opponent',minute:5},goals[0],{...goals[0],minute:28},
