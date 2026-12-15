@@ -38,3 +38,9 @@ as $$
 $$;
 revoke all on function public.set_own_coach_display_name(uuid,text) from public, anon, service_role;
 grant execute on function public.set_own_coach_display_name(uuid,text) to authenticated;
+
+-- Service-only receipts commit in the same write as the score. They contain
+-- batch hashes, revisions and clock anchors, never names or credentials.
+alter table public.coach_quick_matches
+  add column sync_receipts jsonb not null default '[]'::jsonb
+  check (jsonb_typeof(sync_receipts) = 'array' and jsonb_array_length(sync_receipts) <= 32);

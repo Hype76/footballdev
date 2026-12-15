@@ -269,7 +269,8 @@ test('private tables deny mobile roles and unique claim prevents concurrent or r
       await db.query('insert into ' + table + ' values ($1)',[id])
     }
     await db.exec(await readFile(new URL('../supabase/migrations/20261214085500_coach_publication_beta.sql',import.meta.url),'utf8'))
-    await db.exec(await readFile(new URL('../supabase/migrations/20261215062124_coach_quick_match_sync.sql',import.meta.url),'utf8'))
+    await db.exec('create schema app_private; grant usage on schema app_private to authenticated;')
+    await db.exec(await readFile(new URL('../supabase/migrations/20261215061804_coach_display_name_and_quick_match_sync.sql',import.meta.url),'utf8'))
     for (const role of ['anon','authenticated']) {
       await db.exec('set role ' + role)
       for (const table of ['coach_publications','coach_publication_rules','coach_quick_matches']) await assert.rejects(db.query('select * from ' + table), /permission denied/)

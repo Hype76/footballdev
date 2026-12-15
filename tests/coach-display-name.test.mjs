@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 
-const migration = await readFile(new URL('../supabase/migrations/20261215061804_coach_own_display_name.sql', import.meta.url), 'utf8')
+const migration = await readFile(new URL('../supabase/migrations/20261215061804_coach_display_name_and_quick_match_sync.sql', import.meta.url), 'utf8')
 
 test('only signed-in active staff can change their own display name, without changing login or another profile', async t => {
   const db = new PGlite()
@@ -13,6 +13,8 @@ test('only signed-in active staff can change their own display name, without cha
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema app_private; grant usage on schema app_private to authenticated;
+    create table public.coach_quick_matches(id uuid primary key, state jsonb);
+    insert into public.coach_quick_matches values ('${id}','{"status":"active"}');
     create schema auth;
     create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.actor', true),'')::uuid $$;
     create function public.current_user_has_active_authority() returns boolean language sql as $$ select current_setting('test.active',true)::boolean $$;
@@ -21,8 +23,9 @@ test('only signed-in active staff can change their own display name, without cha
       ('${other}','Other','other','Other Staff','other@example.test','admin','active');
     ${migration}
     set test.actor = '${id}'; set test.active = 'true';
-    set role anon;
   `)
+  assert.deepEqual((await db.query('select state,sync_receipts from public.coach_quick_matches')).rows,[{state:{status:'active'},sync_receipts:[]}])
+  await db.exec('set role anon')
   const change = (actor, name) => db.query('select public.set_own_coach_display_name($1, $2) as saved', [actor, name])
   await assert.rejects(change(id, 'One'), { code: '42501' })
   await db.exec('set role authenticated')
