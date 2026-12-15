@@ -73,7 +73,10 @@ test('shared Netlify helpers do not consume deployable function slots', () => {
   assert.ok(topLevelFunctions.includes('adult-player-workspace'))
   assert.ok(topLevelFunctions.includes('coach-offline-media'))
   assert.ok(topLevelFunctions.includes('process-adult-player-mobile-push'))
-  assert.equal(topLevelFunctions.length, 98)
+  assert.ok(topLevelFunctions.includes('welcome-guide'))
+  assert.equal(topLevelFunctions.includes('_welcome-guide'), false)
+  assert.equal(topLevelFunctions.includes('_setup-folders'), false)
+  assert.equal(topLevelFunctions.length, 99)
 })
 
 test('Chromium packaging is limited to PDF function roots', () => {
