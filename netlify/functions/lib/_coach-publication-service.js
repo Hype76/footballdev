@@ -1,4 +1,4 @@
-import { socialComments } from './_social-comments.js'
+import { socialSubmission } from './_social-comments.js'
 import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { ageKey, awardNames, factsFor, fingerprint, generateOnce, policyFor, publication } from './_coach-publication.js'
@@ -12,13 +12,13 @@ async function read(query) {
   return data
 }
 
-export async function reserveReport(db, match, facts, key, send, details = []) {
+export async function reserveReport(db, match, facts, key, send, submission) {
   requireValue(key, 503)
   const seed = { match_id: match.id, club_id: match.club_id, team_id: match.team_id }
   const { error } = await db.from('coach_publications').insert(seed)
   if (error?.code === '23505') return
   if (error) throw error
-  const story = await generateOnce(facts, key, send, details)
+  const story = await generateOnce(facts, key, send, submission)
   await read(db.from('coach_publications').update(story).eq('match_id', match.id).eq('status', 'pending'))
 }
 
@@ -48,7 +48,7 @@ export async function servePublication(db, user, input, config) {
   const auto = profile.id === match.concluded_by && Date.parse(match.concluded_at) >= Date.parse(config.since)
   if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
   if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
-  const details = !row && action === 'generate' ? socialComments(input.comments) : []
+  const submission = !row && action === 'generate' ? socialSubmission(input.comments) : undefined
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
   const [goals, report, previous, poll] = await Promise.all([
     read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))
@@ -65,7 +65,7 @@ export async function servePublication(db, user, input, config) {
   // Keep the existing model and saved-edit fingerprint based on earlier dates.
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
   if (!row) {
-    await reserveReport(db, match, facts, config.key, config.send, details)
+    await reserveReport(db, match, facts, config.key, config.send, submission)
     row = await getRow()
   }
   requireValue(row, 409)
