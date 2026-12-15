@@ -139,7 +139,8 @@ test('both the response schema and the server reject names, unsupported conditio
   const schema = modelRequest(loss).response_format.json_schema.schema
   const pattern = new RegExp(schema.properties.post.pattern)
   for (const draft of ['We took the lead early on.', 'We took the lead.', 'We dominated possession and played in heavy rain.',
-    'We played in the rain.', 'Alice played really well.', 'Our scorer was called emma.', 'We earned the win.']) {
+    'We played in the rain.', 'Alice played really well.', 'Our scorer was called emma.', 'We earned the win.',
+    'We played the best game.', 'We played great football.', 'We played well.', 'What a lovely game!']) {
     assert.equal(pattern.test(draft),false,draft)
     const rejected = await generate(loss,draft)
     assert.equal(rejected.status,'fallback',draft)
@@ -155,6 +156,8 @@ test('both the response schema and the server reject names, unsupported conditio
     ['Quality of passing','Quality played well.'],
   ]) assert.equal((await generate(loss,post,note)).status,'fallback',post)
   assert.equal((await generate(loss,'We played in the rain.', 'Wet conditions.')).status,'ready')
+  assert.equal((await generate(loss,'We played great football.', 'A strong performance.')).status,'ready')
+  assert.equal((await generate(loss,'We played great football.', 'Wet conditions.')).status,'fallback')
   assert.equal((await generate(facts,'We took the lead.')).status,'ready')
   const comeback = factsFor({...match,home_score:1,away_score:2},[
     {...goals[0],team_side:'opponent',minute:5},goals[0],{...goals[0],minute:28},

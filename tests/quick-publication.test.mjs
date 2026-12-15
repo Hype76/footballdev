@@ -359,7 +359,7 @@ test('private migration denies mobile roles and database uniqueness prevents rep
     })}
     const reserve=()=>reserveQuickReport(client,{id:sessionId,club_id:sessionId,team_id:sessionId},quickReportFacts({mode:'match',status:'finished',games:[game]}),'test',async()=>{
       calls++
-      return Response.json({usage:{prompt_tokens:100,completion_tokens:30},choices:[{finish_reason:'stop',message:{content:'{"post":"We played well.","closing":0}'}}]})
+      return Response.json({usage:{prompt_tokens:100,completion_tokens:30},choices:[{finish_reason:'stop',message:{content:'{"post":"There was plenty to take from the game.","closing":0}'}}]})
     })
     await Promise.all([reserve(),reserve(),reserve()])
     await reserve()

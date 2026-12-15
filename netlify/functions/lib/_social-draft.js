@@ -28,7 +28,7 @@ export function socialFormat({ words, matchPhrases }) {
 
 // Function words and neutral team language only. Football-specific vocabulary
 // is enabled by the corresponding approved observation, never by raw notes.
-const common = 'a an the our we us this that these those it its there what how where when as to at of on up down in from out across through with for by into around off over about and but or so then too again together just even also every all each other both very really right more still always much plenty some same was were is are had have has did doing do could made make making gave give giving took take taking got get getting came come kept keep keeping went going put turned found find finding saw see seeing showed showing helped played play playing felt feel set left looked stayed stood brought back way day game games match side team players squad group football pitch ball today moment moments time work worked take forward big real good best well little great lovely much part difference highlight stood out enjoy enjoyed pleasure watch watching'
+const common = 'a an the our we us this that these those it its there what how where when as to at of on up down in from out across through with for by into around off over about and but or so then too again together just even also every all each other both very really right more still much plenty some same was were is are had have has did doing do could made make making gave give giving took take taking got get getting came come kept keep keeping went going put found find finding saw see seeing showed showing helped played play playing felt feel set left looked stayed stood brought back way day game games match side team players squad group football pitch ball today moment moments time work worked forward little part watch watching'
 
 const vocabulary = [
   [/tempo|energetic play/, 'speed energy intensity lively high tempo pace fast quick quickly sharp brisk breath barely catch draw flew stopped pause moment moving moved cracking throughout'],
@@ -60,7 +60,8 @@ const vocabulary = [
   [/touchline support|atmosphere/, 'touchline cheering cheers crowd support supporters thanks thank everyone behind voice voices heard energy atmosphere'],
   [/sportsmanship/, 'spirit sporting respect sides'],
   [/demanding|competitive/, 'hard test tough demanding competitive challenge'],
-  [/quality of play/, 'quality performance'],
+  [/quality of play/, 'quality performance good well great lovely pleasure enjoy enjoyed'],
+  [/teamwork|resilience|work rate|goalkeeping|passing|support|practice/, 'difference highlight real important'],
 ]
 
 // Only offer outcome clauses supported by this game. A scoreboard alone
@@ -96,6 +97,7 @@ export function socialLanguage(facts, labels) {
   const extra = vocabulary.filter(([pattern]) => pattern.test(topics)).map(([,words]) => words)
   const words = new Set(wordsIn([common, topics, ...extra].join(' ')).filter(word => !reserved.has(word)))
   const phrases = matchPhrases(facts)
+  if (topics.includes('touchline support')) phrases.push('great support')
   if (topics.includes('quick ball recovery')) phrases.push('we won the ball back')
   if (topics.includes('getting in behind')) phrases.push('we got in behind')
   if (topics.includes('high match tempo')) phrases.push('draw breath')
