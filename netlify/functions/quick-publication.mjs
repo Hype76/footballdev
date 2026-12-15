@@ -3,6 +3,7 @@ import process from 'node:process'
 import { supabaseAdmin } from './lib/_supabase.js'
 import { getAuthenticatedPlanProfile, assertPlanFeature } from './lib/_plan-gate.js'
 import { serveQuickPublication } from './lib/_quick-publication-service.js'
+import { serveSocialTest } from './lib/_social-test-window.js'
 import { renderPublication } from './lib/_publication-render.js'
 
 const reply = (status, data = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -18,7 +19,7 @@ export default async function handle(req) {
     if (typeof input?.teamId !== 'string') return reply(400)
     const profile = await getAuthenticatedPlanProfile({ headers: { authorization } }, { teamId: input.teamId })
     assertPlanFeature(profile, 'matchDay')
-    const result = await serveQuickPublication(supabaseAdmin, profile, input, { since, key: process.env.OPENAI_API_KEY })
+    const result = await serveSocialTest(supabaseAdmin,profile,input,{since,key:process.env.OPENAI_API_KEY},serveQuickPublication,'quick')
     if (['pdf','png'].includes(input.action) && result.text && result.version === input.version) {
       const file = await renderPublication(result.text, input.action)
       return reply(200, { version: result.version, base64: Buffer.from(file).toString('base64') })

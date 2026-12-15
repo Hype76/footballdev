@@ -77,11 +77,13 @@ const dataMock = `
     window.publicationCalls.push({matchId:match.id,action,fields});
     const report=window.publication;
     if(action==='edit'){report.text=fields.text;report.edited=true}
-    if(action==='regenerate'){report.suggestion={text:'A new social draft, ready to review.'};report.remaining--}
+    if(action==='regenerate'){report.suggestion={text:window.previewText||'A new social draft, ready to review.'};report.remaining--}
     if(action==='accept'){report.text=report.suggestion.text;report.edited=false;delete report.suggestion}
     if(action==='discard')delete report.suggestion;
     if(action==='generate')report.status='ready';
-    if(report.status!=='ready')return {status:report.status};
+    const testUntil=new Date(Date.now()+86400000).toISOString();
+    if(report.status!=='ready')return {status:report.status,testUntil};
+    report.testUntil=testUntil;
     if(action==='privacy')report.policy.mode=fields.hidden?'hidden':'first';
     if(action==='rule')report.policy.club=fields.setting;
     if(!['inspect','share'].includes(action))report.version++;
@@ -358,10 +360,17 @@ try {
     const intake = page.getByLabel('Social media report comments',{exact:true})
     await intake.waitFor()
     assert.ok(await page.evaluate(()=>window.publicationCalls.every(call=>call.action==='inspect')))
-    await intake.fill('Our high press made a difference.')
+    await page.getByText(/Private beta test\. We’ll keep/).waitFor()
+    await intake.fill('a'.repeat(8001))
+    assert.equal((await intake.inputValue()).length,8001)
+    await page.getByText(/Remove 1 characters?/).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Create social report',exact:true}).isDisabled(),true)
+    const coachReport='Our high press made a difference. '.repeat(25)+'The final pass opened up the right wing.'
+    await intake.fill(coachReport)
     await page.getByRole('button',{name:'Create social report',exact:true}).click()
     await page.getByText('AI match report from recorded fixture events.',{exact:true}).waitFor()
-    assert.deepEqual(await page.evaluate(()=>window.publicationCalls.filter(c=>c.action==='generate').map(c=>c.fields.comments)),['Our high press made a difference.'])
+    assert.deepEqual(await page.evaluate(()=>window.publicationCalls.filter(c=>c.action==='generate').map(c=>c.fields.comments)),[coachReport])
+    assert.ok(await page.evaluate(()=>window.publicationCalls.filter(c=>c.action==='generate').every(c=>c.fields.testPreview && c.fields.testUntil)))
     const socialHeading=page.getByText('Social match report · Beta',{exact:true})
     assert.ok((await socialHeading.boundingBox()).y>(await staffReport.boundingBox()).y,'Social report follows the staff report inside the report section')
     await page.getByRole('button',{name:'Edit report',exact:true}).click()
@@ -374,10 +383,27 @@ try {
     await tap('Cancel')
     assert.equal(await page.evaluate(()=>window.publicationCalls.some(call=>call.action==='regenerate')),false)
     for (const choice of ['Keep current draft','Use new draft']) {
+      const paragraph='Alex set up Blake for our opener in the 40th minute, then got on the scoresheet after the break. Casey and Drew each provided an assist.'
+      const preview='Moorland 3-0 Westfield\nU14 | Sunday 30 August 2026 | Friendly\n\nWe played at a high tempo throughout the match.\n\n'+paragraph
+      await page.evaluate(value=>window.previewText=value,choice==='Keep current draft'?preview:'')
       await tap('Regenerate')
       await intake.fill('Our opponents were the better team.')
       await tap('Create new draft')
       await page.getByText('Suggested draft',{exact:true}).waitFor()
+      if(choice==='Keep current draft'){
+        await page.setViewportSize({width:320,height:740})
+        const last=page.getByText(paragraph,{exact:true})
+        await last.scrollIntoViewIfNeeded()
+        const fits=await last.evaluate(el=>{
+          const bounds=el.getBoundingClientRect()
+          const r=document.createRange()
+          r.selectNodeContents(el)
+          const end=r.getClientRects()[r.getClientRects().length-1]
+          return end.bottom<=bounds.bottom+1 && end.right<=bounds.right+1 && el.scrollHeight<=el.clientHeight+1
+        })
+        assert.ok(fits,'The last word of the last paragraph is fully visible at 320 px')
+        await page.setViewportSize({width:390,height:844})
+      }
       await page.getByText('Edited social report for this normal fixture.',{exact:true}).waitFor()
       assert.equal(await page.getByRole('button',{name:'Share',exact:true}).count(),0)
       await tap(choice)

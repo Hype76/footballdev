@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { commentIntake, commentPlan, commentText } from './_social-comments.js'
 import { recognitionFacts } from './_social-recognition.js'
 import { checkedPost, socialFormat, socialInstructions, fixtureSignals } from './_social-draft.js'
+import { acceptArticle, matchContext, savedArticle, writingRequest } from './_social-narrative.js'
 
 // Raw notes and fixture strings never enter the model request.
 const themes = [
@@ -112,6 +113,8 @@ export function combineStory(social, match) {
 }
 
 export function modelRequest(facts, details = [], context = {}) {
+  if (context.narrative) return writingRequest(context.narrative,reportLanguage(facts,details,context),
+    [Number(facts.ours),Number(facts.theirs)],context.variant)
   // Only fixed, server-derived observations and numeric match events leave
   // this service. Never spread staff notes, roster records or client data.
   const numeric = facts.mode ? {games:facts.games.map(game=>({
@@ -154,6 +157,9 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
     ...(background?.length && {background}), ...(missed && {missed:true}) }
   if (details.length) story.comments = commentPlan(details)
   const result = { status: 'fallback', model: request.model, story }
+  const context=submission.narrative
+  if (context) story.writer=3
+  submission.trace?.request(request)
   try {
     const response = await send('https://api.openai.com/v1/chat/completions', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -162,11 +168,18 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
     const payload = await response.json()
     Object.assign(result, metering(payload.usage))
     const choice = payload.choices?.[0]
+    submission.trace?.answer(choice?.message?.content,choice?.finish_reason)
     if (!response.ok || choice?.finish_reason !== 'stop' || choice.message.refusal) return result
     const { post, closing } = JSON.parse(choice.message.content)
+    if (context) {
+      const accepted=acceptArticle(post,request,context)
+      if (accepted) return {...result,status:'ready',closing:0,story:{...story,...accepted,cast:context.cast}}
+    }
     const social = validatePost(post,facts,details,story)
-    if (!social || copied?.(social)) return result
-    return { ...result, status: 'ready', story: { ...story, social },
+    if (!social || copied?.(social) || (context && social==='[match]')) return result
+    // Preserve a safe observation in the local backup if the model did not
+    // write a complete article. Never present this as a successful rewrite.
+    return { ...result, status: context ? 'fallback' : 'ready', story: { ...story, social },
       closing: [0,1,2].includes(closing) ? closing : 0 }
   } catch {
     // An ambiguous provider timeout must never initiate another paid call.
@@ -478,7 +491,7 @@ function socialCredits({ scorers, helpers }, timed, total) {
 
 // Tell one verifiable passage of play. Never infer order from equal minutes,
 // a partial timeline, stoppage time or the order of assist credits.
-export function socialMatchPlay({facts,roster,timed,away,opponent,credits,variant=0}) {
+export function socialMatchPlay({facts,roster,timed,away,opponent,credits,variant=0,writer}) {
   const {ours,theirs,goals} = facts
   if (!ours && !theirs) return variant===1 ? 'It finished goalless, with a clean sheet for both sides.' : 'Neither side found a way through.'
   if (!timed || !goals.length || goals.length!==ours+theirs) {
@@ -489,6 +502,26 @@ export function socialMatchPlay({facts,roster,timed,away,opponent,credits,varian
   const theirSide = away===undefined ? opponent || 'The opposition' : away ? 'The hosts' : 'The visitors'
   const open = goals[0]
   const last = goals.at(-1)
+  // Even a failed request can tell the story of a creator becoming a scorer.
+  // Only join the plays when the same verified person connects them.
+  if (writer===3 && !theirs && ours>=2 && ours<=4 && roster.plays?.length===ours &&
+    roster.plays.every(play=>play.scorer && !play.event.is_own_goal && !play.event.is_penalty_goal && play.scorer!==play.helper)) {
+    const [first,second,...rest]=roster.plays
+    if (first.helper===second.scorer) {
+      const creator=first.helper.label
+      const lines=[creator+' set up '+first.scorer.label+' to break the deadlock in the '+ordinal(open.minute)+' minute.']
+      const gap=capital(minutes(second.event.minute-open.minute))+' later, '
+      lines.push(gap+(second.helper ? second.helper.label+' turned provider for '+creator : creator+' got on the scoresheet')+' to double our lead.')
+      for (const [index,play] of rest.entries()) {
+        const count=play.scorer.goals.indexOf(play)+1
+        const finish=count===3 ? 'complete a hat-trick' : count===2 ? 'score a second' : 'add our '+ordinal(index+3)
+        lines.push((play.helper ? play.helper.label+' teed up '+play.scorer.label+' to '+finish :
+          play.scorer.label+' '+finish.replace('complete ','completed ').replace('score ','scored ').replace('add ','added '))+
+          ' in the '+ordinal(play.event.minute)+' minute.')
+      }
+      return [lines.slice(0,2).join(' '),lines.slice(2).join(' ')].filter(Boolean).join('\n\n')
+    }
+  }
   const ourGoals = goals.flatMap((goal,index)=>goal.ours?[index]:[])
   const [first,second] = ourGoals
   const pair = ours===2 && second===first+1 && roster.scorers.length===1 &&
@@ -533,7 +566,7 @@ export function socialMatchPlay({facts,roster,timed,away,opponent,credits,varian
   return [...touches,credits].filter(Boolean).join(' ')
 }
 
-function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents, social, writer, variant }) {
+function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents, social, writer, variant, article }) {
   const away = match.home_away === 'away'
   const us = club?.name || team.name
   const them = match.opponent || 'the opposition'
@@ -571,6 +604,11 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   const shortClub = us.replace(/\s+(?:fc|afc)$/i, '') || us
   const shortOpponent = them.replace(/\s+(?:fc|afc)(?:\s+academy)?$/i, '') || them
   const award = awards.length ? (parents ? 'Parents’ ' : '') + 'Player of the Match' + (awards.length > 1 ? ' (joint winners)' : '') + ': ' + list(awards.map(display)) : ''
+  if (article) {
+    const post=[header,article,award].filter(Boolean).join('\n\n')
+    if (post.length<=2000) return post
+    if (header.length+article.length+2<=2000) return header+'\n\n'+article
+  }
   const record = win && competitive(match) && league.length && cup.length && prior.every(won) ? {
     total: prior.length+1, league: league.length + Number(match.fixture_type==='league'), cup: cup.length + Number(match.fixture_type==='cup'),
   } : null
@@ -580,7 +618,7 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
     const form = record ? capital(numberWord(record.total)) + ' wins from ' + numberWord(record.total) + ' in league and cup!' : ''
     const ordered = timed && !events.some(added)
     const credits = socialCredits(roster,ordered,ours)
-    const play = writer ? socialMatchPlay({facts,roster,timed:ordered,away,opponent:shortOpponent,credits,variant}) : credits
+    const play = writer ? socialMatchPlay({facts,roster,timed:ordered,away,opponent:shortOpponent,credits,variant,writer}) : credits
     const post = [form,header,combineStory(social,play),award].filter(Boolean).join('\n\n')
     if (post.length <= 2000) return post
     // Drop whole optional sections. Never slice a person's name or a sentence.
@@ -728,11 +766,15 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   const display = name => policy.mode === 'full' ? name.trim() : name.trim().split(/\s+/)[0]
   // A date alone cannot establish which of two fixtures was played first.
   const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
+  const article=current && row.story?.article && savedArticle(row.story,matchContext({
+    facts,match,goals,team,club,squad,previous,recognition:row.story.recognition,cast:row.story.cast,
+  }),display)
   const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
     match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null,
-    writer:row.story?.writer,variant:row.story?.variant,
+    writer:row.story?.writer,variant:row.story?.variant,article,
     social: current && (row.status === 'ready' || row.story?.writer) && savedSocial(facts, row.story, {
       opponent:match.opponent?.replace(/\s+(?:fc|afc)$/i,''), names:Object.fromEntries(squad.map(p=>[p.id,display(p.player_name)])),
     }) })
-  return { key, text: row.edit_key === key && row.edit ? row.edit : text }
+  return { key, text: row.edit_key === key && row.edit ? row.edit : text,
+    ...(row.story?.article && !article && {stale:true}) }
 }

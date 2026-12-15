@@ -1,4 +1,4 @@
-import { commentIntake, socialComments, socialSubmission } from './_social-comments.js'
+import { commentIntake, commentLimit, socialComments, socialSubmission } from './_social-comments.js'
 
 // Resolve identities on the team service. The writer only sees numbered roles
 // and the meanings below. Never pass through fragments of a coach's free text.
@@ -51,6 +51,7 @@ function category(part) {
 // an independent team clause, even if it happens to describe the same skill.
 const collective = /^(?:we|our|us|ours|all|everyone|everybody|team|players|squad|the|a|an|some|there|it|this|that|what|such|both|very|really|passing|pressing|defending|defence|midfield|attack|movement|football|game|match|tempo|pace|conditions|atmosphere|support|goalkeeping|first half|second half)\b/
 function namedSubject(part) {
+  if (/^well done (?:to )?(?:the |our )?(?:team|players|squad|everyone)\b/.test(part)) return false
   const target = /\b(?:mention|shout out|shoutout|well done|credit|performance|display|work|saves?|passing|defending|effort|shift) (?:goes )?(?:for|to|from|by) (.+)$/.exec(part)?.[1]
   if (target && !collective.test(target)) return true
   if (collective.test(part)) return false
@@ -59,8 +60,9 @@ function namedSubject(part) {
 }
 const personal = part => quality.test(part) && !/^(?:we|our team|everyone|the (?:team|players|lads|girls|boys)|all the players)\b/.test(part)
 export function needsSquad(comments,story) {
-  return Boolean(story?.recognition?.players?.length || story?.proposal?.story?.recognition?.players?.length ||
-    (typeof comments === 'string' && comments.length<=600 && clauses(comments).some(personal)))
+  return Boolean(story?.cast?.length || story?.proposal?.story?.cast?.length ||
+    story?.recognition?.players?.length || story?.proposal?.story?.recognition?.players?.length ||
+    (typeof comments === 'string' && comments.length<=commentLimit && comments.trim()))
 }
 
 export async function publicationSquad(db,scope,clubId,matchId) {
@@ -101,7 +103,7 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
   const base = socialSubmission(input)
   const reuse = !input?.trim() && previous
   const players = []
-  let opposition, missed = false
+  let opposition, missed = false, unmatchedName = false
   if (reuse) {
     for (const id of previous.topics || []) if (commentIntake([{id}]).length) base.details.push({id,choices:[0,1]})
     opposition = previous.recognition?.opposition
@@ -137,6 +139,9 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
         }
       } else if (named) {
         missed=true
+        const namedPlayers=squad.filter(p=>part.startsWith(normal(p.player_name)+' ') ||
+          part.startsWith(normal(p.player_name).split(' ')[0]+' '))
+        if (namedPlayers.length!==1) unmatchedName=true
         topics.forEach(id=>individualTopics.add(id))
       } else {
         topics.forEach(id=>teamTopics.add(id))
@@ -147,10 +152,10 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
   }
   const recognition = { ...(opposition && {opposition}), players }
   const background = [...new Set(String(staffNotes || '').slice(0,5000).split(/[.!?;\n]/)
-    .flatMap(part=>socialComments(part.slice(0,600)).map(d=>d.id)))].slice(0,6)
+    .flatMap(part=>socialComments(part).map(d=>d.id)))].slice(0,6)
   const copied = post=>base.copied(post) || base.copied(post.replace(/\[(opposition|player([1-3]))\]/g,(_,tag,n)=>
     tag==='opposition'?opponent || 'opposition':squad.find(player=>player.id===players[Number(n)-1]?.id)?.player_name.split(/\s+/)[0] || ''))
-  return {...base,copied,recognition,background,missed:missed || Boolean(input?.trim() && !base.details.length && !players.length && !opposition)}
+  return {...base,copied,recognition,background,unmatchedName,missed:missed || Boolean(input?.trim() && !base.details.length && !players.length && !opposition)}
 }
 
 export function recognitionFacts(recognition) {
