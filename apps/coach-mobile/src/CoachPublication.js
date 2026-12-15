@@ -17,6 +17,7 @@ export function CoachPublication(props) {
   const editLimit = quickMode ? 12000 : 2400
   const [draft, setDraft] = useState(null)
   const [comments, setComments] = useState('')
+  const [rewrite, setRewrite] = useState(false)
   const [notice, setNotice] = useState('')
   const running = useRef(false)
   const [settings, setSettings] = useState(false)
@@ -32,7 +33,7 @@ export function CoachPublication(props) {
     setBusy(true)
     setError('')
     setNotice('')
-    if (action === 'generate') Keyboard.dismiss()
+    if (action === 'generate' || action === 'regenerate') Keyboard.dismiss()
     try {
       const result = await request(match, action === 'copy' ? 'share' : action, { version: report?.version, ...fields })
       if (!current()) return
@@ -48,8 +49,14 @@ export function CoachPublication(props) {
       }
       setReport(result)
       setDraft(null)
-      if (result.text) setComments('')
-      if (result.status === 'pending') timer.current = setTimeout(() => run('inspect'), 3000)
+      if (result.text) {
+        setComments('')
+        setRewrite(false)
+      }
+      if (result.unchanged) setNotice('The wording came back the same. Your draft is unchanged.')
+      if (action === 'accept') setNotice('New social draft saved.')
+      if (action === 'discard') setNotice('Original draft kept.')
+      if (result.status === 'pending' || result.writing) timer.current = setTimeout(() => run('inspect'), 3000)
     } catch (e) {
       if (current()) setError(e.message || 'Refresh the report to try again.')
     } finally {
@@ -73,13 +80,16 @@ export function CoachPublication(props) {
   const canCreate = ['new','historical','clarify'].includes(report?.status)
   const policy = report?.policy
   const restricted = policy?.mode === 'hidden'
+  const suggestion = !restricted && report?.suggestion
+  const commentHint = 'Tell us what stood out. To praise a player, use their squad name. Leave out private details.'
+  const omitted = 'Some comments couldn’t be matched. Check the spelling or add any missing detail when editing. Use a full squad name if two players share a first name.'
   const rule = (scope, setting) => run('rule', { scope, setting })
   return <View style={styles.stack}>
     <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'} · Beta</Text>
-    {busy || report?.status === 'pending' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
+    {busy || report?.status === 'pending' || report?.writing ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || rewrite || report?.writing || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
     {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('inspect'))}</> : null}
     {canCreate ? <>
-      <Text style={styles.meta}>Optional. What stood out? Tell us about the play, conditions or team spirit. Leave out names and private details.</Text>
+      <Text style={styles.meta}>Optional. {commentHint}</Text>
       <Field label="Social media report comments" value={comments} maxLength={600} editable={!busy} multiline
         onChangeText={setComments} styles={styles} />
       {report.status === 'clarify' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Try a football detail such as pressing high or playing out from the back. You can also clear the comments and use the match facts.</Text> : null}
@@ -100,15 +110,41 @@ export function CoachPublication(props) {
           onChange={on => rule('team', on ? 'hidden' : 'inherit')} />
       </> : null}
       </>}
-      {quickMode && restricted ? <Text style={styles.meta}>Scores and player names are hidden by the club’s Matchday TV setting.</Text> : null}
-      {report.status === 'fallback' ? <Text style={styles.meta}>Using the recorded match details. No further AI call will be made.</Text> : null}
-      <Text style={styles.fieldLabel}>Check before sharing</Text>
-      <Text style={styles.body}>{report.text}</Text>
-      {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : button('Edit report', () => setDraft(report.text))}
-      <View style={styles.row}>
-        {button('Copy to Clipboard', () => run('copy'), Boolean(error), true)}
-        {button('Share', () => run('share'), Boolean(error), true)}
-      </View>
+      {quickMode && restricted ? <Text style={styles.meta}>Club privacy settings hide scores and player names.</Text> : null}
+      {suggestion ? <>
+        <Text accessibilityRole="header" style={styles.fieldLabel}>Suggested draft</Text>
+        {suggestion.fallback ? <Text style={styles.meta}>Prepared from verified match details.</Text> : null}
+        <Text selectable style={styles.body}>{suggestion.text}</Text>
+        {suggestion.omitted ? <Text style={styles.meta}>{omitted}</Text> : null}
+        <Text style={styles.fieldLabel}>{report.edited ? 'Your saved edits' : 'Current draft'}</Text>
+        <Text style={styles.body}>{report.text}</Text>
+        <Text style={styles.meta}>Using the new draft replaces only the social post. Your match record stays the same.</Text>
+        {button('Use new draft', () => run('accept'), Boolean(error), true)}
+        {button('Keep current draft', () => run('discard'), Boolean(error))}
+      </> : rewrite && !restricted ? <>
+        <Field label="Social media report comments" value={comments} maxLength={600} editable={!busy} multiline
+          onChangeText={setComments} styles={styles} />
+        <Text style={styles.meta}>{commentHint} Leave blank to reuse any recognised points. Earlier drafts may need the comments again.</Text>
+        <Text style={styles.meta}>You can compare both drafts before saving. {report.remaining === 1 ? 'One rewrite left.' : 'Two rewrites left.'}</Text>
+        {button('Create new draft', () => run('regenerate', { comments: comments.trim() }), Boolean(error), true)}
+        {button('Cancel', () => { setComments(''); setRewrite(false) })}
+      </> : <>
+        {report.status === 'fallback' && !report.edited ? <Text style={styles.meta}>Prepared from recorded match details.</Text> : null}
+        {report.omitted && !restricted && !report.edited ? <Text style={styles.meta}>{omitted}</Text> : null}
+        <Text style={styles.fieldLabel}>Check before sharing</Text>
+        <Text selectable style={styles.body}>{report.text}</Text>
+        {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : <>
+          <View style={styles.row}>
+            {button('Edit report', () => setDraft(report.text), report.writing)}
+            {report.remaining > 0 ? button('Regenerate', () => { setNotice(''); setRewrite(true) }, report.writing || Boolean(error)) : null}
+          </View>
+          {report.remaining === 0 ? <Text style={styles.meta}>Both rewrites used. You can still edit this post.</Text> : null}
+        </>}
+        <View style={styles.row}>
+          {button('Copy to Clipboard', () => run('copy'), Boolean(error), true)}
+          {button('Share', () => run('share'), Boolean(error), true)}
+        </View>
+      </>}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{notice}</Text> : null}
     </> : null}
     {draft !== null ? <>

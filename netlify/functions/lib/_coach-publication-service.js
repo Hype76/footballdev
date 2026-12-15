@@ -1,4 +1,5 @@
-import { socialSubmission } from './_social-comments.js'
+import { matchSubmission, needsSquad, publicationSquad } from './_social-recognition.js'
+import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
 import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { ageKey, awardNames, factsFor, fingerprint, generateOnce, policyFor, publication } from './_coach-publication.js'
@@ -25,7 +26,7 @@ export async function reserveReport(db, match, facts, key, send, submission) {
 export async function servePublication(db, user, input, config) {
   const { teamId, matchId, action } = input
   requireValue(typeof teamId === 'string' && typeof matchId === 'string' && /^[a-f0-9-]{36}$/i.test(matchId))
-  requireValue(['inspect','generate','read','historical','rule','privacy','edit','closing','share','pdf','png'].includes(action))
+  requireValue(isRewrite(action) || ['inspect','generate','read','historical','rule','privacy','edit','closing','share','pdf','png'].includes(action))
   const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
   const admin = profile.role === 'admin' && Number(profile.role_rank) >= 90
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
@@ -48,9 +49,10 @@ export async function servePublication(db, user, input, config) {
   const auto = profile.id === match.concluded_by && Date.parse(match.concluded_at) >= Date.parse(config.since)
   if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
   if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
-  const submission = !row && action === 'generate' ? socialSubmission(input.comments) : undefined
+  const writing = (!row && action==='generate') || action==='regenerate'
+  const comments = writing ? input.comments : undefined
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
-  const [goals, report, previous, poll] = await Promise.all([
+  const [goals, report, previous, poll, squad] = await Promise.all([
     read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))
       .eq('match_day_id', matchId).eq('event_type','goal').neq('event_status','voided').is('voided_at',null)
       .order('minute').order('stoppage_minute',{nullsFirst:true}).order('id')),
@@ -60,10 +62,13 @@ export async function servePublication(db, user, input, config) {
       .gte('match_date',startDate).lte('match_date',match.match_date).neq('id',matchId).order('match_date',{ ascending:false })),
     match.motm_poll_id ? read(scoped(db.from('polls').select('status,audience,options,poll_votes(option_id)'))
       .eq('id',match.motm_poll_id).eq('status','closed').eq('poll_type','awards').maybeSingle()) : null,
+    needsSquad(comments,row?.story) ? publicationSquad(db,scoped,clubId,matchId) : [],
   ])
   const awards = awardNames(poll)
   // Keep the existing model and saved-edit fingerprint based on earlier dates.
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
+  const submission = writing ? matchSubmission(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,
+    previous:action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined}) : undefined
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)
     row = await getRow()
@@ -73,16 +78,30 @@ export async function servePublication(db, user, input, config) {
   const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
   const makeView = value => {
     const policy = policyFor(rules, team, value.hidden)
-    const { key, text } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, parents: poll?.audience === 'parents' })
+    const { key, text } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, squad, parents: poll?.audience === 'parents' })
     const version = fingerprint([key, text, value.revision, policy])
     return { status: value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
       policy, hidden: value.hidden, text, version, admin, age, closing: value.closing ?? 0 }
   }
-  const view = makeView(row)
+  const view = reviewView(row,makeView)
   if (['read','inspect','generate','rule','historical'].includes(action)) return view
   requireValue(input.version === view.version, 409)
   if (['share','pdf','png'].includes(action)) return view
-  const patch = { revision: row.revision + 1 }
+  const save = async (before,patch) => {
+    const updated = await read(scoped(db.from('coach_publications').update({...patch,revision:before.revision+1}))
+      .eq('match_id',matchId).eq('revision',before.revision).eq('status',before.status).select().maybeSingle())
+    requireValue(updated,409)
+    return updated
+  }
+  if (isRewrite(action)) {
+    const result = await rewriteSocial({row,view,action,render:makeView,save,facts,config,submission})
+    if (action!=='regenerate') return result
+    // Recheck permissions and current facts after the external request.
+    const latest = await servePublication(db,user,{teamId,matchId,action:'inspect'},config)
+    return result.unchanged ? {...latest,unchanged:true} : latest
+  }
+  requireValue(!view.writing,409)
+  const patch = {story:clearProposal(row.story)}
   if (action === 'privacy') {
     requireValue(typeof input.hidden === 'boolean' && !view.policy.locked)
     Object.assign(patch, { hidden: input.hidden, edit: null, edit_key: null })
@@ -94,7 +113,5 @@ export async function servePublication(db, user, input, config) {
     patch.edit = input.text.trim()
     patch.edit_key = publication({ row, facts, team, match, goals, policy: view.policy, awards }).key
   }
-  const updated = await read(scoped(db.from('coach_publications').update(patch)).eq('match_id',matchId).eq('revision',row.revision).select().maybeSingle())
-  requireValue(updated, 409)
-  return makeView(updated)
+  return reviewView(await save(row,patch),makeView)
 }

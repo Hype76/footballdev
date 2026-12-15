@@ -26,7 +26,7 @@ const entry = `
     eventParticipants:[{id:'scorer-1',teamId:'team',playerName:'FP TEST'},{id:'scorer-2',teamId:'team',playerName:'FP TEST Second'}]};
   window.server=JSON.parse(localStorage.getItem('server')||JSON.stringify(base));
   window.publicationCalls=[];window.pdfCalls=[];
-  window.publication={status:window.server.publicationHistorical?'historical':'new',version:1,text:'AI match report from recorded fixture events.',closing:0,admin:true,age:'u15',policy:{mode:'first',locked:false,club:'first',age:false,teamHidden:false}};
+  window.publication={remaining:2,status:window.server.publicationHistorical?'historical':'new',version:1,text:'AI match report from recorded fixture events.',closing:0,admin:true,age:'u15',policy:{mode:'first',locked:false,club:'first',age:false,teamHidden:false}};
   if(window.fixtureScrollTest) {
     window.scrollFixtures=Array.from({length:18},(_,index)=>({...base,id:'fixture-'+index,teamName:'U17 Performance Lab',opponent:'Lab opponent '+index,status:'scheduled',currentMatchPhase:'not_started',timerStatus:'not_started',matchDate:'2099-09-'+String(index+10),isToday:false}));
   }
@@ -76,7 +76,10 @@ const dataMock = `
   export async function requestCoachPublication(match,action,fields={}) {
     window.publicationCalls.push({matchId:match.id,action,fields});
     const report=window.publication;
-    if(action==='edit')report.text=fields.text;
+    if(action==='edit'){report.text=fields.text;report.edited=true}
+    if(action==='regenerate'){report.suggestion={text:'A new social draft, ready to review.'};report.remaining--}
+    if(action==='accept'){report.text=report.suggestion.text;report.edited=false;delete report.suggestion}
+    if(action==='discard')delete report.suggestion;
     if(action==='generate')report.status='ready';
     if(report.status!=='ready')return {status:report.status};
     if(action==='privacy')report.policy.mode=fields.hidden?'hidden':'first';
@@ -365,6 +368,25 @@ try {
     await page.getByLabel('Edit social report',{exact:true}).fill('Edited social report for this normal fixture.')
     await page.getByRole('button',{name:'Save edits',exact:true}).click()
     await page.getByText('Edited social report for this normal fixture.',{exact:true}).waitFor()
+    const tap = name=>page.getByRole('button',{name,exact:true}).click()
+    await tap('Regenerate')
+    await intake.fill('Credit to our opponents, who played well.')
+    await tap('Cancel')
+    assert.equal(await page.evaluate(()=>window.publicationCalls.some(call=>call.action==='regenerate')),false)
+    for (const choice of ['Keep current draft','Use new draft']) {
+      await tap('Regenerate')
+      await intake.fill('Our opponents were the better team.')
+      await tap('Create new draft')
+      await page.getByText('Suggested draft',{exact:true}).waitFor()
+      await page.getByText('Edited social report for this normal fixture.',{exact:true}).waitFor()
+      assert.equal(await page.getByRole('button',{name:'Share',exact:true}).count(),0)
+      await tap(choice)
+      await page.getByText(choice==='Use new draft'?'New social draft saved.':'Original draft kept.',{exact:true}).waitFor()
+    }
+    assert.equal(await page.getByRole('button',{name:'Regenerate',exact:true}).count(),0)
+    assert.equal(await page.evaluate(()=>window.publication.text),'A new social draft, ready to review.')
+    assert.equal(await page.evaluate(()=>window.publicationCalls.filter(call=>call.action==='regenerate').length),2)
+    assert.equal(await page.getByLabel('Coach notes',{exact:true}).inputValue(),'Coach notes remain editable with report beta enabled.')
     const privacy=page.getByRole('checkbox',{name:'Hide scores and player names from published reports',exact:true})
     await privacy.click()
     await page.waitForFunction(()=>window.publication.policy.mode==='hidden')

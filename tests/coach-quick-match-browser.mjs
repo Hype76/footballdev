@@ -14,9 +14,11 @@ const api = `
     const f = window.fixture
     f.publications.push({ id: match.id, action, fields })
     if (action === 'edit') f.edit = fields.text
+    if (action === 'regenerate') f.suggestion = {text:'New tournament comment.'}
+    if (action === 'discard') delete f.suggestion
     if (action === 'generate') f.created[match.id] = true
     if (!f.created[match.id]) return {status:'new'}
-    return { status:'ready', version:'v', text:f.edit || 'A hard fought match.', policy:{ mode: f.hidden ? 'hidden' : 'first' } }
+    return { status:'ready', version:'v', remaining:2, suggestion:f.suggestion, text:f.edit || 'A hard fought match.', policy:{ mode: f.hidden ? 'hidden' : 'first' } }
   }
 `
 const entry = `
@@ -184,6 +186,12 @@ try {
   await page.getByLabel('Edit social report').fill('Our tournament summary')
   await click('Save edits')
   await visible('Our tournament summary')
+  await click('Regenerate')
+  await page.getByLabel('Social media report comments').fill('We played brilliantly today.')
+  await click('Create new draft')
+  await visible('New tournament comment.')
+  await click('Keep current draft')
+  await visible('Original draft kept.')
   await page.evaluate(() => {
     window.shared = []
     document.addEventListener('copy',()=>{window.copied=window.getSelection().toString()})
@@ -214,7 +222,7 @@ try {
   await click('Finish Match')
   await visible('Match report · Beta')
   await click('Create social report')
-  await visible('Scores and player names are hidden by the club’s Matchday TV setting.')
+  await visible('Club privacy settings hide scores and player names.')
   assert.equal(await page.getByRole('checkbox').count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Edit report' }).count(), 0)
   await visible('Match finished')

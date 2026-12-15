@@ -22,10 +22,12 @@ function setup(mode = 'tournament') {
     clubs:[{ id:clubId, status:'active' }],
     teams:[{ id:teamId, club_id:clubId, name:'Moorland Private', archived_at:null, status:'active', tv_public_announcements:true }],
     team_staff:[{ ...role, id:randomUUID(), user_id:user.id, team_id:teamId }],
-    players:[{ id:playerId, club_id:clubId, player_name:'Alice Example' }, { id:assistId, club_id:clubId, player_name:'Ben Sample' }],
+    players:[{ id:playerId, club_id:clubId, player_name:'Alice Example',status:'active',archived_at:null }, { id:assistId, club_id:clubId, player_name:'Ben Sample',status:'active',archived_at:null }],
     coach_quick_matches:[{ ...scope, id:sessionId, updated_at:'2026-12-14T12:00:00Z',
       state:{ mode, status:'finished', games:mode === 'match' ? [structuredClone(game)] : [structuredClone(game), { ...structuredClone(game), opponent:'Second opponent', goals:[], kicks:[] }] } }],
-    coach_quick_publications:[],
+    coach_quick_publications:[],coach_publication_rules:[],
+    match_day_player_squad_decisions:[playerId,assistId].map(player_id=>({...scope,player_id,match_day_id:sessionId,status:'selected'})),
+    player_team_memberships:[playerId,assistId].map(player_id=>({...scope,player_id,status:'active',ended_at:null})),
   }
   if (mode === 'fixture') Object.assign(tables,{
     match_days:[{...scope,id:sessionId,concluded_by:user.id,concluded_at:'2026-12-14T12:00:00Z',status:'full_time',deleted_at:null,
@@ -68,7 +70,7 @@ function setup(mode = 'tournament') {
     const topics = JSON.parse(requests.at(-1).messages[1].content).coachComments || []
     const post = topics.includes('high match tempo') ? 'We barely had time to draw breath as the game flew by.'
       : topics.includes('building from the back') ? 'We started moves deep and did our chasing high up the pitch.'
-      : 'There was plenty to take from the game.'
+      : ''
     return Response.json({ usage:{prompt_tokens:100,completion_tokens:30}, choices:[{finish_reason:'stop',message:{content:JSON.stringify({post,closing:0})}}] })
   } }
   const run = (action = 'read', fields = {}, currentUser = user) => mode === 'fixture'
@@ -171,6 +173,217 @@ test('creating, editing and sharing the social post never writes the official re
   assert.deepEqual([...new Set(writes)],['coach_publications'])
   assert.doesNotMatch(JSON.stringify(tables.coach_publications),/Confidential|Alex|Example|07700900000|Fast paced game/i)
   assert.equal(calls,1)
+})
+
+const writer = post => async()=>Response.json({usage:{prompt_tokens:100,completion_tokens:30},
+  choices:[{finish_reason:'stop',message:{content:JSON.stringify({post,closing:1})}}]})
+
+function example() {
+  const fixture=setup('fixture')
+  const {tables}=fixture
+  const id=randomUUID()
+  tables.players.push({id,club_id:clubId,player_name:'Robin Sample'})
+  tables.match_day_player_squad_decisions.push({...tables.match_day_player_squad_decisions[0],player_id:id})
+  Object.assign(tables.match_days[0],{home_score:2,away_score:6,opponent:'Harbour Rangers FC',match_duration_minutes:70})
+  for (const minute of [22,40,43,45,52,57,58,60]) {
+    const ours = [52,57].includes(minute)
+    tables.match_day_events.push({
+      match_day_id:sessionId,club_id:clubId,team_id:teamId,minute,match_phase:minute>35?'second_half':'first_half',
+      event_type:'goal',team_side:ours?'club':'opponent',event_status:'active',voided_at:null,
+      scorer_name:ours?'Alice Example':null,scorer_player_id:ours?playerId:null,
+      assist_name:minute===57?'Ben Sample':null,assist_player_id:minute===57?assistId:null,
+    })
+  }
+  return {...fixture,id}
+}
+const note='Harbur was teh better team but Robin played amazing,'
+const answer='Credit to [opposition], who were the better side on the day.\n\nA special mention for [player1], who was outstanding for us.'
+
+test('a misspelt opponent and explicit praise survive a defeat without names or private notes leaving the service',async()=>{
+  const {config,tables,run,id}=example()
+  const ids={club_id:clubId,team_id:teamId,match_day_id:sessionId}
+  tables.match_day_final_reports.push({...ids,staff_notes:'We pressed high. Confidential medical note. Ben Sample, 07700000000.'})
+  const official=structuredClone([tables.match_day_events,tables.match_day_final_reports,tables.match_days])
+  let prompt
+  config.send=async(url,options)=>{
+    prompt=JSON.parse(options.body)
+    return writer(answer)()
+  }
+  const generated=await run('generate',{comments:note})
+  assert.equal(generated.status,'ready')
+  const facts = JSON.parse(prompt.messages[1].content)
+  assert.deepEqual(facts.recognition,{'[opposition]':'the opposition were the better side','[player1]':'this player was brilliant'})
+  assert.ok(facts.observations.includes('pressing high up the pitch'))
+  assert.equal(facts.goals.length,8)
+  assert.doesNotMatch(JSON.stringify(prompt),/Robin|Ben Sample|Alice|Harbou?r|Moorland|teh|medical|077000|confidential|private/i)
+  assert.ok(!JSON.stringify(prompt).includes(id))
+  assert.doesNotMatch(JSON.stringify(tables.coach_publications),/Robin|Sample|teh|Harbou?r|077000|medical|confidential/i)
+  assert.match(generated.text,/Credit to Harbour Rangers, who were the better side/)
+  assert.match(generated.text,/Alice scored twice in five minutes .*4-0 to 4-2\. Ben set up the second in the 57th minute\./)
+  assert.match(generated.text,/visitors hit back with two more in the next three minutes\./)
+  assert.match(generated.text,/A special mention for Robin, who was outstanding for us\.$/)
+  assert.doesNotMatch(generated.text,/\[|Example|Sample|the result went against us|medical/i)
+  assert.deepEqual(await run('share',{version:generated.version}),generated)
+  tables.coach_publication_rules.push({club_id:clubId,scope:'club',setting:'full'})
+  assert.match((await run('inspect')).text,/Robin Sample/)
+  tables.coach_publication_rules[0].setting='hidden'
+  const hidden = await run('inspect')
+  assert.doesNotMatch(hidden.text,/Robin|Alice|Ben|Harbour|Moorland|\d|\[/)
+  assert.equal(hidden.remaining,undefined)
+  await assert.rejects(run('regenerate',{version:hidden.version,comments:note}),{statusCode:409})
+  assert.deepEqual([tables.match_day_events,tables.match_day_final_reports,tables.match_days],official)
+})
+
+test('an ambiguous or unselected name is never guessed or sent, and the coach is told',async()=>{
+  for (const situation of ['duplicate','not_selected','other_team','typo']) {
+    const {config,tables,run}=example()
+    if (situation==='duplicate') {
+      const id=randomUUID()
+      tables.players.push({id,club_id:clubId,player_name:'Robin Other'})
+      tables.match_day_player_squad_decisions.push({...tables.match_day_player_squad_decisions[0],player_id:id})
+    }
+    if (situation==='not_selected') tables.match_day_player_squad_decisions.at(-1).status='not_selected'
+    if (situation==='other_team') tables.match_day_player_squad_decisions.at(-1).team_id=randomUUID()
+    let request
+    config.send=async(url,options)=>{request=options.body;return writer('Credit to [opposition], who were the better side.')()}
+    const result=await run('generate',{comments:situation==='typo'?note.replace('Robin','Rboin'):note})
+    assert.equal(result.omitted,true,situation)
+    assert.doesNotMatch(request,/Rboin|Robin|Other|Sample|player1/i)
+    assert.doesNotMatch(result.text,/Rboin|Robin|Other|Sample/i)
+    assert.match(result.text,/better side/)
+    if (situation==='duplicate') {
+      config.send=writer(answer)
+      const next=await run('regenerate',{version:result.version,comments:note.replace('Robin','Robin Sample')})
+      assert.match(next.suggestion.text,/for Robin,/)
+      assert.doesNotMatch(next.suggestion.text,/Sample|Other/)
+    }
+  }
+})
+
+test('missing praise, a false result, an unknown person or a cut-off sentence retain a safe, complete story',async()=>{
+  for (const post of ['The result went against us.', 'We won the game. '+answer,answer.replace('player1','player2'),
+    answer.replace('outstanding','terrible'),answer.slice(0,-3),answer.replace('for us.','for us. Katie hit the winner.'),
+    'We were the better team against [opposition].\n\n[player1] was outstanding.',
+    'Credit to [opposition], who were the better side.']) {
+    const {config,run,tables}=example()
+    config.send=writer(post)
+    const result=await run('generate',{comments:note})
+    assert.equal(result.status,'fallback',post)
+    assert.match(result.text,/better side/)
+    assert.match(result.text,/twice in five minutes/)
+    assert.match(result.text,/Robin was outstanding for us\.$/)
+    assert.doesNotMatch(result.text,/Katie|against us|terrible|\[/)
+    assert.equal(tables.coach_publications[0].story.social,undefined)
+  }
+})
+
+for (const mode of ['fixture','match','tournament']) {
+  test(mode+' previews two deliberate rewrites, preserves edits until accepted and meters every call once',async()=>{
+    const source=setup(mode)
+    const {run,tables,config}=source
+    const original=await run('generate',{comments:'Fast paced game.'})
+    const custom=await run('edit',{version:original.version,text:'My edited draft.'})
+    assert.equal(custom.remaining,2)
+    let calls=0
+    config.send=async(url,options)=>{
+      calls++
+      assert.doesNotMatch(options.body,/My edited draft|Alice|Example|Ben Sample/)
+      return writer(calls===1?'The game flew by at a cracking pace.':'We barely had a moment to draw breath.')()
+    }
+    const contenders=await Promise.allSettled([run('regenerate',{version:custom.version}),run('regenerate',{version:custom.version})])
+    assert.equal(contenders.filter(r=>r.status==='rejected'&&r.reason.statusCode===409).length,1)
+    const pending=contenders.find(r=>r.status==='fulfilled').value
+    assert.equal(pending.remaining,1)
+    assert.equal(pending.edited,true)
+    assert.equal(pending.text,custom.text)
+    assert.match(pending.suggestion.text,/cracking pace/)
+    assert.equal(calls,1)
+    assert.deepEqual(await run('inspect'),pending)
+    assert.equal((await run('share',{version:pending.version})).text,custom.text)
+    await assert.rejects(run('regenerate',{version:pending.version}),{statusCode:409})
+    const kept=await run('discard',{version:pending.version})
+    assert.equal(kept.text,custom.text)
+    assert.equal(kept.suggestion,undefined)
+    await assert.rejects(run('accept',{version:pending.version}),{statusCode:409})
+    const second=await run('regenerate',{version:kept.version,comments:'High tempo game.'})
+    const saved=await run('accept',{version:second.version})
+    assert.equal(saved.remaining,0)
+    assert.equal(saved.edited,false)
+    assert.equal(saved.text,second.suggestion.text)
+    assert.equal(saved.suggestion,undefined)
+    assert.match(saved.text,/moment to draw breath/)
+    await assert.rejects(run('regenerate',{version:saved.version}),{statusCode:409})
+    assert.equal((await run('share',{version:saved.version})).text,saved.text)
+    assert.equal((await run('edit',{version:saved.version,text:'Still editable.'})).text,'Still editable.')
+    assert.equal(calls,2)
+    const row=tables[mode==='fixture'?'coach_publications':'coach_quick_publications'][0]
+    assert.equal(row.input_tokens,300)
+    assert.equal(row.output_tokens,90)
+    assert.equal(row.estimated_usd,0.00075)
+  })
+}
+
+test('a late privacy change blocks both drafts even if it arrives while the model writes',async()=>{
+  for(const mode of ['match','fixture']){
+    const {config,run,tables}=setup(mode)
+    const first=await run('generate',{comments:'Fast paced game.'})
+    config.send=async()=>{
+      tables.coach_publication_rules.push({club_id:clubId,scope:'club',setting:'hidden'})
+      return writer('A special mention for [player1], who was superb.')()
+    }
+    const updated=await run('regenerate',{version:first.version,comments:'Alice played brilliantly.'})
+    assert.equal(updated.policy.mode,'hidden')
+    assert.equal(updated.suggestion,undefined)
+    assert.doesNotMatch(updated.text,/Alice|Moorland|Westfield|\d/)
+  }
+})
+
+test('a timeout leaves the saved edit untouched and a refresh makes no paid retry',async()=>{
+  const {run,config}=example()
+  const first=await run('generate')
+  const custom=await run('edit',{version:first.version,text:'Staff version to keep.'})
+  let attempts=0
+  config.send=async()=>{attempts++;throw Error('Timeout')}
+  const fallback=await run('regenerate',{version:custom.version,comments:note})
+  assert.equal(fallback.text,custom.text)
+  assert.equal(fallback.suggestion.fallback,true)
+  assert.match(fallback.suggestion.text,/better side/)
+  assert.match(fallback.suggestion.text,/Robin was outstanding/)
+  assert.deepEqual(await run('inspect'),fallback)
+  assert.equal(attempts,1)
+})
+
+test('Quick Match uses its own goal sequence without assuming home or away',async()=>{
+  const {tables,config,run}=setup('match')
+  const game=tables.coach_quick_matches[0].state.games[0]
+  game.kicks=[]
+  game.goals=[1,2,3,4,5,6,7,8].map(m=>({side:m===5||m===6?'us':'opposition',
+    scorerId:m===5||m===6?playerId:null,assistId:m===6?assistId:null,elapsedMs:m*60000}))
+  config.send=writer('Credit to [opposition], who were the better side.')
+  const report=await run('generate',{comments:'They were the better side.'})
+  assert.match(report.text,/Alice scored twice in one minute/)
+  assert.match(report.text,/Ben set up the second in the 6th minute/)
+  assert.doesNotMatch(report.text,/\b(?:hosts|visitors|home|away)\b/)
+})
+
+test('a previous saved post can be repaired deliberately and a changed name policy invalidates the proposal',async()=>{
+  const {run,config,tables}=example()
+  await run('generate',{comments:''})
+  const row=tables.coach_publications[0]
+  row.story={key:row.story.key,topics:[],social:'The result went against us.'}
+  const old=await run('inspect')
+  assert.match(old.text,/The result went against us\./)
+  config.send=writer(answer)
+  const preview=await run('regenerate',{version:old.version,comments:note})
+  assert.equal(preview.text,old.text)
+  assert.match(preview.suggestion.text,/special mention for Robin/)
+  assert.deepEqual(await run('inspect'),preview)
+  tables.coach_publication_rules.push({club_id:clubId,scope:'club',setting:'hidden'})
+  const hidden=await run('inspect')
+  assert.equal(hidden.suggestion,undefined)
+  assert.doesNotMatch(JSON.stringify(hidden),/Robin|Ben|Sample|Harbour|Alice|Moorland/)
+  await assert.rejects(run('accept',{version:preview.version}),{statusCode:409})
+  await assert.rejects(run('share',{version:preview.version}),{statusCode:409})
 })
 
 test('a verbatim submission or an unsafe rewrite falls back without saving provider text or retrying', async()=>{
@@ -303,6 +516,24 @@ test('edits survive reload and export, stale versions and changed club restricti
   assert.equal(fixture.calls,1)
 })
 
+test('Quick Match and tournament apply the stricter of club, age, team and Matchday TV privacy',async()=>{
+  for (const mode of ['match','tournament']) for (const scope of ['club','team:'+teamId,'age:u14']) {
+    const {run,tables,config}=setup(mode)
+    tables.teams[0].age_group="U14's EJA"
+    config.send=writer('A special mention for [player1], who was outstanding.')
+    const first=await run('generate',{comments:'Alice was fantastic.'})
+    assert.match(first.text,/A special mention for Alice,/)
+    assert.doesNotMatch(first.text,/Example|\[/)
+    const edit=await run('edit',{version:first.version,text:'An edited draft.'})
+    tables.coach_publication_rules.push({club_id:clubId,scope,setting:'hidden'})
+    const hidden=await run('inspect')
+    assert.equal(hidden.policy.mode,'hidden')
+    assert.doesNotMatch(hidden.text,/Alice|Ben|Moorland|Westfield|\d|edited draft/i)
+    await assert.rejects(run('share',{version:edit.version}),{statusCode:409})
+    await assert.rejects(run('regenerate',{version:hidden.version,comments:'Alice was brilliant'}),{statusCode:409})
+  }
+})
+
 test('history requires explicit creation, active sessions and revoked or other club access cannot generate',async()=>{
   const fixture=setup()
   fixture.tables.coach_quick_matches[0].updated_at='2026-12-13T12:00:00Z'
@@ -359,7 +590,7 @@ test('private migration denies mobile roles and database uniqueness prevents rep
     })}
     const reserve=()=>reserveQuickReport(client,{id:sessionId,club_id:sessionId,team_id:sessionId},quickReportFacts({mode:'match',status:'finished',games:[game]}),'test',async()=>{
       calls++
-      return Response.json({usage:{prompt_tokens:100,completion_tokens:30},choices:[{finish_reason:'stop',message:{content:'{"post":"There was plenty to take from the game.","closing":0}'}}]})
+      return Response.json({usage:{prompt_tokens:100,completion_tokens:30},choices:[{finish_reason:'stop',message:{content:'{"post":"","closing":0}'}}]})
     })
     await Promise.all([reserve(),reserve(),reserve()])
     await reserve()

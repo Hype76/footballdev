@@ -1,7 +1,9 @@
 import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
-import { commentText, socialSubmission } from './_social-comments.js'
-import { closings, fingerprint, generateOnce, numberWord, savedSocial, scoringPhrase, socialContributions } from './_coach-publication.js'
+import { commentText } from './_social-comments.js'
+import { matchSubmission, needsSquad, publicationSquad } from './_social-recognition.js'
+import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
+import { ageKey, policyFor, closings, combineStory, fingerprint, generateOnce, numberWord, savedSocial, scoringPhrase, socialContributions, socialMatchPlay } from './_coach-publication.js'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
 function check(valid, statusCode = 400) {
@@ -36,24 +38,13 @@ export async function reserveQuickReport(db, session, facts, key, send = fetch, 
   const { error } = await db.from('coach_quick_publications').insert({ session_id: session.id, club_id: session.club_id, team_id: session.team_id })
   if (error?.code === '23505') return
   check(!error, 503)
-  // Reuse generation, output validation, metering and timeout handling. Only fixed
-  // instructions and numeric game facts are added to the existing AI boundary.
-  const story = await generateOnce(facts, key, (url, options) => {
-    const request = JSON.parse(options.body)
-    request.messages[0].content += facts.mode === 'tournament'
-      ? ' This is one tournament summary covering all supplied games. Scores are per game, never an overall match result. Do not claim a trophy, tournament placing or qualification. Penalties are shootout scores, not match goals.'
-      : ' Penalties are shootout scores, not match goals.'
-    const { coachComments, words, matchPhrases } = JSON.parse(request.messages[1].content)
-    request.messages[1].content = JSON.stringify({ coachComments, words, matchPhrases, games: facts.games.map(game => ({ score: game.score,
-      penalties: game.penalties, goals: game.goals.map(goal => [goal.ours, goal.minute]) })) })
-    return send(url, { ...options, body: JSON.stringify(request) })
-  }, submission)
+  const story = await generateOnce(facts,key,send,submission)
   await read(db.from('coach_quick_publications').update(story).eq('session_id', session.id).eq('status', 'pending'))
 }
 
 // Group credits by player ID before applying first names. A long game should
 // read as a story, not repeat a scorer and an assist for every goal.
-function quickHighlights(game, display, direct, social) {
+function quickHighlights(game, display, direct, social, stats, variant) {
   const ours = game.goals.filter(goal => goal.side === 'us')
   if (ours.length === 1) {
     const [goal] = ours
@@ -62,6 +53,18 @@ function quickHighlights(game, display, direct, social) {
     if (name || helper) return [name || 'Goal', minute > 0 ? '(' + minute + "')" : '', helper ? 'assisted by ' + helper : ''].filter(Boolean).join(' ')
   }
   if (!ours.length) return ''
+  if (stats && ours.length===2 && ours[0].scorerId && ours[0].scorerId===ours[1].scorerId &&
+    display(ours[0].scorerId) && stats.goals.every((goal,i,all)=>goal.minute>0 && (!i || all[i-1].minute<goal.minute))) {
+    const scorer={label:display(ours[0].scorerId)}
+    const helpers=new Map()
+    scorer.goals=ours.map(goal=>{
+      const id=goal.assistId
+      if (id!==goal.scorerId && display(id)) helpers.set(id,helpers.get(id) || {label:display(id)})
+      return {event:goal,helper:helpers.get(id)}
+    })
+    const play=socialMatchPlay({facts:{ours:2,theirs:stats.score[1],goals:stats.goals},roster:{scorers:[scorer]},timed:true,opponent:game.opponent,variant})
+    if (play) return play
+  }
   const people = new Map()
   for (const goal of ours) for (const [id, field] of [[goal.scorerId,'goals'],[goal.assistId,'assists']]) {
     if (!display(id)) continue
@@ -99,7 +102,7 @@ function quickHighlights(game, display, direct, social) {
   return lines.join(' ')
 }
 
-export function quickPublication({ row, session, team, facts, names }) {
+export function quickPublication({ row, session, team, facts, names, squad=[] }) {
   const hidden = team.tv_public_announcements === false
   const policy = { locked: hidden, mode: hidden ? 'hidden' : 'first' }
   const us = resolveTeamNotificationDisplayName(team)
@@ -111,12 +114,16 @@ export function quickPublication({ row, session, team, facts, names }) {
   const display = id => names[id]?.trim().split(/\s+/)[0] || ''
   const current = row.story?.key === fingerprint(facts)
   const plan = current ? row.story.plan : null
-  const social = current && row.status === 'ready' && savedSocial(facts, row.story)
+  const social = current && (row.status==='ready'||row.story?.writer) && savedSocial(facts,row.story,{
+    opponent:facts.mode==='match'?session.state.games[0].opponent:'the opposition',
+    names:Object.fromEntries(squad.map(p=>[p.id,p.player_name.trim().split(/\s+/)[0]])),
+  })
   const results = session.state.games.map((game, index) => {
     const numeric = facts.games[index]
     const title = [facts.mode === 'tournament' ? 'Game ' + (index + 1) + (game.label ? ' (' + game.label + ')' : '') + ':' : '',
       us, numeric.score.join(' - '), game.opponent].filter(Boolean).join(' ')
-    const highlights = quickHighlights(game,display,plan?.opening === 'direct',social)
+    const highlights = quickHighlights(game,display,plan?.opening === 'direct',social,
+      social && row.story?.writer && !numeric.penalties ? numeric : null,row.story?.variant)
     const details = [highlights, numeric.penalties ? 'Penalties: ' + numeric.penalties.join(' - ') : ''].filter(Boolean).join('\n')
     return [title, details].filter(Boolean).join('\n')
   })
@@ -124,59 +131,82 @@ export function quickPublication({ row, session, team, facts, names }) {
   const body = facts.mode === 'tournament' && facts.games.length > 1
     ? us + ' scored ' + facts.ours + (facts.ours === 1 ? ' goal' : ' goals') + ' across ' + facts.games.length + ' games' +
       (wins && !facts.games.some(g => g.penalties) ? ', winning ' + wins : '') + '.' : ''
-  const text = (social ? [social, ...results] :
-    [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, observation, ...results]).filter(Boolean).join('\n\n')
+  const text = social ? combineStory(social,results.join('\n\n')) :
+    [facts.mode === 'tournament' ? 'Tournament report' : 'Match report', body, observation, ...results].filter(Boolean).join('\n\n')
   return { key, policy, text: row.edit_key === key && row.edit ? row.edit : text }
 }
 
 export async function serveQuickPublication(db, user, input, config) {
   const { teamId, sessionId, action } = input
-  check(uuid(teamId) && uuid(sessionId) && ['inspect','generate','read','historical','edit','closing','share','pdf','png'].includes(action))
+  check(uuid(teamId) && uuid(sessionId) && (isRewrite(action) || ['inspect','generate','read','historical','edit','closing','share','pdf','png'].includes(action)))
   const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
   check(clubId === user.clubId && Number(profile.role_rank) >= 20, 403)
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
   const [team, session] = await Promise.all([
-    read(db.from('teams').select('id,name,notification_display_name,tv_public_announcements').eq('id', teamId).eq('club_id', clubId).single()),
+    read(db.from('teams').select('id,name,age_group,notification_display_name,tv_public_announcements').eq('id', teamId).eq('club_id', clubId).single()),
     read(scoped(db.from('coach_quick_matches').select('*')).eq('id', sessionId).maybeSingle()),
   ])
   check(team && session, 403)
   const facts = quickReportFacts(session.state)
   const getRow = () => read(scoped(db.from('coach_quick_publications').select('*')).eq('session_id',sessionId).maybeSingle())
-  let row = await getRow()
+  const row = await getRow()
   const auto = Date.parse(session.updated_at) >= Date.parse(config.since)
   if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
   if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
+  const scopes = ['club','team:'+teamId,'age:'+ageKey(team.age_group)]
+  const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',scopes))
+  const hidden = policyFor(rules,team,false).locked || team.tv_public_announcements===false
+  // A Quick Match can be more restrictive than the club's social settings.
+  // Keep its existing first-name maximum even when full names are allowed.
+  const publicTeam = hidden ? {...team,tv_public_announcements:false} : team
+  const writing = (!row && action==='generate') || action==='regenerate'
+  const comments = writing ? input.comments : undefined
+  const squad = !hidden && needsSquad(comments,row?.story)
+    ? await publicationSquad(db,scoped,clubId) : []
+  const submission = writing ? matchSubmission(comments,{squad,
+    opponent:facts.mode==='match'?session.state.games[0].opponent:undefined,
+    previous:action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined}) : undefined
   if (!row) {
-    const submission = action === 'generate' ? socialSubmission(input.comments) : undefined
     await reserveQuickReport(db, session, facts, config.key, config.send, submission)
-    row = await getRow()
+    // Re-read team, policy and squad before displaying the new draft.
+    return serveQuickPublication(db,user,{teamId,sessionId,action:'inspect'},config)
   }
   check(row, 409)
   if (row.status === 'pending' && Date.now() - Date.parse(row.started_at) < 60000) return { status: 'pending' }
   const ids = [...new Set(session.state.games.flatMap(game => game.goals.flatMap(goal => [goal.scorerId,goal.assistId])).filter(Boolean))]
-  const players = ids.length && team.tv_public_announcements !== false
+  const players = ids.length && !hidden
     ? await read(db.from('players').select('id,player_name').eq('club_id',clubId).in('id',ids)) : []
   const names = Object.fromEntries(players.map(player => [player.id,player.player_name]))
   const makeView = value => {
-    const { key, policy, text } = quickPublication({ row: value, session, team, facts, names })
+    const { key, policy, text } = quickPublication({ row: value, session, team:publicTeam, facts, names, squad })
     return { status: value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
       policy, text, version: fingerprint([key,text,value.revision]), closing: value.closing ?? 0 }
   }
-  const view = makeView(row)
+  const view = reviewView(row,makeView)
   if (['read','inspect','generate','historical'].includes(action)) return view
   check(view.version === input.version, 409)
   if (['share','pdf','png'].includes(action)) return view
-  const patch = { revision: row.revision + 1 }
+  const save = async (before,patch) => {
+    const saved = await read(scoped(db.from('coach_quick_publications').update({...patch,revision:before.revision+1}))
+      .eq('session_id',sessionId).eq('revision',before.revision).eq('status',before.status).select('*').maybeSingle())
+    check(saved,409)
+    return saved
+  }
+  if (isRewrite(action)) {
+    const result = await rewriteSocial({row,view,action,render:makeView,save,facts,config,submission})
+    if (action!=='regenerate') return result
+    const latest = await serveQuickPublication(db,user,{teamId,sessionId,action:'inspect'},config)
+    return result.unchanged ? {...latest,unchanged:true} : latest
+  }
+  check(!view.writing,409)
+  const patch = {story:clearProposal(row.story)}
   if (action === 'closing') {
     check(view.policy.locked && [0,1,2].includes(input.closing))
     patch.closing = input.closing
   } else {
     check(!view.policy.locked && typeof input.text === 'string' && input.text.trim() && input.text.length <= 12000)
     patch.edit = input.text.trim()
-    patch.edit_key = quickPublication({ row, session, team, facts, names }).key
+    patch.edit_key = quickPublication({ row, session, team:publicTeam, facts, names, squad }).key
   }
-  const saved = await read(scoped(db.from('coach_quick_publications').update(patch)).eq('session_id',sessionId)
-    .eq('revision',row.revision).select('*').maybeSingle())
-  check(saved, 409)
-  return makeView(saved)
+  return reviewView(await save(row,patch),makeView)
 }

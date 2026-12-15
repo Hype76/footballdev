@@ -17,7 +17,8 @@ const date = value => new Date(value).toLocaleDateString('en-GB').replaceAll('/'
 
 const reportIcons = {
   'Save edits': 'check', 'Edit report': 'edit', 'Copy to Clipboard': 'content-copy', Share: 'share', 'Refresh preview': 'refresh',
-  'Change closing line': 'autorenew', Cancel: 'close',
+  'Change closing line': 'autorenew', Cancel: 'close', Regenerate: 'autorenew',
+  'Create new draft': 'edit-note', 'Keep current draft': 'undo', 'Use new draft': 'check',
 }
 
 function ReportAction({ label, onPress, disabled, styles, compact }) {
