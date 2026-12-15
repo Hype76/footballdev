@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "a632c1183b9d3103fbcb5795afe7639edc71a4645c8a233e3a36a2dc527a9118",
+    "scripts/security-verify-reviewed-backports.mjs": "d465409e0e94e031968b123aae1ee73dde7ae407fbba2a5050737396b6075ccb",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2832,14 +2832,14 @@
       "apps/mobile-core/src/coachQuickMatchData.js": "ec83dc60f359160b3e473621368238e69dac442bf4b9ee9190109749ae62d80d",
       "netlify/functions/coach-publication.mjs": "2eca4746749455d80a97975c387598ea81ff4b4d8af495e1a2a9ca53b9862196",
       "netlify/functions/lib/_coach-publication-service.js": "190e6af2fbdea4afb959049cf9ad23ba1593793da38b56c5b146353ba05618d1",
-      "netlify/functions/lib/_coach-publication.js": "f1f236971a8f0fa46919fba9eab23408a99a477ca23b49864ef819bbcab45b34",
+      "netlify/functions/lib/_coach-publication.js": "aa53a27ceb8f17c16d767d5100637062f1101efb63a639955c193cfd4677e748",
       "netlify/functions/lib/_publication-render.js": "5fc95145dc430dfd8e5e2a53fa791dacecf82a16a1c7694dceda16fe77b3abb0",
       "netlify/functions/lib/_quick-match-core.js": "a7b5291c18575a6cad408672856ea6938ea9d78a0450650918b18bb62811597d",
       "netlify/functions/lib/_quick-match-push.js": "86f9c60b35f1f17a3572122cc02b51d7b86013cfe0cbc1253aec532cbebb8c75",
       "netlify/functions/lib/_quick-match-service.js": "ede6c15d4e0f19cf7a2097ae0d4b08b3eb02d5a76ab563b73791f098ac363fbe",
       "netlify/functions/quick-match.mjs": "f0b64d59b479baa43d67f820e07ab03ac2c8285e53a732aea5ece3467f0adb01",
       "supabase/migrations/20261214085500_coach_publication_beta.sql": "5c09e3b18f1c62c971b47221476c35a32a7484873f288f080b4050a7c52b546b",
-      "tests/coach-publication.test.mjs": "d74526cbc86a362ab1e89021af38f7d220bf729593e18b59384192d6858f03d3",
+      "tests/coach-publication.test.mjs": "c026ba08a9e2142091ef43918f3d5d55edcc4c666bccab4ba30dfa5a5adca487",
       "tests/coach-quick-match-browser.mjs": "698260a9b3a9c8a99d3173d582ea2e9dd33078b94cca634c1acfbadb7058dcf6",
       "tests/quick-match-core.test.mjs": "01893917bb1ec5de25257c56c11731257a45a6f73a10a389290c5a42cdbb9f26",
       "tests/quick-match-push.test.mjs": "25a48ab1057647b3ebb49e94c109ec605a45b81aa9c9ad0d5a221ae5d67caabc",
@@ -2883,7 +2883,7 @@
       "src/pages/FreshCoachSignupPage.jsx": "28503edf6a6bbc982b96581a03f8d3173a4500c53effb7c8ef029d403b9a1d05",
       "tests/mobile-signup-referral.test.mjs": "7cd67bc746893d7b884a0d2849dc8eef61537eac9f6228d07cabadaef728ee08",
       "tests/page-length-parent-workspaces-06f.test.mjs": "93d0478705f92209f39971786ae5d42dc20d71b57b10547f9021fc517fffc014",
-      "netlify/functions/lib/_social-draft.js": "552814355f4f42d0bb626c84c6717229eacf1b1874169140cfb33e1fa9e61bca",
+      "netlify/functions/lib/_social-draft.js": "16989a71d4f34672a3fe94885bc2c231e3b07f1c44666188b50cb1ab1d2e2abd",
       "netlify/functions/lib/_social-recognition.js": "c620e5c4a18ba540356b06f945d8712098594866a3bcbd5fccfb42a164898c78",
       "netlify/functions/lib/_social-rewrites.js": "56b273741d7d74ce9e34587c685a6ec9d71bb36d3116766b4f0c4fff37a3f432"
     },
@@ -4433,7 +4433,7 @@
     "coachAccessTeamRoles20261215": "Show team roles only in Team accounts. Preserve Club role controls in Club view, staff permissions and existing name and removal actions.",
     "coachSocialStories20261215": "Preserve anonymised coach observations and squad praise in social posts. Use verified goal sequences, apply privacy on read, and let Coach compare up to two explicitly requested alternatives without changing the official report."
   },
-  "releasePreparationSha256": "e6c4d14081ad900e9fc6822bb539be1ec1133ca9dc90a76f0eb5dd40ed771e45",
+  "releasePreparationSha256": "3ee27ee0fa1c839b52b466a89aff33dd4a778d921ab666315667eb44fa2b175a",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
