@@ -74,6 +74,18 @@ export function commentIntake(details) {
   return details.map(item => observations[item.id]?.[1]).filter(Boolean)
 }
 
+// Keep a local comparison for the duration of this request. Neither the
+// submitted wording nor this function is part of the prompt or saved story.
+export function socialSubmission(input) {
+  const details = socialComments(input)
+  const original = plain(input || '')
+  const clauses = (input || '').split(/[.!?;\n]/).map(plain).filter(s => s.split(' ').length >= 3)
+  return { details, copied: post => {
+    const words = plain(post)
+    return Boolean(words && (original.includes(words) || clauses.some(line => (' ' + words + ' ').includes(' ' + line + ' '))))
+  } }
+}
+
 export function commentPlan(details, choices) {
   const order = Array.isArray(choices) ? choices.filter(item => Array.isArray(item) && Number.isInteger(item[0]) && details[item[0]]) : []
   const selected = [...new Set([...order.map(item => item[0]), ...details.keys()])].slice(0,2)
