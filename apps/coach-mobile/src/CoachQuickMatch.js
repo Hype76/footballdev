@@ -35,7 +35,7 @@ function ReportField({ maxLength, label, value, onChangeText, styles, editable }
   return <View style={{ gap: 6 }}>
     <Text style={styles.fieldLabel}>{label}</Text>
     <TextInput accessibilityLabel={label} multiline textAlignVertical="top" value={value} onChangeText={onChangeText}
-      editable={editable} style={[styles.input, { minHeight: maxLength === 600 ? 96 : 148 }]} maxLength={maxLength} />
+      editable={editable} style={[styles.input, { minHeight: maxLength ? 148 : 112 }]} maxLength={maxLength} />
   </View>
 }
 

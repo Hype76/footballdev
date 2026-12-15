@@ -1,4 +1,5 @@
 import { matchSubmission, needsSquad, publicationSquad } from './_social-recognition.js'
+import { prepareNarrative } from './_social-narrative.js'
 import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
 import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
@@ -67,8 +68,11 @@ export async function servePublication(db, user, input, config) {
   const awards = awardNames(poll)
   // Keep the existing model and saved-edit fingerprint based on earlier dates.
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
-  const submission = writing ? matchSubmission(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,
-    previous:action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined}) : undefined
+  const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
+  const intake=writing ? matchSubmission(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,previous:prior}) : undefined
+  const submission=intake && !match.shootout_winner
+    ? prepareNarrative(intake,comments,{facts,match,goals,squad,team,club,previous},prior) : intake
+  if (submission && config.trace) submission.trace=config.trace
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)
     row = await getRow()
@@ -78,9 +82,9 @@ export async function servePublication(db, user, input, config) {
   const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
   const makeView = value => {
     const policy = policyFor(rules, team, value.hidden)
-    const { key, text } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, squad, parents: poll?.audience === 'parents' })
+    const { key, text, stale } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, squad, parents: poll?.audience === 'parents' })
     const version = fingerprint([key, text, value.revision, policy])
-    return { status: value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
+    return { status: !stale && value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
       policy, hidden: value.hidden, text, version, admin, age, closing: value.closing ?? 0 }
   }
   const view = reviewView(row,makeView)

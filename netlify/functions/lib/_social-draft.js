@@ -90,12 +90,12 @@ function grounded(line,evidence) {
 const personalPraise = /\b(?:outstanding|superb|stood out|standout|special mention|excellent|brilliant\w*|fantastic|terrific|class|exceptional\w*|impressive|shone|immense|wonderful|great|magnificent|credit|praise|highlight|blinder|take a bow|real shift|tremendous|quality|deserves|top drawer|top class|incredible)\b/i
 // Require evidence of the main point even when the writer has otherwise
 // produced fluent prose. Personal and opposition claims are checked separately.
-const focus = [
+export const focus = [
   [/high match tempo|energetic play/,/tempo|pace|speed|breath|quick|energy|energetic|frantic|intens|flew|non.stop|slow|lively|fast/],
   [/quality of passing|quick combinations/,/pass|mov\w* (?:it|the ball)|exchang|combin|link|one.two/],
   [/building from the back/,/back|deep|build|built|own half/],
   [/pressing high/,/press|chas|clos\w* down|from the front|off the ball|high up/],
-  [/switching|width/,/switch|wide|flank|stretch|wing|side to side|space/],
+  [/switching|width/,/switch|wide|width|flank|stretch|wing|side to side|space/],
   [/resilience|work rate|teamwork/,/spirit|team|resilien|hard|work|together|chas|dug|dig|effort|kept|gave|fight|fought|battl|backed|stuck|heads|determination|each other/],
   [/goalkeeping/,/keeper|goal|sav\w*|posts/],
   [/defen/,/defen|back|shape|compact|organis|tackl|block|solid/],

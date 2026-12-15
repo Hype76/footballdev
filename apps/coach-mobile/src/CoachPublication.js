@@ -2,6 +2,25 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Clipboard, Keyboard, Pressable, Share, Text, View } from 'react-native'
 import { requestCoachPublication } from '../../mobile-core/src/coachMatchDayData'
 
+const commentLimit = 8000
+
+// Give each paragraph its own full-width layout pass on iOS. The server's
+// original text is still the source for editing, sharing and copying.
+function PostPreview({ text, styles }) {
+  const paragraphs = text.split(/\n{2,}/)
+  const header = paragraphs[0].split('\n')
+  const fixture = header.length === 2 && /\d+\s*-\s*\d+/.test(header[0])
+  return <View style={{ alignSelf: 'stretch', flexShrink: 0, gap: 10 }}>
+    {fixture ? <View style={{ gap: 3 }}>
+      <Text selectable accessibilityRole="header" style={styles.cardTitle}>{header[0]}</Text>
+      <Text selectable style={styles.meta}>{header[1]}</Text>
+    </View> : null}
+    {paragraphs.slice(fixture ? 1 : 0).map((line, index) =>
+      <Text key={index} selectable textBreakStrategy="simple" lineBreakStrategyIOS="none"
+        style={[styles.body, { width: '100%', flexShrink: 0, paddingBottom: 2 }]}>{line}</Text>)}
+  </View>
+}
+
 function Check({ value, disabled, label, onChange, styles }) {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }}
     disabled={disabled} onPress={() => onChange(!value)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -35,7 +54,11 @@ export function CoachPublication(props) {
     setNotice('')
     if (action === 'generate' || action === 'regenerate') Keyboard.dismiss()
     try {
-      const result = await request(match, action === 'copy' ? 'share' : action, { version: report?.version, ...fields })
+      const result = await request(match, action === 'copy' ? 'share' : action, {
+        version: report?.version, testPreview: true,
+        ...((action === 'generate' || action === 'regenerate') && report?.testUntil && { testUntil: report.testUntil }),
+        ...fields,
+      })
       if (!current()) return
       if (action === 'copy' || action === 'share') {
         if (!report?.version || result.version !== report.version || !result.text || result.text !== report.text) {
@@ -81,19 +104,29 @@ export function CoachPublication(props) {
   const policy = report?.policy
   const restricted = policy?.mode === 'hidden'
   const suggestion = !restricted && report?.suggestion
-  const commentHint = 'Tell us what stood out. To praise a player, use their squad name. Leave out private details.'
-  const omitted = 'Some comments couldn’t be matched. Check the spelling or add any missing detail when editing. Use a full squad name if two players share a first name.'
+  const tooLong = comments.length > commentLimit
+  const intake = <>
+    <Text style={styles.meta}>Paste your match report or jot down the moments that mattered. Leave out private details. Your official report won’t change.</Text>
+    <Field label="Social media report comments" value={comments} editable={!busy} multiline
+      onChangeText={setComments} styles={styles} />
+    <Text accessibilityLiveRegion="polite" style={tooLong ? styles.body : styles.meta}>
+      {tooLong ? 'Remove ' + (comments.length - commentLimit) + (comments.length === commentLimit + 1 ? ' character' : ' characters') + ' before creating the draft.' : comments.length + ' / 8,000 characters'}
+    </Text>
+    {report?.testUntil && Date.parse(report.testUntil) > Date.now() ? <Text style={styles.meta}>
+      Private beta test. We’ll keep your exact comments, AI input and reply, and the draft for review until testing ends or {new Date(report.testUntil).toLocaleDateString('en-GB', {day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}, whichever comes first.
+    </Text> : null}
+  </>
+  const omitted = 'Some details couldn’t be verified. Review the draft before sharing. For a player mention, use the name on the team sheet.'
   const rule = (scope, setting) => run('rule', { scope, setting })
   return <View style={styles.stack}>
     <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'} · Beta</Text>
     {busy || report?.status === 'pending' || report?.writing ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || rewrite || report?.writing || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
     {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('inspect'))}</> : null}
     {canCreate ? <>
-      <Text style={styles.meta}>Optional. {commentHint}</Text>
-      <Field label="Social media report comments" value={comments} maxLength={600} editable={!busy} multiline
-        onChangeText={setComments} styles={styles} />
+      {intake}
+      <Text style={styles.meta}>Leave blank to use the match record.</Text>
       {report.status === 'clarify' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Try a football detail such as pressing high or playing out from the back. You can also clear the comments and use the match facts.</Text> : null}
-      {button('Create social report', () => run('generate', { comments: comments.trim() }), Boolean(error), true)}
+      {button('Create social report', () => run('generate', { comments }), tooLong || Boolean(error), true)}
     </> : null}
     {policy && draft === null ? <>
       {!quickMode && <>
@@ -114,25 +147,24 @@ export function CoachPublication(props) {
       {suggestion ? <>
         <Text accessibilityRole="header" style={styles.fieldLabel}>Suggested draft</Text>
         {suggestion.fallback ? <Text style={styles.meta}>Prepared from verified match details.</Text> : null}
-        <Text selectable style={styles.body}>{suggestion.text}</Text>
+        <PostPreview text={suggestion.text} styles={styles} />
         {suggestion.omitted ? <Text style={styles.meta}>{omitted}</Text> : null}
         <Text style={styles.fieldLabel}>{report.edited ? 'Your saved edits' : 'Current draft'}</Text>
-        <Text style={styles.body}>{report.text}</Text>
+        <PostPreview text={report.text} styles={styles} />
         <Text style={styles.meta}>Using the new draft replaces only the social post. Your match record stays the same.</Text>
         {button('Use new draft', () => run('accept'), Boolean(error), true)}
         {button('Keep current draft', () => run('discard'), Boolean(error))}
       </> : rewrite && !restricted ? <>
-        <Field label="Social media report comments" value={comments} maxLength={600} editable={!busy} multiline
-          onChangeText={setComments} styles={styles} />
-        <Text style={styles.meta}>{commentHint} Leave blank to reuse any recognised points. Earlier drafts may need the comments again.</Text>
+        {intake}
+        <Text style={styles.meta}>Leave blank to reuse the saved highlights. Older posts may need the comments again.</Text>
         <Text style={styles.meta}>You can compare both drafts before saving. {report.remaining === 1 ? 'One rewrite left.' : 'Two rewrites left.'}</Text>
-        {button('Create new draft', () => run('regenerate', { comments: comments.trim() }), Boolean(error), true)}
+        {button('Create new draft', () => run('regenerate', { comments }), tooLong || Boolean(error), true)}
         {button('Cancel', () => { setComments(''); setRewrite(false) })}
       </> : <>
         {report.status === 'fallback' && !report.edited ? <Text style={styles.meta}>Prepared from recorded match details.</Text> : null}
         {report.omitted && !restricted && !report.edited ? <Text style={styles.meta}>{omitted}</Text> : null}
         <Text style={styles.fieldLabel}>Check before sharing</Text>
-        <Text selectable style={styles.body}>{report.text}</Text>
+        <PostPreview text={report.text} styles={styles} />
         {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : <>
           <View style={styles.row}>
             {button('Edit report', () => setDraft(report.text), report.writing)}
@@ -145,6 +177,7 @@ export function CoachPublication(props) {
           {button('Share', () => run('share'), Boolean(error), true)}
         </View>
       </>}
+      {report.testSaveFailed ? <Text accessibilityLiveRegion="polite" style={styles.meta}>The temporary test copy couldn’t be saved. You can still use your report.</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{notice}</Text> : null}
     </> : null}
     {draft !== null ? <>

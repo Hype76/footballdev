@@ -53,10 +53,12 @@ const observations = [
 
 const plain = text => text.toLowerCase().replace(/[^a-z]+/g,' ').trim()
 
-// Comments are optional. An empty result uses the same match facts as a blank field.
+export const commentLimit = 8000
+
+// These short topic labels also support old posts and the hidden view.
 export function socialComments(input) {
   if (input == null || input === '') return []
-  if (typeof input !== 'string' || input.length > 600) throw Object.assign(new Error('Check the report comments.'), { statusCode: 400 })
+  if (typeof input !== 'string' || input.length > commentLimit) throw Object.assign(new Error('Check the report comments.'), { statusCode: 400 })
   const text = input.toLowerCase().replace(/[’]/g,"'").replace(/https?:\/\/\S+|\S+@\S+/g,'')
     .replace(/[-\u2010-\u2015\u2212]/g,' ').replace(/[^\S\n]+/g,' ')
   const matches = []

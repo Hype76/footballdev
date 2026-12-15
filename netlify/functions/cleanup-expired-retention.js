@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { STAFF_VOICE_NOTES_BUCKET } from '../../src/lib/domain/core-constants.js'
 import { supabaseAdmin } from './lib/_supabase.js'
+import { purgeSocialTests } from './lib/_social-test-window.js'
 import { json } from './lib/_stripe-billing.js'
 
 const DATA_TRANSFER_PRIVATE_BUCKET = 'data-transfer-private'
@@ -239,9 +240,10 @@ export async function handler() {
       existingRetentionEnabled ? deleteExpiredArchivedPlayers(nowIso) : 0,
       deleteExpiredDataTransferFiles(nowIso),
       securityAuditRetentionEnabled ? deleteExpiredSecurityAuditEvents() : 0,
+      purgeSocialTests(supabaseAdmin, nowIso),
     ])
 
-    const taskNames = ['voiceNotesDeleted', 'archivedPlayersDeleted', 'dataTransferFilesDeleted', 'securityAuditEventsDeleted']
+    const taskNames = ['voiceNotesDeleted', 'archivedPlayersDeleted', 'dataTransferFilesDeleted', 'securityAuditEventsDeleted', 'socialTestWindowsDeleted']
     const counts = Object.fromEntries(results.map((result, index) => [taskNames[index], result.status === 'fulfilled' ? result.value : null]))
     const failedTasks = results.flatMap((result, index) => result.status === 'rejected' ? [{ task: taskNames[index], message: result.reason?.message || 'Cleanup failed.' }] : [])
     if (failedTasks.length) console.error('Retention cleanup partially failed', failedTasks)

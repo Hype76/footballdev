@@ -28,7 +28,11 @@ export function reviewView(row,render) {
   const remaining = limit-attempts(row)
   const proposal = row.story?.proposal
   const allowed = current.policy.mode!=='hidden'
-  const alternative = allowed && proposal ? render(candidate(row)) : null
+  // A previous writer could save an empty marker as a "successful"
+  // suggestion even when it missed every comment. Leave the current draft
+  // untouched and let the coach request a real replacement straight away.
+  const placeholder = proposal?.story?.writer===2 && proposal.story.social==='[match]' && proposal.story.missed
+  const alternative = allowed && proposal && !placeholder ? render(candidate(row)) : null
   const valid = alternative && proposal.version===fingerprint([current.text,current.policy,alternative.text])
   return { ...current,
     version:fingerprint([current.version,valid ? alternative.text : null]),
