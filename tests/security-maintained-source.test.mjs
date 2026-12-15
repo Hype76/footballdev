@@ -21,8 +21,8 @@ function responses() {
     })
   }
   map.set('https://registry.npmjs.org/tar/latest', {
-    name: 'tar', version: '8.1.8', gitHead: '15b8357d818a02909026351858626844dc22ee33',
-    dist: { integrity: 'sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==' },
+    name: 'tar', version: '8.1.9', gitHead: 'a7211c2cb3e7799c556ba267fc8493fa414aa68d',
+    dist: { integrity: 'sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==' },
   })
   for (const snapshot of payload.advisories) map.set('https://api.github.com/advisories/' + snapshot.ghsaId, {
     ghsa_id: snapshot.ghsaId, cve_id: snapshot.cveId, severity: snapshot.severity,
