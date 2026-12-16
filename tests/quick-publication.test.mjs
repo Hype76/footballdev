@@ -480,14 +480,16 @@ test('the enrolled test trace receives only this generation and exactly what was
   assert.equal(samples.length,2)
   assert.doesNotMatch(JSON.stringify(tables),/Really enjoyed the game/)
   const kept=await request('discard',{version:proposed.version})
-  const invalid=await request('regenerate',{version:kept.version,comments:'Unclear!',testUntil:kept.testUntil})
-  assert.equal(invalid.testSaved,true)
-  assert.equal(invalid.remaining,kept.remaining)
-  assert.deepEqual(samples[2].model_request,{skipped:'no_safe_observation'})
-  assert.equal(samples[2].comments,'Unclear!')
-  assert.equal(samples[2].shown_draft,invalid.commentIssue)
-  assert.equal(samples[2].model_reply,undefined)
-  assert.doesNotMatch(JSON.stringify(tables),/Unclear!/)
+  config.send=writer(threeStory)
+  const fresh=await request('regenerate',{version:kept.version,comments:'Dodgy ref',testUntil:kept.testUntil})
+  assert.equal(fresh.testSaved,true)
+  assert.equal(fresh.remaining,kept.remaining-1)
+  assert.equal(fresh.text,kept.text)
+  assert.equal(samples[2].comments,'Dodgy ref')
+  assert.doesNotMatch(samples[2].model_request.messages[1].content,/dodgy|enjoyable|high tempo/i)
+  assert.equal(samples[2].shown_draft,fresh.suggestion.text)
+  assert.equal(JSON.parse(samples[2].model_reply).post,threeStory)
+  assert.doesNotMatch(JSON.stringify(tables),/Dodgy ref/i)
 })
 
 function example() {
@@ -1195,23 +1197,54 @@ test('the beta keeps encouragement in a scrappy game, rejects a facts-only reply
   }
 })
 
-test('unsupported comments stay editable without reserving a match or charging a rewrite',async()=>{
-  const single=setup('match')
-  single.tables.coach_quick_matches[0].state.games[0].kicks=[]
-  for (const source of [threeGoals(),single,setup('match'),setup('tournament')]) {
-    const fields={testPreview:true,comments:'Unclear!'}
-    const first=await source.run('generate',fields)
-    assert.equal(first.status,'clarify')
-    assert.match(first.commentIssue,/no rewrite was used/)
-    assert.equal(source.calls,0)
-    assert.equal((await source.run('inspect')).status,'new')
-    const saved=await source.run('generate',{testPreview:true,comments:''})
-    const again=await source.run('regenerate',{...fields,version:saved.version})
-    assert.equal(again.commentIssue,first.commentIssue)
-    assert.equal(again.remaining,saved.remaining)
-    assert.equal(again.text,saved.text)
-    assert.equal(again.version,saved.version)
-    assert.equal(source.calls,1)
+test('unusable comments generate once from the same record as blank comments across beta modes',async()=>{
+  for (const mode of ['fixture','single','match','tournament']) {
+    const make=()=>{
+      const source=mode==='fixture' ? threeGoals() : setup(mode==='single'?'match':mode)
+      if (mode==='single') source.tables.coach_quick_matches[0].state.games[0].kicks=[]
+      return source
+    }
+    const baseline=make()
+    await baseline.run('generate',{testPreview:true,comments:''})
+    for (const comments of ['Dodgy ref','Unclear!','Contact private@example.org.']) {
+      const source=make()
+      const fields={testPreview:true,comments}
+      const first=await source.run('generate',fields)
+      assert.ok(first.text && !first.commentIssue && !first.omitted,mode)
+      assert.equal(source.calls,1)
+      assert.deepEqual(source.requests[0],baseline.requests[0],mode)
+      const saved=await source.run('inspect')
+      assert.equal(saved.text,first.text)
+      assert.equal((await source.run('generate',fields)).text,first.text)
+      await assert.rejects(source.run('regenerate',{...fields,version:'wrong'}),{statusCode:409})
+      assert.equal(source.calls,1)
+      const again=await source.run('regenerate',{...fields,version:saved.version})
+      assert.equal(again.commentIssue,undefined)
+      assert.equal(again.remaining,saved.remaining-1)
+      assert.equal(again.text,saved.text)
+      assert.equal(source.calls,2)
+      assert.doesNotMatch(source.requests[1].messages[1].content,/dodgy|unclear|example.org/i)
+    }
+  }
+})
+
+test('unusable social comments keep the saved match context and other useful observations',async()=>{
+  for(const extra of ['', '. We pressed high.']) {
+    const {tables,run,config}=threeGoals()
+    tables.match_day_final_reports.push({club_id:clubId,team_id:teamId,match_day_id:sessionId,staff_notes:'The defence stayed compact.'})
+    const original=structuredClone(tables.match_day_final_reports)
+    let data
+    config.send=async(_,opts)=>{
+      data=JSON.parse(opts.body).messages[1].content
+      return writer(threeStory+' The defence stayed compact.'+(extra?' The team pressed high.':''))()
+    }
+    const result=await run('generate',{testPreview:true,comments:'Dodgy ref'+extra})
+    assert.match(data,/compact/)
+    assert.doesNotMatch(data,/dodgy/i)
+    if (extra) assert.match(data,/press/)
+    assert.equal(result.status,'ready')
+    assert.match(result.text,/compact/)
+    assert.deepEqual(tables.match_day_final_reports,original)
   }
 })
 
