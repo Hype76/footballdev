@@ -215,6 +215,7 @@ export function referencedPlayers(input,squad) {
   const original=words(input)
   const names = squad.map(p=>plain(p.player_name))
   return squad.filter((player,i)=>{
+    if (player.praiseOnly) return false
     const first = names[i].split(' ')[0]
     return phrase(text,names[i]) || (phrase(text,first) && (!vocabulary.has(first) || original.includes(player.player_name.trim().split(' ')[0]) ||
       original.some((w,n)=>w===first && subject.test(original[n+1] || ''))) &&
@@ -232,7 +233,7 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
   for (const player of squad) {
     const value=plain(player.player_name)
     const first=value.split(' ')[0]
-    const tag=roles.get(player.id) || ''
+    const tag=player.praiseOnly ? '' : roles.get(player.id) || ''
     add(value,tag)
     if (!vocabulary.has(first) || tag) add(first,tag)
   }

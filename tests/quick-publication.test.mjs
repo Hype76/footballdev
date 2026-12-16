@@ -43,7 +43,7 @@ function setup(mode = 'tournament') {
     const filters = []
     let insert, update, single
     return {
-      select(){return this},
+      select(){return this}, limit(){return this},
       eq(key,value){filters.push(row=>row[key]===value);return this},
       is(key,value){return this.eq(key,value)},
       neq(key,value){filters.push(row=>row[key]!==value);return this},
@@ -1157,5 +1157,22 @@ test('invalid first minute plus one gives the opener in order without a guessed 
     assert.equal(draft.status,invented?'fallback':'ready')
     assert.doesNotMatch(draft.text,/1\+1|stoppage time|\b1st minute|\b2nd minute/)
     assert.deepEqual(tables.match_day_events,original)
+  }
+})
+
+test('roster-only praise cannot establish player actions or bypass event selections',async()=>{
+  for (const hasEvent of [false,true]) {
+    const {tables,config,run}=setup('fixture')
+    tables.match_day_player_squad_decisions=[]
+    if (hasEvent) tables.match_day_events.push({club_id:clubId,team_id:teamId,match_day_id:sessionId,event_type:'substitution'})
+    let brief
+    config.send=async(url,options)=>{
+      brief=JSON.parse(JSON.parse(options.body).messages[1].content)
+      return writer('The game was played at a high tempo.')()
+    }
+    const comments='Fast paced game. Alice made a brilliant tackle.'+(hasEvent?' Outstanding performances from Alice and Ben.':'')
+    const result=await run('generate',{comments,testPreview:true})
+    assert.doesNotMatch(JSON.stringify(brief),/Alice|Ben\b|tackle|\[p\d|\[player/)
+    assert.ok(result.omitted)
   }
 })

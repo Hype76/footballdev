@@ -75,7 +75,13 @@ export async function publicationSquad(db,scope,clubId,matchId) {
   // A score-only fixture may never have had a selection. Resolve explicit
   // coach references against this team's active roster only in that case.
   // Any recorded decisions, even all exclusions, remain authoritative.
-  if (matchId && !links.length) return publicationSquad(db,scope,clubId)
+  if (matchId && !links.length) {
+    const events=await scope(db.from('match_day_events').select('match_day_id')).eq('match_day_id',matchId).limit(1)
+    if (events.error) throw Object.assign(new Error('Fixture unavailable'),{statusCode:503})
+    if (events.data.length) return []
+    const roster=await publicationSquad(db,scope,clubId)
+    return roster.map(player=>({...player,praiseOnly:true}))
+  }
   const eligible=matchId ? links.filter(row=>row.status==='selected') : links
   if (!eligible.length) return []
   const players = db.from('players').select('id,player_name')
@@ -142,7 +148,18 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
       // independently, retaining uncertainty for any unmatched subject.
       const list=personal(part) && /^((?:(?:really|absolutely|two|some|both|a|very|great|fine|good|outstanding|exceptional|excellent|fantastic|superb|amazing|brilliant|special|impressive|incredible|terrific|standout|strong|top|big) )*(?:performances?|displays?|effort|work|saves?|mention|shout out|shoutout|credit|well done) (?:for|to|from|by) )(.+)$/.exec(part)
       const subjects = list ? list[2].split(' and ').map(name=>list[1]+name) : pair ? [pair[1],pair[2]].map(name=>name+' '+pair[3].replace(/^both /,'').replace(/^were /,'was ')) : [part]
-      const identified = personal(part) ? subjects.map(value=>identify(value,squad)).filter(Boolean) : []
+      // A roster entry is not evidence that someone played or performed an
+      // action. Only allow explicit joint commendations and exact names.
+      const rosterOnly=squad[0]?.praiseOnly
+      const joint=subjects.length>1 && (list || pair && /^(?:both )?were (?:both )?\w+$/.test(pair[3]))
+      const identified = personal(part) ? subjects.map((value,i)=>{
+        const person=identify(value,squad)
+        if (!rosterOnly || !person) return person
+        if (!joint || person.kind!=='display') return null
+        const name=normal(squad.find(p=>p.id===person.id).player_name)
+        const target=list ? value.slice(list[1].length) : pair[i+1]
+        return target===name || target===name.split(' ')[0] ? person : null
+      }).filter(Boolean) : []
       if (identified.length) {
         topics.forEach(id=>individualTopics.add(id))
         if (identified.length!==subjects.length) { missed=true; unmatchedName=true }
@@ -155,7 +172,7 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
         missed=true
         const namedPlayers=squad.filter(p=>part.startsWith(normal(p.player_name)+' ') ||
           part.startsWith(normal(p.player_name).split(' ')[0]+' '))
-        if (namedPlayers.length!==1) unmatchedName=true
+        if (rosterOnly || namedPlayers.length!==1) unmatchedName=true
         topics.forEach(id=>individualTopics.add(id))
       } else {
         topics.forEach(id=>teamTopics.add(id))
