@@ -38,7 +38,7 @@ export async function freshWelcomeGuide(db, cut) {
 function reply(statusCode, media = null) {
   return {
     statusCode,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' },
     body: JSON.stringify({ media }),
   }
 }
@@ -60,6 +60,18 @@ export function ownsFreeMatchday(user, profile, club) {
 
 export function createWelcomeGuideHandler(createClient) {
   return async function welcomeGuide(event) {
+    // The shareable email link may only replay these two editions of the same guide.
+    // Never use a caller-supplied object path, workspace, user or storage bucket.
+    if (event.httpMethod === 'GET' && event.queryStringParameters?.replay) {
+      const { replay } = event.queryStringParameters
+      if (!validCut(replay) || Object.keys(event.queryStringParameters).length !== 1) return reply(400)
+      try {
+        const media = await signWelcomeGuide(createClient(event), replay)
+        return media ? reply(200, media) : reply(503)
+      } catch {
+        return reply(503)
+      }
+    }
     if (event.httpMethod !== 'POST') return reply(405)
     const token = /^Bearer ([^\s]+)$/i.exec(event.headers?.authorization || event.headers?.Authorization || '')?.[1]
     if (!token) return reply(401)

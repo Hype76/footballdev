@@ -111,6 +111,8 @@ test('a Free owner receives a standalone guide with working chapters for both cu
   const url = 'https://footballplayer.online' + MATCHDAY_GUIDE_PATH
   for (const body of [mail.html, mail.text]) {
     assert.ok(body.includes(url))
+    assert.match(body, /No sign-in needed/)
+    assert.doesNotMatch(body, /Sign in with your Coach account to watch/i)
     assert.doesNotMatch(body, /thanks? for|welcome to|signing up|FP Juniors|@jelumalabs|\/object\/sign\/|\.mp4|token=/i)
     for (const { key, chapter } of matchdayGuideLinks) {
       assert.ok(body.includes(url + '?chapter=' + key))
