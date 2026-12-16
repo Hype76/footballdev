@@ -285,6 +285,67 @@ test('blank output, a swapped pair, made-up name, minute or incident and truncat
   }
 })
 
+test('a tempo-only summary or reversed team assessment cannot pass as the rewrite',async()=>{
+  for (const post of ['A high tempo marked a 5-1 win for [team] over [opposition].',
+    '[opposition] were the stronger side in a high tempo game against [team]. [player1] and [player2] both stood out.',
+    '[team] were the stronger side in a fast-paced game. [player1] was superb.']) {
+    const {tables,run,config}=setup('fixture')
+    Object.assign(tables.match_days[0],{home_score:5,away_score:1})
+    config.send=writer(post)
+    const view=await run('generate',{comments:'Fast paced but we were the stronger team. Outstanding performances from Alice and Ben',testPreview:true})
+    assert.equal(view.status,'fallback')
+    assert.equal(view.omitted,true)
+  }
+})
+
+test('score-only fixture preserves the assessment and both named performances without sending identities',async()=>{
+  const {tables,run,config}=setup('fixture')
+  tables.match_day_player_squad_decisions=[]
+  Object.assign(tables.match_days[0],{home_score:5,away_score:1})
+  const comments='Great match, fast paced but we were the stronger team.\n\nOutstanding performances from Alice and Ben'
+  const post='An entertaining game played at a high tempo saw [team] beat [opposition] 5-1. [team] were the stronger side.\n\n[player1] and [player2] both stood out.'
+  let brief
+  config.send=async(url,options)=>{
+    brief=JSON.parse(JSON.parse(options.body).messages[1].content)
+    return writer(post)()
+  }
+  const initial=await run('generate',{testPreview:true})
+  const view=await run('regenerate',{version:initial.version,comments,testPreview:true})
+  assert.doesNotMatch(JSON.stringify(brief),/Alice|Ben\b|Example|Sample|Westfield|Moorland/i)
+  assert.deepEqual(brief.sharedPraise,['[player1]','[player2]'])
+  assert.match(brief.coachReport.join(' '),/our side was stronger/)
+  assert.match(brief.coachReport.join(' '),/great game to watch/)
+  assert.match(brief.coachReport.join(' '),/high tempo/)
+  assert.match(view.suggestion.text,/Alice and Ben both stood out/)
+  assert.ok(!view.suggestion.omitted)
+  assert.match((await run('inspect')).suggestion.text,/Alice and Ben/)
+  assert.deepEqual(tables.match_day_player_squad_decisions,[])
+})
+
+test('no roster fallback across exclusions, inactive memberships or teams and no silent partial praise',async()=>{
+  for (const mode of ['excluded','inactive','other','ambiguous']) {
+    const {tables,run,config}=setup('fixture')
+    if (mode==='excluded') tables.match_day_player_squad_decisions.forEach(row=>{row.status='not_selected'})
+    else tables.match_day_player_squad_decisions=[]
+    if (mode==='inactive') tables.player_team_memberships[1].ended_at='2026-01-01'
+    if (mode==='other') tables.player_team_memberships[1].team_id=randomUUID()
+    if (mode==='ambiguous') {
+      const id=randomUUID()
+      tables.players.push({...tables.players[1],id,player_name:'Ben Other'})
+      tables.player_team_memberships.push({...tables.player_team_memberships[1],player_id:id})
+    }
+    let brief
+    config.send=async(url,options)=>{
+      brief=JSON.parse(JSON.parse(options.body).messages[1].content)
+      return writer('A high tempo set the tone. '+(mode==='excluded'?'[team] won 8-0.':'[player1] was superb.'))()
+    }
+    const view=await run('generate',{comments:'Fast paced game. Outstanding performances from Alice and Ben',testPreview:true})
+    assert.equal(view.omitted,true,mode)
+    assert.equal(Object.keys(brief.recognition||{}).length,mode==='excluded'?0:1)
+    assert.doesNotMatch(view.text,/Ben/)
+  }
+})
+
 test('a prior empty suggestion does not block a real rewrite and the saved tempo point survives an unmatched comment',async()=>{
   const {tables,config,run}=threeGoals()
   const report=await run('generate',{comments:'Fast paced game'})
