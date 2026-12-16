@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium, devices } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir } from 'node:fs/promises'
+import { MATCHDAY_GUIDE_PATH } from '../src/lib/matchday-guide.js'
 
 const userId = '10000000-0000-4000-8000-000000000001'
 const clubId = '20000000-0000-4000-8000-000000000002'
@@ -49,6 +50,10 @@ try {
       return respond({ success: true, hasPlatformAdminAccess: false })
     }
     if (url.hostname === 'signup.example.test' || url.hostname.endsWith('.supabase.co')) {
+      if (url.pathname === '/auth/v1/token') {
+        assert.equal(route.request().postDataJSON().email, authUser.email)
+        return respond({ access_token: token, refresh_token: 'fixture-refresh', expires_in: 3600, token_type: 'bearer', user: authUser })
+      }
       if (url.pathname === '/auth/v1/user') {
         if (route.request().method() === 'PUT') passwordChanges.push(route.request().postDataJSON())
         return respond(authUser)
@@ -84,6 +89,24 @@ try {
   assert.equal(provisionRequests, 1, 'existing Coach returns without creating another workspace')
   assert.deepEqual(errors, [])
   console.log('PASS: confirmed account without a staff role provisions once, opens Coach workspace and survives reload')
+  const replay = baseUrl + MATCHDAY_GUIDE_PATH
+  await page.goto(replay + '?chapter=parents')
+  await page.locator('.fp-welcome video[src$="setup-phone.mp4"]').waitFor()
+  await page.locator('.fp-chapters button[aria-current="step"]').filter({ hasText: 'Parent invite' }).waitFor()
+  await page.evaluate(() => localStorage.clear())
+  const priorRequests = guideRequests
+  await page.goto(replay + '?chapter=fixture')
+  await page.getByRole('heading', { name: 'Watch your Matchday guide.' }).waitFor()
+  assert.equal(guideRequests, priorRequests, 'A signed-out visit cannot fetch the film')
+  await page.locator('.website-auth-panel input[name=email]').fill(authUser.email)
+  await page.locator('.website-auth-panel input[name=password]').fill('Safer!Demo9372')
+  await page.locator('.website-auth-panel button[type=submit]').click()
+  await page.locator('.fp-welcome video[src$="setup-phone.mp4"]').waitFor()
+  await page.locator('.fp-chapters button[aria-current="step"]').filter({ hasText: 'First fixture' }).waitFor()
+  assert.equal(page.url(), replay + '?chapter=fixture')
+  assert.equal(provisionRequests, 1, 'Watching again cannot provision another team')
+  assert.deepEqual(errors, [])
+  console.log('PASS: Free guide email opens for existing coaches and preserves the requested chapter through sign-in')
   // A recovery link issued to the app opens this browser flow without asking for a code.
   await page.evaluate(() => localStorage.clear())
   await page.goto(`${baseUrl}/reset-password#access_token=${token}&refresh_token=fixture-reset&expires_in=3600&token_type=bearer&type=recovery`)

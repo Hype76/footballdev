@@ -13,12 +13,13 @@ const { handler } = await import('../netlify/functions/ensure-signup-club-profil
 const actor = { id: '10000000-0000-4000-8000-000000000001', email: 'deleted@example.test', email_confirmed_at: '2026-10-01T00:00:00Z',
   user_metadata: { club_name: 'Deleted Fixture', signup_plan_key: 'matchday', account_type: 'coach' } }
 
-async function invoke({ revoked = true, lookupError = null, body = {}, membership = null, invite = null, paymentsDisabled = false } = {}) {
+async function invoke({ revoked = true, lookupError = null, body = {}, membership = null, invite = null, paymentsDisabled = false, checkMail = false } = {}) {
   const original = { from: supabaseAdmin.from, rpc: supabaseAdmin.rpc, getUser: supabaseAdmin.auth.getUser, payments: process.env.VITE_PAYMENTS_DISABLED }
-  const writes = [], rpcs = []
+  const writes = [], rpcs = [], mailKeys = []
   const club = { id: '20000000-0000-4000-8000-000000000001', name: 'Fresh Fixture', plan_key: 'matchday', status: 'active' }
   let profile = null
-  supabaseAdmin.auth.getUser = async () => ({ data: { user: actor }, error: null })
+  const user = checkMail ? { ...actor, email: 'coach@fp.example.org' } : actor
+  supabaseAdmin.auth.getUser = async () => ({ data: { user }, error: null })
   supabaseAdmin.rpc = async (name, payload) => {
     rpcs.push({ name, payload })
     return name === 'has_deleted_workspace_access' ? { data: revoked, error: lookupError } : name === 'is_returning_coach_signup_actor' ? { data: revoked, error: lookupError } : { data: 5, error: null }
@@ -26,7 +27,11 @@ async function invoke({ revoked = true, lookupError = null, body = {}, membershi
   supabaseAdmin.from = table => {
     let action = 'select', payload
     const query = {
-      select: () => query, eq: () => query, or: () => query, order: () => query,
+      select: () => query, gte: () => query, or: () => query, order: () => query,
+      eq: (column, value) => {
+        if (table === 'email_logs' && column === 'idempotency_key') mailKeys.push(value)
+        return query
+      },
       limit: () => query, is: () => query, ilike: () => query, in: () => query,
       insert: value => { action = 'insert'; payload = value; return query },
       update: value => { action = 'update'; payload = value; return query },
@@ -36,8 +41,10 @@ async function invoke({ revoked = true, lookupError = null, body = {}, membershi
         try {
           if (action !== 'select') writes.push({ table, action, payload })
           let data = null
-          if (table === 'users') {
-            if (action === 'upsert') profile = { ...payload }
+          // A pre-existing log stops the mocked production flow before any provider call.
+          if (table === 'email_logs') data = { status: 'sent' }
+          else if (table === 'users') {
+            if (action === 'upsert') profile = { status: 'active', ...payload }
             data = profile
           } else if (table === 'clubs') data = action === 'insert' ? { ...club, ...payload } : club
           else if (table === 'user_club_memberships') data = action === 'upsert' ? { ...payload, id: 'joined-membership', clubs: invite?.clubs } : membership
@@ -51,8 +58,9 @@ async function invoke({ revoked = true, lookupError = null, body = {}, membershi
   }
   process.env.VITE_PAYMENTS_DISABLED = String(paymentsDisabled)
   try {
-    const response = await handler({ httpMethod: 'POST', headers: { authorization: 'Bearer fixture-token' }, body: JSON.stringify(body) })
-    return { response, result: JSON.parse(response.body), writes, rpcs }
+    const headers = { authorization: 'Bearer fixture-token', host: checkMail ? 'footballplayer.online' : 'example.test' }
+    const response = await handler({ httpMethod: 'POST', headers, body: JSON.stringify(body) })
+    return { response, result: JSON.parse(response.body), writes, rpcs, mailKeys }
   } finally {
     supabaseAdmin.from = original.from
     supabaseAdmin.rpc = original.rpc
@@ -154,6 +162,17 @@ test('a fresh confirmed signup still creates its workspace, owner and initial te
   assert.equal(result.club.initial_team_id, 'team-fixture')
   assert.ok(writes.some(write => write.table === 'clubs' && write.action === 'insert'))
   assert.ok(writes.some(write => write.table === 'teams' && write.action === 'insert'))
+})
+
+test('confirmed Free provisioning checks separate staff and guide delivery keys, excluding comped and revoked accounts', async () => {
+  const free = await invoke({ revoked: false, checkMail: true })
+  assert.equal(free.response.statusCode, 200)
+  assert.equal(new Set(free.mailKeys).size, 2)
+  const comped = await invoke({ revoked: false, checkMail: true, paymentsDisabled: true, body: { signupIntent: true, planKey: 'matchday', clubName: 'Fixture' } })
+  assert.equal(comped.response.statusCode, 200)
+  assert.equal(comped.mailKeys.length, 1)
+  assert.ok(free.mailKeys.includes(comped.mailKeys[0]))
+  assert.deepEqual((await invoke({ checkMail: true })).mailKeys, [])
 })
 
 test('another existing membership remains accessible after a workspace deletion', async () => {

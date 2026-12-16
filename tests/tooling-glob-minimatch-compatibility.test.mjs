@@ -20,6 +20,20 @@ const qualifiedForge = {
 
 // Reapply the exact approved security refresh, including only its known lock paths.
 function applyApprovedSecurityRefresh(pkg, lock, scope) {
+  // GHSA-rfgr-cjwv-66j6. Preserve the exact installed paths, major versions and dependency edges.
+  const semverPatches = {
+    '6.3.2': 'sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==',
+    '7.8.6': 'sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==',
+  }
+  let patched = 0
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (!key.endsWith('/semver') || entry.version === '7.8.6') continue
+    assert.ok(['6.3.1', '7.8.0', '7.8.5'].includes(entry.version), key)
+    const version = entry.version === '6.3.1' ? '6.3.2' : '7.8.6'
+    Object.assign(entry, { version, resolved: 'https://registry.npmjs.org/semver/-/semver-' + version + '.tgz', integrity: semverPatches[version] })
+    patched++
+  }
+  assert.equal(patched, scope === '.' ? 5 : 9)
   const prefix = scope === '.' ? '' : `${scope}/`
   const read = (rev, file) => JSON.parse(execFileSync('git', ['show', `${rev}:${prefix}${file}`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
   const pre = read('e7f79a70e099bdbf5bef1a66b00db51dc94a78de', 'package-lock.json')

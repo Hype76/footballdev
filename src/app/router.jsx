@@ -3,6 +3,7 @@ import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom'
 import { ClubWorkspaceSelection, Layout } from '../components/layout/Layout.jsx'
 import { signupConfirmation } from '../lib/auth-redirect-error.js'
+import { MATCHDAY_GUIDE_PATH, matchdayGuideLinks } from '../lib/matchday-guide.js'
 import { hasPublicFreeSignupMetadata } from '../lib/public-signup.js'
 import { canViewClubMatchdayTv } from '../lib/club-matchday-tv.js'
 import { isClubTvLocked } from '../lib/club-tv-lock.js'
@@ -1442,13 +1443,25 @@ function PublicOnly() {
   return <Outlet />
 }
 
-function CoachSignupWelcome() {
+function CoachSignupWelcome({ replay = false }) {
   const { isLoading, isProfileLoading, session, user } = useAuth()
+  const { search } = useLocation()
   if (isLoading || (session?.user && isProfileLoading)) return <LoadingScreen />
-  if (signupConfirmation && session?.access_token && hasPublicFreeSignupMetadata(session.user) &&
+  // Keep the requested chapter on this fixed route during sign-in. No redirect URL or token in the email.
+  if (replay && !session?.user) return <PageSuspense><LoginPage role="coach" matchdayGuide /></PageSuspense>
+  if ((signupConfirmation || replay) && session?.access_token && hasPublicFreeSignupMetadata(session.user) &&
       user?.id === session.user.id && user.isWorkspaceOwner && user.planKey === 'matchday' &&
       user.planStatus === 'active' && !user.isPlanComped && user.role === 'head_manager') {
-    return <PageSuspense><FreeSignupGuide key={user.id} accessToken={session.access_token} /></PageSuspense>
+    const requested = replay && new URLSearchParams(search).get('chapter')
+    const chapter = matchdayGuideLinks.find(item => item.key === requested)?.chapter
+    return <PageSuspense><FreeSignupGuide key={user.id} accessToken={session.access_token} chapter={chapter} /></PageSuspense>
+  }
+  if (replay) {
+    return <main className="mx-auto max-w-lg space-y-5 p-6">
+      <h1 className="text-2xl font-bold">Free Matchday setup guide</h1>
+      <p>This guide is for the Coach who owns a Free Matchday team. Open the link using that account.</p>
+      <a className="inline-flex min-h-11 items-center font-bold underline" href="/how-to/">Browse all public tutorials</a>
+    </main>
   }
   return (
     <main className="mx-auto max-w-lg space-y-5 p-6">
@@ -1705,6 +1718,7 @@ function RequirePlatformAdminAccess() {
 export const router = createBrowserRouter([
   { path: '/club-signup', element: <PageSuspense><ClubSignupPage /></PageSuspense> },
   { path: '/welcome/coach', element: <CoachSignupWelcome /> },
+  { path: MATCHDAY_GUIDE_PATH, element: <CoachSignupWelcome replay /> },
   { path: '/finish-signup', element: <PageSuspense><FreshCoachSignupPage /></PageSuspense> },
   { path: '/player-invite', element: <PageSuspense><AdultPlayerInvitePage /></PageSuspense> },
   { path: '/sign-in/choose', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="sign-in" /></PageSuspense> }] },

@@ -14,11 +14,13 @@ function fixture(options = {}) {
   const calls = [], request = { id: requestId, user_id: actor, email }
   const db = { rpc: async (name, body) => {
     calls.push([name, body])
+    if (name === 'complete_fresh_coach_signup') return { data: options.noClub ? null : 'new-free-team' }
     return { data: name === 'consume_password_recovery_rate_limit' ? { allowed: options.allowed !== false } : name === 'claim_fresh_coach_signup_code' ? options.invalid ? null : request : name === 'get_fresh_coach_signup_candidate' ? options.ineligible ? null : { id: options.wrongActor ? 'other' : actor, email: options.wrongEmail ? 'other@example.test' : email } : true }
   }, auth: { admin: {
     updateUserById: async (id, body) => { calls.push(['updatePassword', { id, ...body }]); return {} },
   } } }
   const handler = createFreshSignupHandler({ createAdminClient: () => db,
+    sendGuide: options.sendGuide,
     triggerWorker: async (...args) => calls.push(['worker', args]), secret: () => secret, newId: () => requestId })
   return { handler, calls, db }
 }
@@ -59,6 +61,23 @@ test('a fresh Free signup signs only after single-use verification and can succe
     assert.equal(signed.length, mode === 'invalid' ? 0 : 3)
     assert.ok(signed.every(path => path.startsWith('v1/setup-phone-')))
     assert.equal(Boolean(JSON.parse(response.body).media), mode === 'ready')
+  }
+})
+
+test('only a verified, provisioned replacement team triggers the guide and email failure cannot undo signup', async () => {
+  for (const options of [{ invalid: true }, { wrongEmail: true }, { noClub: true }, {}]) {
+    const deliveries = []
+    const f = fixture({ ...options, sendGuide: async details => {
+      deliveries.push([f.calls.at(-1)[0], details.clubId, details.contactEmail])
+      throw new Error('Email unavailable')
+    } })
+    const response = await f.handler(event({ action: 'verify', requestId, token, password }))
+    if (options.invalid || options.wrongEmail || options.noClub) {
+      assert.deepEqual(deliveries, [])
+    } else {
+      assert.deepEqual(deliveries, [['complete_fresh_coach_signup', 'new-free-team', email]])
+      assert.deepEqual(JSON.parse(response.body), { success: true })
+    }
   }
 })
 

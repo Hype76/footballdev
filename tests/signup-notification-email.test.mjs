@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { addEmailAppAccess } from '../netlify/functions/lib/_email-app-access.js'
+import { setupChapters } from '../src/components/tutorials/setup-chapters.js'
+import { MATCHDAY_GUIDE_PATH, matchdayGuideLinks } from '../src/lib/matchday-guide.js'
 
 process.env.VITE_SUPABASE_URL ||= 'https://example.supabase.co'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-service-role-key'
@@ -8,6 +11,7 @@ const {
   buildSignupNotificationEmail,
   resolveSignupNotificationRecipients,
   sendNewWorkspaceSignupNotification,
+  sendFreeMatchdayGuide,
   shouldSendSignupNotification,
 } = await import('../netlify/functions/lib/_signup-notification-email.js')
 
@@ -74,6 +78,65 @@ test('signup notification covers free Team and paid Club plans for Steve and Sim
   assert.match(coachOffer.resendPayload.html, /GBP 59\.99\/month/)
   assert.match(coachOffer.resendPayload.html, /20 teams/)
   assert.match(coachOffer.resendPayload.html, /50% off the first 3 monthly payments/)
+})
+
+const freeOwner = { ...baseDetails, contactEmail: 'Coach@fp.example.org', workspaceName: 'FP Juniors' }
+
+test('a Free owner receives a standalone guide with working chapters for both cuts', async () => {
+  const logs = [], sent = []
+  const options = {
+    env: emailEnv,
+    createPendingEmailLogImpl: async payload => {
+      if (logs.some(log => log.idempotencyKey === payload.idempotencyKey)) return { skipped: true }
+      logs.push(payload)
+      return { record: { id: 'mail-' + logs.length } }
+    },
+    sendEmailImpl: async (mail, config) => { sent.push({ mail: addEmailAppAccess(mail), config }); return { data: { id: 'sent' } } },
+    markEmailLogSentImpl: async () => {},
+  }
+  assert.equal((await sendNewWorkspaceSignupNotification({ ...freeOwner, planKey: 'matchday' }, options)).status, 'sent')
+  assert.equal((await sendFreeMatchdayGuide(freeOwner, options)).status, 'sent')
+  assert.equal((await sendFreeMatchdayGuide({ ...freeOwner, workspaceName: 'Renamed' }, options)).status, 'duplicate')
+  assert.equal(sent.length, 2)
+  assert.notEqual(logs[0].idempotencyKey, logs[1].idempotencyKey)
+  assert.deepEqual(logs[1].recipients, ['coach@fp.example.org'])
+  assert.equal(logs[1].payload.emailType, 'free_matchday_guide')
+  const { mail, config } = sent[1]
+  assert.deepEqual(addEmailAppAccess(logs[1].payload.resendPayload), mail)
+  assert.equal(config.idempotencyKey, logs[1].payload.providerIdempotencyKey)
+  assert.deepEqual(mail.to, logs[1].recipients)
+  assert.ok(!mail.cc && !mail.bcc)
+  assert.equal(mail.from, 'Football Player <feedback@footballplayer.online>')
+  assert.equal(mail.subject, 'Set up your free Matchday team')
+  const url = 'https://footballplayer.online' + MATCHDAY_GUIDE_PATH
+  for (const body of [mail.html, mail.text]) {
+    assert.ok(body.includes(url))
+    assert.doesNotMatch(body, /thanks? for|welcome to|signing up|FP Juniors|@jelumalabs|\/object\/sign\/|\.mp4|token=/i)
+    for (const { key, chapter } of matchdayGuideLinks) {
+      assert.ok(body.includes(url + '?chapter=' + key))
+      for (const cut of Object.values(setupChapters)) {
+        assert.equal(cut.steps.filter(([start, name]) => name === chapter && start > 0 && start < cut.seconds).length, 1)
+      }
+    }
+  }
+})
+
+test('Free guides skip previews and unsafe recipients and preserve the signup on mail failure', async () => {
+  let logged = 0, failed = 0
+  const options = {
+    env: emailEnv,
+    createPendingEmailLogImpl: async () => { logged++; return { record: { id: 'retry-id' } } },
+    sendEmailImpl: async () => { throw new Error('Provider offline') },
+    markEmailLogFailedImpl: async record => { assert.equal(record.id, 'retry-id'); failed++ },
+  }
+  for (const contactEmail of ['', 'test@example.invalid', 'test@example.com', 'a,b@fp.example.org', 'a@b.org\nother@fp.example.org']) {
+    assert.match((await sendFreeMatchdayGuide({ ...freeOwner, contactEmail }, options)).status, /^skipped_/)
+  }
+  const preview = { ...options, env: { ...emailEnv, CONTEXT: 'deploy-preview' } }
+  assert.equal((await sendFreeMatchdayGuide(freeOwner, preview)).status, 'skipped_environment')
+  assert.equal(logged, 0)
+  assert.equal((await sendFreeMatchdayGuide(freeOwner, options)).status, 'queued_for_retry')
+  assert.equal(failed, 1)
 })
 
 test('production sends while previews, staging and synthetic probes stay quiet', async () => {

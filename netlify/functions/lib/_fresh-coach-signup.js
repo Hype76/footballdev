@@ -31,7 +31,7 @@ export function buildFreshSignupEmail({ requestId, token, teamName }) {
     <p>If you did not request this team, ignore this email. Your password and access have not changed.</p>`
 }
 
-export function createFreshSignupHandler({ createAdminClient, triggerWorker, secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY, newId = randomUUID } = {}) {
+export function createFreshSignupHandler({ createAdminClient, triggerWorker, sendGuide, secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY, newId = randomUUID } = {}) {
   return async (event = {}, context = {}) => {
     if (event.httpMethod !== 'POST') return json(405, { success: false, message: 'Method not allowed.' })
     let body
@@ -75,8 +75,13 @@ export function createFreshSignupHandler({ createAdminClient, triggerWorker, sec
       } })
       if (changed.error) throw new Error('Your email was verified, but the new password could not be saved. Request another link and try again.')
       const clubId = checked(await db.rpc('complete_fresh_coach_signup', { p_id: body.requestId, p_actor: request.user_id }))
-      const media = clubId && await freshWelcomeGuide(db, event.headers?.['x-fp-guide-format'])
-      return json(200, media ? { success: true, media } : { success: true })
+      // The single-use confirmation RPC creates a new Free team for the verified email.
+      // Mail and video outages must not turn a completed signup into a failed one.
+      const [media] = clubId ? await Promise.allSettled([
+        freshWelcomeGuide(db, event.headers?.['x-fp-guide-format']),
+        sendGuide?.({ event, clubId, contactEmail: request.email, workspaceName: request.team_name }),
+      ]) : []
+      return json(200, media?.value ? { success: true, media: media.value } : { success: true })
     } catch (error) {
       // Do not log email addresses, tokens, passwords or returned sessions.
       return json(error.statusCode || 400, { success: false, message: error.statusCode === 400 || /^(Please |Password |Choose |Your email|Your team)/.test(error.message || '') ? error.message : 'We could not finish that signup. Request a new link, or sign in if your team was already created.' })
