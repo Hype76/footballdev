@@ -83,7 +83,7 @@ function getRequestedLoginMode(params) {
   return ''
 }
 
-export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeChange, matchdayGuide = false }) {
+export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeChange }) {
   usePublicThemeScope()
 
   const { authError, resetPassword, session, signInWithPassword, signUpParentAccount, signUpWithClub } = useAuth()
@@ -330,7 +330,6 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
   }
 
   const parentAccess = role === 'parent' || Boolean(parentInviteToken) || mode === 'parent-login'
-  const guideLogin = matchdayGuide && mode === 'login' && !parentAccess
   const playerAccess = !parentAccess && !clubSignup && mode !== 'signup' && new URLSearchParams(window.location.search).get('access') === 'player'
   const resendFreshSignup = async event => {
     event.preventDefault()
@@ -351,8 +350,8 @@ export function LoginPage({ role = 'coach', clubSignup = false, onPromotionCodeC
       <main className="website-auth-main">
         <section className="website-auth-intro">
           <p className="website-auth-eyebrow">{playerAccess ? 'Player access' : parentAccess ? 'Parent access' : mode === 'signup' ? 'Get started' : 'Coach and club access'}</p>
-          <h1>{guideLogin ? 'Watch your Matchday guide.' : parentAccess ? 'Stay close to the game.' : clubSignup ? 'Your club starts here.' : mode === 'signup' ? 'Your team starts here.' : 'Back to your football.'}</h1>
-          <p>{guideLogin ? 'Sign in with the Coach account for your Free Matchday team. Your video will open here.' : playerAccess ? 'Your matches, training and event invitations, with your own Player login. Your existing Parent access stays available.' : parentAccess ? 'Fixtures, availability and match updates for your linked player, all in one place.' : 'Manage your team, prepare for match day and keep everyone connected.'}</p>
+            <h1>{parentAccess ? 'Stay close to the game.' : clubSignup ? 'Your club starts here.' : mode === 'signup' ? 'Your team starts here.' : 'Back to your football.'}</h1>
+          <p>{playerAccess ? 'Your matches, training and event invitations, with your own Player login. Your existing Parent access stays available.' : parentAccess ? 'Fixtures, availability and match updates for your linked player, all in one place.' : 'Manage your team, prepare for match day and keep everyone connected.'}</p>
           {!playerAccess ? <figure className="website-auth-image">
             <img src={parentAccess ? '/marketing-v70/assets/parent-matchday.webp' : '/marketing-v70/assets/coach-light.webp'} alt={parentAccess ? 'Parent fixture and player availability preview' : 'Coach team overview preview'} />
             <figcaption>Football Player {parentAccess ? 'Parent' : 'Coach'} app</figcaption>

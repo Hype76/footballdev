@@ -92,10 +92,34 @@ function fixture({ auth = {}, metadata = {}, profile = {}, club = {}, member = t
   const handler = createWelcomeGuideHandler(() => db)
   const run = (body = { cut: 'wide' }, headers = { authorization: 'Bearer valid' }, httpMethod = 'POST') =>
     handler({ httpMethod, headers, body: JSON.stringify(body) })
-  return { calls, run }
+  const replay = queryStringParameters => handler({ httpMethod: 'GET', queryStringParameters, headers: {} })
+  return { calls, run, replay }
 }
 
-test('only the verified active Free owner receives the selected three signed files', async () => {
+test('the unlisted email replay returns only the two fixed editions, independently of sign-in', async () => {
+  for (const cut of ['wide', 'phone']) {
+    const f = fixture({ member: false, club: { plan_key: 'club' } })
+    const result = await f.replay({ replay: cut })
+    assert.equal(result.statusCode, 200)
+    assert.match(result.headers['Cache-Control'], /no-store/)
+    assert.match(result.headers['X-Robots-Tag'], /noindex/)
+    const paths = ['guide.mp4', 'cover.jpg', 'captions.vtt'].map(file => setupFolders[cut] + '/' + file)
+    assert.deepEqual(f.calls, [{ bucket: 'fp-welcome-guides', paths, ttl: 3600 }])
+    assert.equal(JSON.parse(result.body).media.video, 'https://media.example.test/' + paths[0])
+  }
+  const f = fixture()
+  for (const query of [{}, { replay: '../private' }, { replay: 'constructor' }, { replay: 'wide', path: 'other' }]) {
+    const result = await f.replay(query)
+    assert.ok([400, 405].includes(result.statusCode))
+    assert.equal(JSON.parse(result.body).media, null)
+  }
+  assert.deepEqual(f.calls, [])
+  const failure = await fixture({ failSign: true }).replay({ replay: 'phone' })
+  assert.equal(failure.statusCode, 503)
+  assert.deepEqual(JSON.parse(failure.body), { media: null })
+})
+
+test('automatic signup playback still requires a verified active Free owner', async () => {
   for (const cut of ['wide', 'phone']) {
     const f = fixture()
     const response = await f.run({ cut })

@@ -25,6 +25,7 @@ const fixtureMedia = cut => ({ video: baseUrl + '/test-setup-' + cut + '.mp4', p
 try {
   const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } })
   let guideRequests = 0
+  let replays = 0
   const errors = []
   let provisioned = false
   let provisionRequests = 0
@@ -35,6 +36,12 @@ try {
     const respond = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (url.pathname.startsWith('/.netlify/functions/')) {
       if (url.pathname.endsWith('/welcome-guide')) {
+        if (route.request().method() === 'GET') {
+          assert.equal(url.search, '?replay=phone')
+          assert.equal(route.request().headers().authorization, undefined)
+          replays++
+          return respond({ media: fixtureMedia('phone') })
+        }
         assert.equal(provisioned, true)
         assert.equal(route.request().headers().authorization, 'Bearer ' + token)
         assert.deepEqual(route.request().postDataJSON(), { cut: 'phone' })
@@ -90,23 +97,30 @@ try {
   assert.deepEqual(errors, [])
   console.log('PASS: confirmed account without a staff role provisions once, opens Coach workspace and survives reload')
   const replay = baseUrl + MATCHDAY_GUIDE_PATH
+  const priorRequests = guideRequests
+  // Simulate a browser already signed into a different plan.
+  club.plan_key = 'team'
+  club.matchday_free_forever = false
+  await page.goto(replay)
+  await page.locator('.fp-welcome video[src$="setup-phone.mp4"]').waitFor()
+  assert.equal(await page.locator('.website-auth-panel, .fp-continue').count(), 0)
+  assert.match(await page.locator('meta[name=robots]').getAttribute('content'), /noindex/)
   await page.goto(replay + '?chapter=parents')
   await page.locator('.fp-welcome video[src$="setup-phone.mp4"]').waitFor()
   await page.locator('.fp-chapters button[aria-current="step"]').filter({ hasText: 'Parent invite' }).waitFor()
   await page.evaluate(() => localStorage.clear())
-  const priorRequests = guideRequests
+  club.plan_key = 'matchday'
+  club.matchday_free_forever = true
   await page.goto(replay + '?chapter=fixture')
-  await page.getByRole('heading', { name: 'Watch your Matchday guide.' }).waitFor()
-  assert.equal(guideRequests, priorRequests, 'A signed-out visit cannot fetch the film')
-  await page.locator('.website-auth-panel input[name=email]').fill(authUser.email)
-  await page.locator('.website-auth-panel input[name=password]').fill('Safer!Demo9372')
-  await page.locator('.website-auth-panel button[type=submit]').click()
   await page.locator('.fp-welcome video[src$="setup-phone.mp4"]').waitFor()
   await page.locator('.fp-chapters button[aria-current="step"]').filter({ hasText: 'First fixture' }).waitFor()
   assert.equal(page.url(), replay + '?chapter=fixture')
+  assert.ok(replays >= 3)
+  assert.equal(guideRequests, priorRequests, 'Replays do not call the authenticated signup action')
+  assert.equal(await page.locator('.website-auth-panel').count(), 0)
   assert.equal(provisionRequests, 1, 'Watching again cannot provision another team')
   assert.deepEqual(errors, [])
-  console.log('PASS: Free guide email opens for existing coaches and preserves the requested chapter through sign-in')
+  console.log('PASS: emailed guide opens directly with another plan or signed out, including chapter links')
   // A recovery link issued to the app opens this browser flow without asking for a code.
   await page.evaluate(() => localStorage.clear())
   await page.goto(`${baseUrl}/reset-password#access_token=${token}&refresh_token=fixture-reset&expires_in=3600&token_type=bearer&type=recovery`)

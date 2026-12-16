@@ -63,7 +63,7 @@ export function buildFreeMatchdayEmail() {
             </a>
           </td>
         </tr></table>
-        <p style="margin:16px 0 0;color:#bbc7cb;font-size:14px;line-height:21px">Sign in with your Coach account to watch on your phone or computer. English captions are available.</p>
+        <p style="margin:16px 0 0;color:#bbc7cb;font-size:14px;line-height:21px">Watch on your phone or computer. No sign-in needed. English captions are available.</p>
       </td></tr>
       <tr><td class="inset" align="left" style="padding:31px 40px 23px;font-family:Arial,Helvetica,sans-serif">
         <h2 style="margin:0 0 16px;color:#101c22;font-size:23px;line-height:29px;letter-spacing:-0.6px">Jump to a chapter</h2>
@@ -86,7 +86,7 @@ export function buildFreeMatchdayEmail() {
   const text = [
     'FOOTBALL PLAYER  /  FREE MATCHDAY', subject, '', preheader,
     'Watch the setup guide in under five minutes with English captions.', guide,
-    'Sign in with your Coach account to watch on your phone or computer.', '',
+    'Watch on your phone or computer. No sign-in needed.', '',
     'Jump to a chapter', ...matchdayGuideLinks.map(({ key, label }) => label + '\n' + chapterUrl(key)), '',
     app.name, 'iPhone ' + app.apple, 'Android ' + app.android, 'Sign in on the website ' + app.web,
   ].join('\n')
