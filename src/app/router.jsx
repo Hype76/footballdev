@@ -1443,25 +1443,13 @@ function PublicOnly() {
   return <Outlet />
 }
 
-function CoachSignupWelcome({ replay = false }) {
+function CoachSignupWelcome() {
   const { isLoading, isProfileLoading, session, user } = useAuth()
-  const { search } = useLocation()
   if (isLoading || (session?.user && isProfileLoading)) return <LoadingScreen />
-  // Keep the requested chapter on this fixed route during sign-in. No redirect URL or token in the email.
-  if (replay && !session?.user) return <PageSuspense><LoginPage role="coach" matchdayGuide /></PageSuspense>
-  if ((signupConfirmation || replay) && session?.access_token && hasPublicFreeSignupMetadata(session.user) &&
+  if (signupConfirmation && session?.access_token && hasPublicFreeSignupMetadata(session.user) &&
       user?.id === session.user.id && user.isWorkspaceOwner && user.planKey === 'matchday' &&
       user.planStatus === 'active' && !user.isPlanComped && user.role === 'head_manager') {
-    const requested = replay && new URLSearchParams(search).get('chapter')
-    const chapter = matchdayGuideLinks.find(item => item.key === requested)?.chapter
-    return <PageSuspense><FreeSignupGuide key={user.id} accessToken={session.access_token} chapter={chapter} /></PageSuspense>
-  }
-  if (replay) {
-    return <main className="mx-auto max-w-lg space-y-5 p-6">
-      <h1 className="text-2xl font-bold">Free Matchday setup guide</h1>
-      <p>This guide is for the Coach who owns a Free Matchday team. Open the link using that account.</p>
-      <a className="inline-flex min-h-11 items-center font-bold underline" href="/how-to/">Browse all public tutorials</a>
-    </main>
+    return <PageSuspense><FreeSignupGuide key={user.id} accessToken={session.access_token} /></PageSuspense>
   }
   return (
     <main className="mx-auto max-w-lg space-y-5 p-6">
@@ -1472,6 +1460,13 @@ function CoachSignupWelcome({ replay = false }) {
       </a>
     </main>
   )
+}
+
+function MatchdayGuideReplay() {
+  const { search } = useLocation()
+  const requested = new URLSearchParams(search).get('chapter')
+  const chapter = matchdayGuideLinks.find(item => item.key === requested)?.chapter
+  return <PageSuspense><FreeSignupGuide replay chapter={chapter} /></PageSuspense>
 }
 
 function RequireFormBuilderAccess() {
@@ -1718,7 +1713,7 @@ function RequirePlatformAdminAccess() {
 export const router = createBrowserRouter([
   { path: '/club-signup', element: <PageSuspense><ClubSignupPage /></PageSuspense> },
   { path: '/welcome/coach', element: <CoachSignupWelcome /> },
-  { path: MATCHDAY_GUIDE_PATH, element: <CoachSignupWelcome replay /> },
+  { path: MATCHDAY_GUIDE_PATH, element: <MatchdayGuideReplay /> },
   { path: '/finish-signup', element: <PageSuspense><FreshCoachSignupPage /></PageSuspense> },
   { path: '/player-invite', element: <PageSuspense><AdultPlayerInvitePage /></PageSuspense> },
   { path: '/sign-in/choose', element: <PublicOnly />, children: [{ index: true, element: <PageSuspense><MarketingPage page="sign-in" /></PageSuspense> }] },

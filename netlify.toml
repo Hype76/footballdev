@@ -89,6 +89,11 @@
     X-Frame-Options = "DENY"
 
 [[headers]]
+  for = "/welcome/coach/setup*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+
+[[headers]]
   for = "/email-apps/*"
   [headers.values]
     Cross-Origin-Resource-Policy = "cross-origin"

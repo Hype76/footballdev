@@ -8,6 +8,7 @@ import OfflineDraftSync from './components/pwa/OfflineDraftSync.jsx'
 import { FeedbackReplyAlert } from './components/platform-feedback/FeedbackReplies.jsx'
 import { ToastProvider } from './components/ui/Toast.jsx'
 import { AuthProvider } from './lib/auth.js'
+import { MATCHDAY_GUIDE_PATH } from './lib/matchday-guide.js'
 import { recoverFromStaleChunk } from './lib/chunkRecovery.js'
 import './index.css'
 
@@ -60,16 +61,21 @@ if (import.meta.env.MODE === 'production') {
   }
 }
 
+// An emailed film is independent of the account currently open in this browser.
+// Do not start workspace hydration, offline writes or sign-in redirects on this page.
+const directGuide = window.location.pathname.replace(/\/$/, '') === MATCHDAY_GUIDE_PATH
+if (directGuide) document.querySelector('meta[name="robots"]')?.setAttribute('content', 'noindex, nofollow, noarchive')
+const routes = <RouterProvider router={router} />
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <AuthProvider>
+    {directGuide ? routes : <AuthProvider>
       <ToastProvider>
         <TestSiteBanner />
         <OfflineDraftSync />
         <FeedbackReplyAlert />
         <GlobalInstallAppButton />
-        <RouterProvider router={router} />
+        {routes}
       </ToastProvider>
-    </AuthProvider>
+    </AuthProvider>}
   </StrictMode>,
 )
