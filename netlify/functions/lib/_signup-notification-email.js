@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { getPlan, getPlanKey, PLAN_KEYS } from '../../../src/lib/plans.js'
 import { quoteSubscription } from '../../../src/lib/subscription-pricing.js'
 import { createFromAddress, sendEmail } from './_email-provider.js'
+import { buildFreeMatchdayEmail } from './_free-matchday-email.js'
 import {
   createEmailDedupeKey,
   createEmailRecipientDedupeKeys,
@@ -172,22 +173,18 @@ export function buildSignupNotificationEmail({
   })
 }
 
-async function deliverNewWorkspaceSignupNotification(details, {
+async function deliverSignupEmail(details, email, emailType, {
   createPendingEmailLogImpl = createPendingEmailLog,
   env = process.env,
   markEmailLogFailedImpl = markEmailLogFailed,
   markEmailLogSentImpl = markEmailLogSent,
   sendEmailImpl = sendEmail,
 } = {}) {
-  if (!shouldSendSignupNotification(details?.event, env)) return Object.freeze({ status: 'skipped_environment' })
-  if (isSyntheticSignup(details || {})) return Object.freeze({ status: 'skipped_synthetic' })
-
-  const email = buildSignupNotificationEmail(details, env)
   const stableKey = createStableSignupKey(details)
   const providerIdempotencyKey = `fp-signup-${stableKey}`
   const storedPayload = {
     clubId: normalizeText(details?.clubId),
-    emailType: 'new_workspace_signup',
+    emailType,
     providerIdempotencyKey,
     resendPayload: email.resendPayload,
     source: normalizeText(details?.source || 'signup'),
@@ -208,7 +205,7 @@ async function deliverNewWorkspaceSignupNotification(details, {
   try {
     const response = await sendEmailImpl(email.resendPayload, {
       context: {
-        emailType: 'new_workspace_signup',
+        emailType,
         actorEmail: normalizeEmail(details?.contactEmail),
         clubId: normalizeText(details?.clubId),
         targetEntityType: 'club',
@@ -223,6 +220,7 @@ async function deliverNewWorkspaceSignupNotification(details, {
   } catch (error) {
     await markEmailLogFailedImpl(pending?.record, error)
     console.error('signup_notification_email_failed', JSON.stringify({
+      emailType,
       clubId: normalizeText(details?.clubId),
       code: normalizeText(error?.code || error?.name || 'unknown'),
     }))
@@ -232,12 +230,45 @@ async function deliverNewWorkspaceSignupNotification(details, {
 
 export async function sendNewWorkspaceSignupNotification(details, options = {}) {
   try {
-    return await deliverNewWorkspaceSignupNotification(details, options)
+    const env = options.env || process.env
+    if (!shouldSendSignupNotification(details?.event, env)) return Object.freeze({ status: 'skipped_environment' })
+    if (isSyntheticSignup(details || {})) return Object.freeze({ status: 'skipped_synthetic' })
+    return await deliverSignupEmail(details, buildSignupNotificationEmail(details, env), 'new_workspace_signup', options)
   } catch (error) {
     console.error('signup_notification_email_setup_failed', JSON.stringify({
       clubId: normalizeText(details?.clubId),
       code: normalizeText(error?.code || error?.name || 'unknown'),
     }))
     return Object.freeze({ status: 'failed' })
+  }
+}
+
+// Called only after the server has provisioned a verified Free workspace.
+// Never accept recipients, links or email content from the signup request body.
+export async function sendFreeMatchdayGuide({ event, clubId, contactEmail, workspaceName }, options = {}) {
+  try {
+    const env = options.env || process.env
+    if (!shouldSendSignupNotification(event, env)) return { status: 'skipped_environment' }
+    const recipient = normalizeEmail(contactEmail)
+    if (!clubId || !isValidEmail(recipient) || /[,;]/.test(recipient)) return { status: 'skipped_invalid' }
+    if (isSyntheticSignup({ contactEmail: recipient, workspaceName }) || /@example\.(com|org|net)$|\.example$/.test(recipient)) {
+      return { status: 'skipped_synthetic' }
+    }
+    const recipients = [recipient]
+    const content = buildFreeMatchdayEmail()
+    const details = {
+      clubId, contactEmail: recipient, source: 'free_matchday_guide',
+      notificationKey: `free-matchday-guide:${clubId}`,
+    }
+    const email = {
+      recipients,
+      subject: content.subject,
+      // The branded footer already contains the Coach store and web links.
+      resendPayload: { from: createFromAddress('Football Player', env), to: recipients, ...content, emailAppRole: 'none' },
+    }
+    return await deliverSignupEmail(details, email, 'free_matchday_guide', options)
+  } catch (error) {
+    console.error('free_matchday_guide_email_failed', JSON.stringify({ clubId, code: error?.code || error?.name || 'unknown' }))
+    return { status: 'failed' }
   }
 }

@@ -4,7 +4,8 @@ import { arePaymentsDisabled, json } from './lib/_stripe-billing.js'
 import { getClubAdminRole, promoteClubBillPayerToAdmin, shouldPromoteBillPayer } from './lib/_billing-role-promotion.js'
 import { getPublicFreeSignupPlanKey, hasPublicFreeSignupIntent } from './lib/_signup-policy.js'
 import { normalizePlanKey, PLAN_KEYS, PLAN_KEY_SET } from '../../src/lib/plans.js'
-import { sendNewWorkspaceSignupNotification } from './lib/_signup-notification-email.js'
+import { sendFreeMatchdayGuide, sendNewWorkspaceSignupNotification } from './lib/_signup-notification-email.js'
+import { isConfirmedFreeCoach, ownsFreeMatchday } from './lib/_welcome-guide.js'
 import { getWorkspaceScope } from '../../src/lib/workspace-scope.js'
 
 const USER_PROFILE_SELECT = [
@@ -30,7 +31,7 @@ const USER_PROFILE_SELECT = [
   'onboarding_dismissed_at',
 ].join(', ')
 
-const CLUB_SELECT = 'id, name, logo_url, contact_email, contact_phone, require_approval, status, suspended_at, plan_key, plan_status, is_plan_comped, workspace_owner_user_id, stripe_customer_id, stripe_subscription_id, stripe_price_id, current_period_end, subscription_team_capacity, plan_updated_at, tester_access_code_id, tester_access_code, tester_access_email, tester_access_redeemed_at, tester_access_expires_at'
+const CLUB_SELECT = 'id, name, logo_url, matchday_free_forever, contact_email, contact_phone, require_approval, status, suspended_at, plan_key, plan_status, is_plan_comped, workspace_owner_user_id, stripe_customer_id, stripe_subscription_id, stripe_price_id, current_period_end, subscription_team_capacity, plan_updated_at, tester_access_code_id, tester_access_code, tester_access_email, tester_access_redeemed_at, tester_access_expires_at'
 const MEMBERSHIP_CLUB_SELECT = '*, clubs:club_id (name, logo_url, contact_email, contact_phone, require_approval, status, suspended_at, plan_key, plan_status, is_plan_comped, workspace_owner_user_id, stripe_customer_id, stripe_subscription_id, stripe_price_id, current_period_end, subscription_team_capacity, plan_updated_at, tester_access_code_id, tester_access_code, tester_access_email, tester_access_redeemed_at, tester_access_expires_at)'
 const FREE_PLAN_KEY = PLAN_KEYS.matchday
 const TEST_SIGNUP_PLAN_KEY = PLAN_KEYS.smallClub
@@ -786,7 +787,7 @@ async function createSignupWorkspace(authUser, requestedClubName, requestedAcces
     ? new Date(Number(checkoutSession.created) * 1000).toISOString()
     : undefined
 
-  await (options.sendSignupNotificationImpl || sendNewWorkspaceSignupNotification)({
+  const notification = (options.sendSignupNotificationImpl || sendNewWorkspaceSignupNotification)({
     billingCycle: checkoutRecord?.billing_cycle,
     billingMode: checkoutRecord?.id ? 'paid' : 'unpaid',
     checkoutAmountPence: checkoutSession?.amount_total,
@@ -804,6 +805,14 @@ async function createSignupWorkspace(authUser, requestedClubName, requestedAcces
     teamCapacity: checkoutRecord?.subscription_team_capacity,
     workspaceName: club.name,
   })
+
+  // The sign-in, invitation and workspace repair paths never send a setup email.
+  const sendGuide = !testSignupWithoutPayment && !testerAccessCode && !checkoutRecord &&
+    isConfirmedFreeCoach(authUser) && ownsFreeMatchday(authUser, profile, club)
+  await Promise.all([
+    notification,
+    sendGuide && sendFreeMatchdayGuide({ event: options.event, clubId: club.id, contactEmail: email, workspaceName: club.name }),
+  ])
 
   return { profile, club }
 }

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { formatTime } from './guide-time.js'
 import './guides.css'
 
-export function GuidePlayer({ title, cut, details, media, onRetry }) {
-  const video = useRef(null)
-  const pendingSeek = useRef(null)
-  const chapters = useRef(null)
-  const [position, setPosition] = useState(0)
-  const [failed, setFailed] = useState(false)
+export function GuidePlayer({ title, cut, details, media, onRetry, initialChapter }) {
   const { steps, seconds } = details
+  const start = initialChapter ? Math.max(0, steps.findIndex(([, label]) => label === initialChapter)) : 0
+  const video = useRef(null)
+  const pendingSeek = useRef(start ? steps[start][0] : null)
+  const chapters = useRef(null)
+  const [position, setPosition] = useState(start)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const list = chapters.current
@@ -61,7 +62,7 @@ export function GuidePlayer({ title, cut, details, media, onRetry }) {
         }}>Try again</button>
       </div>}
       <div className="fp-film-info">
-        <span>{details.surface}</span>
+        <span>{initialChapter ? steps[position][1] : details.surface}</span>
         <span>English captions <span aria-hidden="true">·</span> {formatTime(seconds)}</span>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { GuidePlayer } from './GuidePlayer.jsx'
 import { setupChapters } from './setup-chapters.js'
 import { tutorialCut } from './device.js'
 
-export function FreeSignupGuide({ accessToken, signedMedia }) {
+export function FreeSignupGuide({ accessToken, signedMedia, chapter }) {
   const [cut] = useState(tutorialCut)
   const [media, setMedia] = useState(signedMedia)
   const [attempt, setAttempt] = useState(0)
@@ -51,7 +51,7 @@ export function FreeSignupGuide({ accessToken, signedMedia }) {
         <a className="fp-continue" href={link}>{action}</a>
       </header>
       {media ? (
-        <GuidePlayer key={media.video} title="Setting up your free Matchday account" cut={cut}
+        <GuidePlayer key={media.video + (chapter || '')} initialChapter={chapter} title="Setting up your free Matchday account" cut={cut}
           details={setupChapters[cut]} media={media} onRetry={accessToken ? retry : undefined} />
       ) : media === undefined ? <p role="status">Loading the setup guide…</p> : (
         <div className="fp-video-error" role="status">
