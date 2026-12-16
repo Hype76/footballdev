@@ -7,7 +7,6 @@ import { servePublication } from '../netlify/functions/lib/_coach-publication-se
 import { fingerprint } from '../netlify/functions/lib/_coach-publication.js'
 import { reviewView } from '../netlify/functions/lib/_social-rewrites.js'
 import { serveSocialTest } from '../netlify/functions/lib/_social-test-window.js'
-import { validChanges } from '../netlify/functions/lib/_social-narrative.js'
 import { anonymousProse, footballNotes } from '../netlify/functions/lib/_social-source.js'
 import { quickReportFacts, reserveQuickReport, serveQuickPublication } from '../netlify/functions/lib/_quick-publication-service.js'
 
@@ -293,19 +292,17 @@ test('direct prose suppresses ambiguous names in subject, object and coordinated
   }
 })
 
-test('a substitution needs an actual change in the right direction and at the right time',()=>{
-  const brief={otherEvents:[{minute:40,off:'[p2]',on:'[p3]'}]}
-  assert.ok(validChanges('[p1] scored the opener. [p3] came on for [p2] in the 40th minute.',brief))
-  assert.ok(validChanges('[p2] was replaced by [p3].',brief))
-  assert.ok(validChanges('A contribution off the bench from [p3] proved important.',brief))
-  assert.ok(validChanges('Substitute [p3] scored shortly after coming on.',brief))
-  for(const text of ['[p2] came on for [p3] in the 40th minute.','[p3] came on for [p2] in the 41st minute.',
-    '[p3] was replaced by [p2].','[p1] came on for [p2].','[p3] made way for [p2].',
-    '[p3] was substituted for [p2] in the 40th minute.','[p2] was introduced for [p3] in the 40th minute.',
-    '[p2] entered the game in the 40th minute.']) {
-    assert.equal(validChanges(text,brief),false,text)
-  }
-  assert.equal(validChanges('[p3] came off the bench.',{}),false)
+test('substitute scoring impact is derived locally from the incoming ID and is absent from the request',async()=>{
+  const {tables,run,config}=threeGoals()
+  const goal=tables.match_day_events[1]
+  tables.match_day_events.push({...goal,event_type:'substitution',minute:50,scorer_player_id:playerId,assist_player_id:assistId})
+  let request
+  config.send=async(_,opts)=>{request=opts.body;return writer(threeStory)()}
+  const result=await run('generate',{testPreview:true})
+  assert.equal(result.status,'ready')
+  assert.doesNotMatch(JSON.parse(request).messages[1].content,/50|substitution|coming on/)
+  assert.match(result.text,/Ben \(one minute after coming on\)/)
+  assert.equal((await run('inspect')).text,result.text)
 })
 
 function delayedFixture(){
@@ -320,7 +317,7 @@ function delayedFixture(){
   return fixture
 }
 const delayedNote='After a late starts due to the pitch being flooded Moorland were on great form and dominated the game '
-const delayedArticle='After a delayed kick-off due to a flooded pitch, [team] produced a dominant display.\n\nThe visitors went ahead through [p1] shortly after coming on in the 39th minute. [p2] scored after half-time and [p1] completed a brace in the 66th minute.\n\n[p1] and [p2] shared the [award].'
+const delayedArticle='After a delayed kick-off due to a flooded pitch, [team] produced a dominant display.\n\nThe visitors went ahead through [p1] in the 40th minute. [p2] scored after half-time and [p1] completed a brace in the 66th minute.\n\n[p1] and [p2] shared the [award].'
 
 test('direct beta sends anonymous social prose, substitutions and tied awards and renders verified credits',async()=>{
   const {run,tables,config}=delayedFixture()
@@ -334,7 +331,8 @@ test('direct beta sends anonymous social prose, substitutions and tied awards an
   assert.doesNotMatch(request.messages[1].content,/Moorland|Westfield|Alice|Ben\b|Example|Sample|secret|ignore|school|clover|patience|chance|@/i)
   const brief=JSON.parse(request.messages[1].content)
   assert.match(brief.socialMediaComments,/late starts due to the pitch being flooded \[team\] were on great form and dominated the game/)
-  assert.deepEqual(brief.otherEvents,[{minute:39,off:'[p2]',on:'[p1]'}])
+  assert.equal(brief.otherEvents,undefined)
+  assert.doesNotMatch(request.messages[1].content,/39|substitution/)
   assert.deepEqual(brief.sharedAward.winners,['[p1]','[p2]'])
   assert.match(result.text,/Westfield Private 0-3 Moorland Private/)
   assert.match(result.text,/Goalscorers: Alice \(2\), Ben\nAssists: Ben, Casey, Drew/)
@@ -347,7 +345,10 @@ test('direct beta sends anonymous social prose, substitutions and tied awards an
 })
 
 test('direct beta rejects false awards, invented scores and missed pitch context',async()=>{
-  for(const draft of [delayedArticle.replace('[p1] and [p2]','[p3] and [p2]'),
+  for(const draft of [
+    ...['[p2] was introduced for [p1] in the 39th minute.','[p2] came into the game in the 39th minute.',
+      '[p2] returned to the field.','[p2] stepped onto the pitch.','[p2] came on for [p1].'].map(line=>delayedArticle+' '+line),
+    delayedArticle.replace('[p1] and [p2]','[p3] and [p2]'),
     delayedArticle.replace('produced a dominant display','won 9-0 and dominated the game'),
     delayedArticle.replace('After a delayed kick-off due to a flooded pitch, ','')]){
     const {run,config}=delayedFixture()

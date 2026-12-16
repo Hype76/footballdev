@@ -197,6 +197,7 @@ export function matchContext({direct=false,changes=[],facts,match={},goals=[],sq
   }
   const awardKey=hash([key,brief,[...labels],contextKey])
   let directKey
+  const impacts=new Map()
   if (direct) {
     labels.set('[team]',side)
     labels.set('[opposition]',match.opponent || opponent)
@@ -209,18 +210,22 @@ export function matchContext({direct=false,changes=[],facts,match={},goals=[],sq
       if (!id && found.length>1) return undefined
       return !id && found.length===1 ? found[0][0] : assign(id,name)
     }
-    const moments=[]
-    for (const e of changes) {
-      if (!Number.isSafeInteger(e.minute) || e.minute<1 || e.minute>180 ||
-          unreliableAddedTime(e,match) || e.team_side!=='club') continue
-      const when={minute:e.minute,...(e.stoppage_minute && {addedMinutes:e.stoppage_minute})}
-      if (e.event_type==='water_break') moments.push({...when,event:'water break'})
-      if (e.event_type!=='substitution') continue
-      const off=reference(e.scorer_name,e.scorer_player_id)
-      const on=reference(e.assist_name,e.assist_player_id)
-      if (off && on && off!==on) moments.push({...when,off,on})
+    // Keep substitutions out of the writer. Match confirmed incoming IDs
+    // against a later goal locally, only within one uninterrupted period.
+    for (const [i,event] of events.entries()) {
+      const goal=brief.timeline?.[i]
+      if (!goal?.scorer || !goal.minute || goal.addedMinutes || !event.scorer_player_id ||
+          !goal.half || stats.get(goal.scorer)?.goals!==1) continue
+      const changesForPlayer=changes.filter(e=>e.event_type==='substitution' && e.team_side==='club' &&
+        e.match_phase===goal.half && e.minute<=goal.minute &&
+        (e.assist_player_id===event.scorer_player_id || e.scorer_player_id===event.scorer_player_id))
+      const last=changesForPlayer.at(-1)
+      if (!last || !Number.isSafeInteger(last.minute) || last.minute<1 || last.stoppage_minute ||
+          last.assist_player_id!==event.scorer_player_id || last.scorer_player_id===last.assist_player_id ||
+          changesForPlayer.some(e=>e!==last && e.minute===last.minute)) continue
+      const gap=goal.minute-last.minute
+      if (gap>=1 && gap<=5) impacts.set(goal.scorer,gap)
     }
-    if (moments.length) brief.otherEvents=moments
     if (awards.length>1) {
       const winners=awards.map(name=>reference(name))
       if (winners.every(Boolean) && new Set(winners).size===awards.length) {
@@ -229,13 +234,13 @@ export function matchContext({direct=false,changes=[],facts,match={},goals=[],sq
       }
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(match.match_date)) brief.date=match.match_date
-    directKey=hash([awardKey,brief,[...labels]])
+    directKey=hash([awardKey,brief,[...labels],[...impacts]])
   }
   // Budget the finished text, including the local header and any award.
   const reserved=side.length+(match.opponent?.length || 14)+(team?.name?.length || 0)+
     (awards.length ? 70+awards.join(' and ').length : 0)+90
   const budget=Math.max(300,2000-reserved)
-  return {brief,roles,labels,key,directKey,reportKey,awardKey,budget,background}
+  return {brief,roles,labels,impacts,key,directKey,reportKey,awardKey,budget,background}
 }
 
 export function prepareNarrative(submission,comments,fixture,previous) {
@@ -365,7 +370,11 @@ function directBody(body,game,display) {
   const lines=[]
   for (const [field,label] of [['goals','Goalscorers'],['assists','Assists']]) {
     const names=Object.entries(game.brief.contributions).filter(([,counts])=>counts[field])
-      .map(([tag,counts])=>display(game.labels.get(tag))+(counts[field]>1?' ('+counts[field]+')':''))
+      .map(([tag,counts])=>{
+        const gap=field==='goals' && game.impacts.get(tag)
+        const detail=gap ? (gap===1?'one minute':gap+' minutes')+' after coming on' : counts[field]>1?counts[field]:''
+        return display(game.labels.get(tag))+(detail?' ('+detail+')':'')
+      })
     if (names.length) lines.push(label+': '+names.join(', '))
   }
   return [expandArticle(body,game,display),lines.join('\n')].filter(Boolean).join('\n\n')
@@ -443,13 +452,12 @@ function verifiableNumbers(text,brief,score) {
   if (Array.from(text.matchAll(/\b(\d+\s*-\s*\d+)\b/g)).some(m=>!known.has(m[1].replace(/ /g,'')))) return false
   for(const m of text.matchAll(/\b(\d+)(?:st|nd|rd|th)[ -]minute\b/gi)){
     if (text[m.index-1]==='+') continue
-    if (!goals.some(g=>g.minute===Number(m[1]) && !g.addedMinutes) &&
-        !brief.otherEvents?.some(e=>e.minute===Number(m[1]) && !e.addedMinutes)) return false
+    if (!goals.some(g=>g.minute===Number(m[1]) && !g.addedMinutes)) return false
   }
   for (const m of text.matchAll(/\b(\d+)\+(\d+)\b/g)) {
     if (!goals.some(g=>g.minute===Number(m[1]) && g.addedMinutes===Number(m[2]))) return false
   }
-  const numbers=new Set([...score,...(brief.otherEvents||[]).map(e=>e.minute),...goals.map(g=>g.addedMinutes),...(brief.shootout?.score||[]),...(brief.normalTime||[]),...goals.map(g=>g.minute),...Object.values(brief.form||{}),
+  const numbers=new Set([...score,...goals.map(g=>g.addedMinutes),...(brief.shootout?.score||[]),...(brief.normalTime||[]),...goals.map(g=>g.minute),...Object.values(brief.form||{}),
     ...(brief.links||[]).flatMap(link=>[link.minutesBetween,link.goals]).filter(Number.isInteger)])
   for(const item of Object.values(brief.contributions)) {
     numbers.add(item.goals)
@@ -545,35 +553,6 @@ function matchOrdinal(events,phrase,creator,verb,scorer,ordinal,ending) {
   return correct ? creator+verb+scorer+' for the '+correct+ending : phrase
 }
 
-// A substitution minute does not establish who went on. Verify the
-// direction and any explicit time together against the same change.
-export function validChanges(body,brief) {
-  const changes=(brief.otherEvents||[]).filter(e=>e.on && e.off)
-  for (const sentence of body.toLowerCase().split(/[.!]/)) {
-    if (/\b(?:substituted|swapped|switched places|replacements?|subbed|made way(?! for)|entered (?:the )?(?:field|pitch|play))\b/.test(sentence)) return false
-    const signal=/\b(?:came on|coming on|brought on|came off the bench|came off for|off the bench|from the bench|as a sub(?:stitute)?|substitute|replaced|replacing|made way for|went off|taken off|sent on|introduced|entered the game|entered the match|joined the action|joined the game)\b/g
-    for (const match of sentence.matchAll(signal)) {
-      const before=sentence.slice(0,match.index)
-      const after=sentence.slice(match.index+match[0].length)
-      const prior=before.match(/\[p(?:layer)?\d+\]/g)?.at(-1)
-      const next=after.match(/^\s*(?:for |by |on for )?(\[p(?:layer)?\d+\])/)
-      const passive=/\b(?:was|were|been|being|got|is) (?:also |then |later )?$/.test(before)
-      const incomingFirst=/^(?:brought on|sent on|introduced|substitute)$/.test(match[0]) && next && !passive && !/^ for /.test(after)
-      const outgoing=/^(?:made way for|came off for|went off|taken off)$/.test(match[0]) ||
-        match[0]==='replaced' && passive
-      const benchPlayer=match[0]==='off the bench' && after.match(/^ from (\[p(?:layer)?\d+\])/)
-      const subject=benchPlayer ? benchPlayer[1] : incomingFirst ? next[1] : prior
-      const other=incomingFirst ? after.slice(next[0].length).match(/^ for (\[p(?:layer)?\d+\])/)?.[1] : next?.[1]
-      const time=after.match(/^(?:\s+(?:for |by )?\[p(?:layer)?\d+\])?\s+(?:in |on |at )(?:the )?(\d+)(?:st|nd|rd|th)?(?:\+(\d+))?\b/) ||
-        before.match(/(?:in |on |at )(?:the )?(\d+)(?:st|nd|rd|th)?(?:\+(\d+))?(?: minute[s]?)?,?\s*(?:\[p(?:layer)?\d+\] )?$/)
-      if (!subject || !changes.some(e=>e[outgoing?'off':'on']===subject &&
-          (!other || e[outgoing?'on':'off']===other) &&
-          (!time || e.minute===Number(time[1]) && (e.addedMinutes||0)===Number(time[2]||0)))) return false
-    }
-  }
-  return true
-}
-
 function accurateCredits(body,brief) {
   const events=brief.timeline || []
   const counts=brief.contributions
@@ -636,7 +615,10 @@ export function acceptArticle(post,request,context) {
       data.sharedPraise.some(tag=>body.split(tag).length!==2) || sentences.length<2)) return null
   const resultText=data.timeline?.some(g=>g.side==='them' && Number(g.score.split('-')[0])>Number(g.score.split('-')[1]))
     ? body.toLowerCase().replace(/\[opposition\] pulled one back/g,'').replace(tags,'x') : text
-  if (game.directKey && !validChanges(body,data)) return null
+  // No named substitution claims in generated prose. The verified summary
+  // owns this detail. Collective comments about the bench remain possible.
+  if (game.directKey && body.split(/[.!]/).some(line=>/\[p(?:layer)?\d+\]/.test(line) &&
+      /\b(?:bench|substitut\w*|subbed|replac\w*|came on|coming on|brought on|made way|taken off|went off|sent on|introduced|entered|came into the game|(?:onto|to) the (?:pitch|field))\b/i.test(line))) return null
   if (unsupportedResult(resultText,data,data.score) || !supportedStory(body,data) || !accurateCredits(body,data)) return null
   if (data.venue!=='home' && /\b(?:our home game|we were at home|we hosted)\b/.test(text)) return null
   if (data.venue!=='away' && /\b(?:our away game|we were away|on the road)\b/.test(text)) return null

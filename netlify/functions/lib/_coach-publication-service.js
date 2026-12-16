@@ -68,7 +68,7 @@ export async function servePublication(db, user, input, config) {
     needsSquad(comments,row?.story) ? publicationSquad(db,scoped,clubId,matchId) : [],
   ])
   const goals=events.filter(event=>event.event_type==='goal')
-  const changes=events.filter(event=>event.event_type==='substitution' || event.event_type==='water_break')
+  const changes=events.filter(event=>event.event_type==='substitution')
   const awards = awardNames(poll)
   // Keep the existing model and saved-edit fingerprint based on earlier dates.
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
