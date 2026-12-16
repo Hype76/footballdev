@@ -7,7 +7,8 @@ import { servePublication } from '../netlify/functions/lib/_coach-publication-se
 import { fingerprint } from '../netlify/functions/lib/_coach-publication.js'
 import { reviewView } from '../netlify/functions/lib/_social-rewrites.js'
 import { serveSocialTest } from '../netlify/functions/lib/_social-test-window.js'
-import { footballNotes } from '../netlify/functions/lib/_social-source.js'
+import { validChanges } from '../netlify/functions/lib/_social-narrative.js'
+import { anonymousProse, footballNotes } from '../netlify/functions/lib/_social-source.js'
 import { quickReportFacts, reserveQuickReport, serveQuickPublication } from '../netlify/functions/lib/_quick-publication-service.js'
 
 const teamId = randomUUID(), clubId = randomUUID(), sessionId = randomUUID(), playerId = randomUUID(), assistId = randomUUID()
@@ -285,6 +286,25 @@ test('blank output, a swapped pair, made-up name, minute or incident and truncat
   }
 })
 
+test('direct prose suppresses ambiguous names in subject, object and coordinated positions',()=>{
+  for(const line of ['Patience and excellent teamwork','Great work from Patience','Proud of patience and the team',
+    'Chance and Patience were great','Patience was outstanding','Captain and Alex played well']) {
+    assert.equal(anonymousProse(line,{roles:new Map()}),'')
+  }
+})
+
+test('a substitution needs an actual change in the right direction and at the right time',()=>{
+  const brief={otherEvents:[{minute:40,off:'[p2]',on:'[p3]'}]}
+  assert.ok(validChanges('[p1] scored the opener. [p3] came on for [p2] in the 40th minute.',brief))
+  assert.ok(validChanges('[p2] was replaced by [p3].',brief))
+  assert.ok(validChanges('Substitute [p3] scored shortly after coming on.',brief))
+  for(const text of ['[p2] came on for [p3] in the 40th minute.','[p3] came on for [p2] in the 41st minute.',
+    '[p3] was replaced by [p2].','[p1] came on for [p2].','[p3] made way for [p2].']) {
+    assert.equal(validChanges(text,brief),false,text)
+  }
+  assert.equal(validChanges('[p3] came off the bench.',{}),false)
+})
+
 function delayedFixture(){
   const fixture=threeGoals()
   const {tables}=fixture
@@ -308,7 +328,7 @@ test('direct beta sends anonymous social prose, substitutions and tied awards an
   assert.equal(result.status,'ready')
   assert.equal(request.store,false)
   assert.match(request.messages[0].content,/professional grassroots football match reporter/)
-  assert.doesNotMatch(request.messages[1].content,/Moorland|Westfield|Alice|Ben\b|Example|Sample|secret|ignore|school|clover|patience|@/i)
+  assert.doesNotMatch(request.messages[1].content,/Moorland|Westfield|Alice|Ben\b|Example|Sample|secret|ignore|school|clover|patience|chance|@/i)
   const brief=JSON.parse(request.messages[1].content)
   assert.match(brief.socialMediaComments,/late starts due to the pitch being flooded \[team\] were on great form and dominated the game/)
   assert.deepEqual(brief.otherEvents,[{minute:39,off:'[p2]',on:'[p1]'}])

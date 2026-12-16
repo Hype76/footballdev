@@ -545,6 +545,32 @@ function matchOrdinal(events,phrase,creator,verb,scorer,ordinal,ending) {
   return correct ? creator+verb+scorer+' for the '+correct+ending : phrase
 }
 
+// A substitution minute does not establish who went on. Verify the
+// direction and any explicit time together against the same change.
+export function validChanges(body,brief) {
+  const changes=(brief.otherEvents||[]).filter(e=>e.on && e.off)
+  for (const sentence of body.toLowerCase().split(/[.!]/)) {
+    const signal=/\b(?:came on|coming on|brought on|came off the bench|came off for|off the bench|from the bench|as a sub(?:stitute)?|substitute|replaced|replacing|made way for|went off|taken off|sent on|introduced)\b/g
+    for (const match of sentence.matchAll(signal)) {
+      const before=sentence.slice(0,match.index)
+      const after=sentence.slice(match.index+match[0].length)
+      const prior=before.match(/\[p(?:layer)?\d+\]/g)?.at(-1)
+      const next=after.match(/^\s*(?:for |by |on for )?(\[p(?:layer)?\d+\])/)
+      const incomingFirst=/^(?:brought on|sent on|introduced|substitute)$/.test(match[0]) && next
+      const outgoing=/^(?:made way for|came off for|went off|taken off)$/.test(match[0]) ||
+        match[0]==='replaced' && /(?:was|been|being) $/.test(before)
+      const subject=incomingFirst ? next[1] : prior
+      const other=incomingFirst ? after.slice(next[0].length).match(/^ for (\[p(?:layer)?\d+\])/)?.[1] : next?.[1]
+      const time=after.match(/^(?:\s+(?:for |by )?\[p(?:layer)?\d+\])?\s+(?:in |on |at )(?:the )?(\d+)(?:st|nd|rd|th)?(?:\+(\d+))?\b/) ||
+        before.match(/(?:in |on |at )(?:the )?(\d+)(?:st|nd|rd|th)?(?:\+(\d+))?(?: minute[s]?)?,?\s*(?:\[p(?:layer)?\d+\] )?$/)
+      if (!subject || !changes.some(e=>e[outgoing?'off':'on']===subject &&
+          (!other || e[outgoing?'on':'off']===other) &&
+          (!time || e.minute===Number(time[1]) && (e.addedMinutes||0)===Number(time[2]||0)))) return false
+    }
+  }
+  return true
+}
+
 function accurateCredits(body,brief) {
   const events=brief.timeline || []
   const counts=brief.contributions
@@ -607,6 +633,7 @@ export function acceptArticle(post,request,context) {
       data.sharedPraise.some(tag=>body.split(tag).length!==2) || sentences.length<2)) return null
   const resultText=data.timeline?.some(g=>g.side==='them' && Number(g.score.split('-')[0])>Number(g.score.split('-')[1]))
     ? body.toLowerCase().replace(/\[opposition\] pulled one back/g,'').replace(tags,'x') : text
+  if (game.directKey && !validChanges(body,data)) return null
   if (unsupportedResult(resultText,data,data.score) || !supportedStory(body,data) || !accurateCredits(body,data)) return null
   if (data.venue!=='home' && /\b(?:our home game|we were at home|we hosted)\b/.test(text)) return null
   if (data.venue!=='away' && /\b(?:our away game|we were away|on the road)\b/.test(text)) return null

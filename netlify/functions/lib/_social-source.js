@@ -2,7 +2,7 @@ import { commentIntake, socialComments } from './_social-comments.js'
 import { keeperSubject, tacticalDetail } from './_social-football.js'
 
 // This dictionary checks sentence openings in generated prose and helps
-// recognise local squad names. It never supplies words to the model.
+// recognise local squad names. Direct prose has additional checks below.
 const vocabulary = new Set(`
 eleven thirteen fourteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
 a able about above absolutely across action adapted adapting add added adjust adjusted advance aerial
@@ -323,6 +323,11 @@ stronger pressure work ethic comeback unlucky lucky unfortunate threatened threa
 brilliant edge display performance atmosphere enjoyable enjoyed travelling fans supporters
 support supported morale our their us we they i
 `.trim().split(/\s+/))
+// Do not interpret football vocabulary as proof of identity. Resolve known
+// names first. For the rest, reject ambiguous nouns even in lower case,
+// and only allow sentence case on unambiguous introductory words.
+const ambiguous=/^(?:patience|chance|bright|sunshine|rain|park|field|lane|young|best|brave|sweet|day|power|cross|summer|mark|will|may|drew|miles|rose|hunter|chase|kit|frank|dean|robin|ruby|sky|ash|jack|nick)$/
+const opening=/^(?:a|an|the|we|they|us|our|their|it|its|i|what|this|that|after|before|despite|although|once|when|while|with|from|on|in|at|by|during|as|there|both|everyone|all|very|really|so|another|some|such|not|no|how|well|great|good|fantastic|amazing|superb|brilliant|outstanding|excellent|tough|hard|fast|slow|delayed|late|early|first|second|wet|flooded|waterlogged|proud|unlucky|enjoyed|high|much|better|played|kept|dominated|started|struggled|won|lost|strong|terrific)$/
 export function anonymousProse(input,{squad=[],roles,team,club,opponent}) {
   const labels=new Map()
   const add=(name,tag)=>{
@@ -359,7 +364,8 @@ export function anonymousProse(input,{squad=[],roles,team,club,opponent}) {
       // Unresolved personal subjects are never safe to send as prose.
       if (subject.test(lower[i+1]||'') && !/^(?:we|i|they|it|everyone|team|players|defence|midfield|attack|keeper|opposition|game|match|pitch|start|tempo|weather|ball|side|squad|bench|lads|boys|girls)$/.test(w)) {skip=true;break}
       const word=spelling.get(w)||w
-      if ((i>0 && /[A-Z]/.test(parts[i]) && w!=='i') || (!vocabulary.has(word) && !proseWords.has(word))) {
+      if (ambiguous.test(w) || (/[A-Z]/.test(parts[i]) && w!=='i' && (i!==0 || !opening.test(w))) ||
+          (!vocabulary.has(word) && !proseWords.has(word))) {
         // An unknown subject could be a child's name. Omit that sentence
         // rather than moving an action to a different person.
         skip=true
