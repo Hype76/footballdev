@@ -105,6 +105,8 @@ const subject = /\b(?:played|was|had|made|stopped|scored|worked|did|stood|shone|
 // Keep the meaning of touchline observations without copying free text or names.
 // The last pattern checks whether the writer actually used that point.
 export const coachObservations = [
+  [/^(?:we (?:were|looked|proved to be)|our (?:team|side) (?:was|were)) (?:clearly |definitely |by far )?the (?:better|stronger|superior) (?:team|side|outfit)\b/, 'our side was stronger', /\b(?:stronger|better|superior|upper hand|on top|had the edge|outplayed)\b/],
+  [/^(?:what a |a |really )?(?:great|fantastic|brilliant|excellent|cracking|terrific) (?:match|game)(?:$| to watch\b| fast paced\b)/, 'a great game to watch', /\b(?:great|cracking|brilliant|enjoy\w*|entertain\w*|delight|fantastic|thrill\w*|fine|pleasure|terrific|spectacle|lively|exciting|what a (?:game|match))\b/],
   [/\b(?:really enjoyed (?:this|the) (?:game|match)|enjoyable (?:game|match) to watch|pleasure to watch)\b/, 'enjoyable to watch', /enjoy|pleasure|delight|great to watch/],
   [/\b(?:stuck together|pulled together|played for each other|fought for each other|worked for one another|played as a team)\b/, 'players worked for each other', /each other|one another|together|teamwork|as a unit/],
   [/\b(?:heads? (?:never|didn t) drop|kept (?:their|our) heads up|never gave in|kept battling)\b/, 'kept battling', /battl|fight|fought|kept going|heads|determination|resilien/],
@@ -213,6 +215,7 @@ export function referencedPlayers(input,squad) {
   const original=words(input)
   const names = squad.map(p=>plain(p.player_name))
   return squad.filter((player,i)=>{
+    if (player.praiseOnly) return false
     const first = names[i].split(' ')[0]
     return phrase(text,names[i]) || (phrase(text,first) && (!vocabulary.has(first) || original.includes(player.player_name.trim().split(' ')[0]) ||
       original.some((w,n)=>w===first && subject.test(original[n+1] || ''))) &&
@@ -230,7 +233,7 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
   for (const player of squad) {
     const value=plain(player.player_name)
     const first=value.split(' ')[0]
-    const tag=roles.get(player.id) || ''
+    const tag=player.praiseOnly ? '' : roles.get(player.id) || ''
     add(value,tag)
     if (!vocabulary.has(first) || tag) add(first,tag)
   }
