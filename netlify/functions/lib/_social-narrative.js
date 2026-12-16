@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { focus } from './_social-draft.js'
-import { staffTopics } from './_social-recognition.js'
+import { matchSubmission, staffTopics } from './_social-recognition.js'
 import { reporter, delivery } from './_social-reporter.js'
 import { anonymousProse, namedChange, coachObservations, footballNotes, footballWord, referencedPlayers } from './_social-source.js'
 
@@ -20,7 +20,18 @@ export function unreliableAddedTime(event,match) {
     !Number.isSafeInteger(event.stoppage_minute) || event.stoppage_minute<1 || event.stoppage_minute>30
 }
 
-export const commentIssue='We couldn’t identify a football detail in those comments. Try describing what the players did or use a name from the team sheet. Your comments are still here and no rewrite was used.'
+// If a beta comment has no usable observations, start from the official
+// record alone. Never reuse a previous social draft or its inferred topics
+// for this path. This runs before reservation, tracing and the single AI call.
+export function prepareDraft(comments,options,fixture,beta) {
+  const intake=matchSubmission(comments,options)
+  const draft=fixture ? prepareNarrative(intake,comments,fixture,options.previous) : intake
+  const usable=draft.narrative ? !draft.needsDetail :
+    intake.details.length || intake.recognition?.opposition || intake.recognition?.players?.length
+  if (!beta || !comments?.trim() || usable) return draft
+  const clean=matchSubmission('',{staffNotes:options.staffNotes})
+  return fixture ? prepareNarrative(clean,'',fixture) : clean
+}
 
 // Both routes use the same representation. Keep the names, ids and the
 // authorisation data local. A changed credit invalidates the entire article.

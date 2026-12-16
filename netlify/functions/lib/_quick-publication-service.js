@@ -1,8 +1,8 @@
 import { resolveTeamNotificationDisplayName } from '../../../src/lib/team-notification-display.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { commentText } from './_social-comments.js'
-import { matchSubmission, needsSquad, publicationSquad } from './_social-recognition.js'
-import { matchContext, prepareNarrative, savedArticle, commentIssue } from './_social-narrative.js'
+import { needsSquad, publicationSquad } from './_social-recognition.js'
+import { matchContext, prepareDraft, savedArticle } from './_social-narrative.js'
 import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
 import { ageKey, policyFor, closings, combineStory, fingerprint, generateOnce, numberWord, savedSocial, scoringPhrase, socialContributions, socialMatchPlay } from './_coach-publication.js'
 
@@ -189,15 +189,12 @@ export async function serveQuickPublication(db, user, input, config) {
     ? await read(db.from('players').select('id,player_name').eq('club_id',clubId).in('id',ids)) : []
   const names = Object.fromEntries(players.map(player => [player.id,player.player_name]))
   const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
-  const intake = writing ? matchSubmission(comments,{squad,
-    opponent:facts.mode==='match'?session.state.games[0].opponent:undefined,previous:prior}) : undefined
-  const submission=intake && !hidden && facts.mode==='match' && (!facts.games[0].penalties || facts.ours===facts.theirs)
-    ? prepareNarrative(intake,comments,{...quickFixture(session,team,facts,names,squad),direct:input.testPreview===true},prior) : intake
+  const direct=input.testPreview===true && !hidden
+  const fixture=writing && !hidden && facts.mode==='match' && (!facts.games[0].penalties || facts.ours===facts.theirs)
+    ? {...quickFixture(session,team,facts,names,squad),direct} : undefined
+  const submission=writing ? prepareDraft(comments,{squad,
+    opponent:facts.mode==='match'?session.state.games[0].opponent:undefined,previous:prior},fixture,direct) : undefined
   if (submission && config.trace) submission.trace=config.trace
-  const noDetails=submission?.needsDetail ?? (comments?.trim() && !intake.details.length &&
-    !intake.recognition?.opposition && !intake.recognition?.players?.length)
-  const clarify=input.testPreview===true && !hidden && noDetails
-  if (clarify && !row) return {status:'clarify',commentIssue,captureAllowed:true}
   if (!row) {
     await reserveQuickReport(db, session, facts, config.key, config.send, submission)
     // Re-read team, policy and squad before displaying the new draft.
@@ -213,9 +210,6 @@ export async function serveQuickPublication(db, user, input, config) {
   const view = reviewView(row,makeView)
   if (['read','inspect','generate','historical'].includes(action)) return view
   check(view.version === input.version, 409)
-  if (clarify && action==='regenerate' && view.policy.mode!=='hidden' && !view.writing && !view.suggestion && view.remaining>0) {
-    return {...view,commentIssue,captureAllowed:true}
-  }
   if (['share','pdf','png'].includes(action)) return view
   const save = async (before,patch) => {
     const saved = await read(scoped(db.from('coach_quick_publications').update({...patch,revision:before.revision+1}))

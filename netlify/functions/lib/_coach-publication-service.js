@@ -1,5 +1,5 @@
-import { matchSubmission, needsSquad, publicationSquad } from './_social-recognition.js'
-import { prepareNarrative, commentIssue } from './_social-narrative.js'
+import { needsSquad, publicationSquad } from './_social-recognition.js'
+import { prepareDraft } from './_social-narrative.js'
 import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
 import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
@@ -76,13 +76,10 @@ export async function servePublication(db, user, input, config) {
   const beta=writing && input.testPreview===true
   const before=beta ? await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId)) : []
   const direct=beta && policyFor(before,team,row?.hidden).mode!=='hidden'
-  const intake=writing ? matchSubmission(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,previous:prior}) : undefined
-  const submission=intake && prepareNarrative(intake,comments,{
+  const submission=writing ? prepareDraft(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,previous:prior},{
     direct,changes,facts,match,goals,squad,team,club,previous,awards,parents:poll?.audience==='parents',staffNotes:report?.staff_notes,
-  },prior)
+  },direct) : undefined
   if (submission && config.trace) submission.trace=config.trace
-  const clarify=input.testPreview===true && submission?.needsDetail
-  if (clarify && !row && direct) return {status:'clarify',commentIssue,captureAllowed:true}
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)
     row = await getRow()
@@ -100,9 +97,6 @@ export async function servePublication(db, user, input, config) {
   const view = reviewView(row,makeView)
   if (['read','inspect','generate','rule','historical'].includes(action)) return view
   requireValue(input.version === view.version, 409)
-  if (clarify && action==='regenerate' && view.policy.mode!=='hidden' && !view.writing && !view.suggestion && view.remaining>0) {
-    return {...view,commentIssue,captureAllowed:true}
-  }
   if (['share','pdf','png'].includes(action)) return view
   const save = async (before,patch) => {
     const updated = await read(scoped(db.from('coach_publications').update({...patch,revision:before.revision+1}))
