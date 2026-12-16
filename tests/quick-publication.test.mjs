@@ -324,13 +324,16 @@ test('the enrolled test trace receives only this generation and exactly what was
     select(){return this},eq(){return this},gt(){return this},maybeSingle(){return {data:{expires_at:until}}},
   }:key==='coach_social_test_samples'?{insert:async row=>{samples.push(row);return {}}}:from(key)
   const request=(action,fields={})=>serveSocialTest(db,user,{action,matchId:sessionId,teamId,testPreview:true,...fields},config,servePublication,'fixture')
-  config.send=writer(threeStory)
+  const withContext=threeStory+' It was an enjoyable match to watch.'
+  config.send=writer(withContext)
   const first=await request('inspect')
   const comments='  Really enjoyed the game.\n '
   const current=await request('generate',{comments,testUntil:first.testUntil})
+  assert.equal(current.testSaved,true)
+  assert.match(current.text,/enjoyable match/)
   assert.equal(samples[0].shown_draft,current.text)
   assert.equal(samples[0].comments,comments)
-  assert.equal(JSON.parse(samples[0].model_reply).post,threeStory)
+  assert.equal(JSON.parse(samples[0].model_reply).post,withContext)
   assert.doesNotMatch(JSON.stringify(samples[0].model_request),/Alice|Authorization|Bearer|Moorland/i)
   config.send=writer(threeStory+' We kept the tempo high.')
   const proposed=await request('regenerate',{version:current.version,comments:'High tempo game.',testUntil:current.testUntil})
@@ -339,6 +342,15 @@ test('the enrolled test trace receives only this generation and exactly what was
   await request('share',{version:proposed.version})
   assert.equal(samples.length,2)
   assert.doesNotMatch(JSON.stringify(tables),/Really enjoyed the game/)
+  const kept=await request('discard',{version:proposed.version})
+  const invalid=await request('regenerate',{version:kept.version,comments:'Unclear!',testUntil:kept.testUntil})
+  assert.equal(invalid.testSaved,true)
+  assert.equal(invalid.remaining,kept.remaining)
+  assert.deepEqual(samples[2].model_request,{skipped:'no_safe_observation'})
+  assert.equal(samples[2].comments,'Unclear!')
+  assert.equal(samples[2].shown_draft,invalid.commentIssue)
+  assert.equal(samples[2].model_reply,undefined)
+  assert.doesNotMatch(JSON.stringify(tables),/Unclear!/)
 })
 
 function example() {
@@ -1021,4 +1033,68 @@ test('an existing article survives a later award, and an ordered Quick Match use
   assert.match(JSON.parse(request.messages[1].content).coachReport[0],/spotted space behind opposing left back/)
   assert.doesNotMatch(request.messages[1].content,/Alice|Ben|Moorland|Westfield|Example|Sample/)
   assert.deepEqual(await quick.run('share',{version:quickView.version}),quickView)
+})
+
+test('first-person praise and second balls survive without the original wording',()=>{
+  const notes=footballNotes('I was proud of the lads. The bench gave us a lift after half time and we kept winning the second balls.',{roles:new Map()})
+  assert.deepEqual(notes,['proud of the players','after half time fresh energy from the substitutes','after half time winning second balls'])
+})
+
+test('the beta keeps encouragement in a scrappy game, rejects a facts-only reply and never sends the raw note',async()=>{
+  for (const include of [true,false]) {
+    const {config,run}=threeGoals()
+    const comments='The best bit was how they encouraged each other when it got scrappy. Email private@example.org.'
+    config.send=async(_,opts)=>{
+      const sent=JSON.parse(opts.body).messages[1].content
+      assert.match(sent,/players encouraged each other/)
+      assert.match(sent,/scrappy spell/)
+      assert.doesNotMatch(sent,/best bit|private|example|email|\[opposition\] players encouraged/i)
+      return writer(threeStory+(include?' The players kept encouraging one another when the game became scrappy.':''))()
+    }
+    const result=await run('generate',{comments,testPreview:true})
+    assert.equal(result.status,include?'ready':'fallback')
+    if (include) assert.match(result.text,/encouraging one another/)
+    else assert.equal(result.omitted,true)
+  }
+})
+
+test('unsupported comments stay editable without reserving a match or charging a rewrite',async()=>{
+  const single=setup('match')
+  single.tables.coach_quick_matches[0].state.games[0].kicks=[]
+  for (const source of [threeGoals(),single,setup('match'),setup('tournament')]) {
+    const fields={testPreview:true,comments:'Unclear!'}
+    const first=await source.run('generate',fields)
+    assert.equal(first.status,'clarify')
+    assert.match(first.commentIssue,/no rewrite was used/)
+    assert.equal(source.calls,0)
+    assert.equal((await source.run('inspect')).status,'new')
+    const saved=await source.run('generate',{testPreview:true,comments:''})
+    const again=await source.run('regenerate',{...fields,version:saved.version})
+    assert.equal(again.commentIssue,first.commentIssue)
+    assert.equal(again.remaining,saved.remaining)
+    assert.equal(again.text,saved.text)
+    assert.equal(again.version,saved.version)
+    assert.equal(source.calls,1)
+  }
+})
+
+test('invalid first minute plus one gives the opener in order without a guessed timestamp',async()=>{
+  for (const invented of [false,true]) {
+    const {config,run,tables}=threeGoals()
+    Object.assign(tables.match_day_events[0],{minute:1,stoppage_minute:1})
+    tables.match_days[0].match_duration_minutes=80
+    const original=structuredClone(tables.match_day_events)
+    let timeline
+    config.send=async(_,opts)=>{
+      timeline=JSON.parse(JSON.parse(opts.body).messages[1].content).timeline
+      return writer(threeStory.replace(' in the 40th minute',invented?' in the 1+1 minute':''))()
+    }
+    const draft=await run('generate',{testPreview:true})
+    assert.equal(timeline[0].minute,undefined)
+    assert.equal(timeline[0].addedMinutes,undefined)
+    assert.equal(timeline[1].minute,51)
+    assert.equal(draft.status,invented?'fallback':'ready')
+    assert.doesNotMatch(draft.text,/1\+1|stoppage time|\b1st minute|\b2nd minute/)
+    assert.deepEqual(tables.match_day_events,original)
+  }
 })

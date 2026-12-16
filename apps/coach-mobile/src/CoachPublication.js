@@ -72,8 +72,9 @@ export function CoachPublication(props) {
       }
       setReport(result)
       setDraft(null)
-      if (result.text) {
-        setComments('')
+      if (result.text && !result.commentIssue) {
+        const failed=result.suggestion ? result.suggestion.fallback || result.suggestion.omitted : result.status==='fallback' || result.omitted
+        if (!failed || !fields.comments) setComments('')
         setRewrite(false)
       }
       if (result.unchanged) setNotice('The wording came back the same. Your draft is unchanged.')
@@ -122,10 +123,15 @@ export function CoachPublication(props) {
     <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'} · Beta</Text>
     {busy || report?.status === 'pending' || report?.writing ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || rewrite || report?.writing || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
     {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('inspect'))}</> : null}
+    {report?.testSaved ? <Text accessibilityLiveRegion="polite" style={styles.meta}>
+      {report.commentIssue ? 'Test comments recorded. No draft was generated.' : 'Private beta test recorded. Your comments and the draft were saved for review.'}
+    </Text> : null}
+    {report?.testSaveFailed ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Test recording failed. No temporary copy was confirmed.</Text> : null}
+    {report?.commentIssue ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{report.commentIssue}</Text> : null}
     {canCreate ? <>
       {intake}
       <Text style={styles.meta}>Leave blank to use the match record.</Text>
-      {report.status === 'clarify' ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Try a football detail such as pressing high or playing out from the back. You can also clear the comments and use the match facts.</Text> : null}
+      {report.status === 'clarify' && !report.commentIssue ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Try a football detail such as pressing high or playing out from the back. You can also clear the comments and use the match facts.</Text> : null}
       {button('Create social report', () => run('generate', { comments }), tooLong || Boolean(error), true)}
     </> : null}
     {policy && draft === null ? <>
@@ -177,7 +183,6 @@ export function CoachPublication(props) {
           {button('Share', () => run('share'), Boolean(error), true)}
         </View>
       </>}
-      {report.testSaveFailed ? <Text accessibilityLiveRegion="polite" style={styles.meta}>The temporary test copy couldn’t be saved. You can still use your report.</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{notice}</Text> : null}
     </> : null}
     {draft !== null ? <>

@@ -1,5 +1,5 @@
 import { matchSubmission, needsSquad, publicationSquad } from './_social-recognition.js'
-import { prepareNarrative } from './_social-narrative.js'
+import { prepareNarrative, commentIssue } from './_social-narrative.js'
 import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
 import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
@@ -33,7 +33,7 @@ export async function servePublication(db, user, input, config) {
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
   const [team, match, club] = await Promise.all([
     read(db.from('teams').select('id,name,age_group').eq('id', teamId).eq('club_id', clubId).single()),
-    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,fixture_type,match_duration_minutes,home_away,home_score,away_score,opponent,concluded_at,concluded_by,normal_time_home_score,normal_time_away_score,extra_time_home_score,extra_time_away_score,home_shootout_score,away_shootout_score,shootout_winner,motm_poll_id'))
+    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,fixture_type,match_duration_minutes,extra_time_half_minutes,home_away,home_score,away_score,opponent,concluded_at,concluded_by,normal_time_home_score,normal_time_away_score,extra_time_home_score,extra_time_away_score,home_shootout_score,away_shootout_score,shootout_winner,motm_poll_id'))
       .eq('id', matchId).is('deleted_at', null).eq('status', 'full_time').single()),
     read(db.from('clubs').select('name').eq('id',clubId).single()),
   ])
@@ -76,6 +76,12 @@ export async function servePublication(db, user, input, config) {
     facts,match,goals,squad,team,club,previous,awards,parents:poll?.audience==='parents',staffNotes:report?.staff_notes,
   },prior)
   if (submission && config.trace) submission.trace=config.trace
+  const clarify=input.testPreview===true && submission?.needsDetail
+  if (clarify && !row) {
+    const settings=await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
+    const hidden=policyFor(settings,team,false).locked
+    if (!hidden) return {status:'clarify',commentIssue,captureAllowed:true}
+  }
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)
     row = await getRow()
@@ -93,6 +99,9 @@ export async function servePublication(db, user, input, config) {
   const view = reviewView(row,makeView)
   if (['read','inspect','generate','rule','historical'].includes(action)) return view
   requireValue(input.version === view.version, 409)
+  if (clarify && action==='regenerate' && view.policy.mode!=='hidden' && !view.writing && !view.suggestion && view.remaining>0) {
+    return {...view,commentIssue,captureAllowed:true}
+  }
   if (['share','pdf','png'].includes(action)) return view
   const save = async (before,patch) => {
     const updated = await read(scoped(db.from('coach_publications').update({...patch,revision:before.revision+1}))

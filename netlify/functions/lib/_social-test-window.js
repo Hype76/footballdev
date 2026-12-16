@@ -26,15 +26,21 @@ export async function serveSocialTest(db,user,input,config,serve,kind) {
   const view=await serve(db,user,input,{...config,trace})
   if (Date.now()>=Date.parse(until) || view.policy?.mode==='hidden') return view
   const result={...view,testUntil:until}
+  // Keep a flagged sample when filtering prevented a model call. No synthetic reply.
+  if (notified && view.commentIssue && view.captureAllowed) {
+    traceData.model_request={skipped:'no_safe_observation'}
+  }
+  delete result.captureAllowed
   if (!traceData.model_request) return result
-  const shown=input.action==='regenerate' && !view.unchanged ? view.suggestion : view
-  if (!shown?.text || !view.policy) return result
+  const shown=view.commentIssue ? {text:view.commentIssue} : input.action==='regenerate' && !view.unchanged ? view.suggestion : view
+  if (!shown?.text || (!view.policy && !view.captureAllowed)) return result
   try {
     const {error}=await db.from('coach_social_test_samples').insert({
       tester_id:actor,expires_at:until,kind,action:input.action,comments:input.comments ?? '',...traceData,
-      shown_draft:shown.text,outcome:view.unchanged?'unchanged':(shown.fallback || view.status==='fallback' && shown===view)?'fallback':'ready',
+      shown_draft:shown.text,outcome:view.unchanged || view.commentIssue?'unchanged':(shown.fallback || view.status==='fallback' && shown===view)?'fallback':'ready',
     })
     if (error) result.testSaveFailed=true
+    else result.testSaved=true
   } catch { result.testSaveFailed=true }
   return result
 }
