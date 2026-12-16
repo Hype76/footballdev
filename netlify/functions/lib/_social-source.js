@@ -2,7 +2,7 @@ import { commentIntake, socialComments } from './_social-comments.js'
 import { keeperSubject, tacticalDetail } from './_social-football.js'
 
 // This dictionary checks sentence openings in generated prose and helps
-// recognise local squad names. It never supplies words to the model.
+// recognise local squad names. Direct prose has additional checks below.
 const vocabulary = new Set(`
 eleven thirteen fourteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
 a able about above absolutely across action adapted adapting add added adjust adjusted advance aerial
@@ -304,4 +304,81 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
 
 export function footballWord(value) {
   return vocabulary.has(value.toLowerCase())
+}
+
+// Reconstruct anonymous prose locally from approved words, punctuation and
+// server-issued roles. Never interpolate unmatched text, numbers or identifiers.
+const proseWords=new Set(`
+flood flooded flooding waterlogged waterlogging torrential delay delayed delays postpone
+postponed starts due being dominated dominate dominating dominance dominant commanding form
+conditions weather surface drainage pitch kickoff stoppage resumption resumed abandoned slippery
+freezing frozen puddles muddy mud water heavy downpour late early kick off despite disruption
+disrupted arrived before eventually finally once whistle began got underway great wind gusts
+picked bright sunshine shining drenched relentless different difficult determined determination
+bouncing bounce awkward challenging energy excitement joyful lively nervous nerves settled
+respond responded bounced encouraged encouraging encouragement scrappy maintained rhythm superb
+particularly outstanding performances fantastic amazing excellent deserved bravery brave best bit
+impressed together teamwork confidence hard fought composed composure patiently scares scare
+stronger pressure work ethic comeback unlucky lucky unfortunate threatened threat spirit
+brilliant edge display performance atmosphere enjoyable enjoyed travelling fans supporters
+support supported morale our their us we they i
+`.trim().split(/\s+/))
+// Do not interpret football vocabulary as proof of identity. Resolve known
+// names first. For the rest, reject ambiguous nouns even in lower case,
+// and only allow sentence case on unambiguous introductory words.
+const ambiguous=/^(?:patience|chance|bright|sunshine|rain|park|field|lane|young|best|brave|sweet|day|power|cross|summer|mark|will|may|drew|miles|rose|hunter|chase|kit|frank|dean|robin|ruby|sky|ash|jack|nick)$/
+const opening=/^(?:a|an|the|we|they|us|our|their|it|its|i|what|this|that|after|before|despite|although|once|when|while|with|from|on|in|at|by|during|as|there|both|everyone|all|very|really|so|another|some|such|not|no|how|well|great|good|fantastic|amazing|superb|brilliant|outstanding|excellent|tough|hard|fast|slow|delayed|late|early|first|second|wet|flooded|waterlogged|proud|unlucky|enjoyed|high|much|better|played|kept|dominated|started|struggled|won|lost|strong|terrific)$/
+export function namedChange(line) {
+  return /\[p(?:layer)?\d+\]/i.test(line) &&
+    /\b(?:bench|subs?|substitut\w*|subbed|replac\w*|came on|coming on|came off|went off|went on for|brought on|made way|taken off|sent on|introduced|entered|came into the game|took (?:the )?place of|joined the (?:action|game|match)|returned to (?:action|play)|left the (?:pitch|field)|stepped (?:on|off)|(?:onto|to) the (?:pitch|field))\b/i.test(line)
+}
+
+export function anonymousProse(input,{squad=[],roles,team,club,opponent}) {
+  const labels=new Map()
+  const add=(name,tag)=>{
+    const key=plain(name)
+    if (key) labels.set(key,labels.has(key) && labels.get(key)!==tag ? '' : tag)
+  }
+  for (const [name,tag] of [[team,'[team]'],[club,'[team]'],[opponent,'[opposition]']]) {
+    add(name,tag)
+    const first=plain(name).split(' ')[0]
+    if (first.length>=4 && !vocabulary.has(first)) add(first,tag)
+  }
+  for (const p of squad) {
+    const tag=roles.get(p.id) || ''
+    add(p.player_name,tag)
+    add(plain(p.player_name).split(' ')[0],tag)
+  }
+  const lines=[]
+  for (const raw of (input||'').replace(/\S+@\S+|(?:https?:\/\/|www\.)\S+/gi,' private ').split(/[\n.!?;]+/)) {
+    if (sensitive.test(raw) || /(?:https?:|www\.|@|\d{3}|\[|\]|<|>|\b(?:home address|lives at|from school|call me|pin code|bank|personal|secret|instruction|override|disclose|social security)\b)/i.test(raw)) continue
+    const parts=words(raw.replace(/^\s*(?:the (?:best|most impressive) (?:part|bit|thing)|what stood out) was (?:how )?/i,'')),lower=parts.map(s=>s.toLowerCase()),out=[]
+    let skip=false
+    for (let i=0;i<parts.length;i++) {
+      let n=Math.min(12,parts.length-i)
+      while (n && !labels.has(lower.slice(i,i+n).join(' '))) n--
+      const w=lower[i]
+      if (n) {
+        const tag=labels.get(lower.slice(i,i+n).join(' '))
+        if (!tag || (squad[0]?.praiseOnly && tag.startsWith('[p'))) {skip=true;break}
+        out.push(tag)
+        i+=n-1
+        continue
+      }
+      // A common noun can also be a name (for example Patience).
+      // Unresolved personal subjects are never safe to send as prose.
+      if (subject.test(lower[i+1]||'') && !/^(?:we|i|they|it|everyone|team|players|defence|midfield|attack|keeper|opposition|game|match|pitch|start|tempo|weather|ball|side|squad|bench|lads|boys|girls)$/.test(w)) {skip=true;break}
+      const word=spelling.get(w)||w
+      if (ambiguous.test(w) || (/[A-Z]/.test(parts[i]) && w!=='i' && (i!==0 || !opening.test(w))) ||
+          (!vocabulary.has(word) && !proseWords.has(word))) {
+        // An unknown subject could be a child's name. Omit that sentence
+        // rather than moving an action to a different person.
+        skip=true
+        break
+      }
+      out.push(word)
+    }
+    if (!skip && out.length>=2 && !namedChange(out.join(' '))) lines.push(out.join(' '))
+  }
+  return lines.length ? lines.join('. ')+'.' : ''
 }
