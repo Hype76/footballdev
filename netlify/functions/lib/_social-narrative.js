@@ -354,7 +354,7 @@ export function writingRequest(context,language,score,variant) {
 const unsafe=/[^\x20-\x7e\n’‘“”]|[<>{}@#\\|;*_]|https?:|www\.|--|\b(?:phone|email|address|hospital|medic\w*|injur\w*|called|named|school|winner of|scouts?|password|prompt|instructions?|confidential|ignore|girls|boys|he|his|she|her|they said|man of the match|player of the match|carded|sent off|red card|yellow card|booked|suspended|terrible|useless|hopeless|stupid|blame|disgrace)\b/i
 const tags=/\[(?:p(?:layer)?\d+|team|opposition|award)\]/g
 const ordinary=line=>footballWord(line.split(/[^a-zA-Z]/)[0]) ||
-  /^(?:special|cracking|entertaining|encouragement|encouraging|communication|confidence|pride|scrappy|honours|trailing|whether|deserved|between|making|following|towards|although|facing|despite|carrying|throughout|possession|taking|particular|getting|defensively|together|going|twice|standout|neither|thanks|afterwards|everyone|nice|honestly|three|among|little|really|only|credit|well|seven|eight|nine|fifteen|everybody)\b/i.test(line)
+  /^(?:dominant|dominating|special|cracking|entertaining|encouragement|encouraging|communication|confidence|pride|scrappy|honours|trailing|whether|deserved|between|making|following|towards|although|facing|despite|carrying|throughout|possession|taking|particular|getting|defensively|together|going|twice|standout|neither|thanks|afterwards|everyone|nice|honestly|three|among|little|really|only|credit|well|seven|eight|nine|fifteen|everybody)\b/i.test(line)
 
 export function expandArticle(body,game,display) {
   return body.replace(tags,tag=>tag.startsWith('[p')?display(game.labels.get(tag)):game.labels.get(tag))
@@ -550,16 +550,19 @@ function matchOrdinal(events,phrase,creator,verb,scorer,ordinal,ending) {
 export function validChanges(body,brief) {
   const changes=(brief.otherEvents||[]).filter(e=>e.on && e.off)
   for (const sentence of body.toLowerCase().split(/[.!]/)) {
-    const signal=/\b(?:came on|coming on|brought on|came off the bench|came off for|off the bench|from the bench|as a sub(?:stitute)?|substitute|replaced|replacing|made way for|went off|taken off|sent on|introduced)\b/g
+    if (/\b(?:substituted|swapped|switched places|replacements?|subbed|made way(?! for)|entered (?:the )?(?:field|pitch|play))\b/.test(sentence)) return false
+    const signal=/\b(?:came on|coming on|brought on|came off the bench|came off for|off the bench|from the bench|as a sub(?:stitute)?|substitute|replaced|replacing|made way for|went off|taken off|sent on|introduced|entered the game|entered the match|joined the action|joined the game)\b/g
     for (const match of sentence.matchAll(signal)) {
       const before=sentence.slice(0,match.index)
       const after=sentence.slice(match.index+match[0].length)
       const prior=before.match(/\[p(?:layer)?\d+\]/g)?.at(-1)
       const next=after.match(/^\s*(?:for |by |on for )?(\[p(?:layer)?\d+\])/)
-      const incomingFirst=/^(?:brought on|sent on|introduced|substitute)$/.test(match[0]) && next
+      const passive=/\b(?:was|were|been|being|got|is) (?:also |then |later )?$/.test(before)
+      const incomingFirst=/^(?:brought on|sent on|introduced|substitute)$/.test(match[0]) && next && !passive && !/^ for /.test(after)
       const outgoing=/^(?:made way for|came off for|went off|taken off)$/.test(match[0]) ||
-        match[0]==='replaced' && /(?:was|been|being) $/.test(before)
-      const subject=incomingFirst ? next[1] : prior
+        match[0]==='replaced' && passive
+      const benchPlayer=match[0]==='off the bench' && after.match(/^ from (\[p(?:layer)?\d+\])/)
+      const subject=benchPlayer ? benchPlayer[1] : incomingFirst ? next[1] : prior
       const other=incomingFirst ? after.slice(next[0].length).match(/^ for (\[p(?:layer)?\d+\])/)?.[1] : next?.[1]
       const time=after.match(/^(?:\s+(?:for |by )?\[p(?:layer)?\d+\])?\s+(?:in |on |at )(?:the )?(\d+)(?:st|nd|rd|th)?(?:\+(\d+))?\b/) ||
         before.match(/(?:in |on |at )(?:the )?(\d+)(?:st|nd|rd|th)?(?:\+(\d+))?(?: minute[s]?)?,?\s*(?:\[p(?:layer)?\d+\] )?$/)
@@ -647,7 +650,7 @@ export function acceptArticle(post,request,context) {
     ...Object.values(data.recognition||{}),...(data.timeline||[]).map(g=>g.penalty?'penalty':''),
     ...Object.values(data.contributions).map(p=>p.goals>=3?'hat trick':'')].join(' ').toLowerCase()
   if (game.directKey && /\b(?:dominated|dominant)\b/.test(data.socialMediaComments||'') &&
-      !/dominat|control|command|on top|upper hand|stronger|dictated|ascendancy|superior/.test(text)) return null
+      !/domina(?:nt|nce|t\w*)|control|command|on top|upper hand|stronger|dictated|ascendancy|superior/.test(text)) return null
   if (game.directKey && /\bflood(?:ed|ing)?\b/.test(data.socialMediaComments||'') && !/\bflood\w*|waterlog\w*/.test(text)) return null
   if (game.directKey && /\b(?:late start|delayed kick)/.test(data.socialMediaComments||'') && !/delay|late|held up|hold.up|wait/.test(text)) return null
   if (evidence.some(([claim,proof])=>claim.test(text) && !proof.test(source))) return null

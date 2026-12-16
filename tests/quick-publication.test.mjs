@@ -297,9 +297,12 @@ test('a substitution needs an actual change in the right direction and at the ri
   const brief={otherEvents:[{minute:40,off:'[p2]',on:'[p3]'}]}
   assert.ok(validChanges('[p1] scored the opener. [p3] came on for [p2] in the 40th minute.',brief))
   assert.ok(validChanges('[p2] was replaced by [p3].',brief))
+  assert.ok(validChanges('A contribution off the bench from [p3] proved important.',brief))
   assert.ok(validChanges('Substitute [p3] scored shortly after coming on.',brief))
   for(const text of ['[p2] came on for [p3] in the 40th minute.','[p3] came on for [p2] in the 41st minute.',
-    '[p3] was replaced by [p2].','[p1] came on for [p2].','[p3] made way for [p2].']) {
+    '[p3] was replaced by [p2].','[p1] came on for [p2].','[p3] made way for [p2].',
+    '[p3] was substituted for [p2] in the 40th minute.','[p2] was introduced for [p3] in the 40th minute.',
+    '[p2] entered the game in the 40th minute.']) {
     assert.equal(validChanges(text,brief),false,text)
   }
   assert.equal(validChanges('[p3] came off the bench.',{}),false)
@@ -317,7 +320,7 @@ function delayedFixture(){
   return fixture
 }
 const delayedNote='After a late starts due to the pitch being flooded Moorland were on great form and dominated the game '
-const delayedArticle='After a delayed kick-off due to a flooded pitch, [team] dominated the game.\n\nThe visitors went ahead through [p1] shortly after coming on in the 39th minute. [p2] scored after half-time and [p1] completed a brace in the 66th minute.\n\n[p1] and [p2] shared the [award].'
+const delayedArticle='After a delayed kick-off due to a flooded pitch, [team] produced a dominant display.\n\nThe visitors went ahead through [p1] shortly after coming on in the 39th minute. [p2] scored after half-time and [p1] completed a brace in the 66th minute.\n\n[p1] and [p2] shared the [award].'
 
 test('direct beta sends anonymous social prose, substitutions and tied awards and renders verified credits',async()=>{
   const {run,tables,config}=delayedFixture()
@@ -345,7 +348,7 @@ test('direct beta sends anonymous social prose, substitutions and tied awards an
 
 test('direct beta rejects false awards, invented scores and missed pitch context',async()=>{
   for(const draft of [delayedArticle.replace('[p1] and [p2]','[p3] and [p2]'),
-    delayedArticle.replace('dominated the game','won 9-0 and dominated the game'),
+    delayedArticle.replace('produced a dominant display','won 9-0 and dominated the game'),
     delayedArticle.replace('After a delayed kick-off due to a flooded pitch, ','')]){
     const {run,config}=delayedFixture()
     config.send=writer(draft)
