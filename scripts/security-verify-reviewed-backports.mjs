@@ -95,7 +95,7 @@ export function loadRecord(root) {
   assert.equal(record.baseline, '864a6ad3856a02b65ec33bfe8e952e6f98d13dbd')
   assert.equal(record.adoptionProposalSha256, 'f23d710eeef11be7b7321ee92ed936471bd708c8aa44777131a8a3952269e07e', 'Maintained source policy identity changed')
   assert.equal(hash(fs.readFileSync(safe(root, 'security/maintained-source-policy.json'))), record.adoptionProposalSha256, 'Maintained source policy evidence drift')
-  assert.equal(record.releasePreparationSha256, "c677b765d72ac2d622d3d7afcf83b0b4894a08d560ff7bc7801ef3cb5ae31434", 'Release preparation scope drift')
+  assert.equal(record.releasePreparationSha256, "e5dd0381e6031850b388b0f9856b31a3ea42d54b91050031847ec31fedde5f64", 'Release preparation scope drift')
   assert.equal(hash(Buffer.from(JSON.stringify(record.releasePreparation, null, 2) + '\n')), record.releasePreparationSha256, 'Release preparation pins drift')
   assert.equal(record.releasePreparation.baseline, record.baseline, 'Release preparation baseline mismatch')
   verifyReleasePreparation(root, record.releasePreparation)

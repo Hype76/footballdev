@@ -566,7 +566,7 @@ export function socialMatchPlay({facts,roster,timed,away,opponent,credits,varian
   return [...touches,credits].filter(Boolean).join(' ')
 }
 
-function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents, social, writer, variant, article }) {
+function matchStory({ facts, match, goals, team, club, previous, display, observations, awards, plan, parents, social, writer, variant, article, awardInStory }) {
   const away = match.home_away === 'away'
   const us = club?.name || team.name
   const them = match.opponent || 'the opposition'
@@ -574,7 +574,14 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   const { ours, theirs } = facts
   const fixture = [away ? them : us, score(ours,theirs), away ? us : them].join(' ')
   const competition = ({cup:'Cup', league:'League', friendly:'Friendly', tournament:'Tournament'})[match.fixture_type]
-  const header = [fixture, [team.name !== us ? team.name : '', stamp(match.match_date), competition].filter(Boolean).join(' | ')].filter(Boolean).join('\n')
+  const decided=match.shootout_winner && facts.ours===facts.theirs &&
+    [match.home_shootout_score,match.away_shootout_score].every(n=>Number.isInteger(n) && n>=0) &&
+    match.home_shootout_score!==match.away_shootout_score &&
+    match.shootout_winner===(match.home_shootout_score>match.away_shootout_score?'home':'away')
+  const penalties=decided ? 'Penalties '+match.home_shootout_score+'-'+match.away_shootout_score : ''
+  const extra=Number.isInteger(match.extra_time_home_score) && match.extra_time_home_score===match.home_score &&
+    match.extra_time_away_score===match.away_score ? 'After extra time' : ''
+  const header = [fixture, [team.name !== us ? team.name : '', stamp(match.match_date), competition,extra,penalties].filter(Boolean).join(' | ')].filter(Boolean).join('\n')
   const win = ours > theirs
   const result = Math.max(ours,theirs) + '-' + Math.min(ours,theirs)
   const place = away ? ' away to ' : ' at home to '
@@ -605,7 +612,7 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   const shortOpponent = them.replace(/\s+(?:fc|afc)(?:\s+academy)?$/i, '') || them
   const award = awards.length ? (parents ? 'Parents’ ' : '') + 'Player of the Match' + (awards.length > 1 ? ' (joint winners)' : '') + ': ' + list(awards.map(display)) : ''
   if (article) {
-    const post=[header,article,award].filter(Boolean).join('\n\n')
+    const post=[header,article,!awardInStory && award].filter(Boolean).join('\n\n')
     if (post.length<=2000) return post
     if (header.length+article.length+2<=2000) return header+'\n\n'+article
   }
@@ -745,7 +752,7 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   return paragraphs.filter(Boolean).join('\n\n')
 }
 
-export function publication({ row, facts, team, match, goals, policy, awards = [], previous = [], club, parents = false, squad = [] }) {
+export function publication({ row, facts, team, match, goals, policy, awards = [], previous = [], club, parents = false, squad = [], staffNotes }) {
   const hidden = policy.mode === 'hidden'
   const closing = closings[row.closing] || closings[0]
   const sorted = row.story?.key === fingerprint(facts) ? row.story.plan?.order || [] : []
@@ -767,11 +774,11 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   // A date alone cannot establish which of two fixtures was played first.
   const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
   const article=current && row.story?.article && savedArticle(row.story,matchContext({
-    facts,match,goals,team,club,squad,previous,recognition:row.story.recognition,cast:row.story.cast,
+    facts,match,goals,team,club,squad,previous,awards,parents,staffNotes,recognition:row.story.recognition,cast:row.story.cast,
   }),display)
   const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
     match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null,
-    writer:row.story?.writer,variant:row.story?.variant,article,
+    writer:row.story?.writer,variant:row.story?.variant,article,awardInStory:article && row.story.article.includes('[award]'),
     social: current && (row.status === 'ready' || row.story?.writer) && savedSocial(facts, row.story, {
       opponent:match.opponent?.replace(/\s+(?:fc|afc)$/i,''), names:Object.fromEntries(squad.map(p=>[p.id,display(p.player_name)])),
     }) })
