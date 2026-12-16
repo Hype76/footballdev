@@ -160,7 +160,7 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
   const context=submission.narrative
   if (context) {
     story.writer=3
-    if (context.notes.length || details.length || recognition?.players?.length || recognition?.opposition) {
+    if (context.prose || context.notes.length || details.length || recognition?.players?.length || recognition?.opposition) {
       result.story={...story,missed:true}
     }
   }
@@ -757,7 +757,7 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   return paragraphs.filter(Boolean).join('\n\n')
 }
 
-export function publication({ row, facts, team, match, goals, policy, awards = [], previous = [], club, parents = false, squad = [], staffNotes }) {
+export function publication({ row, facts, team, match, goals, changes=[], policy, awards = [], previous = [], club, parents = false, squad = [], staffNotes }) {
   const hidden = policy.mode === 'hidden'
   const closing = closings[row.closing] || closings[0]
   const sorted = row.story?.key === fingerprint(facts) ? row.story.plan?.order || [] : []
@@ -779,11 +779,11 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   // A date alone cannot establish which of two fixtures was played first.
   const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
   const article=current && row.story?.article && savedArticle(row.story,matchContext({
-    facts,match,goals,team,club,squad,previous,awards,parents,staffNotes,recognition:row.story.recognition,cast:row.story.cast,
+    facts,match,goals,team,club,squad,previous,awards,parents,staffNotes,changes,direct:row.story.edition===3,recognition:row.story.recognition,cast:row.story.cast,
   }),display)
   const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
     match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null,
-    writer:row.story?.writer,variant:row.story?.variant,article,awardInStory:article && row.story.article.includes('[award]'),
+    writer:row.story?.writer,variant:row.story?.variant,article,awardInStory:article && row.story.edition!==3 && row.story.article.includes('[award]'),
     social: current && (row.status === 'ready' || row.story?.writer) && savedSocial(facts, row.story, {
       opponent:match.opponent?.replace(/\s+(?:fc|afc)$/i,''), names:Object.fromEntries(squad.map(p=>[p.id,display(p.player_name)])),
     }) })

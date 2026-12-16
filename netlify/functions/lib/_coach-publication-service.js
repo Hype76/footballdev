@@ -55,9 +55,9 @@ export async function servePublication(db, user, input, config) {
   const writing = !row || action==='regenerate'
   const comments = writing && ['generate','regenerate'].includes(action) ? input.comments : undefined
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
-  const [goals, report, previous, poll, squad] = await Promise.all([
+  const [events, report, previous, poll, squad] = await Promise.all([
     read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))
-      .eq('match_day_id', matchId).eq('event_type','goal').neq('event_status','voided').is('voided_at',null)
+      .eq('match_day_id', matchId).neq('event_status','voided').is('voided_at',null)
       .order('minute').order('stoppage_minute',{nullsFirst:true}).order('id')),
     read(scoped(db.from('match_day_final_reports').select('staff_notes')).eq('match_day_id', matchId).maybeSingle()),
     read(scoped(db.from('match_days').select('match_date,fixture_type,opponent,home_away,home_score,away_score,shootout_winner'))
@@ -67,21 +67,22 @@ export async function servePublication(db, user, input, config) {
       .eq('id',match.motm_poll_id).eq('status','closed').eq('poll_type','awards').maybeSingle()) : null,
     needsSquad(comments,row?.story) ? publicationSquad(db,scoped,clubId,matchId) : [],
   ])
+  const goals=events.filter(event=>event.event_type==='goal')
+  const changes=events.filter(event=>event.event_type==='substitution' || event.event_type==='water_break')
   const awards = awardNames(poll)
   // Keep the existing model and saved-edit fingerprint based on earlier dates.
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
   const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
+  const beta=writing && input.testPreview===true
+  const before=beta ? await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId)) : []
+  const direct=beta && policyFor(before,team,row?.hidden).mode!=='hidden'
   const intake=writing ? matchSubmission(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,previous:prior}) : undefined
   const submission=intake && prepareNarrative(intake,comments,{
-    facts,match,goals,squad,team,club,previous,awards,parents:poll?.audience==='parents',staffNotes:report?.staff_notes,
+    direct,changes,facts,match,goals,squad,team,club,previous,awards,parents:poll?.audience==='parents',staffNotes:report?.staff_notes,
   },prior)
   if (submission && config.trace) submission.trace=config.trace
   const clarify=input.testPreview===true && submission?.needsDetail
-  if (clarify && !row) {
-    const settings=await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
-    const hidden=policyFor(settings,team,false).locked
-    if (!hidden) return {status:'clarify',commentIssue,captureAllowed:true}
-  }
+  if (clarify && !row && direct) return {status:'clarify',commentIssue,captureAllowed:true}
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)
     row = await getRow()
@@ -91,7 +92,7 @@ export async function servePublication(db, user, input, config) {
   const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
   const makeView = value => {
     const policy = policyFor(rules, team, value.hidden)
-    const { key, text, stale } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, squad, staffNotes: report?.staff_notes, parents: poll?.audience === 'parents' })
+    const { key, text, stale } = publication({ row: value, facts, team, match, goals, changes, policy, awards, previous, club, squad, staffNotes: report?.staff_notes, parents: poll?.audience === 'parents' })
     const version = fingerprint([key, text, value.revision, policy])
     return { status: !stale && value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
       policy, hidden: value.hidden, text, version, admin, age, closing: value.closing ?? 0 }

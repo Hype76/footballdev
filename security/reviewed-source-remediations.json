@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "2d4a90828ba73cfdbcbe7b638b28cd33803d1cfa3c892444946963c440b48adc",
+    "scripts/security-verify-reviewed-backports.mjs": "14af6d19d9738f4b5fabb7b4cf6e454e03f9e190ae78ba66d46781bbdde2e4c5",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2833,8 +2833,8 @@
       "apps/coach-mobile/src/CoachQuickMatch.js": "8bb3315f89d6b3ca09f29d30991acef53b359ffbe70106922d5afcdb0983517a",
       "apps/mobile-core/src/coachQuickMatchData.js": "ec83dc60f359160b3e473621368238e69dac442bf4b9ee9190109749ae62d80d",
       "netlify/functions/coach-publication.mjs": "fc854a16c0cda700a8a1ad5dda308224e29f2be2fb9fbc5c18de150cf17ad13a",
-      "netlify/functions/lib/_coach-publication-service.js": "ae276c3ae54beef25e03353de7d885dc673ef73c216e72b9e7dd7b67ae71d49f",
-      "netlify/functions/lib/_coach-publication.js": "3e7857d3b6cf8a41c83a97b3ffe80ef7c99e148cb40cd283bf26c84d67337b65",
+      "netlify/functions/lib/_coach-publication-service.js": "2a43dc520e50167c7c822e6f56a871897400d7bb38976741dbdadfeaa4656504",
+      "netlify/functions/lib/_coach-publication.js": "8229b94ad141e5daa279da63c4985f0c87dd00aad28b48b9944e9e3a3cb232ba",
       "netlify/functions/lib/_publication-render.js": "5fc95145dc430dfd8e5e2a53fa791dacecf82a16a1c7694dceda16fe77b3abb0",
       "netlify/functions/lib/_quick-match-core.js": "a7b5291c18575a6cad408672856ea6938ea9d78a0450650918b18bb62811597d",
       "netlify/functions/lib/_quick-match-push.js": "86f9c60b35f1f17a3572122cc02b51d7b86013cfe0cbc1253aec532cbebb8c75",
@@ -2848,11 +2848,11 @@
       "tests/quick-match-service.test.mjs": "b206f1af2fcc32453a3d69d1ee640966ff47953bf44d37acedc898c33456d098",
       "src/hooks/useParentInvitation.js": "58b9f47789ce6866f215b1f0c29070e07c806ec1135b11c66cb9b7e1b27785a5",
       "tests/platform-admin-auth-bootstrap.test.mjs": "d1d3c5450b976d42189b190ab181ae655878e76954d56af77b88765bfdfcb295",
-      "netlify/functions/lib/_quick-publication-service.js": "6a7152805578c338081e72061153eb28acfd6232d7b113691f69fb3fc1285af4",
+      "netlify/functions/lib/_quick-publication-service.js": "7607d16a6a7fd43ea2231540f6fd42d777b2b15d21d760fd467469a147bf0c5c",
       "netlify/functions/quick-publication.mjs": "3ff22b1acb064a3600d63c311aa4f1a261a42408d2f0840678d2eea9d930faca",
       "supabase/migrations/20261214120000_quick_match_reports.sql": "fad8cb7b2e860e8f1f4af491cc57271dfa73217a4e522b20fff9ce8eddb69f65",
       "tests/mobile-ota-update-guard-80.test.mjs": "cd92358d23611fe60ef2d7bb9f486ae90a60b2aed0e886ef4af17870bb3ddaf4",
-      "tests/quick-publication.test.mjs": "3fd2cab7c7f31237f8c12f774fb24b2392c284b2f18ffd6af200eef2162a4a46",
+      "tests/quick-publication.test.mjs": "5935f2eb312446a173d821ba268bc4f246125767599acd5bfabf9f30a995e69b",
       "supabase/migrations/20261214142800_coach_player_removal.sql": "8883ff6142c91306d1add5979ab95cbcefbfb882356bd7846101de5df92d0e19",
       "tests/parent-player-lifecycle-122-pglite.test.mjs": "f880d824fbd92e8e2cca8de1790075803082c6ea395b53f78d70bad787f95875",
       "tests/team-player-removal-26c-pglite.test.mjs": "7f12647b029aa46498be0f7bf3e698713d7628e2e87bfee08a4b7b28099174a5",
@@ -2889,8 +2889,8 @@
       "netlify/functions/lib/_social-recognition.js": "8235a363e595e227644a4e0873349c5eacaa78f766a36d2612b6d20691463202",
       "netlify/functions/lib/_social-rewrites.js": "2565e7e51c2afee24a2c495ab538d01f19bffd96681b0f7780a18b317cccfea1",
       "netlify/functions/cleanup-expired-retention.js": "866367add245306fc07d239c9467328e25e08475284b88a433f5dd1a50cad129",
-      "netlify/functions/lib/_social-narrative.js": "b01c6d7de66cdd7af73ea8814e313014a75bd563081693c0877311e02ae23d83",
-      "netlify/functions/lib/_social-source.js": "74fa96524f95f1d9f2ce7f5a731c000718ae8e6d20c9caa3cbd2b3b952b1f03d",
+      "netlify/functions/lib/_social-narrative.js": "87fc18e0233f5a17b644377e177c2ad5b2cef4165ee41b79dcd082b7c1b68edc",
+      "netlify/functions/lib/_social-source.js": "e9479bdfa039f73dcbf029e7da74f7bd8bf456e130059c1c1c2066ef84d92b30",
       "netlify/functions/lib/_social-test-window.js": "f94214a20a88723801abea7da541fc4498b09426fa7e945ef4e9d93afe156456",
       "supabase/migrations/20261215164237_private_coach_social_test_window.sql": "52f3fb3d9129dfa0f44d331e556555df3b6b3920215fef83eaa5772cce022996",
       "tests/coach-social-test-window.test.mjs": "17b8392f5cec94fd591559641b6c4553bb8f0587c8b59afac3fa6f940365db8b",
@@ -2914,7 +2914,8 @@
       "netlify/functions/lib/_free-matchday-email.js": "41fcc3faeab8c1c4184981fb8ef1e22825c117095ad3208b25d750efd801b3d4",
       "src/lib/matchday-guide.js": "317a19d8025cf2ad2b79a7b31fcdc6719207871655b99f27ba72b00652810b50",
       "netlify/functions/lib/_social-football.js": "87f8d2a295d9dc5c4d01f0028605b975407fbc3b9a9cb0625e8ec4b216cf9991",
-      "supabase/migrations/20261216105900_coach_social_multiple_test_accounts.sql": "17526f3fda589f5c5c84b7871a13a584fac2d6b68f26bd528bd2ff2925e931e1"
+      "supabase/migrations/20261216105900_coach_social_multiple_test_accounts.sql": "17526f3fda589f5c5c84b7871a13a584fac2d6b68f26bd528bd2ff2925e931e1",
+      "netlify/functions/lib/_social-reporter.js": "f6caa678a27088a805d8675d6a90c2e14cf3192360e3b488b3a84ac2df9583cd"
     },
     "externalTrustInputs": [
       "FOOTBALL_REVIEW_RECEIPT_BASE64",
@@ -4467,7 +4468,7 @@
     "semver20261216": "16 December 2026. Apply the official semver 6.3.2 and 7.8.6 fixes for GHSA-rfgr-cjwv-66j6 in 23 transitive lock entries. npm registry signatures, tarball integrity and declared consumer ranges verified. Direct dependencies, native runtime, package locations and advisory policy unchanged.",
     "unlistedMatchdayReplay20261216": "Open the existing email URLs directly without a session. Exclude them from indexing and keep the films out of How To. Limit anonymous replay to the fixed setup media and preserve Free-only signup and automatic delivery. No new dependencies, native modules or database migrations."
   },
-  "releasePreparationSha256": "617bb247c526e0bc47f22d4e7eb4e0df31d47f7ea9692e7e7bdeb2706ffe9694",
+  "releasePreparationSha256": "e00cb1a649504dc68f8c14abf076294b87ca4438fcd6e304f2737ecd190bf197",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

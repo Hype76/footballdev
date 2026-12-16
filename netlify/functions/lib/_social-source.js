@@ -305,3 +305,69 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
 export function footballWord(value) {
   return vocabulary.has(value.toLowerCase())
 }
+
+// Reconstruct anonymous prose locally from approved words, punctuation and
+// server-issued roles. Never interpolate unmatched text, numbers or identifiers.
+const proseWords=new Set(`
+flood flooded flooding waterlogged waterlogging torrential delay delayed delays postpone
+postponed starts due being dominated dominate dominating dominance dominant commanding form
+conditions weather surface drainage pitch kickoff stoppage resumption resumed abandoned slippery
+freezing frozen puddles muddy mud water heavy downpour late early kick off despite disruption
+disrupted arrived before eventually finally once whistle began got underway great wind gusts
+picked bright sunshine shining drenched relentless different difficult determined determination
+bouncing bounce awkward challenging energy excitement joyful lively nervous nerves settled
+respond responded bounced encouraged encouraging encouragement scrappy maintained rhythm superb
+particularly outstanding performances fantastic amazing excellent deserved bravery brave best bit
+impressed together teamwork confidence hard fought composed composure patiently scares scare
+stronger pressure work ethic comeback unlucky lucky unfortunate threatened threat spirit
+brilliant edge display performance atmosphere enjoyable enjoyed travelling fans supporters
+support supported morale our their us we they i
+`.trim().split(/\s+/))
+export function anonymousProse(input,{squad=[],roles,team,club,opponent}) {
+  const labels=new Map()
+  const add=(name,tag)=>{
+    const key=plain(name)
+    if (key) labels.set(key,labels.has(key) && labels.get(key)!==tag ? '' : tag)
+  }
+  for (const [name,tag] of [[team,'[team]'],[club,'[team]'],[opponent,'[opposition]']]) {
+    add(name,tag)
+    const first=plain(name).split(' ')[0]
+    if (first.length>=4 && !vocabulary.has(first)) add(first,tag)
+  }
+  for (const p of squad) {
+    const tag=roles.get(p.id) || ''
+    add(p.player_name,tag)
+    add(plain(p.player_name).split(' ')[0],tag)
+  }
+  const lines=[]
+  for (const raw of (input||'').replace(/\S+@\S+|(?:https?:\/\/|www\.)\S+/gi,' private ').split(/[\n.!?;]+/)) {
+    if (sensitive.test(raw) || /(?:https?:|www\.|@|\d{3}|\[|\]|<|>|\b(?:home address|lives at|from school|call me|pin code|bank|personal|secret|instruction|override|disclose|social security)\b)/i.test(raw)) continue
+    const parts=words(raw.replace(/^\s*(?:the (?:best|most impressive) (?:part|bit|thing)|what stood out) was (?:how )?/i,'')),lower=parts.map(s=>s.toLowerCase()),out=[]
+    let skip=false
+    for (let i=0;i<parts.length;i++) {
+      let n=Math.min(12,parts.length-i)
+      while (n && !labels.has(lower.slice(i,i+n).join(' '))) n--
+      const w=lower[i]
+      if (n) {
+        const tag=labels.get(lower.slice(i,i+n).join(' '))
+        if (!tag || (squad[0]?.praiseOnly && tag.startsWith('[p'))) {skip=true;break}
+        out.push(tag)
+        i+=n-1
+        continue
+      }
+      // A common noun can also be a name (for example Patience).
+      // Unresolved personal subjects are never safe to send as prose.
+      if (subject.test(lower[i+1]||'') && !/^(?:we|i|they|it|everyone|team|players|defence|midfield|attack|keeper|opposition|game|match|pitch|start|tempo|weather|ball|side|squad|bench|lads|boys|girls)$/.test(w)) {skip=true;break}
+      const word=spelling.get(w)||w
+      if ((i>0 && /[A-Z]/.test(parts[i]) && w!=='i') || (!vocabulary.has(word) && !proseWords.has(word))) {
+        // An unknown subject could be a child's name. Omit that sentence
+        // rather than moving an action to a different person.
+        skip=true
+        break
+      }
+      out.push(word)
+    }
+    if (!skip && out.length>=2) lines.push(out.join(' '))
+  }
+  return lines.length ? lines.join('. ')+'.' : ''
+}

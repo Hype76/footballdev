@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { focus } from './_social-draft.js'
 import { staffTopics } from './_social-recognition.js'
-import { coachObservations, footballNotes, footballWord, referencedPlayers } from './_social-source.js'
+import { reporter, delivery } from './_social-reporter.js'
+import { anonymousProse, coachObservations, footballNotes, footballWord, referencedPlayers } from './_social-source.js'
 
 const hash = data => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 const only = (value,options) => options.includes(value) ? value : undefined
@@ -23,7 +24,7 @@ export const commentIssue='We couldn’t identify a football detail in those com
 
 // Both routes use the same representation. Keep the names, ids and the
 // authorisation data local. A changed credit invalidates the entire article.
-export function matchContext({facts,match={},goals=[],squad=[],team,club,recognition,cast=[],previous=[],awards=[],parents=false,teamLabel,staffNotes}) {
+export function matchContext({direct=false,changes=[],facts,match={},goals=[],squad=[],team,club,recognition,cast=[],previous=[],awards=[],parents=false,teamLabel,staffNotes}) {
   const people=new Map(), roles=new Map(), labels=new Map()
   const assign=(id,name,preferred)=>{
     if (!name?.trim()) return
@@ -195,11 +196,46 @@ export function matchContext({facts,match={},goals=[],squad=[],team,club,recogni
     }
   }
   const awardKey=hash([key,brief,[...labels],contextKey])
+  let directKey
+  if (direct) {
+    labels.set('[team]',side)
+    labels.set('[opposition]',match.opponent || opponent)
+    // Match the same player across the timeline and awards without exposing
+    // a roster, a player ID or a name. Never infer ambiguous memberships.
+    const reference=(name,id)=>{
+      if (!name?.trim()) return undefined
+      if (id && roles.has(id)) return roles.get(id)
+      const found=[...people].filter(([,p])=>normal(p.name)===normal(name))
+      if (!id && found.length>1) return undefined
+      return !id && found.length===1 ? found[0][0] : assign(id,name)
+    }
+    const moments=[]
+    for (const e of changes) {
+      if (!Number.isSafeInteger(e.minute) || e.minute<1 || e.minute>180 ||
+          unreliableAddedTime(e,match) || e.team_side!=='club') continue
+      const when={minute:e.minute,...(e.stoppage_minute && {addedMinutes:e.stoppage_minute})}
+      if (e.event_type==='water_break') moments.push({...when,event:'water break'})
+      if (e.event_type!=='substitution') continue
+      const off=reference(e.scorer_name,e.scorer_player_id)
+      const on=reference(e.assist_name,e.assist_player_id)
+      if (off && on && off!==on) moments.push({...when,off,on})
+    }
+    if (moments.length) brief.otherEvents=moments
+    if (awards.length>1) {
+      const winners=awards.map(name=>reference(name))
+      if (winners.every(Boolean) && new Set(winners).size===awards.length) {
+        labels.set('[award]',(parents?'Parents’ ':'')+'Player of the Match')
+        brief.sharedAward={winners,title:'[award]',...(parents && {votedBy:'parents'})}
+      }
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(match.match_date)) brief.date=match.match_date
+    directKey=hash([awardKey,brief,[...labels]])
+  }
   // Budget the finished text, including the local header and any award.
   const reserved=side.length+(match.opponent?.length || 14)+(team?.name?.length || 0)+
     (awards.length ? 70+awards.join(' and ').length : 0)+90
   const budget=Math.max(300,2000-reserved)
-  return {brief,roles,labels,key,reportKey,awardKey,budget,background}
+  return {brief,roles,labels,key,directKey,reportKey,awardKey,budget,background}
 }
 
 export function prepareNarrative(submission,comments,fixture,previous) {
@@ -214,7 +250,9 @@ export function prepareNarrative(submission,comments,fixture,previous) {
   const background=game.background.filter(note=>!notes.includes(note))
   if (reuse && proofMatches(previous,game)) notes.push(previous.article)
   const hasFeedback=submission.details.length || submission.recognition?.opposition || submission.recognition?.players?.length
-  const needsDetail=Boolean(comments?.trim() && !hasFeedback && !notes.length)
+  const prose=fixture.direct ? anonymousProse(comments,context) : ''
+  const needsDetail=Boolean(comments?.trim() && !prose && !hasFeedback && !notes.length)
+  if (prose && !submission.unmatchedName) submission.missed=false
   if (submission.missed && !hasFeedback && !notes.length && previous?.topics?.length) {
     // A new, unreadable comment must not erase the previous coach's point.
     submission.details=previous.topics.filter(Number.isInteger).slice(0,6).map(id=>({id,choices:[0,1]}))
@@ -230,7 +268,7 @@ export function prepareNarrative(submission,comments,fixture,previous) {
     const sentences=(comments || '').split(/[.!?\n]/).map(normalised).filter(line=>line.split(' ').length>=7)
     return sentences.some(line=>text.includes(line) && (line.length>=80 || line.length>text.length/2))
   }
-  return {...submission,needsDetail,narrative:{game,notes,background,cast,copiedArticle}}
+  return {...submission,needsDetail,narrative:{game,notes,background,cast,copiedArticle,prose}}
 }
 
 // In a one-sided game a dozen separate rows encourage a minute-by-minute
@@ -269,13 +307,19 @@ export function writingRequest(context,language,score,variant) {
     const all=Object.entries(data.contributions).filter(([,p])=>p.goals+p.assists===score[0])
     if (all.length) data.involvedInEveryGoal=all.map(([tag])=>tag)
   }
-  groupHighScore(data)
+  if (!game.directKey) groupHighScore(data)
   const jointPraise=Object.keys(data.recognition||{}).filter(tag=>tag.startsWith('[player') && data.recognition[tag]==='this player was brilliant')
   if (jointPraise.length>1 && !goals.length && !data.award && game.brief.result==='win') {
     data.sharedPraise=jointPraise
     for (const tag of jointPraise) data.recognition[tag]='one of the players who stood out'
   }
-  const instructions=[
+  if (game.directKey) {
+    if (context.prose) data.socialMediaComments=context.prose
+    data.characterLimit=game.budget
+    data.reportingTeam='[team]'
+    data.opponent='[opposition]'
+  }
+  const instructions=game.directKey ? reporter+'\n\n'+delivery : [
     data.sharedPraise && notes.length ? "Write a warm, upbeat matchday post straight from a British grassroots football club for its families. Write as the club using we and our. The heading already names the teams and gives the score. Bring the coach's excitement to life with a lively opening about the game when the coach enjoyed it, a sentence on the performance, then a direct, friendly word of praise for the standout players together. Give each point once. Keep the opening punchy. Combine the tempo and our assessment in the second sentence. Do not restate these as a fine or strong performance. Avoid saying throughout unless the coach said so. Use three complete sentences in two short paragraphs. Use only the exact player tags for people. Never make up a contribution or use individual pronouns." :
     "Write the complete social post for [team], a British grassroots youth football club. Write in the third person as the club's match reporter. Make parents want to read on. Use [team] for the side whose story this is, [opposition] for their opponents and the exact lowercase role tags for players. Never use we, our, us, invented names or individual pronouns.",
     data.sharedPraise && "Write one warm, joint tribute to everyone in sharedPraise in a single sentence. Use each tag once. Give the praise directly as the club. Never describe someone receiving a mention, recognition or a shout-out. Avoid filler about who praised them. Avoid phrases like shared recognition, spotlight, entertaining watch or great viewing. Never repeat praise in separate lines or assign individual actions. Avoid repeating the team name or describing the pace twice.",
@@ -317,6 +361,16 @@ export function expandArticle(body,game,display) {
     .replace(/s[’']s\b/g,'s’')
 }
 
+function directBody(body,game,display) {
+  const lines=[]
+  for (const [field,label] of [['goals','Goalscorers'],['assists','Assists']]) {
+    const names=Object.entries(game.brief.contributions).filter(([,counts])=>counts[field])
+      .map(([tag,counts])=>display(game.labels.get(tag))+(counts[field]>1?' ('+counts[field]+')':''))
+    if (names.length) lines.push(label+': '+names.join(', '))
+  }
+  return [expandArticle(body,game,display),lines.join('\n')].filter(Boolean).join('\n\n')
+}
+
 function additionalCredits(article,game,display) {
   const missing=[]
   for (const [tag,totals] of Object.entries(game.brief.contributions)) {
@@ -334,7 +388,8 @@ function additionalCredits(article,game,display) {
 }
 
 function proofMatches(story,game) {
-  const key=story.edition===2 ? game.awardKey : story.edition===1 ? game.reportKey : game.key
+  if (story.edition===3 && !game.directKey) return false
+  const key=story.edition===3 ? game.directKey : story.edition===2 ? game.awardKey : story.edition===1 ? game.reportKey : game.key
   return story.proof===hash([key,story.article])
 }
 
@@ -343,6 +398,7 @@ export function savedArticle(story,game,display) {
   if (story?.writer!==3 || typeof body!=='string' || !proofMatches(story,game) ||
       body.match(tags)?.some(tag=>!game.labels.has(tag))) return ''
   const article=expandArticle(body,game,display)
+  if (story.edition===3) return directBody(body,game,display)
   if (!story.edition) return article
   const extra=additionalCredits(body,game,display)
   return extra && article.length+extra.length+2<=game.budget ? article+'\n\n'+extra : article
@@ -362,6 +418,7 @@ function unsupportedResult(text,brief,score) {
 }
 
 const evidence=[
+  [/\b(?:flood\w*|waterlog\w*)\b/,/\b(?:flood\w*|waterlog\w*)\b/],
   [/\b(?:rain\w*|wind\w*|weather|wet|snow\w*|mud\w*|sunny|heat)\b/,/\b(?:rain\w*|wind\w*|weather|wet|snow\w*|mud\w*|sunny|heat)\b/],
   [/\b(?:header|headed|headers|head home)\b/,/\b(?:head\w*)\b/],
   [/\b(?:free kick|free-kick|corner|set piece)\b/,/\b(?:free kick|corner\w*|set piece)\b/],
@@ -386,12 +443,13 @@ function verifiableNumbers(text,brief,score) {
   if (Array.from(text.matchAll(/\b(\d+\s*-\s*\d+)\b/g)).some(m=>!known.has(m[1].replace(/ /g,'')))) return false
   for(const m of text.matchAll(/\b(\d+)(?:st|nd|rd|th)[ -]minute\b/gi)){
     if (text[m.index-1]==='+') continue
-    if (!goals.some(g=>g.minute===Number(m[1]) && !g.addedMinutes)) return false
+    if (!goals.some(g=>g.minute===Number(m[1]) && !g.addedMinutes) &&
+        !brief.otherEvents?.some(e=>e.minute===Number(m[1]) && !e.addedMinutes)) return false
   }
   for (const m of text.matchAll(/\b(\d+)\+(\d+)\b/g)) {
     if (!goals.some(g=>g.minute===Number(m[1]) && g.addedMinutes===Number(m[2]))) return false
   }
-  const numbers=new Set([...score,...goals.map(g=>g.addedMinutes),...(brief.shootout?.score||[]),...(brief.normalTime||[]),...goals.map(g=>g.minute),...Object.values(brief.form||{}),
+  const numbers=new Set([...score,...(brief.otherEvents||[]).map(e=>e.minute),...goals.map(g=>g.addedMinutes),...(brief.shootout?.score||[]),...(brief.normalTime||[]),...goals.map(g=>g.minute),...Object.values(brief.form||{}),
     ...(brief.links||[]).flatMap(link=>[link.minutesBetween,link.goals]).filter(Number.isInteger)])
   for(const item of Object.values(brief.contributions)) {
     numbers.add(item.goals)
@@ -433,8 +491,10 @@ function supportedStory(body,data) {
   const text=body.toLowerCase()
   if (body.includes('[award]')) {
     const line=text.split(/[.!]/).find(s=>s.includes('[award]'))
-    const players=line.match(/\[p(?:layer)?\d+\]/g)
-    if (!data.award || players?.length!==1 || players[0]!==data.award.winner ||
+    const awardClause=line.split(/, (?:while|with|as) | and (?=\[p(?:layer)?\d+\] (?:was|won|received|earned))/).find(part=>part.includes('[award]'))
+    const players=awardClause.match(/\[p(?:layer)?\d+\]/g)
+    const winners=data.sharedAward?.winners || (data.award ? [data.award.winner] : [])
+    if (!winners.length || players?.length!==winners.length || winners.some(tag=>!players.includes(tag)) ||
         text.split('[award]').length!==2) return false
   }
   for (const line of data.coachReport || []) {
@@ -518,6 +578,8 @@ export function acceptArticle(post,request,context) {
   const {game}=context
   const data={...JSON.parse(request.messages[1].content),...game.brief}
   const body=post.trim().replace(/\r\n?/g,'\n').replace(/\n+/g,'\n\n').replace(/[ \t]+/g,' ')
+    .replace(/\b(?:the )?parents['’]? (?:player of the match|\[award\])/gi,match=>
+      game.directKey && game.labels.get('[award]')?.startsWith('Parents') ? '[award]' : match)
     .replace(new RegExp(tags.source,'gi'),tag=>tag.toLowerCase())
     .replace(/(\[p\d+\])( found | picked out | set up | teed up | supplied )(\[p\d+\]) for the ([a-z]+)( goal of the (?:game|match)\b)/g,
       (...args)=>matchOrdinal(data.timeline||[],...args))
@@ -541,19 +603,26 @@ export function acceptArticle(post,request,context) {
   }
   if (data.sharedPraise && covered.includes(false)) return null
   if (data.sharedPraise && data.coachReport?.some(line=>line.includes('high tempo')) && !/tempo|intens|pac[ey]|speed|quick|breath|frantic/i.test(text)) return null
-  if (data.sharedPraise && (!body.split(/[.!]/).some(line=>data.sharedPraise.every(tag=>line.includes(tag))) ||
+  if (!game.directKey && data.sharedPraise && (!body.split(/[.!]/).some(line=>data.sharedPraise.every(tag=>line.includes(tag))) ||
       data.sharedPraise.some(tag=>body.split(tag).length!==2) || sentences.length<2)) return null
   const resultText=data.timeline?.some(g=>g.side==='them' && Number(g.score.split('-')[0])>Number(g.score.split('-')[1]))
     ? body.toLowerCase().replace(/\[opposition\] pulled one back/g,'').replace(tags,'x') : text
   if (unsupportedResult(resultText,data,data.score) || !supportedStory(body,data) || !accurateCredits(body,data)) return null
-  if (data.venue!=='home' && /\b(?:our home game|we were at home|we hosted|the visitors)\b/.test(text)) return null
-  if (data.venue!=='away' && /\b(?:our away game|we were away|on the road|the hosts)\b/.test(text)) return null
+  if (data.venue!=='home' && /\b(?:our home game|we were at home|we hosted)\b/.test(text)) return null
+  if (data.venue!=='away' && /\b(?:our away game|we were away|on the road)\b/.test(text)) return null
+  if (!data.venue && /\b(?:visitors|hosts)\b/.test(text)) return null
+  if (data.venue==='away' && /\[team\] (?:hosted|were at home)|\[opposition\] (?:travelled|were away)/i.test(body)) return null
+  if (data.venue==='home' && /\[opposition\] (?:hosted|were at home)|\[team\] (?:travelled|were away)/i.test(body)) return null
   if (!data.form && /\b(?:unbeaten|winning streak|in a row|perfect record|straight wins|wins? from|this season|this campaign)\b/.test(text)) return null
   if ((data.coachComments||[]).slice(0,2).some(topic=>focus.some(([feature,proof])=>feature.test(topic) && !proof.test(text)))) return null
   if (/\b(?:was called|was named(?! (?:the )?\[award\])|the result went against us|from an assist|got an assist each|from x[’']s contribution)\b/i.test(body)) return null
-  const source=[...data.matchReportContext||[],...(data.shootout?['penalty']:[]),...data.coachComments||[],...data.coachReport||[],...data.observations||[],
+  const source=[data.socialMediaComments||'',...data.matchReportContext||[],...(data.shootout?['penalty']:[]),...data.coachComments||[],...data.coachReport||[],...data.observations||[],
     ...Object.values(data.recognition||{}),...(data.timeline||[]).map(g=>g.penalty?'penalty':''),
     ...Object.values(data.contributions).map(p=>p.goals>=3?'hat trick':'')].join(' ').toLowerCase()
+  if (game.directKey && /\b(?:dominated|dominant)\b/.test(data.socialMediaComments||'') &&
+      !/dominat|control|command|on top|upper hand|stronger|dictated|ascendancy|superior/.test(text)) return null
+  if (game.directKey && /\bflood(?:ed|ing)?\b/.test(data.socialMediaComments||'') && !/\bflood\w*|waterlog\w*/.test(text)) return null
+  if (game.directKey && /\b(?:late start|delayed kick)/.test(data.socialMediaComments||'') && !/delay|late|held up|hold.up|wait/.test(text)) return null
   if (evidence.some(([claim,proof])=>claim.test(text) && !proof.test(source))) return null
   if (Object.keys(data.recognition||{}).some(tag=>!body.includes(tag))) return null
   for (const tag of Object.keys(data.recognition||{}).filter(t=>t.startsWith('[player'))) {
@@ -571,13 +640,14 @@ export function acceptArticle(post,request,context) {
       /\bwe (?:were|looked) (?:the )?better/.test(text))) return null
   const events=data.timeline||[]
   if (events.length && events.length<=6) {
-    if (events[0].minute && (events[0].addedMinutes ? !plain.includes(events[0].minute+'+'+events[0].addedMinutes) :
+    if (!game.directKey && events[0].minute && (events[0].addedMinutes ? !plain.includes(events[0].minute+'+'+events[0].addedMinutes) :
         !new RegExp('\\b'+events[0].minute+'(?!\\d)').test(plain))) return null
-    if (Object.keys(data.contributions).some(tag=>!body.includes(tag))) return null
+    if (Object.keys(data.contributions).some(tag=>!body.includes(tag) && (!game.directKey || data.contributions[tag].goals))) return null
   }
   if (events.length && !/\b(?:scor\w*|set up|net\w*|brace|goal\w*|open\w*|struck|deadlock|put us|lead|finish\w*|level|ahead|twice|winner|treble|hat.trick|double\w*|equalis\w*|converted|grabbed|found the|made it)\b/i.test(plain)) return null
   if (events.length>6 && !Object.entries(data.contributions).filter(([,p])=>p.goals>1).every(([tag])=>body.includes(tag))) return null
-  const display=expandArticle(body,game,s=>s)
+  const display=game.directKey ? directBody(body,game,s=>s) : expandArticle(body,game,s=>s)
   if (display.length>game.budget || context.copiedArticle(display)) return null
+  if (game.directKey) return {article:body,edition:3,proof:hash([game.directKey,body]),...(covered.includes(false) && {missed:true})}
   return {article:body,...(covered.includes(false) && {missed:true}),edition:data.award?2:1,proof:hash([data.award?game.awardKey:game.reportKey,body])}
 }

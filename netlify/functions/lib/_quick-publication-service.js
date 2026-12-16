@@ -125,7 +125,7 @@ export function quickPublication({ row, session, team, facts, names, squad=[] })
   const current = row.story?.key === fingerprint(facts)
   const plan = current ? row.story.plan : null
   const article=current && row.story.article && facts.mode==='match' && savedArticle(row.story,matchContext({
-    ...quickFixture(session,team,facts,names,squad),recognition:row.story.recognition,cast:row.story.cast,
+    ...quickFixture(session,team,facts,names,squad),direct:row.story.edition===3,recognition:row.story.recognition,cast:row.story.cast,
   }),name=>name.trim().split(/\s+/)[0])
   if (article) {
     const header=[us,facts.games[0].score.join(' - '),session.state.games[0].opponent].filter(Boolean).join(' ')
@@ -192,7 +192,7 @@ export async function serveQuickPublication(db, user, input, config) {
   const intake = writing ? matchSubmission(comments,{squad,
     opponent:facts.mode==='match'?session.state.games[0].opponent:undefined,previous:prior}) : undefined
   const submission=intake && !hidden && facts.mode==='match' && (!facts.games[0].penalties || facts.ours===facts.theirs)
-    ? prepareNarrative(intake,comments,quickFixture(session,team,facts,names,squad),prior) : intake
+    ? prepareNarrative(intake,comments,{...quickFixture(session,team,facts,names,squad),direct:input.testPreview===true},prior) : intake
   if (submission && config.trace) submission.trace=config.trace
   const noDetails=submission?.needsDetail ?? (comments?.trim() && !intake.details.length &&
     !intake.recognition?.opposition && !intake.recognition?.players?.length)
