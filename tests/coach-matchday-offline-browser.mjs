@@ -80,6 +80,7 @@ const dataMock = `
     if(action==='regenerate'){report.suggestion={text:window.previewText||'A new social draft, ready to review.'};report.remaining--}
     if(action==='accept'){report.text=report.suggestion.text;report.edited=false;delete report.suggestion}
     if(action==='discard')delete report.suggestion;
+    if(action==='generate' && fields.comments==='Not enough')return {status:'clarify',commentIssue:'Please describe one football detail.',testUntil:fields.testUntil,testSaved:true};
     if(action==='generate')report.status='ready';
     const testUntil=new Date(Date.now()+86400000).toISOString();
     if(report.status!=='ready')return {status:report.status,testUntil};
@@ -87,7 +88,7 @@ const dataMock = `
     if(action==='privacy')report.policy.mode=fields.hidden?'hidden':'first';
     if(action==='rule')report.policy.club=fields.setting;
     if(!['inspect','share'].includes(action))report.version++;
-    return JSON.parse(JSON.stringify(report));
+    return {...JSON.parse(JSON.stringify(report)),testSaved:['generate','regenerate'].includes(action)};
   }
   import {projectMatchDayCommand} from './apps/mobile-core/src/matchDayOutboxCore.js';
   export const createCoachMatchDayCommandId=()=>crypto.randomUUID();
@@ -365,11 +366,17 @@ try {
     assert.equal((await intake.inputValue()).length,8001)
     await page.getByText(/Remove 1 characters?/).waitFor()
     assert.equal(await page.getByRole('button',{name:'Create social report',exact:true}).isDisabled(),true)
+    await intake.fill('Not enough')
+    await page.getByRole('button',{name:'Create social report',exact:true}).click()
+    await page.getByText('Please describe one football detail.').waitFor()
+    await page.getByText(/Test comments recorded/).waitFor()
+    assert.equal(await intake.inputValue(),'Not enough')
     const coachReport='Our high press made a difference. '.repeat(25)+'The final pass opened up the right wing.'
     await intake.fill(coachReport)
     await page.getByRole('button',{name:'Create social report',exact:true}).click()
     await page.getByText('AI match report from recorded fixture events.',{exact:true}).waitFor()
-    assert.deepEqual(await page.evaluate(()=>window.publicationCalls.filter(c=>c.action==='generate').map(c=>c.fields.comments)),[coachReport])
+    assert.deepEqual(await page.evaluate(()=>window.publicationCalls.filter(c=>c.action==='generate').map(c=>c.fields.comments)),['Not enough',coachReport])
+    await page.getByText(/Private beta test recorded/).waitFor()
     assert.ok(await page.evaluate(()=>window.publicationCalls.filter(c=>c.action==='generate').every(c=>c.fields.testPreview && c.fields.testUntil)))
     const socialHeading=page.getByText('Social match report · Beta',{exact:true})
     assert.ok((await socialHeading.boundingBox()).y>(await staffReport.boundingBox()).y,'Social report follows the staff report inside the report section')

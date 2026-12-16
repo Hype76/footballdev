@@ -102,7 +102,28 @@ const subject = /\b(?:played|was|had|made|stopped|scored|worked|did|stood|shone|
 // Each match emits a football observation written here, never a capture
 // group or a word from the coach. Keep the order and links between moments.
 // "Patience was outstanding" must never become an outbound player name.
+// Keep the meaning of touchline observations without copying free text or names.
+// The last pattern checks whether the writer actually used that point.
+export const coachObservations = [
+  [/\b(?:really enjoyed (?:this|the) (?:game|match)|enjoyable (?:game|match) to watch|pleasure to watch)\b/, 'enjoyable to watch', /enjoy|pleasure|delight|great to watch/],
+  [/\b(?:stuck together|pulled together|played for each other|fought for each other|worked for one another|played as a team)\b/, 'players worked for each other', /each other|one another|together|teamwork|as a unit/],
+  [/\b(?:heads? (?:never|didn t) drop|kept (?:their|our) heads up|never gave in|kept battling)\b/, 'kept battling', /battl|fight|fought|kept going|heads|determination|resilien/],
+  [/\b(?:proud of (?:the |our )?(?:lads|girls|boys|kids|players|squad|team)|did (?:us|the club) proud)\b/, 'proud of the players', /proud|pride|credit to|did .* proud/],
+  [/\b(?:encourag\w*|support\w*|back\w*|lift\w*|help\w*|cheer\w* on) (?:each other|one another|their teammates|team mates)\b|\bpick\w* each other up\b/, 'players encouraged each other', /encourag|support|back(?:ed|ing) (?:one|each)|lift\w*|pick\w* (?:one|each)|help\w* (?:one|each)|rallied/],
+  [/\b(?:scrappy|scrappier|became a scrap|got messy)\b/, 'scrappy spell', /scrapp|messy|disjointed|untidy|broken play|stop.start|lost (?:its |the )?rhythm/],
+  [/\b(?:stuck to|followed|kept to|carried out|trusted) (?:our |the )?(?:game )?plan\b/, 'stuck to the game plan', /\bplan|approach|tactics|set out to do/],
+  [/\b(?:found|grew in|gained|grew into the game with|built up) (?:their |our |more )?confidence\b|\bconfidence grew\b/, 'growing confidence', /confiden|belief|grew into|more assured/],
+  [/\b(?:talking|talked|communicated|communication|vocal|organising) (?:to each other|well|throughout|on the pitch|at the back|the defence)\b/, 'communication between players', /communicat|talk|vocal|organis|voices?/],
+  [/\b(?:won|winning|picked up|first to) (?:most of |more of |all )?(?:the )?(?:second|loose) balls?\b/, 'winning second balls', /second balls?|loose balls?|second phase/],
+  [/\b(?:competed|battled|fought|challenged) for (?:every|each) (?:ball|challenge)\b/, 'competed for every ball', /compet|battl|contest|challenge|fought|fight/],
+  [/\b(?:subs?|bench|substitutes?) (?:gave (?:us|everyone|the team) a lift|lifted (?:us|the team)|brought (?:more |new |fresh )?energy)\b/, 'fresh energy from the substitutes', /subs?\b|substitut|bench|fresh legs/],
+  [/\b(?:playing|played) (?:an? |one )?(?:age group|year) up\b|\bolder (?:opponents|opposition|side|team)\b/, 'facing older opponents', /older|year up|age group up/],
+  [/\b(?:took|put|carried|transferred) (?:what we (?:worked on|practised)|the work) (?:in|from|at) training into (?:the |our )?(?:game|match)\b/, 'training work carried into the match', /train|practi[sc]|rehears/],
+  [/\b(?:reaction|response|responded|reacted) (?:well |brilliantly |positively )?(?:to|after) (?:going behind|conceding|letting (?:one|a goal) in)\b/, 'response after conceding', /respon|react|reply|replied|bounce|answer/],
+  [/\b(?:grew into|settled into|found (?:our|their) feet in) (?:the )?(?:game|match)\b/, 'grew into the game', /grew|settled|found (?:their|a) (?:feet|rhythm)|improved/],
+]
 const moments = [
+  ...coachObservations,
   [/\b(?:rusty|rustiness|out of practice|lack of match fitness)\b/, 'rusty'],
   [/\b(?:few|several|some) weeks? (?:off|away|without a game)\b/, 'after a few weeks off'],
   [/\b(?:first (?:game|match|fixture) (?:back |in )|back (?:in action|after) (?:a|the|several|some))/, 'first game after a break'],
@@ -250,19 +271,20 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
     for (const raw of sentence.split(/\b(?:but|though|whereas|however|while)\b|(?:and|before|then) (?=(?:the )?(?:visitors|hosts|opponents|they|we)\b|role\d+ (?:laid|passed|pulled|set|picked|found|scored|played|was|made|came|took|saved|hit|created|teed|crossed))/)) {
       const clause=raw.trim()
       time=phase.find(([pattern])=>pattern.test(clause))?.[1] || time
-      if (!clause || /\b(?:not|never|no|failed|unable|should|might|wish|next time|if|hardly|barely|need to|unlike|lack of|poor|terrible|awful|useless|blame|fault|mistake|worst|stupid)\b/.test(clause)) continue
+      if (!clause || /\b(?:not|never(?! gave in| drop)|no|failed|unable|should|might|wish|next time|if|hardly|barely|need to|unlike|lack of|poor|terrible|awful|useless|blame|fault|mistake|worst|stupid)\b/.test(clause)) continue
       const persons=Array.from(clause.matchAll(/\brole(\d+)\b/g),m=>actors[Number(m[1])-1]).filter(Boolean)
       if (/\b(?:our player|called|named|known as|shout out to|mention for) (?!role\d+\b)/.test(clause) ||
-          /^(?!(?:it|we|they|team|everyone|keeper|midfield|defence|squad|players|visitors|hosts|subs|substitutes|role\d+)\b)\w+ (?:played|scored|was|assisted|saved|made|worked)\b/.test(clause.trim()) && !persons.length) continue
-      const detail=tacticalDetail(clause,actors)
-      const facts=moments.filter(([pattern])=>pattern.test(clause)).map(([,fact])=>fact)
+          /^(?!(?:i|it|we|they|team|everyone|keeper|midfield|defence|squad|players|visitors|hosts|subs|substitutes|role\d+)\b)\w+ (?:played|scored|was|assisted|saved|made|worked)\b/.test(clause.trim()) && !persons.length) continue
+      const mutual=/^they .*\b(?:each other|one another)\b/.test(clause)
+      const detail=tacticalDetail(mutual ? clause.slice(5) : clause,actors)
+      const facts=[...new Set(moments.filter(([pattern])=>pattern.test(clause)).map(([,fact])=>fact))]
       if (facts.includes('two saves') || facts.includes('several saves')) {
         const single=facts.indexOf('important save')
         if (single>=0) facts.splice(single,1)
       }
       if (keeperSubject(clause) && /\b(?:keeper|goalkeeper|goalie|in goal|between the sticks)\b/.test(clause)) facts.unshift('in goal')
       if (persons.length && /\b(?:outstanding|great|brilliant|good|excellent|superb|amazing|exceptional|fantastic|magnificent|stood out|impressive)\b/.test(clause)) facts.push('praised by the coach')
-      const opposed=/^(?:(?:early on|after the break|first half|second half) )?(?:the )?(?:they|their|visitors|hosts|opponents?|opposition)\b/.test(clause) ||
+      const opposed=!mutual && /^(?:(?:early on|after the break|first half|second half) )?(?:the )?(?:they|their|visitors|hosts|opponents?|opposition)\b/.test(clause) ||
         persons[0]==='[opposition]' || !persons.length && /\b(?:pressed us|squeezed us)\b/.test(clause)
       if (!opposed && !facts.length && !detail) facts.push(...commentIntake(socialComments(clause)))
       if (!facts.length && !detail) continue

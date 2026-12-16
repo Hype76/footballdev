@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { commentIntake, commentPlan, commentText } from './_social-comments.js'
 import { recognitionFacts } from './_social-recognition.js'
 import { checkedPost, socialFormat, socialInstructions, fixtureSignals } from './_social-draft.js'
-import { acceptArticle, matchContext, savedArticle, writingRequest } from './_social-narrative.js'
+import { acceptArticle, matchContext, savedArticle, writingRequest, unreliableAddedTime } from './_social-narrative.js'
 
 // Raw notes and fixture strings never enter the model request.
 const themes = [
@@ -158,7 +158,12 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
   if (details.length) story.comments = commentPlan(details)
   const result = { status: 'fallback', model: request.model, story }
   const context=submission.narrative
-  if (context) story.writer=3
+  if (context) {
+    story.writer=3
+    if (context.notes.length || details.length || recognition?.players?.length || recognition?.opposition) {
+      result.story={...story,missed:true}
+    }
+  }
   submission.trace?.request(request)
   try {
     const response = await send('https://api.openai.com/v1/chat/completions', {
@@ -179,7 +184,7 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
     if (!social || copied?.(social) || (context && social==='[match]')) return result
     // Preserve a safe observation in the local backup if the model did not
     // write a complete article. Never present this as a successful rewrite.
-    return { ...result, status: context ? 'fallback' : 'ready', story: { ...story, social },
+    return { ...result, status: context ? 'fallback' : 'ready', story: { ...result.story, social },
       closing: [0,1,2].includes(closing) ? closing : 0 }
   } catch {
     // An ambiguous provider timeout must never initiate another paid call.
@@ -587,9 +592,9 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   const place = away ? ' away to ' : ' at home to '
   const events = facts.goals.length ? goals.filter(g => g.event_type === 'goal' && g.event_status !== 'voided') : []
   const half = Math.floor(match.match_duration_minutes / 2)
-  const added = g => Number.isSafeInteger(g.stoppage_minute) && g.stoppage_minute > 0 ? g.stoppage_minute : 0
+  const added = g => unreliableAddedTime(g,match) ? 0 : g.stoppage_minute || 0
   const time = g => g.minute + (added(g) ? '+' + added(g) : '')
-  const clock = events.length > 0 && events.every((g,i) => Number.isInteger(g.minute) && g.minute > 0 &&
+  const clock = events.length > 0 && events.every((g,i) => !unreliableAddedTime(g,match) && Number.isInteger(g.minute) && g.minute > 0 &&
     (!i || g.minute > events[i-1].minute || (g.minute === events[i-1].minute && added(g) >= added(events[i-1]))) && (!g.match_phase || (g.match_phase === 'first_half' && (!half || g.minute <= half))
       || (g.match_phase === 'second_half' && (!half || g.minute > half))))
   const timed = clock && events.every((g,i) => !i || time(g) !== time(events[i-1]))
