@@ -105,7 +105,7 @@ function quickHighlights(game, display, direct, social, stats, variant) {
 
 function quickFixture(session,team,facts,names,squad) {
   const game=session.state.games[0]
-  return {facts,team,squad,match:{opponent:game.opponent},goals:game.goals.map((g,i)=>({
+  return {facts,team,squad,teamLabel:resolveTeamNotificationDisplayName(team),match:{opponent:game.opponent},goals:game.goals.map((g,i)=>({
     event_type:'goal',team_side:g.side==='us'?'club':'opponent',minute:facts.goals[i].minute,
     scorer_name:names[g.scorerId],scorer_player_id:g.scorerId,
     assist_name:names[g.assistId],assist_player_id:g.assistId,
@@ -129,7 +129,9 @@ export function quickPublication({ row, session, team, facts, names, squad=[] })
   }),name=>name.trim().split(/\s+/)[0])
   if (article) {
     const header=[us,facts.games[0].score.join(' - '),session.state.games[0].opponent].filter(Boolean).join(' ')
-    return {key,policy,text:row.edit_key===key && row.edit ? row.edit : header+'\n\n'+article}
+    const pens=facts.games[0].penalties
+    const result=pens ? header+'\nPenalties '+pens.join(' - ') : header
+    return {key,policy,text:row.edit_key===key && row.edit ? row.edit : result+'\n\n'+article}
   }
   const social = current && (row.status==='ready'||row.story?.writer) && savedSocial(facts,row.story,{
     opponent:facts.mode==='match'?session.state.games[0].opponent:'the opposition',
@@ -176,8 +178,10 @@ export async function serveQuickPublication(db, user, input, config) {
   // A Quick Match can be more restrictive than the club's social settings.
   // Keep its existing first-name maximum even when full names are allowed.
   const publicTeam = hidden ? {...team,tv_public_announcements:false} : team
-  const writing = (!row && action==='generate') || action==='regenerate'
-  const comments = writing ? input.comments : undefined
+  // Every first creation uses the same writer. Older clients can request
+  // the initial draft via read or historical, without submitting comments.
+  const writing = !row || action==='regenerate'
+  const comments = writing && ['generate','regenerate'].includes(action) ? input.comments : undefined
   const squad = !hidden && needsSquad(comments,row?.story)
     ? await publicationSquad(db,scoped,clubId) : []
   const ids = [...new Set(session.state.games.flatMap(game => game.goals.flatMap(goal => [goal.scorerId,goal.assistId])).filter(Boolean))]
@@ -187,7 +191,7 @@ export async function serveQuickPublication(db, user, input, config) {
   const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
   const intake = writing ? matchSubmission(comments,{squad,
     opponent:facts.mode==='match'?session.state.games[0].opponent:undefined,previous:prior}) : undefined
-  const submission=intake && !hidden && facts.mode==='match' && !facts.games[0].penalties
+  const submission=intake && !hidden && facts.mode==='match' && (!facts.games[0].penalties || facts.ours===facts.theirs)
     ? prepareNarrative(intake,comments,quickFixture(session,team,facts,names,squad),prior) : intake
   if (submission && config.trace) submission.trace=config.trace
   if (!row) {

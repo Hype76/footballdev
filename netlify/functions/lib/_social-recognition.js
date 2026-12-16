@@ -1,4 +1,5 @@
 import { commentIntake, commentLimit, socialComments, socialSubmission } from './_social-comments.js'
+import { keeperSubject } from './_social-football.js'
 
 // Resolve identities on the team service. The writer only sees numbered roles
 // and the meanings below. Never pass through fragments of a coach's free text.
@@ -41,9 +42,9 @@ function opponentSubject(part,opponent) {
     (part.startsWith(normal(opponent)+' ') || nearly(subject[0],words[0])))
 }
 function category(part) {
-  if (/\b(?:keeper|saves?|in goal|goalkeeping|between the posts)\b/.test(part)) return 'keeper'
-  if (/\b(?:defend\w*|tackl\w*|at the back)\b/.test(part)) return 'defending'
-  if (/\b(?:passing|passes|distribution)\b/.test(part)) return 'passing'
+  if (keeperSubject(part)) return 'keeper'
+  if (/\b(?:defending|defensively|defended|tackl\w*|at the back)\b/.test(part)) return 'defending'
+  if (/\b(?:passing|passes|distribution)\b/.test(part) && !/\b(?:blocking|closing|cutting|their|intercepting)\b/.test(part)) return 'passing'
   if (/\b(?:work(?:ed|ing)? hard|great work|shift|effort|work rate|socks off|tireless)\b/.test(part)) return 'effort'
   return 'display'
 }

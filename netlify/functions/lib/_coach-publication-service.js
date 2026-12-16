@@ -33,7 +33,7 @@ export async function servePublication(db, user, input, config) {
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
   const [team, match, club] = await Promise.all([
     read(db.from('teams').select('id,name,age_group').eq('id', teamId).eq('club_id', clubId).single()),
-    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,fixture_type,match_duration_minutes,home_away,home_score,away_score,opponent,concluded_at,concluded_by,shootout_winner,motm_poll_id'))
+    read(scoped(db.from('match_days').select('id,team_id,club_id,match_date,fixture_type,match_duration_minutes,home_away,home_score,away_score,opponent,concluded_at,concluded_by,normal_time_home_score,normal_time_away_score,extra_time_home_score,extra_time_away_score,home_shootout_score,away_shootout_score,shootout_winner,motm_poll_id'))
       .eq('id', matchId).is('deleted_at', null).eq('status', 'full_time').single()),
     read(db.from('clubs').select('name').eq('id',clubId).single()),
   ])
@@ -50,8 +50,10 @@ export async function servePublication(db, user, input, config) {
   const auto = profile.id === match.concluded_by && Date.parse(match.concluded_at) >= Date.parse(config.since)
   if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
   if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
-  const writing = (!row && action==='generate') || action==='regenerate'
-  const comments = writing ? input.comments : undefined
+  // Every first creation uses the same writer. Older clients can request
+  // the initial draft via read or historical, without submitting comments.
+  const writing = !row || action==='regenerate'
+  const comments = writing && ['generate','regenerate'].includes(action) ? input.comments : undefined
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
   const [goals, report, previous, poll, squad] = await Promise.all([
     read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))
@@ -70,8 +72,9 @@ export async function servePublication(db, user, input, config) {
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
   const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
   const intake=writing ? matchSubmission(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,previous:prior}) : undefined
-  const submission=intake && !match.shootout_winner
-    ? prepareNarrative(intake,comments,{facts,match,goals,squad,team,club,previous},prior) : intake
+  const submission=intake && prepareNarrative(intake,comments,{
+    facts,match,goals,squad,team,club,previous,awards,parents:poll?.audience==='parents',staffNotes:report?.staff_notes,
+  },prior)
   if (submission && config.trace) submission.trace=config.trace
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)

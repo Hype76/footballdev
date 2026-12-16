@@ -1,4 +1,5 @@
 import { commentIntake, socialComments } from './_social-comments.js'
+import { keeperSubject, tacticalDetail } from './_social-football.js'
 
 // This dictionary checks sentence openings in generated prose and helps
 // recognise local squad names. It never supplies words to the model.
@@ -152,8 +153,9 @@ const moments = [
   [/\b(?:cleared|clearance|block\w*) (?:it |one )?(?:off|on) (?:the )?line\b|\bgoal line clearance\b/, 'goal line clearance'],
   [/\b(?:last ditch|sliding|perfectly timed|well timed|crucial|brilliant) tackle\b/, 'important tackle'],
   [/\b(?:double save|two saves in (?:quick )?succession)\b/, 'double save'],
+  [/\btwo (?:(?:great|brilliant|excellent|important|fantastic) )?saves\b(?! in (?:quick )?succession)/, 'two saves'],
+  [/\b(?:some|several|a few|a number of|a string of) (?:(?:great|brilliant|excellent|important|fantastic) )?saves\b/, 'several saves'],
   [/\b(?:one on one|1 on 1|one v one|1 v 1)\b/, 'one on one'],
-  [/\b(?:keeper|goalkeeper|goalie|in goal|between the sticks)\b/, 'in goal'],
   [/\b(?:low shot|low strike|low drive)\b/, 'low shot'],
   [/\b(?:round|around) (?:the )?post\b/, 'around the post'],
   [/\b(?:tipped|pushed|turned|palm\w*) (?:it |one |a shot |the ball )?over (?:the )?(?:cross)?bar\b/, 'tipped over the bar'],
@@ -174,6 +176,7 @@ const moments = [
 ]
 const phase = [
   [/\b(?:before (?:the )?(?:break|half time|interval)|end of the first half)\b/,'before half time'],
+  [/\bat (?:half ?time|the break|the interval)\b/,'at half time'],
   [/\b(?:second half|after (?:half time|the (?:break|interval|restart)))\b/,'after half time'],
   [/\b(?:first half|opening half)\b/,'first half'],
   [/\b(?:first few minutes|opening minutes|early on)\b/,'early on'],
@@ -218,7 +221,8 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
   }
   const size = Math.min(12,Math.max(1,...[...labels.keys()].map(name=>name.split(' ').length)))
   const phrases=[]
-  const withoutContacts=(input || '').replace(/\S+@\S+|(?:https?:\/\/|www\.)\S+/gi,' private ')
+  const withoutContacts=(input || '').replace(/\S+@\S+|(?:https?:\/\/|www\.)\S+/gi,
+    contact=>/[.!?;]$/.test(contact)?' private. ':' private ')
   for (const part of withoutContacts.split(/[.!?;\n]+/)) {
     if (sensitive.test(part)) continue
     const pieces=words(part)
@@ -242,21 +246,31 @@ export function footballNotes(input,{squad=[],opponent,team,club,roles}) {
     // Search text is local only. Use an internal marker no user input can
     // impersonate. Only server-assigned roles can be placed in the result.
     const sentence=local.join(' ')
-    const time=phase.find(([pattern])=>pattern.test(sentence))?.[1]
-    for (const clause of sentence.split(/\b(?:but|though|whereas|however|while)\b|(?:and|before|then) (?=(?:the )?(?:visitors|hosts|opponents|they|we)\b|role\d+ (?:laid|passed|pulled|set|picked|found|scored|played|was|made|came|took|saved|hit|created|teed|crossed))/)) {
-      if (!clause.trim() || /\b(?:not|never|no|failed|unable|should|might|wish|next time|if|hardly|barely|need to|unlike|lack of)\b/.test(clause)) continue
+    let time
+    for (const raw of sentence.split(/\b(?:but|though|whereas|however|while)\b|(?:and|before|then) (?=(?:the )?(?:visitors|hosts|opponents|they|we)\b|role\d+ (?:laid|passed|pulled|set|picked|found|scored|played|was|made|came|took|saved|hit|created|teed|crossed))/)) {
+      const clause=raw.trim()
+      time=phase.find(([pattern])=>pattern.test(clause))?.[1] || time
+      if (!clause || /\b(?:not|never|no|failed|unable|should|might|wish|next time|if|hardly|barely|need to|unlike|lack of|poor|terrible|awful|useless|blame|fault|mistake|worst|stupid)\b/.test(clause)) continue
       const persons=Array.from(clause.matchAll(/\brole(\d+)\b/g),m=>actors[Number(m[1])-1]).filter(Boolean)
       if (/\b(?:our player|called|named|known as|shout out to|mention for) (?!role\d+\b)/.test(clause) ||
           /^(?!(?:it|we|they|team|everyone|keeper|midfield|defence|squad|players|visitors|hosts|subs|substitutes|role\d+)\b)\w+ (?:played|scored|was|assisted|saved|made|worked)\b/.test(clause.trim()) && !persons.length) continue
+      const detail=tacticalDetail(clause,actors)
       const facts=moments.filter(([pattern])=>pattern.test(clause)).map(([,fact])=>fact)
+      if (facts.includes('two saves') || facts.includes('several saves')) {
+        const single=facts.indexOf('important save')
+        if (single>=0) facts.splice(single,1)
+      }
+      if (keeperSubject(clause) && /\b(?:keeper|goalkeeper|goalie|in goal|between the sticks)\b/.test(clause)) facts.unshift('in goal')
       if (persons.length && /\b(?:outstanding|great|brilliant|good|excellent|superb|amazing|exceptional|fantastic|magnificent|stood out|impressive)\b/.test(clause)) facts.push('praised by the coach')
-      const opposed=/\b(?:they|their|visitors|hosts|the opposition|opponents?|pressed us|squeezed us)\b/.test(clause) || persons.includes('[opposition]')
-      if (!opposed && !facts.length) facts.push(...commentIntake(socialComments(clause)))
-      if (!facts.length) continue
+      const opposed=/^(?:(?:early on|after the break|first half|second half) )?(?:the )?(?:they|their|visitors|hosts|opponents?|opposition)\b/.test(clause) ||
+        persons[0]==='[opposition]' || !persons.length && /\b(?:pressed us|squeezed us)\b/.test(clause)
+      if (!opposed && !facts.length && !detail) facts.push(...commentIntake(socialComments(clause)))
+      if (!facts.length && !detail) continue
       const roles=persons.filter(tag=>/^\[p(?:layer)?\d+\]$/.test(tag))
-      const lead=[time,opposed && '[opposition]',roles[0]].filter(Boolean)
-      const notes=facts.join(' ').replace('overlaps down the right down the left','overlaps on both flanks')
-      const line=[...lead,notes,...roles.slice(1)].join(' ')
+      const lead=[time,opposed && !detail.includes('[opposition]') && '[opposition]'].filter(Boolean)
+      const notes=facts.filter(f=>!detail.includes(f)).join(' ').replace('overlaps down the right down the left','overlaps on both flanks')
+      const line=detail ? [...lead,detail,notes && '('+notes+')'].filter(Boolean).join(' ') :
+        [...lead,roles[0],notes,...roles.slice(1)].filter(Boolean).join(' ')
       if (!phrases.includes(line)) phrases.push(line)
     }
   }
