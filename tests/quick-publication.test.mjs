@@ -897,6 +897,36 @@ test('a big away win groups partnerships and includes unmentioned helpers withou
   assert.doesNotMatch(hidden.text,/Alice|Hilltop|Casey|won|0-7|assists/i)
 })
 
+test('staff context corrections retire the generated social draft without a new request or a match edit',async()=>{
+  const {config,run,tables}=threeGoals()
+  const report={club_id:clubId,team_id:teamId,match_day_id:sessionId,staff_notes:'We pressed high and won the ball.'}
+  tables.match_day_final_reports.push(report)
+  const fixture=structuredClone(tables.match_days[0])
+  let calls=0
+  config.send=async(_,opts)=>{
+    calls++
+    const data=JSON.parse(JSON.parse(opts.body).messages[1].content)
+    assert.match(data.matchReportContext.join(' '),/high press/)
+    return writer(threeStory+'\n\n[team] won the ball with a high press.')()
+  }
+  const original=await run('generate',{comments:''})
+  assert.equal(original.status,'ready')
+  assert.match(original.text,/won the ball with a high press/)
+  report.staff_notes+=' Confidential medical note. Email private@example.org.'
+  assert.equal((await run('inspect')).text,original.text)
+  for (const correction of ['We held the width and dropped deep.','']) {
+    report.staff_notes=correction
+    const current=await run('inspect')
+    assert.equal(current.status,'fallback')
+    assert.doesNotMatch(current.text,/won the ball with a high press/)
+    await assert.rejects(run('share',{version:original.version}),{statusCode:409})
+    assert.equal(report.staff_notes,correction)
+  }
+  assert.equal(calls,1)
+  assert.deepEqual(tables.match_days[0],fixture)
+  assert.doesNotMatch(JSON.stringify(tables.coach_publications),/We pressed high|private@example/)
+})
+
 test('a scorer’s second goal is distinguished from the third of the game',async()=>{
   const {config,run}=threeGoals()
   config.send=writer(threeStory.replace('picked out [p1] for the third','found [p1] for the second goal of the game'))

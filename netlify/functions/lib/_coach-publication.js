@@ -752,7 +752,7 @@ function matchStory({ facts, match, goals, team, club, previous, display, observ
   return paragraphs.filter(Boolean).join('\n\n')
 }
 
-export function publication({ row, facts, team, match, goals, policy, awards = [], previous = [], club, parents = false, squad = [] }) {
+export function publication({ row, facts, team, match, goals, policy, awards = [], previous = [], club, parents = false, squad = [], staffNotes }) {
   const hidden = policy.mode === 'hidden'
   const closing = closings[row.closing] || closings[0]
   const sorted = row.story?.key === fingerprint(facts) ? row.story.plan?.order || [] : []
@@ -774,7 +774,7 @@ export function publication({ row, facts, team, match, goals, policy, awards = [
   // A date alone cannot establish which of two fixtures was played first.
   const sameDay = match.match_date && previous.some(game => game.match_date === match.match_date)
   const article=current && row.story?.article && savedArticle(row.story,matchContext({
-    facts,match,goals,team,club,squad,previous,awards,parents,recognition:row.story.recognition,cast:row.story.cast,
+    facts,match,goals,team,club,squad,previous,awards,parents,staffNotes,recognition:row.story.recognition,cast:row.story.cast,
   }),display)
   const text = matchStory({ facts: sameDay ? {...facts,unbeaten:0} : facts, previous: sameDay ? [] : previous,
     match, goals, team, club, display, observations, awards, parents, plan: current ? row.story.plan : null,

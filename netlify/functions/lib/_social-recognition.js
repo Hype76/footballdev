@@ -100,6 +100,11 @@ function identify(part,players) {
   return { id:person.id, kind:category(part) }
 }
 
+export function staffTopics(staffNotes) {
+  return [...new Set(String(staffNotes || '').slice(0,5000).split(/[.!?;\n]/)
+    .flatMap(part=>socialComments(part).map(d=>d.id)))].slice(0,6)
+}
+
 export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}={}) {
   const base = socialSubmission(input)
   const reuse = !input?.trim() && previous
@@ -152,8 +157,7 @@ export function matchSubmission(input,{squad=[],opponent,staffNotes='',previous}
     base.details = base.details.filter(d=>!individualTopics.has(d.id) || teamTopics.has(d.id))
   }
   const recognition = { ...(opposition && {opposition}), players }
-  const background = [...new Set(String(staffNotes || '').slice(0,5000).split(/[.!?;\n]/)
-    .flatMap(part=>socialComments(part).map(d=>d.id)))].slice(0,6)
+  const background = staffTopics(staffNotes)
   const copied = post=>base.copied(post) || base.copied(post.replace(/\[(opposition|player([1-3]))\]/g,(_,tag,n)=>
     tag==='opposition'?opponent || 'opposition':squad.find(player=>player.id===players[Number(n)-1]?.id)?.player_name.split(/\s+/)[0] || ''))
   return {...base,copied,recognition,background,unmatchedName,missed:missed || Boolean(input?.trim() && !base.details.length && !players.length && !opposition)}

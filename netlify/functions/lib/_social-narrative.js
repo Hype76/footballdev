@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { focus } from './_social-draft.js'
+import { staffTopics } from './_social-recognition.js'
 import { footballNotes, footballWord, referencedPlayers } from './_social-source.js'
 
 const hash = data => createHash('sha256').update(JSON.stringify(data)).digest('hex')
@@ -8,7 +9,7 @@ const normal = name => name?.trim().toLowerCase().replace(/\s+/g,' ')
 
 // Both routes use the same representation. Keep the names, ids and the
 // authorisation data local. A changed credit invalidates the entire article.
-export function matchContext({facts,match={},goals=[],squad=[],team,club,recognition,cast=[],previous=[],awards=[],parents=false,teamLabel}) {
+export function matchContext({facts,match={},goals=[],squad=[],team,club,recognition,cast=[],previous=[],awards=[],parents=false,teamLabel,staffNotes}) {
   const people=new Map(), roles=new Map(), labels=new Map()
   const assign=(id,name,preferred)=>{
     if (!name?.trim()) return
@@ -149,7 +150,14 @@ export function matchContext({facts,match={},goals=[],squad=[],team,club,recogni
     brief.halfTime=before.at(-1)?.score || '0-0'
   }
   if (perfect && !brief.form) brief.form={allCompetitiveGamesWon:competitive.length,league,cup:competitive.length-league}
-  const reportKey=hash([key,brief,[...labels]])
+  // Build the same deidentified background at creation and on every read.
+  // A squad fetched just for a separate proposal must not change this draft.
+  const background=footballNotes(staffNotes?.slice(0,5000),{
+    squad:cast.length || recognition?.players?.length ? squad : [],
+    opponent:match.opponent,team:team?.name,club:club?.name,roles,
+  }).filter(note=>!/praised by the coach/.test(note)).slice(0,12)
+  const contextKey=hash([background,staffTopics(staffNotes)])
+  const reportKey=hash([key,brief,[...labels],contextKey])
   // A tie shares the accolade. Names are resolved only from a closed poll.
   // Where two players could match, keep the award in the local footer.
   if (awards.length===1) {
@@ -163,12 +171,12 @@ export function matchContext({facts,match={},goals=[],squad=[],team,club,recogni
       }
     }
   }
-  const awardKey=hash([key,brief,[...labels]])
+  const awardKey=hash([key,brief,[...labels],contextKey])
   // Budget the finished text, including the local header and any award.
   const reserved=side.length+(match.opponent?.length || 14)+(team?.name?.length || 0)+
     (awards.length ? 70+awards.join(' and ').length : 0)+90
   const budget=Math.max(300,2000-reserved)
-  return {brief,roles,labels,key,reportKey,awardKey,budget}
+  return {brief,roles,labels,key,reportKey,awardKey,budget,background}
 }
 
 export function prepareNarrative(submission,comments,fixture,previous) {
@@ -180,8 +188,7 @@ export function prepareNarrative(submission,comments,fixture,previous) {
   const notes=footballNotes(comments,context)
   // Staff notes are background only, with the same closed set of football
   // terms as the public comments. No raw notes or identifiers are persisted.
-  const background=footballNotes(fixture.staffNotes?.slice(0,5000),context)
-    .filter(note=>!notes.includes(note) && !/praised by the coach/.test(note)).slice(0,12)
+  const background=game.background.filter(note=>!notes.includes(note))
   if (reuse && proofMatches(previous,game)) notes.push(previous.article)
   const hasFeedback=submission.details.length || submission.recognition?.opposition || submission.recognition?.players?.length
   if (submission.missed && !hasFeedback && !notes.length && previous?.topics?.length) {

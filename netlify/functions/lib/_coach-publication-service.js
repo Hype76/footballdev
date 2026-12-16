@@ -85,7 +85,7 @@ export async function servePublication(db, user, input, config) {
   const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',Object.values(scopes)))
   const makeView = value => {
     const policy = policyFor(rules, team, value.hidden)
-    const { key, text, stale } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, squad, parents: poll?.audience === 'parents' })
+    const { key, text, stale } = publication({ row: value, facts, team, match, goals, policy, awards, previous, club, squad, staffNotes: report?.staff_notes, parents: poll?.audience === 'parents' })
     const version = fingerprint([key, text, value.revision, policy])
     return { status: !stale && value.status === 'ready' && value.story?.key === fingerprint(facts) ? 'ready' : 'fallback',
       policy, hidden: value.hidden, text, version, admin, age, closing: value.closing ?? 0 }
