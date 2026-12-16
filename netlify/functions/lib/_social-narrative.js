@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { focus } from './_social-draft.js'
 import { staffTopics } from './_social-recognition.js'
 import { reporter, delivery } from './_social-reporter.js'
-import { anonymousProse, coachObservations, footballNotes, footballWord, referencedPlayers } from './_social-source.js'
+import { anonymousProse, namedChange, coachObservations, footballNotes, footballWord, referencedPlayers } from './_social-source.js'
 
 const hash = data => createHash('sha256').update(JSON.stringify(data)).digest('hex')
 const only = (value,options) => options.includes(value) ? value : undefined
@@ -249,10 +249,10 @@ export function prepareNarrative(submission,comments,fixture,previous) {
   const cast=reuse ? previous.cast || [] : referencedPlayers(comments,squad)
   const game=matchContext({...fixture,recognition:submission.recognition,cast})
   const context={squad,opponent:match.opponent,team:team.name,club:club?.name,roles:game.roles}
-  const notes=footballNotes(comments,context)
+  const notes=footballNotes(comments,context).filter(line=>!fixture.direct || !namedChange(line))
   // Staff notes are background only, with the same closed set of football
   // terms as the public comments. No raw notes or identifiers are persisted.
-  const background=game.background.filter(note=>!notes.includes(note))
+  const background=game.background.filter(note=>!notes.includes(note) && (!fixture.direct || !namedChange(note)))
   if (reuse && proofMatches(previous,game)) notes.push(previous.article)
   const hasFeedback=submission.details.length || submission.recognition?.opposition || submission.recognition?.players?.length
   const prose=fixture.direct ? anonymousProse(comments,context) : ''
@@ -617,8 +617,7 @@ export function acceptArticle(post,request,context) {
     ? body.toLowerCase().replace(/\[opposition\] pulled one back/g,'').replace(tags,'x') : text
   // No named substitution claims in generated prose. The verified summary
   // owns this detail. Collective comments about the bench remain possible.
-  if (game.directKey && body.split(/[.!]/).some(line=>/\[p(?:layer)?\d+\]/.test(line) &&
-      /\b(?:bench|substitut\w*|subbed|replac\w*|came on|coming on|brought on|made way|taken off|went off|sent on|introduced|entered|came into the game|(?:onto|to) the (?:pitch|field))\b/i.test(line))) return null
+  if (game.directKey && body.split(/[.!]/).some(namedChange)) return null
   if (unsupportedResult(resultText,data,data.score) || !supportedStory(body,data) || !accurateCredits(body,data)) return null
   if (data.venue!=='home' && /\b(?:our home game|we were at home|we hosted)\b/.test(text)) return null
   if (data.venue!=='away' && /\b(?:our away game|we were away|on the road)\b/.test(text)) return null

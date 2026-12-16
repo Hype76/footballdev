@@ -286,6 +286,8 @@ test('blank output, a swapped pair, made-up name, minute or incident and truncat
 })
 
 test('direct prose suppresses ambiguous names in subject, object and coordinated positions',()=>{
+  const context={roles:new Map([['a','[p1]']]),squad:[{id:'a',player_name:'Alice Example'}]}
+  assert.equal(anonymousProse('Alice came on. We were in great form.',context),'we were in great form.')
   for(const line of ['Patience and excellent teamwork','Great work from Patience','Proud of patience and the team',
     'Chance and Patience were great','Patience was outstanding','Captain and Alex played well']) {
     assert.equal(anonymousProse(line,{roles:new Map()}),'')
@@ -347,7 +349,7 @@ test('direct beta sends anonymous social prose, substitutions and tied awards an
 test('direct beta rejects false awards, invented scores and missed pitch context',async()=>{
   for(const draft of [
     ...['[p2] was introduced for [p1] in the 39th minute.','[p2] came into the game in the 39th minute.',
-      '[p2] returned to the field.','[p2] stepped onto the pitch.','[p2] came on for [p1].'].map(line=>delayedArticle+' '+line),
+      '[p2] returned to the field.','[p2] took the place of [p1].','[p2] joined the action.','[p2] returned to play.','[p2] stepped onto the pitch.','[p2] came on for [p1].'].map(line=>delayedArticle+' '+line),
     delayedArticle.replace('[p1] and [p2]','[p3] and [p2]'),
     delayedArticle.replace('produced a dominant display','won 9-0 and dominated the game'),
     delayedArticle.replace('After a delayed kick-off due to a flooded pitch, ','')]){

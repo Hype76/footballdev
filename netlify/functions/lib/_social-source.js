@@ -328,6 +328,11 @@ support supported morale our their us we they i
 // and only allow sentence case on unambiguous introductory words.
 const ambiguous=/^(?:patience|chance|bright|sunshine|rain|park|field|lane|young|best|brave|sweet|day|power|cross|summer|mark|will|may|drew|miles|rose|hunter|chase|kit|frank|dean|robin|ruby|sky|ash|jack|nick)$/
 const opening=/^(?:a|an|the|we|they|us|our|their|it|its|i|what|this|that|after|before|despite|although|once|when|while|with|from|on|in|at|by|during|as|there|both|everyone|all|very|really|so|another|some|such|not|no|how|well|great|good|fantastic|amazing|superb|brilliant|outstanding|excellent|tough|hard|fast|slow|delayed|late|early|first|second|wet|flooded|waterlogged|proud|unlucky|enjoyed|high|much|better|played|kept|dominated|started|struggled|won|lost|strong|terrific)$/
+export function namedChange(line) {
+  return /\[p(?:layer)?\d+\]/i.test(line) &&
+    /\b(?:bench|subs?|substitut\w*|subbed|replac\w*|came on|coming on|came off|went off|went on for|brought on|made way|taken off|sent on|introduced|entered|came into the game|took (?:the )?place of|joined the (?:action|game|match)|returned to (?:action|play)|left the (?:pitch|field)|stepped (?:on|off)|(?:onto|to) the (?:pitch|field))\b/i.test(line)
+}
+
 export function anonymousProse(input,{squad=[],roles,team,club,opponent}) {
   const labels=new Map()
   const add=(name,tag)=>{
@@ -373,7 +378,7 @@ export function anonymousProse(input,{squad=[],roles,team,club,opponent}) {
       }
       out.push(word)
     }
-    if (!skip && out.length>=2) lines.push(out.join(' '))
+    if (!skip && out.length>=2 && !namedChange(out.join(' '))) lines.push(out.join(' '))
   }
   return lines.length ? lines.join('. ')+'.' : ''
 }
