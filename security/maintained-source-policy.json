@@ -260,15 +260,15 @@
     "upstreamLatest": {
       "glob": {
         "name": "glob",
-        "version": "15.0.5",
-        "registryIntegrity": "sha512-mjC33OaVpvGP6fgQfG4IC/NdDnC50EgW0mTvOqMdW43l8UW7tU5iSUEhR8YgZ3z8lEiCCJKVocWcTmQgpnLIzw==",
-        "gitHead": "5d7fd97a8f3071549c796f51d76f020898c7db84"
+        "version": "15.0.7",
+        "registryIntegrity": "sha512-djkF0WtMMPdjqFuckggCMKQ+xPHwiEbJ2K6hx9HkhRvE3DVdnBHXTfacKmsvpr5g26+vviJYDysrU8WeDwygmw==",
+        "gitHead": "2ab1d0e26b1dd3580c2da491256c0f9d68b3c326"
       },
       "minimatch": {
         "name": "minimatch",
-        "version": "11.0.13",
-        "registryIntegrity": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==",
-        "gitHead": "7bfca998227b6ccbc696d89b551777978741b72b"
+        "version": "11.0.15",
+        "registryIntegrity": "sha512-L/XAHCdt0oIB4bHqDAg6NpWGNYJ31chVkNcTWl22hmYikJGieeRpGIYQzQ4a59mI+T7++Zyb325wA3dhB4mhAQ==",
+        "gitHead": "3b3f989c497a3caef5739bf96b9f4baf677936cf"
       }
     },
     "consumers": [

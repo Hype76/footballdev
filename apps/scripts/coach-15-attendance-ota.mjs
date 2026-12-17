@@ -20,7 +20,12 @@ export function withCoach15Attendance(root, head, env, publish) {
   assert.equal(git('rev-parse', head + '^'), public16)
   assert.equal(git('diff', '--name-only', public15, public16, '--', ...fixes), '')
   const inputs = ['apps/coach-mobile', 'apps/mobile-core', 'src']
-  assert.deepEqual(git('diff', '--name-only', public16, head, '--', ...inputs).split('\n'), fixes)
+  const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
+  assert.deepEqual(git('diff', '--name-only', public16, head, '--', ...inputs).split('\n'), [...tooling, ...fixes])
+  const previous = JSON.parse(git('show', public16 + ':' + tooling[1]))
+  previous.overrides.glob = '15.0.7'
+  previous.overrides.minimatch = '11.0.15'
+  assert.deepEqual(JSON.parse(git('show', head + ':' + tooling[1])), previous)
   const scratch = resolve(root, '.security-artifacts')
   mkdirSync(scratch, { recursive: true })
   const stage = mkdtempSync(resolve(scratch, 'ota15-'))
