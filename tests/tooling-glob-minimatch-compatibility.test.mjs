@@ -85,6 +85,17 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
     }
     Object.assign(pkg.overrides, { tar: '8.1.9', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
   }
+  if (scope === '.') {
+    // GHSA-p4f5-76q4-ffq7. Only the Vite artifact and direct version change.
+    const vite = lock.packages['node_modules/vite']
+    assert.equal(vite.version, '7.3.7')
+    if (pkg) pkg.devDependencies.vite = '7.3.8'
+    lock.packages[''].devDependencies.vite = '7.3.8'
+    Object.assign(vite, {
+      version: '7.3.8', resolved: 'https://registry.npmjs.org/vite/-/vite-7.3.8.tgz',
+      integrity: 'sha512-3tTi78MAKhVk9h+YZVXMQ8POmneJuE97QUPAWtJghHzhH7BAyiqQOC2KZh1DWOsu/USB2cRXhznPByaabvYXfw==',
+    })
+  }
 }
 
 function applyQualifiedForgeLock(lock) {

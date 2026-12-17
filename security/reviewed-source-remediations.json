@@ -559,7 +559,7 @@
   "scopeLocks": [
     {
       "scope": "root",
-      "normalisedUtf8Sha256": "f44bda6d26933085b6498bb1c88f0969f73c6cee843d958a53285f673e29218e"
+      "normalisedUtf8Sha256": "7d56414e1a25dc269f5897c8f3acddceb7744cb4cb2472c02fb5177d024cbcaa"
     },
     {
       "scope": "apps/parent-mobile",
@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "65b025ec0f0920c8edea81afe49f726945e02b4716a733ae390fe31b7285b4e4",
+    "scripts/security-verify-reviewed-backports.mjs": "c6f56c4e81a243f67812856264637b59e3be2ca469c0af85fc08a9d42c06e47d",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -615,7 +615,7 @@
     "tests/security-reviewed-provisioning.test.mjs": "edf0a13180d6b8b0fae0709adedafca9f255bec9ba2dd4d43a8752e10db53b3e",
     ".github/workflows/security-gate.yml": "6a7a96f4eda6742a1ad1b431c684329e44f7f8ca957d712430515505d181644a",
     "apps/scripts/mobile-release-check.mjs": "29d9742beb88e1482bcecf9edbc6882a2e03ae319feaa2ee08752472cd68f625",
-    "package.json": "ed75c11b2d3e5e56749e0581d4f1d63e6a03264feb0c5eeeaf89505307226434",
+    "package.json": "b2794c7f5925a2bef3d78a429e6c52e90ff2e106a29bd252eef9ec053b51f9ee",
     "scripts/security-provision-root-backport.mjs": "ad2b058de5e567b0491b7b7e9c263c8055fd985955db11f4e7fd0c6874924df7",
     "security/root-backport-proposal.json": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
     "security/supply-chain-policy.json": "d5e3090a995738cc22311275763965c2d278900b5e609a41dba0526ca0843265",
@@ -646,15 +646,15 @@
   "nativeInputs": [
     {
       "path": "package.json",
-      "normalisedUtf8Sha256": "ed75c11b2d3e5e56749e0581d4f1d63e6a03264feb0c5eeeaf89505307226434",
+      "normalisedUtf8Sha256": "b2794c7f5925a2bef3d78a429e6c52e90ff2e106a29bd252eef9ec053b51f9ee",
       "unchanged": false,
-      "reason": "Current exact36f7039f prerequisite: sharp0.35.5 server image artifacts or shell-quote1.11.0 tooling only; mobile native package identities/direct dependency sections/runtime remain unchanged with explicit proof; Official Vite 7.3.7 build tooling security patch only; native inputs unchanged. Fixture keyboard release prerequisite: compatible official JavaScript security updates only; all non-Undici mobile lock entries, direct dependencies and runtime configuration remain unchanged against d75ba6438ae28f864f23a11d405eeb76d61bb081. Official glob/minimatch tooling prerequisite on 31 October: only overrides and JavaScript lock graph changed; direct app dependencies, native packages and runtime configuration remain unchanged, with exact graph and compatibility tests required. Official minimatch 11.0.4 tooling metadata update only; exact graph and native identities independently checked. 6 November tooling requalification: reviewed official glob 14.0.4 and minimatch 11.0.5 in all three JavaScript dependency graphs. The callback-compatible glob 7 patch remains pinned. New minimatch bounds oversized pattern expansion and may throw RangeError for extreme patterns. Direct mobile dependencies and runtimes remain unchanged. Exact installed identities, consumer tests, release gates and independent review remain required. 11 November: update official minimatch tooling to 11.0.8. Direct native dependencies and runtimes remain unchanged. 12 November: update official glob tooling to 14.0.5. Direct native dependencies and runtimes remain unchanged. 12 November: qualify official glob 14.0.6 JavaScript tooling in all three graphs. 17 November: requalify official minimatch 11.0.9 tooling with unchanged direct and native dependencies. Production audit integration changes only the security:supply-chain script: the fixed full audit gate now also evaluates the raw production-only audit with identical verified-source requirements. Direct dependency sections, locks and native inputs remain unchanged. User-authorised 2 December shared JavaScript dependency fixes and exact tar8 consumer compatibility. Expo SDK54, React Native0.81.5, app1.5.0, native modules and runtimes are unchanged. No native build is authorised by this dependency update. 7 December qualified the official glob 15.0.3 JavaScript tooling patch with no native dependency changes. Replace the legacy glob build-tool dependency while retaining direct app SDK and native module versions. Qualify official minimatch 11.0.12 with identical dependency ranges and no native input changes. Qualify official glob 15.0.3 build tooling with the already pinned minimatch 11.0.12. 14 December 2026. Official minimatch 11.0.13 in all three build graphs and official node-forge 1.4.5 in both mobile graphs. Overrides and the corresponding registry entries only. Direct dependencies, native inputs and accepted advisory scope are unchanged. 14 December 2026. Installed official tar 8.1.8 at 15b8357d818a02909026351858626844dc22ee33 in all three build graphs for the upstream temporary file security fix. Registry integrity, complete official trees and both Expo and node-pre-gyp consumers checked. Consumer patches, native inputs and advisory restrictions unchanged. Qualify official glob 15.0.5 and its required path-scurry 4.1.2 in the three build graphs for GHSA-ph72-6qx5-m2gq. Direct dependencies, native runtime, reviewed consumer patches and advisory scope are unchanged. Official tar 8.1.9 build tooling patch on 15 December 2026. Direct dependencies and native runtimes unchanged."
+      "reason": "Root Vite 7.3.8 security patch for GHSA-p4f5-76q4-ffq7. No other packages changed."
     },
     {
       "path": "package-lock.json",
-      "normalisedUtf8Sha256": "f44bda6d26933085b6498bb1c88f0969f73c6cee843d958a53285f673e29218e",
+      "normalisedUtf8Sha256": "7d56414e1a25dc269f5897c8f3acddceb7744cb4cb2472c02fb5177d024cbcaa",
       "unchanged": false,
-      "reason": "Previously reviewed source-map-js 1.2.2 prerequisite from current main, native app inputs unchanged; Current exact36f7039f prerequisite: sharp0.35.5 server image artifacts or shell-quote1.11.0 tooling only; mobile native package identities/direct dependency sections/runtime remain unchanged with explicit proof; Official Vite 7.3.7 build tooling security patch only; native inputs unchanged. Fixture keyboard release prerequisite: compatible official JavaScript security updates only; all non-Undici mobile lock entries, direct dependencies and runtime configuration remain unchanged against d75ba6438ae28f864f23a11d405eeb76d61bb081. Official glob/minimatch tooling prerequisite on 31 October: only overrides and JavaScript lock graph changed; direct app dependencies, native packages and runtime configuration remain unchanged, with exact graph and compatibility tests required. Official minimatch 11.0.4 tooling metadata update only; exact graph and native identities independently checked. 6 November tooling requalification: reviewed official glob 14.0.4 and minimatch 11.0.5 in all three JavaScript dependency graphs. The callback-compatible glob 7 patch remains pinned. New minimatch bounds oversized pattern expansion and may throw RangeError for extreme patterns. Direct mobile dependencies and runtimes remain unchanged. Exact installed identities, consumer tests, release gates and independent review remain required. 11 November: update official minimatch tooling to 11.0.8. Direct native dependencies and runtimes remain unchanged. 12 November: update official glob tooling to 14.0.5. Direct native dependencies and runtimes remain unchanged. 12 November: qualify official glob 14.0.6 JavaScript tooling in all three graphs. 17 November: requalify official minimatch 11.0.9 tooling with unchanged direct and native dependencies. User-authorised 2 December shared JavaScript dependency fixes and exact tar8 consumer compatibility. Expo SDK54, React Native0.81.5, app1.5.0, native modules and runtimes are unchanged. No native build is authorised by this dependency update. 7 December cross-spawn 7.1.1 tooling patch with identical lock dependency edges. 7 December qualified the official glob 15.0.3 JavaScript tooling patch with no native dependency changes. Replace the legacy glob build-tool dependency while retaining direct app SDK and native module versions. Qualify official minimatch 11.0.12 with identical dependency ranges and no native input changes. Qualify official glob 15.0.3 build tooling with the already pinned minimatch 11.0.12. 14 December 2026. Official minimatch 11.0.13 in all three build graphs and official node-forge 1.4.5 in both mobile graphs. Overrides and the corresponding registry entries only. Direct dependencies, native inputs and accepted advisory scope are unchanged. 14 December 2026. Installed official tar 8.1.8 at 15b8357d818a02909026351858626844dc22ee33 in all three build graphs for the upstream temporary file security fix. Registry integrity, complete official trees and both Expo and node-pre-gyp consumers checked. Consumer patches, native inputs and advisory restrictions unchanged. Qualify official glob 15.0.5 and its required path-scurry 4.1.2 in the three build graphs for GHSA-ph72-6qx5-m2gq. Direct dependencies, native runtime, reviewed consumer patches and advisory scope are unchanged. Official tar 8.1.9 build tooling patch on 15 December 2026. Direct dependencies and native runtimes unchanged. Official semver 6.3.2 and 7.8.6 security patches on 16 December 2026."
+      "reason": "Root Vite 7.3.8 security patch for GHSA-p4f5-76q4-ffq7. No other packages changed."
     },
     {
       "path": "apps/mobile-core/appConfig.cjs",
@@ -932,10 +932,10 @@
       "tests/parent-chat-layout-browser.mjs": "fd5fd3968933d3046433d839fcd13e5897a64e1ed12ddec1fffad954156a24a1",
       "apps/parent-mobile/package.json": "c7f829737014a2ead04c28e081a3735b09c11e5d1b8eeded6a7a53406f5da554",
       "apps/parent-mobile/package-lock.json": "1d8a3a9b4e61a42351f98097fe2df26a9bf948f958768d3ea7dc1783be214446",
-      "package.json": "ed75c11b2d3e5e56749e0581d4f1d63e6a03264feb0c5eeeaf89505307226434",
-      "package-lock.json": "f44bda6d26933085b6498bb1c88f0969f73c6cee843d958a53285f673e29218e",
+      "package.json": "b2794c7f5925a2bef3d78a429e6c52e90ff2e106a29bd252eef9ec053b51f9ee",
+      "package-lock.json": "7d56414e1a25dc269f5897c8f3acddceb7744cb4cb2472c02fb5177d024cbcaa",
       "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f799ea881ae8e9576adcc8907e6fd54f517798c40d0aa95721bb2454d7f189ee",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "e3f92356f86d0a12d0e7df4726e7bea57ebf4ce84753281cfbfc2f04695b7e84",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b"
     },
     "compatibleOfficialJavaScriptPrerequisite": {
@@ -1574,9 +1574,10 @@
     },
     "tar20261215": "Reviewed official tar 8.1.9 at a7211c2cb3e7799c556ba267fc8493fa414aa68d for the upstream archive extraction security fix on 15 December 2026. Exact registry integrity and complete upstream trees in all three build graphs. The two existing Expo consumers, node-pre-gyp patch, native runtime, direct dependencies and advisory policy are unchanged.",
     "semver20261216": "16 December 2026. Apply the official semver 6.3.2 and 7.8.6 fixes for GHSA-rfgr-cjwv-66j6 in 23 transitive lock entries. npm registry signatures, tarball integrity and declared consumer ranges verified. Direct dependencies, native runtime, package locations and advisory policy unchanged.",
-    "coach160": "Coach package metadata to 1.6.0. Parent stays on 1.5.0. No dependency changes."
+    "coach160": "Coach package metadata to 1.6.0. Parent stays on 1.5.0. No dependency changes.",
+    "vite20261217": "Root Vite 7.3.8 for GHSA-p4f5-76q4-ffq7 only. No dependency edge changes."
   },
-  "dependencyRemediationSha256": "d384b3e131cc8de9098d698ff24dcfa15a9d67222fee603e8c27fd70815c54c0",
+  "dependencyRemediationSha256": "e41b7e2008cd1620584ca3536ef8b8d1e7e6a41fe7865321cd7e0797a15897e6",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -1774,8 +1775,8 @@
       "netlify/functions/send-staff-invite.js": "c4f7c8841e73e599b3fdcaae4cb0f99a3ec86592652ee93d598d2684a47e12b2",
       "netlify/functions/stripe-webhook.js": "5c471ecdb06f596a3a82b72dfa82de96f0d47cbd93daa083d94df62845ef35c7",
       "netlify/functions/website-help.mts": "57e5a3941d8d674b54fe3fd449a6a46fd63488682323cfc9cb673546be83dfef",
-      "package-lock.json": "f44bda6d26933085b6498bb1c88f0969f73c6cee843d958a53285f673e29218e",
-      "package.json": "ed75c11b2d3e5e56749e0581d4f1d63e6a03264feb0c5eeeaf89505307226434",
+      "package-lock.json": "7d56414e1a25dc269f5897c8f3acddceb7744cb4cb2472c02fb5177d024cbcaa",
+      "package.json": "b2794c7f5925a2bef3d78a429e6c52e90ff2e106a29bd252eef9ec053b51f9ee",
       "scripts/mobile-confirmation-email-template.mjs": "a0506a6d7970050bde0980f6eb6ad6fce8e8ecba017dcece01ac58a9691c66d8",
       "scripts/optimise-website-images.mjs": "46923904baaa9696105da7d60d853e46b8cedac9dc2aa40e0c760ed1d3a3cbb9",
       "scripts/security-migration-gate.mjs": "ca0aeaf853363197b8e92ca5aee27d792838ea7455f6c9c7c1627eba924ba3a3",
@@ -2288,7 +2289,7 @@
       "apps/parent-mobile/src/parentConnectivityCore.js": "bcb11a0761c67e6e08a04012a4188fa49172a33d6316d16f21905dd932461646",
       "tests/parent-chat-connectivity-20261030.test.mjs": "fcbcf04a1b3856616fde838992fa2da8c62768844ed664ab2cc3f345100bd9b8",
       "tests/v1-parent-reconnect-browser.mjs": "943ed51b9d40127ad27a2757b3d1d7f485edf2fb9d5c1869d62cca7fd7fc5a6e",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f799ea881ae8e9576adcc8907e6fd54f517798c40d0aa95721bb2454d7f189ee",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "e3f92356f86d0a12d0e7df4726e7bea57ebf4ce84753281cfbfc2f04695b7e84",
       "tests/coach-invites-cache-recovery.test.mjs": "a27ec4ba2e9ab2fa7d9b26bd440810db0f14584be33f3b754a0037e777634be2",
       "tests/coach-invites-offline-warning-browser.test.mjs": "c0689d50d8b2fd94fd5630874ea0892c61e506da8c0561fba4bf506c04b5b084",
       "apps/mobile-core/src/parentCalendarCore.js": "7e7c3255cc20eef1c5acc8799a6b2e1da257cbdb5ed303a78592aa98930e7da1",
@@ -4473,7 +4474,7 @@
     "unlistedMatchdayReplay20261216": "Open the existing email URLs directly without a session. Exclude them from indexing and keep the films out of How To. Limit anonymous replay to the fixed setup media and preserve Free-only signup and automatic delivery. No new dependencies, native modules or database migrations.",
     "coachPublic160": "Coach 1.6 public builds, What’s New, Quick Match, tutorials, one social report per game, private recording retired. No Parent build or OTA."
   },
-  "releasePreparationSha256": "5e6eb38fbb920facfb5d69732b1d93cf5c8e76617c18900b9c21cce601053b84",
+  "releasePreparationSha256": "1a821b9d82f97b3aa916fdc4e8a775ff580ee084cbdbb1ee13f45ab918f9c493",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
