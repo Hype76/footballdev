@@ -24,14 +24,14 @@ const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
 await writeFile(file,bundle.outputFiles[0].text)
 const storage=await import(pathToFileURL(file))
 
-test('Training attendance can reach the server during an unrelated encrypted cache write', async () => {
+for (const fixture of [false, true]) test(`Attendance can reach the server during encrypted ${fixture ? 'fixture preparation' : 'resource caching'}`, async () => {
   const { createAttendanceOutbox } = await import('../apps/mobile-core/src/attendanceOutboxCore.js')
   await storage.clearCoachOfflineState()
   const user = { id: 'training-coach' }
   const context = { id: 'training-context', clubId: 'club', teamId: 'team', role: 'coach', authorityId: 'staff', authoritySource: 'team_staff' }
   await storage.coachOfflineProfileStore.read(user.id)
   await storage.coachOfflineProfileStore.write({ ...user, coachContexts: [context] })
-  const preparation = { route: 'coach_player_training', target: { eventId: 'event', playerId: 'player', occurrenceDate: '2099-01-01', requestId: 'request' },
+  const preparation = { route: fixture ? 'coach_player_match' : 'coach_player_training', target: { eventId: 'event', playerId: 'player', ...(fixture ? {} : { occurrenceDate: '2099-01-01', requestId: 'request' }) },
     baseline: { revision: '0', status: 'pending', respondedAt: null } }
   let unblock, started, sent = 0
   const gate = new Promise(resolve => { unblock = resolve })
@@ -39,7 +39,7 @@ test('Training attendance can reach the server during an unrelated encrypted cac
   const measure = storage.testCoachStorage.measureBytes
   storage.testCoachStorage.measureBytes = async () => { started(); await gate; return measure() }
   const save = storage.createCoachOfflineResourceSaver({ ...user, coachContexts: [context] }, context)
-  const cache = save({ players: [{ id: 'player' }] })
+  const cache = fixture ? storage.saveCoachPreparedMatchDays(user.id, context, [{ id: 'event', clubId: 'club', teamId: 'team' }]) : save({ players: [{ id: 'player' }] })
   const engine = createAttendanceOutbox({ scope: 'scope', makeId: () => 'training-id', canSend: () => true, isCurrent: () => true,
     read: () => storage.readCoachAttendanceCommands(user, context),
     update: change => storage.updateCoachAttendanceCommands(user, context, change),

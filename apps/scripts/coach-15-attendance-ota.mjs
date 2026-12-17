@@ -17,7 +17,7 @@ export function withCoach15Attendance(root, head, env, publish) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   assert.equal(git('rev-parse', 'HEAD'), head)
   assert.equal(git('status', '--porcelain'), '')
-  assert.equal(git('rev-parse', head + '^'), public16)
+  assert.equal(git('rev-parse', head + '^'), '5e7b7243abb825c6692386a95270a2ba6cbb1c2b')
   assert.equal(git('diff', '--name-only', public15, public16, '--', ...fixes), '')
   const inputs = ['apps/coach-mobile', 'apps/mobile-core', 'src']
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
