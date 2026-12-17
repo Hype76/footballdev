@@ -142,9 +142,9 @@ test('actual own-Coach handler returns stale receipt after local completion in d
   const result=run({id:'attendance',coachUserId:'coach',teamId:'team',attendancePreparation:{},occurrenceStartsAt:'2099-01-01T12:00:00Z'},'available');current=false;gate.resolve({});assert.deepEqual(await result,{stale:true})
 })
 
-test('Prepared cached Training tries online on a live profile and stays local on an offline profile', async () => {
-  const preparation = { route: 'coach_player_training', target: { requestId: 'request' } }
-  const invite = { kind: 'training', eventId: 'event', playerId: 'player', occurrenceDate: '2099-01-01', teamId: 'team', clubId: 'club', attendancePreparation: preparation }
+for (const kind of ['match', 'training']) test(`Prepared cached ${kind} tries online on a live profile and stays local on an offline profile`, async () => {
+  const preparation = { route: 'coach_player_' + kind, target: { eventId: 'event', playerId: 'player', ...(kind === 'training' ? { requestId: 'request' } : {}) } }
+  const invite = { kind, eventId: 'event', playerId: 'player', occurrenceDate: '2099-01-01', teamId: 'team', clubId: 'club', attendancePreparation: preparation }
   for (const isOfflineProfile of [false, true]) {
     const attempts = []
     const run = bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js', 'recordAvailabilityOnBehalf'), 'recordAvailabilityOnBehalf', {

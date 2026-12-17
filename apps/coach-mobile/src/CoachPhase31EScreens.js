@@ -1847,9 +1847,9 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
         }
         if (invite.attendancePreparation) {
           const result = await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance', {
-            // Cached Training choices carry a server-checked invitation ID and
-            // revision. A stale list alone does not mean the phone is offline.
-            preferOnline: !user.isOfflineProfile && (!stale || invite.attendancePreparation.route === 'coach_player_training'),
+            // The server checks the prepared target and revision for both
+            // Match and Training. A cached list does not mean the phone is offline.
+            preferOnline: !user.isOfflineProfile && (!stale || ['coach_player_training', 'coach_player_match'].includes(invite.attendancePreparation.route)),
           })
           if (result.status === 'saved') return 'saved'
           if (result.status === 'conflict') return 'review'

@@ -1051,7 +1051,7 @@ export async function saveCoachPreparedMatchDays(userId, context, matches, isCur
     }
     if (!changed) return document
     return { ...document, matchDayOutboxes: { ...(document.matchDayOutboxes || {}), [context.id]: entries } }
-  })
+  }, { preservesAttendanceAndProfile: true })
 }
 
 export async function getPendingCoachDevelopmentContexts(userId, contexts) {
