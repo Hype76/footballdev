@@ -98,15 +98,7 @@ const expectedRef = config.isProduction ? APPROVED_MOBILE_PRODUCTION.supabaseRef
 const underlyingStore = config.isUsable && projectRef === expectedRef
   ? createStore(config.isProduction ? 'live' : 'test', projectRef)
   : unavailableStore()
-let pendingAccountUpdates = 0
-const store = {
-  ...underlyingStore,
-  async update(...args) {
-    pendingAccountUpdates += 1
-    try { return await underlyingStore.update(...args) }
-    finally { pendingAccountUpdates -= 1 }
-  },
-}
+const store = { ...underlyingStore }
 function createCoachStartupProfileStore(environment, ref, record = 'profile', options = {}) {
   return createEncryptedOfflineStore({
     appRole: 'coach', cryptoProvider, environment, projectRef: ref,
@@ -305,7 +297,23 @@ for (const method of ['clear', 'inspect', 'read', 'readSnapshot', 'update', 'wri
   })
 }
 const updateRecords = store.update
-store.update = (userId, change) => withCoachOfflineStorageLock(async () => {
+// Count before waiting for the shared records/media lock. Profile and command
+// changes must fence attendance reads even while another save owns the lock.
+let pendingAccountUpdates = 0
+let pendingArchiveMutation = null
+store.update = async (userId, change, { preservesAttendanceAndProfile = false } = {}) => {
+  pendingAccountUpdates += 1
+  const operation = withCoachOfflineStorageLock(() => commitAccountUpdate(userId, change))
+  // The lock runs in order, so the latest mutation also covers earlier ones.
+  if (!preservesAttendanceAndProfile) pendingArchiveMutation = operation
+  try {
+    return await operation
+  } finally {
+    pendingAccountUpdates -= 1
+    if (pendingArchiveMutation === operation) pendingArchiveMutation = null
+  }
+}
+async function commitAccountUpdate(userId, change) {
   const result = await updateRecords(userId, async document => {
     const next = await change(document)
     if (next && next !== document) {
@@ -320,7 +328,7 @@ store.update = (userId, change) => withCoachOfflineStorageLock(async () => {
   })
   if (result) pageSnapshots?.refresh(userId)
   return result
-})
+}
 const incompatibleTestStore = config.isProduction
   ? createLegacyStore('test', APPROVED_MOBILE_TEST.supabaseRef)
   : null
@@ -514,7 +522,7 @@ export async function saveCoachAccountPreparation(userId, context, status, isCur
     assertOutboxContext(document, userId, context)
     return { ...document, accountPreparation: { ...(document.accountPreparation || {}),
       [context.id]: { authority: outboxAuthority(context), status: JSON.parse(JSON.stringify(status)) } } }
-  })
+  }, { preservesAttendanceAndProfile: true })
 }
 
 export async function readCoachAccountPreparation(userId, contexts, { verifyMedia = true, acceptUpdatedResources = true, beforeVerifyMedia } = {}) {
@@ -942,7 +950,7 @@ async function saveCoachOfflineResourcesWithProfile(userId, contextId, resources
       },
     } : resources
     return setCoachOfflineResources(current, contextId, nextResources)
-  })
+  }, { preservesAttendanceAndProfile: !liveProfile || store.peekSnapshot?.(userId, document => Boolean(document.profile)) === true })
   return getCoachOfflineResources(next, contextId)
 }
 
@@ -1145,8 +1153,17 @@ export async function readCoachAttendanceCommands(user, context) {
     assertOutboxContext(archive, user.id, context)
     return archive.attendanceCommands || []
   }
-  const commands = store.peekSnapshot?.(user.id, select, { requireIdle: true })
-    ?? select((await store.read(user.id)).document)
+  // A display cache save preserves both the verified profile and the outbox.
+  // Use only the committed selection, never the document being staged.
+  let verifyDisk = false
+  while (pendingArchiveMutation) {
+    // The writer reports its own error. Recheck the durable record if the
+    // commit was ambiguous instead of trusting a possibly stale snapshot.
+    try { await pendingArchiveMutation } catch { verifyDisk = true }
+    guard()
+  }
+  const snapshot = verifyDisk ? undefined : store.peekSnapshot?.(user.id, select, { requireIdle: pendingAccountUpdates === 0 })
+  const commands = snapshot ?? select((await store.read(user.id)).document)
   guard()
   return commands
 }

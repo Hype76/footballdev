@@ -142,6 +142,37 @@ test('actual own-Coach handler returns stale receipt after local completion in d
   const result=run({id:'attendance',coachUserId:'coach',teamId:'team',attendancePreparation:{},occurrenceStartsAt:'2099-01-01T12:00:00Z'},'available');current=false;gate.resolve({});assert.deepEqual(await result,{stale:true})
 })
 
+test('Prepared cached Training tries online on a live profile and stays local on an offline profile', async () => {
+  const preparation = { route: 'coach_player_training', target: { requestId: 'request' } }
+  const invite = { kind: 'training', eventId: 'event', playerId: 'player', occurrenceDate: '2099-01-01', teamId: 'team', clubId: 'club', attendancePreparation: preparation }
+  for (const isOfflineProfile of [false, true]) {
+    const attempts = []
+    const run = bind(extracted('../apps/coach-mobile/src/CoachPhase31EScreens.js', 'recordAvailabilityOnBehalf'), 'recordAvailabilityOnBehalf', {
+      attendanceScope: 'synthetic', availabilityConfirm: { invites: [invite], status: 'available' },
+      bulkAction: '', availabilitySaving: { current: false }, stale: true, captureAttendanceScope: () => () => true,
+      focusedEvent: { current: 'event' }, user: { id: 'coach', roleRank: 20, activeTeamId: 'team', clubId: 'club', isOfflineProfile },
+      attendanceOutbox: { enqueue: async (choice, status, label, options) => { attempts.push([choice, options.preferOnline]); return { status: 'pending' } } },
+      setBulkAction() {}, setAvailabilityConfirm() {}, setSelectedPlayerIds() {}, setNotice() {}, getCoachFriendlyError: e => e.message,
+    })
+    await run()
+    assert.deepEqual(attempts, [[preparation, !isOfflineProfile]])
+  }
+})
+
+test('A stalled Coach replay aborts without imposing the Coach deadline on Parent', async () => {
+  let signal
+  const execute = bind(extracted('../apps/mobile-core/src/attendanceCommandData.js', 'executeAttendanceCommand'), 'executeAttendanceCommand', {
+    supabase: { rpc: () => ({ data: 'parent', abortSignal(value) { signal = value; return new Promise(() => {}) } }) },
+    withMobileAsyncTimeout: (operation, options) => {
+      assert.deepEqual(options, { abort: true, timeoutMs: 10000 })
+      return withMobileAsyncTimeout(operation, { ...options, timeoutMs: 5 })
+    },
+  })
+  await assert.rejects(execute({ preparation: { route: 'coach_player_training' } }), /timed out/)
+  assert.equal(signal.aborted, true)
+  assert.equal(await execute({ preparation: { route: 'parent_training' } }), 'parent')
+})
+
 test('Coach foreground confirmation aborts a stalled RPC and queues the original command', async () => {
   const requests = []
   const execute = bind(extracted('../apps/mobile-core/src/attendanceCommandData.js', 'executeAttendanceCommand'), 'executeAttendanceCommand', {
