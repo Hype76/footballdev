@@ -567,7 +567,7 @@
     },
     {
       "scope": "apps/coach-mobile",
-      "normalisedUtf8Sha256": "4aecf416e7cb00b79d1c0cced0ec16fdb553f0fd7312c10a7a30427576ae63d2"
+      "normalisedUtf8Sha256": "0f0ba7d61c5b58f9a9cf5717541c2fc077d77a9a808663e6076bd435b371365f"
     }
   ],
   "patches": [
