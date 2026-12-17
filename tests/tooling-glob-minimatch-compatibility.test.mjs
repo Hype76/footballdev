@@ -85,6 +85,17 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
     }
     Object.assign(pkg.overrides, { tar: '8.1.9', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
   }
+  if (scope === '.') {
+    // GHSA-p4f5-76q4-ffq7. Only the Vite artifact and direct version change.
+    const vite = lock.packages['node_modules/vite']
+    assert.equal(vite.version, '7.3.7')
+    if (pkg) pkg.devDependencies.vite = '7.3.8'
+    lock.packages[''].devDependencies.vite = '7.3.8'
+    Object.assign(vite, {
+      version: '7.3.8', resolved: 'https://registry.npmjs.org/vite/-/vite-7.3.8.tgz',
+      integrity: 'sha512-3tTi78MAKhVk9h+YZVXMQ8POmneJuE97QUPAWtJghHzhH7BAyiqQOC2KZh1DWOsu/USB2cRXhznPByaabvYXfw==',
+    })
+  }
 }
 
 function applyQualifiedForgeLock(lock) {
@@ -283,10 +294,11 @@ function applyApprovedCoachNativeDelta(pkg, lock) {
   delete lock.packages[nested]
 }
 
-function applyApprovedMobile150Version(pkg, lock) {
-  if (pkg) pkg.version = '1.5.0'
-  lock.version = '1.5.0'
-  lock.packages[''].version = '1.5.0'
+function applyApprovedMobileVersion(scope, pkg, lock) {
+  const version = scope === 'apps/coach-mobile' ? '1.6.0' : '1.5.0'
+  if (pkg) pkg.version = version
+  lock.version = version
+  lock.packages[''].version = version
 }
 
 function applyApprovedCoachPdfCodecs(pkg, lock) {
@@ -330,7 +342,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     }
     if (scope !== '.') {
       applyLiveMatchDelta(before)
-      applyApprovedMobile150Version(before, previousLock)
+      applyApprovedMobileVersion(scope, before, previousLock)
     }
     applyApprovedSecurityRefresh(before, previousLock, scope)
     const current = JSON.parse(fs.readFileSync(`${prefix}package.json`))
@@ -383,7 +395,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       assert.equal(oldPackage.overrides['node-forge'], '1.4.3')
       oldPackage.overrides['node-forge'] = qualifiedForge.version
       applyQualifiedForgeLock(oldLock)
-      applyApprovedMobile150Version(oldPackage, oldLock)
+      applyApprovedMobileVersion(scope, oldPackage, oldLock)
     }
     applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
     if (scope === '.') applyApprovedExcelArchiveDelta(oldPackage, oldLock)
@@ -511,7 +523,7 @@ test('glob 15.0.5 and minimatch 11.0.13 change only the reviewed entries in each
     }
     if (scope !== '.') {
       applyQualifiedForgeLock(before)
-      applyApprovedMobile150Version(null, before)
+      applyApprovedMobileVersion(scope, null, before)
     }
     if (scope === 'apps/coach-mobile') applyApprovedCoachPdfCodecs(null, before)
     applyApprovedSecurityRefresh(null, before, scope)

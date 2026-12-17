@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import {PGlite} from '@electric-sql/pglite'
-import {serveSocialTest,purgeSocialTests} from '../netlify/functions/lib/_social-test-window.js'
+import {purgeSocialTests} from '../netlify/functions/lib/_social-test-window.js'
 
 test('disposable social samples are write-only to the server and cannot outlive enrolment',async()=>{
   const db=new PGlite()
@@ -87,57 +87,10 @@ test('disposable social samples are write-only to the server and cannot outlive 
   } finally { await db.close() }
 })
 
-for(const kind of ['fixture','quick']){
-  test(kind+' uses verified identity and the displayed test window only, without recording passive reads or sharing',async()=>{
-    const id=randomUUID(),other=randomUUID(),records=[]
-    const comments='  The midfield worked hard.\nWe used the wings.  '
-    let until=new Date(Date.now()+100000).toISOString()
-    let fail=false,hidden=false
-    const db={from(table){
-      if(table==='coach_social_test_samples') return {insert:async value=>{
-        if(fail)throw new Error('do not log details')
-        records.push(value)
-        return {}
-      }}
-      assert.equal(table,'coach_social_test_windows')
-      let eligible
-      return {select(){return this},eq(key,value){assert.equal(key,'tester_id');eligible=value===id;return this},
-        gt(key,time){assert.equal(key,'expires_at');eligible=eligible&&time<until;return this},
-        maybeSingle(){return {data:eligible?{expires_at:until}:null}}}
-    }}
-    const user=who=>kind==='fixture'?{id:who,authUserId:other}:{authUserId:who,id:other}
-    const serve=async(db,usr,input,config)=>{
-      config.trace?.request({model:'gpt-6.1-terra',messages:[{content:'Test facts'}]})
-      config.trace?.answer('Model output','stop')
-      return {text:'Current.',status:'ready',policy:{mode:hidden?'hidden':'first'},suggestion:{text:'Shown to coach.'}}
-    }
-    const run=(who,action,extra={})=>serveSocialTest(db,user(who),{comments,action,tester_id:id,testPreview:true,testUntil:until,...extra},
-      {key:'never-save'},serve,kind)
-    assert.equal((await run(id,'inspect')).testUntil,until)
-    assert.equal((await run(other,'generate')).testUntil,undefined)
-    for(const action of ['share','edit','accept','discard','privacy','read','rule','pdf'])await run(id,action)
-    await run(id,'generate',{testPreview:false})
-    await run(id,'regenerate',{testUntil:'old'})
-    hidden=true
-    await run(id,'generate')
-    hidden=false
-    assert.equal(records.length,0)
-    const response=await run(id,'regenerate')
-    assert.equal(response.testSaved,true)
-    assert.equal(records.length,1)
-    assert.equal(records[0].comments,comments)
-    assert.equal(records[0].model_reply,'Model output')
-    assert.equal(records[0].shown_draft,response.suggestion.text)
-    assert.doesNotMatch(JSON.stringify(records),/never-save/)
-    assert.doesNotMatch(JSON.stringify(response),/Model output|midfield|Test facts/)
-    await run(id,'generate')
-    assert.equal(records[1].shown_draft,'Current.')
-    fail=true
-    const failed=await run(id,'generate')
-    assert.equal(failed.testSaveFailed,true)
-    assert.equal(failed.testSaved,undefined)
-    until=new Date(Date.now()-5000).toISOString()
-    assert.equal((await run(id,'generate')).testUntil,undefined)
-    assert.equal(records.length,2)
-  })
-}
+test('public fixtures and Quick Match never record beta inputs or model outputs',async()=>{
+  for (const name of ['coach','quick']) {
+    const handler=await readFile('netlify/functions/'+name+'-publication.mjs','utf8')
+    const service=await readFile('netlify/functions/lib/_'+name+'-publication-service.js','utf8')
+    assert.doesNotMatch(handler+service,/serveSocialTest|testUntil|testPreview|coach_social_test_|config\.trace/)
+  }
+})

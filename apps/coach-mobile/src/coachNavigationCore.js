@@ -9,6 +9,7 @@ const PRIMARY_ROUTES = Object.freeze([
 ])
 
 const MORE_ROUTES = Object.freeze([
+  Object.freeze({ key: 'whats-new', label: 'What’s New' }),
   Object.freeze({ key: 'quick-match', label: 'Quick Match', description: 'Start a match or tournament', minimumRank: 20, requiresTeam: true }),
   Object.freeze({ key: 'notifications', label: 'Notifications', description: 'Player responses and updates', minimumRank: 20 }),
   Object.freeze({ key: 'formation', label: 'Formation Boards', description: 'Create and manage team plans', minimumRank: 20, requiresTeam: true }),
@@ -48,6 +49,7 @@ const ROUTE_ALIASES = Object.freeze({
   home: 'home',
   invites: 'invites',
   availability: 'invites',
+  whatsnew: 'whats-new',
   quickmatch: 'quick-match',
   match: 'matchday',
   matchday: 'matchday',
@@ -75,7 +77,7 @@ function routeIsAllowed(route, context, planConfig) {
   const roleRank = Number(context.roleRank || 0)
   if (route.minimumRank && roleRank < route.minimumRank) return false
   if (route.requiresTeam && !context.teamId) return false
-  if (route.key === 'quick-match') return process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true' && isMobileRouteAllowed(context, 'matchday', planConfig)
+  if (route.key === 'quick-match') return isMobileRouteAllowed(context, 'matchday', planConfig)
   if (route.clubAdminOnly && context.role !== 'admin') return false
   const payerAuthority = context.paymentAccess?.payerAuthority
     || (context.role === 'admin' && context.workspaceScope === 'club'

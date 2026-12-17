@@ -1,5 +1,6 @@
 export const mobile150PublicRelease = { reference: 'FP-MOBILE-PUBLIC-150-20261125', version: '1.5.0' }
 
+export const coach160PublicRelease = { reference: 'FP-COACH-PUBLIC-160-20261217', version: '1.6.0' }
 export const mobileApps = [
   {
     appConfig: 'apps/coach-mobile/app.config.js',

@@ -1,6 +1,6 @@
 import { needsSquad, publicationSquad } from './_social-recognition.js'
 import { prepareDraft } from './_social-narrative.js'
-import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
+import { clearProposal, reviewView } from './_social-rewrites.js'
 import { getCurrentFootballSeasonDateRange } from '../../../src/lib/football-season.js'
 import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { ageKey, awardNames, factsFor, fingerprint, generateOnce, policyFor, publication } from './_coach-publication.js'
@@ -26,8 +26,9 @@ export async function reserveReport(db, match, facts, key, send, submission) {
 
 export async function servePublication(db, user, input, config) {
   const { teamId, matchId, action } = input
+  if (['regenerate','accept','discard'].includes(action)) throw Object.assign(new Error('Only one report per game.'), {statusCode:409})
   requireValue(typeof teamId === 'string' && typeof matchId === 'string' && /^[a-f0-9-]{36}$/i.test(matchId))
-  requireValue(isRewrite(action) || ['inspect','generate','read','historical','rule','privacy','edit','closing','share','pdf','png'].includes(action))
+  requireValue(['inspect','generate','read','historical','rule','privacy','edit','closing','share','pdf','png'].includes(action))
   const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
   const admin = profile.role === 'admin' && Number(profile.role_rank) >= 90
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
@@ -46,14 +47,12 @@ export async function servePublication(db, user, input, config) {
     await read(db.from('coach_publication_rules').upsert({ club_id: clubId, scope: scopes[input.scope], setting: input.setting }))
   }
   const getRow = () => read(scoped(db.from('coach_publications').select('*')).eq('match_id', matchId).maybeSingle())
-  let row = await getRow()
+  const row = await getRow()
   const auto = profile.id === match.concluded_by && Date.parse(match.concluded_at) >= Date.parse(config.since)
-  if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
-  if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
-  // Every first creation uses the same writer. Older clients can request
-  // the initial draft via read or historical, without submitting comments.
-  const writing = !row || action==='regenerate'
-  const comments = writing && ['generate','regenerate'].includes(action) ? input.comments : undefined
+  // Only the coach's explicit creation action can spend this game's generation.
+  if (!row && action !== 'generate') return { status: auto ? 'new' : 'historical' }
+  const writing = !row
+  const comments = writing && action==='generate' ? input.comments : undefined
   const { startDate } = getCurrentFootballSeasonDateRange(new Date(match.match_date + 'T12:00:00Z'))
   const [events, report, previous, poll, squad] = await Promise.all([
     read(scoped(db.from('match_day_events').select('event_type,event_status,minute,stoppage_minute,team_side,scorer_name,assist_name,is_own_goal,is_penalty_goal,match_phase,scorer_player_id,assist_player_id,notes'))
@@ -72,17 +71,14 @@ export async function servePublication(db, user, input, config) {
   const awards = awardNames(poll)
   // Keep the existing model and saved-edit fingerprint based on earlier dates.
   const facts = factsFor(match, goals, report?.staff_notes || '', previous.filter(game => game.match_date < match.match_date))
-  const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
-  const beta=writing && input.testPreview===true
-  const before=beta ? await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId)) : []
-  const direct=beta && policyFor(before,team,row?.hidden).mode!=='hidden'
-  const submission=writing ? prepareDraft(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes,previous:prior},{
+  const before=writing ? await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId)) : []
+  const direct=writing && config.writer !== 'legacy' && policyFor(before,team,row?.hidden).mode!=='hidden'
+  const submission=writing ? prepareDraft(comments,{squad,opponent:match.opponent,staffNotes:report?.staff_notes},{
     direct,changes,facts,match,goals,squad,team,club,previous,awards,parents:poll?.audience==='parents',staffNotes:report?.staff_notes,
   },direct) : undefined
-  if (submission && config.trace) submission.trace=config.trace
   if (!row) {
     await reserveReport(db, match, facts, config.key, config.send, submission)
-    row = await getRow()
+    return servePublication(db,user,{teamId,matchId,action:'inspect'},config)
   }
   requireValue(row, 409)
   if (row.status === 'pending' && Date.now() - Date.parse(row.started_at) < 60000) return { status: 'pending' }
@@ -104,14 +100,6 @@ export async function servePublication(db, user, input, config) {
     requireValue(updated,409)
     return updated
   }
-  if (isRewrite(action)) {
-    const result = await rewriteSocial({row,view,action,render:makeView,save,facts,config,submission})
-    if (action!=='regenerate') return result
-    // Recheck permissions and current facts after the external request.
-    const latest = await servePublication(db,user,{teamId,matchId,action:'inspect'},config)
-    return result.unchanged ? {...latest,unchanged:true} : latest
-  }
-  requireValue(!view.writing,409)
   const patch = {story:clearProposal(row.story)}
   if (action === 'privacy') {
     requireValue(typeof input.hidden === 'boolean' && !view.policy.locked)

@@ -63,7 +63,7 @@ test('1.1.2 satellite parity authorises private builds and uploads without openi
   }
 })
 
-test('public 1.5.0 preserves native build and public submission gates for both apps', () => {
+test('Coach 1.6 and Parent 1.5 preserve native build and public submission gates for both apps', () => {
   const env = {
     ...process.env,
     MOBILE_PRODUCTION_PROMOTION_REFERENCE: 'FP-MOBILE-PUBLIC-150-20261125',
@@ -73,6 +73,7 @@ test('public 1.5.0 preserves native build and public submission gates for both a
     MOBILE_SUBMISSION_BUILD_ID: '',
   }
   for (const app of ['coach', 'parent']) {
+    env.MOBILE_PRODUCTION_PROMOTION_REFERENCE = app === 'coach' ? 'FP-COACH-PUBLIC-160-20261217' : 'FP-MOBILE-PUBLIC-150-20261125'
     for (const platform of ['ios', 'android']) {
       const build = spawnSync(process.execPath, ['apps/scripts/mobile-build-guard.mjs', app, 'store-live', platform], { env, encoding: 'utf8' })
       assert.equal(build.status, 1)

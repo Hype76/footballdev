@@ -54,7 +54,7 @@ function App(){
  const [activeRoute,setActiveRoute]=useState('calendar'),[activeContext,setContext]=useState(initialContext),[mode,setMode]=useState('light');
  const [matchDayTarget,setMatchDayTarget]=useState(null),[moreRoute,setMoreRoute]=useState('');
  const matchdayPlanConfig={flags:MATCHDAY_DEFAULT_FLAGS},formationReturnRef=useRef(null),scrollContentToTop=useCallback(()=>{},[]);
- const markCoachInteraction=()=>{},setChatNotificationTarget=()=>{},setNotice=()=>{},setCalendarTarget=()=>{};
+ const markCoachInteraction=()=>{},setChatNotificationTarget=()=>{},setNotice=()=>{},setCalendarTarget=()=>{},setQuickEvent=()=>{};
  ${navigation}
  window.reset=(plan='matchday',theme='light')=>{setContext({...initialContext,planKey:plan});setMode(theme);setActiveRoute('calendar');setMatchDayTarget(null);window.saved=null};
  window.actions=getCoachQuickActions(activeContext,matchdayPlanConfig).map(action=>action.label);

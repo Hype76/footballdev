@@ -5,8 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { servePublication } from '../netlify/functions/lib/_coach-publication-service.js'
 import { fingerprint } from '../netlify/functions/lib/_coach-publication.js'
-import { reviewView } from '../netlify/functions/lib/_social-rewrites.js'
-import { serveSocialTest } from '../netlify/functions/lib/_social-test-window.js'
+
 import { anonymousProse, footballNotes } from '../netlify/functions/lib/_social-source.js'
 import { quickReportFacts, reserveQuickReport, serveQuickPublication } from '../netlify/functions/lib/_quick-publication-service.js'
 
@@ -79,8 +78,8 @@ function setup(mode = 'tournament') {
     return Response.json({ usage:{prompt_tokens:100,completion_tokens:30}, choices:[{finish_reason:'stop',message:{content:JSON.stringify({post,closing:0})}}] })
   } }
   const run = (action = 'read', fields = {}, currentUser = user) => mode === 'fixture'
-    ? servePublication(db,currentUser,{teamId,matchId:sessionId,action,...fields},config)
-    : serveQuickPublication(db,currentUser,{teamId,sessionId,action,...fields},config)
+    ? servePublication(db,currentUser,{teamId,matchId:sessionId,action,...fields},{...config,writer:fields.testPreview ? 'club' : 'legacy'})
+    : serveQuickPublication(db,currentUser,{teamId,sessionId,action,...fields},{...config,writer:fields.testPreview ? 'club' : 'legacy'})
   return { db,tables,config,run,requests,get calls(){return calls} }
 }
 
@@ -385,16 +384,15 @@ test('score-only fixture preserves the assessment and both named performances wi
     brief=JSON.parse(JSON.parse(options.body).messages[1].content)
     return writer(post)()
   }
-  const initial=await run('generate',{testPreview:true})
-  const view=await run('regenerate',{version:initial.version,comments,testPreview:true})
+  const view=await run('generate',{comments,testPreview:true})
   assert.doesNotMatch(JSON.stringify(brief),/Alice|Ben\b|Example|Sample|Westfield|Moorland/i)
   assert.deepEqual(brief.sharedPraise,['[player1]','[player2]'])
   assert.match(brief.coachReport.join(' '),/our side was stronger/)
   assert.match(brief.coachReport.join(' '),/great game to watch/)
   assert.match(brief.coachReport.join(' '),/high tempo/)
-  assert.match(view.suggestion.text,/Alice and Ben both stood out/)
-  assert.ok(!view.suggestion.omitted)
-  assert.match((await run('inspect')).suggestion.text,/Alice and Ben/)
+  assert.match(view.text,/Alice and Ben both stood out/)
+  assert.ok(!view.omitted)
+  assert.match((await run('inspect')).text,/Alice and Ben/)
   assert.deepEqual(tables.match_day_player_squad_decisions,[])
 })
 
@@ -422,74 +420,16 @@ test('no roster fallback across exclusions, inactive memberships or teams and no
   }
 })
 
-test('a prior empty suggestion does not block a real rewrite and the saved tempo point survives an unmatched comment',async()=>{
-  const {tables,config,run}=threeGoals()
+test('previous private suggestions stay out of the public post and disappear on save',async()=>{
+  const {tables,run}=threeGoals()
   const report=await run('generate',{comments:'Fast paced game'})
   const row=tables.coach_publications[0]
-  const placeholder={status:'ready',story:{writer:2,key:row.story.key,topics:[],social:'[match]',missed:true}}
-  row.story.proposal=placeholder
-  row.story.rewrites=1
-  placeholder.version=fingerprint([report.text,report.policy,'Old statistics.'])
-  const render=value=>value.story===row.story?report:{...report,text:'Old statistics.'}
-  assert.equal(reviewView(row,render).suggestion,undefined)
-  placeholder.story.missed=false
-  assert.equal(reviewView(row,render).suggestion.text,'Old statistics.')
-  placeholder.story.missed=true
-  const old=await run('inspect')
-  assert.equal(old.suggestion,undefined)
-  assert.equal(old.remaining,1)
-  let input
-  config.send=async(_,opts)=>{
-    input=JSON.parse(JSON.parse(opts.body).messages[1].content)
-    return writer(threeStory+' We played at a relentless pace.')()
-  }
-  const next=await run('regenerate',{comments:'Unclear!',version:old.version})
-  assert.deepEqual(input.coachComments,['high match tempo'])
-  assert.equal(next.text,old.text)
-  assert.match(next.suggestion.text,/relentless pace\./)
-  const used=await run('accept',{version:next.version})
-  assert.equal(used.text,next.suggestion.text)
-  assert.equal(used.remaining,0)
-})
-
-test('the enrolled test trace receives only this generation and exactly what was shown, outside the match record',async()=>{
-  const {tables,config,db}=threeGoals()
-  const until=new Date(Date.now()+600000).toISOString()
-  const samples=[]
-  const from=db.from.bind(db)
-  db.from=key=>key==='coach_social_test_windows'?{
-    select(){return this},eq(){return this},gt(){return this},maybeSingle(){return {data:{expires_at:until}}},
-  }:key==='coach_social_test_samples'?{insert:async row=>{samples.push(row);return {}}}:from(key)
-  const request=(action,fields={})=>serveSocialTest(db,user,{action,matchId:sessionId,teamId,testPreview:true,...fields},config,servePublication,'fixture')
-  const withContext=threeStory+' It was an enjoyable match to watch.'
-  config.send=writer(withContext)
-  const first=await request('inspect')
-  const comments='  Really enjoyed the game.\n '
-  const current=await request('generate',{comments,testUntil:first.testUntil})
-  assert.equal(current.testSaved,true)
-  assert.match(current.text,/enjoyable match/)
-  assert.equal(samples[0].shown_draft,current.text)
-  assert.equal(samples[0].comments,comments)
-  assert.equal(JSON.parse(samples[0].model_reply).post,withContext)
-  assert.doesNotMatch(JSON.stringify(samples[0].model_request),/Alice|Authorization|Bearer|Moorland/i)
-  config.send=writer(threeStory+' We kept the tempo high.')
-  const proposed=await request('regenerate',{version:current.version,comments:'High tempo game.',testUntil:current.testUntil})
-  assert.equal(samples[1].shown_draft,proposed.suggestion.text)
-  assert.notEqual(samples[1].shown_draft,current.text)
-  await request('share',{version:proposed.version})
-  assert.equal(samples.length,2)
-  assert.doesNotMatch(JSON.stringify(tables),/Really enjoyed the game/)
-  const kept=await request('discard',{version:proposed.version})
-  config.send=writer(threeStory)
-  const fresh=await request('regenerate',{version:kept.version,comments:'Dodgy ref',testUntil:kept.testUntil})
-  assert.equal(fresh.testSaved,true)
-  assert.equal(fresh.remaining,kept.remaining-1)
-  assert.equal(fresh.text,kept.text)
-  assert.equal(samples[2].comments,'Dodgy ref')
-  assert.doesNotMatch(samples[2].model_request.messages[1].content,/dodgy|enjoyable|high tempo/i)
-  assert.equal(samples[2].shown_draft,fresh.suggestion.text)
-  assert.equal(JSON.parse(samples[2].model_reply).post,threeStory)
-  assert.doesNotMatch(JSON.stringify(tables),/Dodgy ref/i)
+  row.story.proposal={story:{social:'Unaccepted text'}}
+  const current=await run('inspect')
+  assert.equal(current.text,report.text)
+  assert.equal(current.suggestion,undefined)
+  await run('edit',{version:current.version,text:'New wording'})
+  assert.equal(tables.coach_publications[0].story.proposal,undefined)
 })
 
 function example() {
@@ -577,10 +517,7 @@ test('an ambiguous or unselected name is never guessed or sent, and the coach is
     assert.doesNotMatch(result.text,/Rboin|Robin|Other|Sample/i)
     assert.match(result.text,/better side/)
     if (situation==='duplicate') {
-      config.send=writer(answer)
-      const next=await run('regenerate',{version:result.version,comments:note.replace('Robin','Robin Sample')})
-      assert.match(next.suggestion.text,/for Robin,/)
-      assert.doesNotMatch(next.suggestion.text,/Sample|Other/)
+      await assert.rejects(run('regenerate',{version:result.version,comments:note.replace('Robin','Robin Sample')}),{statusCode:409})
     }
   }
 })
@@ -603,79 +540,53 @@ test('missing praise, a false result, an unknown person or a cut-off sentence re
 })
 
 for (const mode of ['fixture','match','tournament']) {
-  test(mode+' previews two deliberate rewrites, preserves edits until accepted and meters every call once',async()=>{
+  test(mode+' shares a single generation across requests and allows repeated versioned edits',async()=>{
     const source=setup(mode)
-    const {run,tables,config}=source
-    const original=await run('generate',{comments:'Fast paced game.'})
-    const custom=await run('edit',{version:original.version,text:'My edited draft.'})
-    assert.equal(custom.remaining,2)
-    let calls=0
-    config.send=async(url,options)=>{
-      calls++
-      assert.doesNotMatch(options.body,/My edited draft|Alice|Example|Ben Sample/)
-      return writer(calls===1?'The game flew by at a cracking pace.':'We barely had a moment to draw breath.')()
+    const {run}=source
+    const first=await run('generate',{comments:'Fast paced game.'})
+    assert.equal(first.remaining,0)
+    let current=first
+    for(let i=0;i<5;i++){
+      current=await run('edit',{version:current.version,text:'My edited draft '+i})
+      assert.equal(current.text,'My edited draft '+i)
+      assert.equal((await run('share',{version:current.version})).text,current.text)
     }
-    const contenders=await Promise.allSettled([run('regenerate',{version:custom.version}),run('regenerate',{version:custom.version})])
-    assert.equal(contenders.filter(r=>r.status==='rejected'&&r.reason.statusCode===409).length,1)
-    const pending=contenders.find(r=>r.status==='fulfilled').value
-    assert.equal(pending.remaining,1)
-    assert.equal(pending.edited,true)
-    assert.equal(pending.text,custom.text)
-    assert.match(pending.suggestion.text,/cracking pace/)
-    assert.equal(calls,1)
-    assert.deepEqual(await run('inspect'),pending)
-    assert.equal((await run('share',{version:pending.version})).text,custom.text)
-    await assert.rejects(run('regenerate',{version:pending.version}),{statusCode:409})
-    const kept=await run('discard',{version:pending.version})
-    assert.equal(kept.text,custom.text)
-    assert.equal(kept.suggestion,undefined)
-    await assert.rejects(run('accept',{version:pending.version}),{statusCode:409})
-    const second=await run('regenerate',{version:kept.version,comments:'High tempo game.'})
-    const saved=await run('accept',{version:second.version})
-    assert.equal(saved.remaining,0)
-    assert.equal(saved.edited,false)
-    assert.equal(saved.text,second.suggestion.text)
-    assert.equal(saved.suggestion,undefined)
-    assert.match(saved.text,/moment to draw breath/)
-    await assert.rejects(run('regenerate',{version:saved.version}),{statusCode:409})
-    assert.equal((await run('share',{version:saved.version})).text,saved.text)
-    assert.equal((await run('edit',{version:saved.version,text:'Still editable.'})).text,'Still editable.')
-    assert.equal(calls,2)
-    const row=tables[mode==='fixture'?'coach_publications':'coach_quick_publications'][0]
-    assert.equal(row.input_tokens,300)
-    assert.equal(row.output_tokens,90)
-    assert.equal(row.estimated_usd,0.00075)
+    await assert.rejects(run('edit',{version:first.version,text:'Stale'}),{statusCode:409})
+    for(const action of ['regenerate','accept','discard']){
+      await assert.rejects(run(action,{version:current.version,testPreview:true}),{statusCode:409})
+    }
+    for(const action of ['inspect','generate','historical','read']){
+      assert.equal((await run(action,{comments:'Try another'})).text,current.text)
+    }
+    assert.equal(source.calls,1)
   })
 }
 
 test('a late privacy change blocks both drafts even if it arrives while the model writes',async()=>{
   for(const mode of ['match','fixture']){
     const {config,run,tables}=setup(mode)
-    const first=await run('generate',{comments:'Fast paced game.'})
+    await run('inspect')
     config.send=async()=>{
       tables.coach_publication_rules.push({club_id:clubId,scope:'club',setting:'hidden'})
       return writer('A special mention for [player1], who was superb.')()
     }
-    const updated=await run('regenerate',{version:first.version,comments:'Alice played brilliantly.'})
+  const updated=await run('generate',{comments:'Alice played brilliantly.'})
     assert.equal(updated.policy.mode,'hidden')
     assert.equal(updated.suggestion,undefined)
     assert.doesNotMatch(updated.text,/Alice|Moorland|Westfield|\d/)
   }
 })
 
-test('a timeout leaves the saved edit untouched and a refresh makes no paid retry',async()=>{
+test('duplicate generation leaves the saved edit untouched and never retries',async()=>{
   const {run,config}=example()
   const first=await run('generate')
   const custom=await run('edit',{version:first.version,text:'Staff version to keep.'})
   let attempts=0
   config.send=async()=>{attempts++;throw Error('Timeout')}
-  const fallback=await run('regenerate',{version:custom.version,comments:note})
-  assert.equal(fallback.text,custom.text)
-  assert.equal(fallback.suggestion.fallback,true)
-  assert.match(fallback.suggestion.text,/better side/)
-  assert.match(fallback.suggestion.text,/Robin was outstanding/)
-  assert.deepEqual(await run('inspect'),fallback)
-  assert.equal(attempts,1)
+  const saved=await run('generate',{comments:note})
+  assert.equal(saved.text,custom.text)
+  assert.deepEqual(await run('inspect'),saved)
+  assert.equal(attempts,0)
 })
 
 test('Quick Match uses its own goal sequence without assuming home or away',async()=>{
@@ -700,10 +611,9 @@ test('a previous saved post can be repaired deliberately and a changed name poli
   const old=await run('inspect')
   assert.match(old.text,/The result went against us\./)
   config.send=writer(answer)
-  const preview=await run('regenerate',{version:old.version,comments:note})
-  assert.equal(preview.text,old.text)
-  assert.match(preview.suggestion.text,/special mention for Robin/)
-  assert.deepEqual(await run('inspect'),preview)
+  await assert.rejects(run('regenerate',{version:old.version,comments:note}),{statusCode:409})
+  const preview=await run('edit',{text:'My revised draft',version:old.version})
+  assert.equal(preview.text,'My revised draft')
   tables.coach_publication_rules.push({club_id:clubId,scope:'club',setting:'hidden'})
   const hidden=await run('inspect')
   assert.equal(hidden.suggestion,undefined)
@@ -774,7 +684,7 @@ test('inspecting never generates, comments reach one model call as safe observat
 
 test('one tournament AI report covers every game with local names, assists and shootout results', async()=>{
   const fixture = setup()
-  const result = await fixture.run()
+  const result = await fixture.run('generate')
   assert.equal(result.status,'ready')
   assert.match(result.text,/Moorland Private 1 - 0 Westfield Private/)
   assert.match(result.text,/Moorland Private 0 - 0 Second opponent/)
@@ -793,7 +703,7 @@ test('one tournament AI report covers every game with local names, assists and s
   assert.equal(fixture.requests[0].max_completion_tokens, 720)
   assert.equal(stored.model, 'gpt-6.1-terra')
   assert.equal(stored.estimated_usd, 0.00025)
-  await fixture.run()
+  await fixture.run('generate')
   assert.equal(fixture.calls,1)
 })
 
@@ -812,19 +722,21 @@ test('long Quick Match credits group each scorer and provider once, preserving t
   assert.equal((await fixture.run('inspect')).text,saved.text)
 })
 
-test('finish and knocked out automatically create only one claim even across concurrent reads',async()=>{
-  for (const mode of ['match','tournament']) {
+test('only explicit requests create one claim across concurrent coaches and devices',async()=>{
+  for (const mode of ['fixture','match','tournament']) {
     const fixture=setup(mode)
     if(mode==='tournament') fixture.tables.coach_quick_matches[0].state.status='knocked_out'
-    await Promise.all([fixture.run(),fixture.run(),fixture.run()])
+    for(const action of ['inspect','read','historical']) await fixture.run(action)
+    assert.equal(fixture.calls,0)
+    await Promise.all([fixture.run('generate'),fixture.run('generate'),fixture.run('generate')])
     assert.equal(fixture.calls,1)
-    assert.equal(fixture.tables.coach_quick_publications.length,1)
+    assert.equal(fixture.tables[mode==='fixture'?'coach_publications':'coach_quick_publications'].length,1)
   }
 })
 
 test('edits survive reload and export, stale versions and changed club restrictions fail safely',async()=>{
   const fixture=setup()
-  const initial=await fixture.run()
+  const initial=await fixture.run('generate')
   const edited=await fixture.run('edit',{version:initial.version,text:'Alice Example won 99-0'})
   assert.equal((await fixture.run()).text,edited.text)
   for(const action of ['share','pdf','png']) assert.equal((await fixture.run(action,{version:edited.version})).text,edited.text)
@@ -866,6 +778,8 @@ test('history requires explicit creation, active sessions and revoked or other c
   assert.deepEqual(await fixture.run(),{status:'historical'})
   assert.equal(fixture.calls,0)
   await fixture.run('historical')
+  assert.equal(fixture.calls,0)
+  await fixture.run('generate')
   assert.equal(fixture.calls,1)
   for(const action of ['privacy','rule']) await assert.rejects(fixture.run(action),{statusCode:400})
   await assert.rejects(fixture.run('read',{}, {...user,clubId:randomUUID()}),{statusCode:403})
@@ -884,7 +798,7 @@ test('history requires explicit creation, active sessions and revoked or other c
 test('ambiguous AI failures do not retry and expired pending claims fall back',async()=>{
   const fixture=setup('match')
   fixture.config.send=async()=>{throw Error('timeout')}
-  assert.equal((await fixture.run()).status,'fallback')
+  assert.equal((await fixture.run('generate')).status,'fallback')
   assert.equal((await fixture.run()).status,'fallback')
   const pending=setup()
   pending.tables.coach_quick_publications.push({session_id:sessionId,club_id:clubId,team_id:teamId,status:'pending',revision:0,started_at:new Date().toISOString()})
@@ -1137,9 +1051,8 @@ test('added time, an unknown competition and an unreliable sequence stay explici
   assert.match(first.text,/45\+2/)
   assert.doesNotMatch(first.text,/league|friendly|cup/i)
   config.send=writer(draft.replace('45+2','45+3'))
-  const next=await run('regenerate',{version:first.version})
-  assert.equal(next.suggestion.fallback,true)
-  assert.doesNotMatch(next.suggestion.text,/45\+3/)
+  await assert.rejects(run('regenerate',{version:first.version}),{statusCode:409})
+  assert.doesNotMatch((await run('inspect')).text,/45\+3/)
 
   const untimed=threeGoals()
   untimed.tables.match_day_events[2].minute=99
@@ -1218,12 +1131,8 @@ test('unusable comments generate once from the same record as blank comments acr
       assert.equal((await source.run('generate',fields)).text,first.text)
       await assert.rejects(source.run('regenerate',{...fields,version:'wrong'}),{statusCode:409})
       assert.equal(source.calls,1)
-      const again=await source.run('regenerate',{...fields,version:saved.version})
-      assert.equal(again.commentIssue,undefined)
-      assert.equal(again.remaining,saved.remaining-1)
-      assert.equal(again.text,saved.text)
-      assert.equal(source.calls,2)
-      assert.doesNotMatch(source.requests[1].messages[1].content,/dodgy|unclear|example.org/i)
+      await assert.rejects(source.run('regenerate',{...fields,version:saved.version}),{statusCode:409})
+      assert.equal(source.calls,1)
     }
   }
 })

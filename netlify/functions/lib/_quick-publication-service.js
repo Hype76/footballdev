@@ -3,7 +3,7 @@ import { loadCoachCalendarAuthority } from './_coach-calendar-authority.js'
 import { commentText } from './_social-comments.js'
 import { needsSquad, publicationSquad } from './_social-recognition.js'
 import { matchContext, prepareDraft, savedArticle } from './_social-narrative.js'
-import { clearProposal, isRewrite, reviewView, rewriteSocial } from './_social-rewrites.js'
+import { clearProposal, reviewView } from './_social-rewrites.js'
 import { ageKey, policyFor, closings, combineStory, fingerprint, generateOnce, numberWord, savedSocial, scoringPhrase, socialContributions, socialMatchPlay } from './_coach-publication.js'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
@@ -157,7 +157,8 @@ export function quickPublication({ row, session, team, facts, names, squad=[] })
 
 export async function serveQuickPublication(db, user, input, config) {
   const { teamId, sessionId, action } = input
-  check(uuid(teamId) && uuid(sessionId) && (isRewrite(action) || ['inspect','generate','read','historical','edit','closing','share','pdf','png'].includes(action)))
+  if (['regenerate','accept','discard'].includes(action)) throw Object.assign(new Error('Only one report per game.'), {statusCode:409})
+  check(uuid(teamId) && uuid(sessionId) && (['inspect','generate','read','historical','edit','closing','share','pdf','png'].includes(action)))
   const { clubId, profile } = await loadCoachCalendarAuthority(db, user, 'team:' + teamId)
   check(clubId === user.clubId && Number(profile.role_rank) >= 20, 403)
   const scoped = query => query.eq('club_id', clubId).eq('team_id', teamId)
@@ -170,31 +171,27 @@ export async function serveQuickPublication(db, user, input, config) {
   const getRow = () => read(scoped(db.from('coach_quick_publications').select('*')).eq('session_id',sessionId).maybeSingle())
   const row = await getRow()
   const auto = Date.parse(session.updated_at) >= Date.parse(config.since)
-  if (!row && action === 'inspect') return { status: auto ? 'new' : 'historical' }
-  if (!row && !['historical','generate'].includes(action) && !(action === 'read' && auto)) return { status: 'historical' }
+  // Only the coach's explicit creation action can spend this game's generation.
+  if (!row && action !== 'generate') return { status: auto ? 'new' : 'historical' }
   const scopes = ['club','team:'+teamId,'age:'+ageKey(team.age_group)]
   const rules = await read(db.from('coach_publication_rules').select('scope,setting').eq('club_id',clubId).in('scope',scopes))
   const hidden = policyFor(rules,team,false).locked || team.tv_public_announcements===false
   // A Quick Match can be more restrictive than the club's social settings.
   // Keep its existing first-name maximum even when full names are allowed.
   const publicTeam = hidden ? {...team,tv_public_announcements:false} : team
-  // Every first creation uses the same writer. Older clients can request
-  // the initial draft via read or historical, without submitting comments.
-  const writing = !row || action==='regenerate'
-  const comments = writing && ['generate','regenerate'].includes(action) ? input.comments : undefined
+  const writing = !row
+  const comments = writing && action==='generate' ? input.comments : undefined
   const squad = !hidden && needsSquad(comments,row?.story)
     ? await publicationSquad(db,scoped,clubId) : []
   const ids = [...new Set(session.state.games.flatMap(game => game.goals.flatMap(goal => [goal.scorerId,goal.assistId])).filter(Boolean))]
   const players = ids.length && !hidden
     ? await read(db.from('players').select('id,player_name').eq('club_id',clubId).in('id',ids)) : []
   const names = Object.fromEntries(players.map(player => [player.id,player.player_name]))
-  const prior=action==='regenerate' && row?.story?.key===fingerprint(facts) ? row.story : undefined
-  const direct=input.testPreview===true && !hidden
+  const direct=writing && config.writer !== 'legacy' && !hidden
   const fixture=writing && !hidden && facts.mode==='match' && (!facts.games[0].penalties || facts.ours===facts.theirs)
     ? {...quickFixture(session,team,facts,names,squad),direct} : undefined
   const submission=writing ? prepareDraft(comments,{squad,
-    opponent:facts.mode==='match'?session.state.games[0].opponent:undefined,previous:prior},fixture,direct) : undefined
-  if (submission && config.trace) submission.trace=config.trace
+    opponent:facts.mode==='match'?session.state.games[0].opponent:undefined},fixture,direct) : undefined
   if (!row) {
     await reserveQuickReport(db, session, facts, config.key, config.send, submission)
     // Re-read team, policy and squad before displaying the new draft.
@@ -217,13 +214,6 @@ export async function serveQuickPublication(db, user, input, config) {
     check(saved,409)
     return saved
   }
-  if (isRewrite(action)) {
-    const result = await rewriteSocial({row,view,action,render:makeView,save,facts,config,submission})
-    if (action!=='regenerate') return result
-    const latest = await serveQuickPublication(db,user,{teamId,sessionId,action:'inspect'},config)
-    return result.unchanged ? {...latest,unchanged:true} : latest
-  }
-  check(!view.writing,409)
   const patch = {story:clearProposal(row.story)}
   if (action === 'closing') {
     check(view.policy.locked && [0,1,2].includes(input.closing))

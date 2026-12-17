@@ -93,9 +93,10 @@ import {getCoachRouteIconKey} from './apps/mobile-core/src/mobileIconSystem.js';
 import {createCoachScrollBounds} from './apps/coach-mobile/src/coachScrollBounds.js';
 import {coachTimingClock} from './apps/coach-mobile/src/coachPerformanceDiagnosticsCore.js';
 import {IconMenu} from './apps/mobile-core/src/IconSettings.js';
+import {UpdatesEntry} from './apps/coach-mobile/src/CoachUpdates.js';
 import {TutorialMenu} from './apps/mobile-core/src/TutorialMenu.js';
 import {coachTutorialRole} from './src/lib/tutorials.js';
-const config={isProduction:true};let theme;
+const updates={unread:true};const config={isProduction:true};let theme;
 const useCoachTheme=()=>theme;
 const useCoachSavedBadge=(_user,_context,remoteUrl)=>remoteUrl;
 const useCoachAccountPreparationStatus=()=>({});
@@ -105,7 +106,7 @@ const NotificationStatusButton=({onPress})=><Pressable accessibilityRole="button
 const StatePanel=()=>null,Notice=()=>null,BrandLoader=()=> <View style={{height:28}}/>;
 const PartnersBanner=()=> <View style={{height:156}}><Text>Special Offers</Text></View>;
 ${selected}
-function CoachRoute({onRequestScrollTop,onNotificationSettingsFocus}){const reveal=React.useContext(CoachKeyboardFocusContext);if(window.route==='more'&&window.moreRoute==='club-promotion')return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={()=>window.setMoreRoute('')}/><CoachClubPromotionScreen user={{id:'coach-one'}} palette={theme.palette}/></ScreenIntro>;if(window.route==='more'&&!window.moreRoute)return <MoreScreen context={{teamId:'fixture',type:'team'}} navigation={{more:['Notifications','Formation Boards','Sessions','Development','Resources','Chat','Polls','Invites and availability','Team','Settings','Feedback & Suggestions','Report a Bug'].map(label=>({key:label,label}))}} onSelectMore={()=>{}}/>;return <View><Text testID="content-anchor" style={{fontSize:24,color:theme.palette.textPrimary}}>Next calendar item</Text><TextInput accessibilityLabel="Fixture notes" multiline style={{marginTop:12,height:40}}/><View style={{height:window.shortContent?200:1100}}/>{!window.shortContent?<><Text>Overall Comments</Text><TextInput accessibilityLabel="Overall Comments" multiline onFocus={reveal} style={{height:96}}/><Text>Coach summary</Text><TextInput accessibilityLabel="Coach summary" multiline onFocus={reveal} style={{height:96}}/><View style={{height:100}}/></>:null}<Pressable accessibilityRole="button" accessibilityLabel="Return to top" onPress={onRequestScrollTop}><Text>Top</Text></Pressable></View>}
+function CoachRoute({onRequestScrollTop,onNotificationSettingsFocus}){const reveal=React.useContext(CoachKeyboardFocusContext);if(window.route==='more'&&window.moreRoute==='club-promotion')return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={()=>window.setMoreRoute('')}/><CoachClubPromotionScreen user={{id:'coach-one'}} palette={theme.palette}/></ScreenIntro>;if(window.route==='more'&&!window.moreRoute)return <MoreScreen updates={updates} context={{teamId:'fixture',type:'team'}} navigation={{more:['Notifications','Formation Boards','Sessions','Development','Resources','Chat','Polls','Invites and availability','Team','Settings','Feedback & Suggestions','Report a Bug'].map(label=>({key:label,label}))}} onSelectMore={()=>{}}/>;return <View><Text testID="content-anchor" style={{fontSize:24,color:theme.palette.textPrimary}}>Next calendar item</Text><TextInput accessibilityLabel="Fixture notes" multiline style={{marginTop:12,height:40}}/><View style={{height:window.shortContent?200:1100}}/>{!window.shortContent?<><Text>Overall Comments</Text><TextInput accessibilityLabel="Overall Comments" multiline onFocus={reveal} style={{height:96}}/><Text>Coach summary</Text><TextInput accessibilityLabel="Coach summary" multiline onFocus={reveal} style={{height:96}}/><View style={{height:100}}/></>:null}<Pressable accessibilityRole="button" accessibilityLabel="Return to top" onPress={onRequestScrollTop}><Text>Top</Text></Pressable></View>}
 function App(){
 const [mode,setMode]=useState('dark'),[activeRoute,setActiveRoute]=useState('home'),[selected,setSelected]=useState('a'),[isRefreshing,setRefreshing]=useState(false);
 const [showSavedInvites,setShowSavedInvites]=useState(false);window.setShowSavedInvites=setShowSavedInvites;
@@ -289,7 +290,7 @@ try {
       await finalTool.waitFor()
       await page.waitForFunction(()=>{const scroll=document.querySelector('[data-testid="coach-content-scroll"]');return window.pendingScroll()===null&&(window.contentScrollable||scroll.scrollHeight<=scroll.clientHeight)})
       await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:width-40,y:650}]})
-      for(let i=1;i<=16;i++){
+      for(let i=1;i<=26;i++){
         await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:width-40,y:650-i*20}]})
         await page.waitForTimeout(20)
       }

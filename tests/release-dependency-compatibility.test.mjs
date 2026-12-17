@@ -28,7 +28,7 @@ test('all installed graphs use the approved fixes while mobile native versions s
       if (/node_modules\/fast-xml-parser$/.test(location)) assert.equal(entry.version, '5.12.1')
     }
     if (scope !== '.') {
-      assert.equal(pkg.version, '1.5.0')
+      assert.equal(pkg.version, scope === 'apps/coach-mobile' ? '1.6.0' : '1.5.0')
       assert.equal(pkg.dependencies['react-native'], '0.81.5')
       assert.equal(pkg.dependencies.expo, '~54.0.37')
     }

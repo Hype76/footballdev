@@ -481,7 +481,7 @@ async function sendCoachMatchDayPush(match, type, eventId = '') {
   return null
 }
 
-export const publicationBeta = process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true'
+export const publicationBeta = true
 
 export async function requestCoachPublication(match, action, fields) {
   const token = await getAccessToken()

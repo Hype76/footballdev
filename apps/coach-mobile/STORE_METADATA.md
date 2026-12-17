@@ -2,6 +2,22 @@
 
 Use this as the starting point for App Store Connect and Google Play Console.
 
+## What’s new in Coach 1.6
+
+### App Store
+
+Playing a friendly? Open Quick Match and start the clock without setting up a fixture. Keep score offline and sync when you’re back online.
+
+Run a tournament from your phone, follow goals and assists across the season and keep parents up to date.
+
+Turn a finished match into a social post. Add your own observations, create one AI draft and edit it as often as you like before sharing. Club privacy settings apply.
+
+Open What’s New in More to try each feature or watch a short guide.
+
+### Google Play
+
+Start a Quick Match without setting up a fixture, even offline. Run tournaments, track goals and assists and keep parents updated when connected. Create one AI social post per match using your own comments and the match record. Edit it as often as you like before sharing. Find shortcuts and video guides in More under What’s New.
+
 ## App name
 
 Football Player Coach
@@ -48,7 +64,11 @@ Payments are handled outside the mobile app and are not available in this app. S
 
 Push notifications require a real iOS or Android device. Biometric unlock appears only when the device supports enrolled biometric security.
 
-This review build uses the test database.
+Use the designated review team only. Open More, then What’s New for guided access to Quick Match and tournaments. In Match Day, choose Previous and open a completed fixture to review its social report. Creating a draft is optional and never publishes a post automatically.
+
+### Store-test profile only
+
+This review build uses the test database. For the public store-live profile, use the designated review team on the live service.
 
 ## Data use notes
 
@@ -57,6 +77,7 @@ The app may process:
 - Account email and staff profile details.
 - Club, team, player, session, and matchday records.
 - Player assessment entries created by authorised staff.
+- Match details and coach observations processed by OpenAI to prepare requested social drafts. Coaches review and share posts themselves.
 - Device push notification token when notifications are enabled.
 
 The app includes a dedicated Partners and Special Offers page with manually approved partner advertising. It does not include in-app purchases. Partner views and clicks are recorded for first-party analytics; linking this activity to the signed-in account is optional and controlled on the Partners page. There is no cross-company advertising tracking or advertising SDK.

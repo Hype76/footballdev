@@ -73,6 +73,7 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_BUILD_PROFILE": "store-live",
+        "FP_COACH_QA_SCOPE": "FP-COACH-PUBLIC-160-20261217",
         "EXPO_PUBLIC_SUPABASE_ENV": "production",
         "EXPO_PUBLIC_ALLOW_LIVE_SUPABASE": "true"
       },

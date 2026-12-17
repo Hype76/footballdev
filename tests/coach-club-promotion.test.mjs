@@ -59,7 +59,7 @@ test('Coach referral offer is placed in Partners and represented in Platform Par
   const moreScreen = coachApp.slice(coachApp.indexOf('function MoreScreen'), coachApp.indexOf('function SettingsScreen'))
   const coachPartnersRoute = coachApp.slice(coachApp.indexOf("if (moreRoute === 'partners')"), coachApp.indexOf("if (moreRoute === 'sessions')"))
 
-  assert.match(moreScreen, /!\['club-promotion', 'partners'\]\.includes\(route\.key\)/)
+  assert.match(moreScreen, /!\['club-promotion', 'partners', 'whats-new'\]\.includes\(route\.key\)/)
   assert.match(coachPartnersRoute, /CoachPartnerPromotionAction/)
   assert.match(coachPartnersRoute, /Back to Partners/)
   assert.match(coachApp, /iconKey="more\.club-promotion"/)

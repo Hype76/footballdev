@@ -164,7 +164,6 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
       result.story={...story,missed:true}
     }
   }
-  submission.trace?.request(request)
   try {
     const response = await send('https://api.openai.com/v1/chat/completions', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -173,7 +172,6 @@ export async function generateOnce(facts, key, send = fetch, submission = {}) {
     const payload = await response.json()
     Object.assign(result, metering(payload.usage))
     const choice = payload.choices?.[0]
-    submission.trace?.answer(choice?.message?.content,choice?.finish_reason)
     if (!response.ok || choice?.finish_reason !== 'stop' || choice.message.refusal) return result
     const { post, closing } = JSON.parse(choice.message.content)
     if (context) {

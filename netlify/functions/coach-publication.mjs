@@ -2,7 +2,6 @@ import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { supabaseAdmin } from './lib/_supabase.js'
 import { servePublication } from './lib/_coach-publication-service.js'
-import { serveSocialTest } from './lib/_social-test-window.js'
 import { renderPublication } from './lib/_publication-render.js'
 
 const reply = (status, data = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -17,7 +16,7 @@ export default async function handle(req) {
     const input = JSON.parse(body)
     const { data, error } = await supabaseAdmin.auth.getUser(token)
     if (error || !data?.user) return reply(401)
-    const result = await serveSocialTest(supabaseAdmin,data.user,input,{since,key:process.env.OPENAI_API_KEY},servePublication,'fixture')
+    const result = await servePublication(supabaseAdmin,data.user,input,{since,key:process.env.OPENAI_API_KEY})
     if (['png','pdf'].includes(input.action) && result.text && result.version === input.version) {
       const file = await renderPublication(result.text, input.action)
       return reply(200, { version: result.version, base64: Buffer.from(file).toString('base64') })
