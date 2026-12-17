@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { assertQaUploadBuild, assertQaUploadProfile } from './mobile-qa-upload-core.mjs'
 import { assertEasLogin } from './mobile-eas-auth.mjs'
-import { mobile150PublicRelease, mobileApps } from './mobile-apps.mjs'
+import { coach160PublicRelease, mobile150PublicRelease, mobileApps } from './mobile-apps.mjs'
 import { loadMobileLocalEnv } from './mobile-local-env.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -39,11 +39,12 @@ if (!allowedProfiles.has(profile)) {
   process.exit(1)
 }
 
-const public150Submission = (profile === 'store-live' || qaUpload)
-  && promotionReference === mobile150PublicRelease.reference
-  && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === mobile150PublicRelease.version
+const release = appRole === 'coach' ? coach160PublicRelease : mobile150PublicRelease
+const publicSubmission = (profile === 'store-live' || qaUpload)
+  && promotionReference === release.reference
+  && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === release.version
 
-const authorisedProductionSubmission = public150Submission || (
+const authorisedProductionSubmission = publicSubmission || (
   promotionReference === 'FP-MOBILE-CALENDAR-BACKGROUND-ACTIONS-271026'
   || promotionReference === 'FP-MOBILE-PARENT-COACH-FINAL-PUBLIC-RELEASE-MASTER-39'
   || promotionReference === 'FP-MOBILE-SIMON-FEEDBACK-55'
@@ -83,7 +84,7 @@ const authorisedProductionSubmission = public150Submission || (
 const reportBeta = qaUpload && appRole === 'coach' && promotionReference === 'FP-COACH-REPORT-BETA-20261214'
   && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === mobile150PublicRelease.version
 if ((profile === 'store-live' && !authorisedProductionSubmission)
-  || (qaUpload && !reportBeta && !public150Submission && promotionReference !== 'FP-MOBILE-CALENDAR-BACKGROUND-ACTIONS-271026'
+  || (qaUpload && !reportBeta && !publicSubmission && promotionReference !== 'FP-MOBILE-CALENDAR-BACKGROUND-ACTIONS-271026'
     && promotionReference !== 'FP-MOBILE-LIVE-MATCH-112-20261103'
     && promotionReference !== 'FP-MOBILE-500MB-LIVE-CLOCK-112-20261103'
     && promotionReference !== 'FP-MOBILE-SATELLITE-PARITY-112-20261110'
@@ -123,7 +124,7 @@ if (platform === 'ios' && !iosInternalTestersConfirmed) {
 
 assertEasLogin()
 
-if (qaUpload || public150Submission) {
+if (qaUpload || publicSubmission) {
   const require = createRequire(import.meta.url)
   const config = require(resolve(repoRoot, app.appConfig)).expo
   const easConfig = require(resolve(repoRoot, app.easConfig))

@@ -17,8 +17,7 @@ const date = value => new Date(value).toLocaleDateString('en-GB').replaceAll('/'
 
 const reportIcons = {
   'Save edits': 'check', 'Edit report': 'edit', 'Copy to Clipboard': 'content-copy', Share: 'share', 'Refresh preview': 'refresh',
-  'Change closing line': 'autorenew', Cancel: 'close', Regenerate: 'autorenew',
-  'Create new draft': 'edit-note', 'Keep current draft': 'undo', 'Use new draft': 'check',
+  'Change closing line': 'autorenew', Cancel: 'close', 'Create social report': 'edit-note',
 }
 
 function ReportAction({ label, onPress, disabled, styles, compact }) {
@@ -51,7 +50,7 @@ function MatchClock({ game, offset, styles, time }) {
   return <Text testID="quick-match-clock" accessibilityLabel={`Match clock ${label}`} style={styles.clock}>{label}</Text>
 }
 
-export function CoachQuickMatch({ user, context, palette = {}, onBack, event, workspace, onRequestScrollTo }) {
+export function CoachQuickMatch({ startMode, startTab, user, context, palette = {}, onBack, event, workspace, onRequestScrollTo }) {
   const styles = useMemo(() => makeStyles(palette), [palette])
   const scroll = useRef(null)
   const bodyY = useRef(0)
@@ -65,11 +64,11 @@ export function CoachQuickMatch({ user, context, palette = {}, onBack, event, wo
   const [sessions, setSessions] = useState([])
   const [players, setPlayers] = useState([])
   const [selectedId, setSelectedId] = useState(null)
-  const [mode, setMode] = useState(event?.mode || null)
+  const [mode, setMode] = useState(event?.mode || startMode || null)
   const [opponent, setOpponent] = useState(event?.opponent || '')
   const [label, setLabel] = useState('')
   const [setupNext, setSetupNext] = useState(false)
-  const [tab, setTab] = useState('match')
+  const [tab, setTab] = useState(startTab === 'season' ? 'season' : 'match')
   const [goalSide, setGoalSide] = useState(null)
   const [scorerId, setScorerId] = useState(null)
   const [assistId, setAssistId] = useState(null)

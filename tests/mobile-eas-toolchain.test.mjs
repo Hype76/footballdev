@@ -12,8 +12,8 @@ test('only the private iOS Coach profile opens the next TestFlight version', () 
   ], { env: { ...process.env, EXPO_PUBLIC_COACH_REPORT_BETA: '', FP_COACH_IOS_BETA_VERSION: '', ...env }, encoding: 'utf8' })
   assert.equal(readVersion({ ...beta.env, ...beta.ios.env }), '1.5.1')
   assert.equal(readVersion(beta.env), '1.5.0')
-  assert.equal(readVersion(build['store-live'].env), '1.5.0')
-  assert.equal(readVersion(beta.ios.env), '1.5.0')
+  assert.equal(readVersion(build['store-live'].env), '1.6.0')
+  assert.equal(readVersion(beta.ios.env), '1.6.0')
 })
 
 test('both store profiles pin Node and run the shared hook without changing clean install', () => {

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertEasLogin } from './mobile-eas-auth.mjs'
-import { mobile150PublicRelease, mobileApps } from './mobile-apps.mjs'
+import { coach160PublicRelease, mobile150PublicRelease, mobileApps } from './mobile-apps.mjs'
 import { loadMobileLocalEnv } from './mobile-local-env.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -114,17 +114,18 @@ if (!app) {
   process.exit(1)
 }
 
-const public150Build = profile === 'store-live'
+const release = appRole === 'coach' ? coach160PublicRelease : mobile150PublicRelease
+const publicBuild = profile === 'store-live'
   && ['android', 'ios'].includes(platform)
-  && promotionReference === mobile150PublicRelease.reference
-  && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === mobile150PublicRelease.version
+  && promotionReference === release.reference
+  && createRequire(import.meta.url)(resolve(repoRoot, app.appConfig)).expo.version === release.version
 
-if (!reportBeta && !allowedBuilds.has(`${profile}:${platform}`) && !masterStoreAndroid && !currentInternalIos && !currentCoachStoreAndroid && !currentFeedbackStoreAndroid && !currentLiveMatchStoreAndroid && !satelliteParityPrivateBuild && !public150Build) {
+if (!reportBeta && !allowedBuilds.has(`${profile}:${platform}`) && !masterStoreAndroid && !currentInternalIos && !currentCoachStoreAndroid && !currentFeedbackStoreAndroid && !currentLiveMatchStoreAndroid && !satelliteParityPrivateBuild && !publicBuild) {
   console.error('Unknown mobile build profile and platform combination.')
   process.exit(1)
 }
 
-const productionReferenceAuthorised = public150Build || satelliteParityPrivateBuild || (appRole === 'parent'
+const productionReferenceAuthorised = publicBuild || satelliteParityPrivateBuild || (appRole === 'parent'
   ? authorisedParentProductionReferences.has(promotionReference)
   : authorisedCoachProductionReferences.has(promotionReference))
 

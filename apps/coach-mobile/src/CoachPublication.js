@@ -35,8 +35,8 @@ export function CoachPublication(props) {
   const [error, setError] = useState('')
   const editLimit = quickMode ? 12000 : 2400
   const [draft, setDraft] = useState(null)
+  const [permission, setPermission] = useState(false)
   const [comments, setComments] = useState('')
-  const [rewrite, setRewrite] = useState(false)
   const [notice, setNotice] = useState('')
   const running = useRef(false)
   const [settings, setSettings] = useState(false)
@@ -52,11 +52,10 @@ export function CoachPublication(props) {
     setBusy(true)
     setError('')
     setNotice('')
-    if (action === 'generate' || action === 'regenerate') Keyboard.dismiss()
+    if (action === 'generate') Keyboard.dismiss()
     try {
       const result = await request(match, action === 'copy' ? 'share' : action, {
-        version: report?.version, testPreview: true,
-        ...((action === 'generate' || action === 'regenerate') && report?.testUntil && { testUntil: report.testUntil }),
+        version: report?.version,
         ...fields,
       })
       if (!current()) return
@@ -72,14 +71,7 @@ export function CoachPublication(props) {
       }
       setReport(result)
       setDraft(null)
-      if (result.text && !result.commentIssue) {
-        const failed=result.suggestion ? result.suggestion.fallback || result.suggestion.omitted : result.status==='fallback' || result.omitted
-        if (!failed || !fields.comments) setComments('')
-        setRewrite(false)
-      }
-      if (result.unchanged) setNotice('The wording came back the same. Your draft is unchanged.')
-      if (action === 'accept') setNotice('New social draft saved.')
-      if (action === 'discard') setNotice('Original draft kept.')
+      if (result.text) setComments('')
       if (result.status === 'pending' || result.writing) timer.current = setTimeout(() => run('inspect'), 3000)
     } catch (e) {
       if (current()) setError(e.message || 'Refresh the report to try again.')
@@ -104,7 +96,6 @@ export function CoachPublication(props) {
   const canCreate = ['new','historical','clarify'].includes(report?.status)
   const policy = report?.policy
   const restricted = policy?.mode === 'hidden'
-  const suggestion = !restricted && report?.suggestion
   const tooLong = comments.length > commentLimit
   const intake = <>
     <Text style={styles.meta}>Paste your match report or jot down the moments that mattered. Leave out private details. Your official report won’t change.</Text>
@@ -113,26 +104,19 @@ export function CoachPublication(props) {
     <Text accessibilityLiveRegion="polite" style={tooLong ? styles.body : styles.meta}>
       {tooLong ? 'Remove ' + (comments.length - commentLimit) + (comments.length === commentLimit + 1 ? ' character' : ' characters') + ' before creating the draft.' : comments.length + ' / 8,000 characters'}
     </Text>
-    {report?.testUntil && Date.parse(report.testUntil) > Date.now() ? <Text style={styles.meta}>
-      Private beta test. We’ll keep your exact comments, AI input and reply, and the draft for review until testing ends or {new Date(report.testUntil).toLocaleDateString('en-GB', {day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}, whichever comes first.
-    </Text> : null}
   </>
   const omitted = 'Some details couldn’t be verified. Review the draft before sharing. For a player mention, use the name on the team sheet.'
   const rule = (scope, setting) => run('rule', { scope, setting })
   return <View style={styles.stack}>
-    <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'} · Beta</Text>
-    {busy || report?.status === 'pending' || report?.writing ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || rewrite || report?.writing || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
+    <Text style={styles.cardTitle}>{quickMode === 'tournament' ? 'Tournament report' : quickMode ? 'Match report' : 'Social match report'}</Text>
+    {busy || report?.status === 'pending' || report?.writing ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{canCreate || report?.writing || report?.status === 'pending' ? 'Preparing report...' : 'Checking report...'}</Text> : null}
     {error ? <><Text accessibilityLiveRegion="polite" style={styles.body}>{error}</Text>{button('Refresh preview', () => run('inspect'))}</> : null}
-    {report?.testSaved ? <Text accessibilityLiveRegion="polite" style={styles.meta}>
-      {report.commentIssue ? 'Test comments recorded. No draft was generated.' : 'Private beta test recorded. Your comments and the draft were saved for review.'}
-    </Text> : null}
-    {report?.testSaveFailed ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Test recording failed. No temporary copy was confirmed.</Text> : null}
-    {report?.commentIssue ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{report.commentIssue}</Text> : null}
     {canCreate ? <>
       {intake}
-      <Text style={styles.meta}>Leave blank to use the match record.</Text>
+      <Text style={styles.meta}>Leave blank to use the match record. You can create one AI draft per game and edit it as often as you like.</Text>
       {report.status === 'clarify' && !report.commentIssue ? <Text accessibilityLiveRegion="polite" style={styles.meta}>Try a football detail such as pressing high or playing out from the back. You can also clear the comments and use the match facts.</Text> : null}
-      {button('Create social report', () => run('generate', { comments }), tooLong || Boolean(error), true)}
+      <Check label="Allow OpenAI to use anonymised match details and comments to write this post" value={permission} disabled={busy} styles={styles} onChange={setPermission} />
+      {button('Create social report', () => run('generate', { comments }), !permission || tooLong || Boolean(error), true)}
     </> : null}
     {policy && draft === null ? <>
       {!quickMode && <>
@@ -150,23 +134,6 @@ export function CoachPublication(props) {
       </> : null}
       </>}
       {quickMode && restricted ? <Text style={styles.meta}>Club privacy settings hide scores and player names.</Text> : null}
-      {suggestion ? <>
-        <Text accessibilityRole="header" style={styles.fieldLabel}>Suggested draft</Text>
-        {suggestion.fallback ? <Text style={styles.meta}>Prepared from verified match details.</Text> : null}
-        <PostPreview text={suggestion.text} styles={styles} />
-        {suggestion.omitted ? <Text style={styles.meta}>{omitted}</Text> : null}
-        <Text style={styles.fieldLabel}>{report.edited ? 'Your saved edits' : 'Current draft'}</Text>
-        <PostPreview text={report.text} styles={styles} />
-        <Text style={styles.meta}>Using the new draft replaces only the social post. Your match record stays the same.</Text>
-        {button('Use new draft', () => run('accept'), Boolean(error), true)}
-        {button('Keep current draft', () => run('discard'), Boolean(error))}
-      </> : rewrite && !restricted ? <>
-        {intake}
-        <Text style={styles.meta}>Leave blank to reuse the saved highlights. Older posts may need the comments again.</Text>
-        <Text style={styles.meta}>You can compare both drafts before saving. {report.remaining === 1 ? 'One rewrite left.' : 'Two rewrites left.'}</Text>
-        {button('Create new draft', () => run('regenerate', { comments }), tooLong || Boolean(error), true)}
-        {button('Cancel', () => { setComments(''); setRewrite(false) })}
-      </> : <>
         {report.status === 'fallback' && !report.edited ? <Text style={styles.meta}>Prepared from recorded match details.</Text> : null}
         {report.omitted && !restricted && !report.edited ? <Text style={styles.meta}>{omitted}</Text> : null}
         <Text style={styles.fieldLabel}>Check before sharing</Text>
@@ -174,15 +141,12 @@ export function CoachPublication(props) {
         {restricted ? button('Change closing line', () => run('closing', { closing: (report.closing + 1) % 3 })) : <>
           <View style={styles.row}>
             {button('Edit report', () => setDraft(report.text), report.writing)}
-            {report.remaining > 0 ? button('Regenerate', () => { setNotice(''); setRewrite(true) }, report.writing || Boolean(error)) : null}
           </View>
-          {report.remaining === 0 ? <Text style={styles.meta}>Both rewrites used. You can still edit this post.</Text> : null}
         </>}
         <View style={styles.row}>
           {button('Copy to Clipboard', () => run('copy'), Boolean(error), true)}
           {button('Share', () => run('share'), Boolean(error), true)}
         </View>
-      </>}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.meta}>{notice}</Text> : null}
     </> : null}
     {draft !== null ? <>

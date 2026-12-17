@@ -112,6 +112,7 @@ import {
   writeCoachThemeMode,
 } from './src/localState'
 import { prepareCoachMobileStartup } from './src/startup'
+import { CoachUpdates, UpdatesEntry, useCoachUpdates } from './src/CoachUpdates'
 import { CoachQuickMatch } from './src/CoachQuickMatch'
 import { createCoachQuickMatch } from '../mobile-core/src/coachQuickMatchData'
 import { coachQuickMatchStorage, countPendingQuickMatchActions } from './src/offline'
@@ -340,6 +341,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
     const interval = setInterval(() => { if (AppState.currentState === 'active') quickWorkspace.resume() }, 15000)
     return () => { clearInterval(interval); resume.remove(); quickWorkspace.stop() }
   }, [quickWorkspace])
+  const updates = useCoachUpdates(user?.id, activeRoute === 'more' && moreRoute === 'whats-new')
   const isMatchInvitesRoute = activeRoute === 'more' && moreRoute === 'invites'
   const themeModel = useMemo(
     () => {
@@ -1066,8 +1068,8 @@ function CoachHome({ onStartupReady, startupVisible }) {
     setNotice('')
     setQuickEvent(resolved === 'quick-match' ? navigationTarget : null)
     setCalendarTarget(resolved === 'calendar' && (navigationTarget?.eventId || navigationTarget?.sourceId) ? { ...navigationTarget, requestId: `${Date.now()}` } : null)
-    setMatchDayTarget(resolved === 'matchday' && (navigationTarget?.fixtureId || navigationTarget?.intent === 'create-fixture' || navigationTarget?.fromMatchDayTab)
-      ? { fixtureId: normalizeText(navigationTarget.fixtureId), intent: ['edit-fixture', 'create-fixture', 'match-minutes'].includes(navigationTarget.intent) ? navigationTarget.intent : '', matchDate: normalizeText(navigationTarget.matchDate), returnCalendarTarget: navigationTarget.returnCalendarTarget, fromMatchDayTab: navigationTarget.fromMatchDayTab === true, requestId: `${Date.now()}:${normalizeText(navigationTarget.fixtureId)}` }
+    setMatchDayTarget(resolved === 'matchday' && (navigationTarget?.previousReports || navigationTarget?.fixtureId || navigationTarget?.intent === 'create-fixture' || navigationTarget?.fromMatchDayTab)
+      ? { previousReports: navigationTarget.previousReports === true, fixtureId: normalizeText(navigationTarget.fixtureId), intent: ['edit-fixture', 'create-fixture', 'match-minutes'].includes(navigationTarget.intent) ? navigationTarget.intent : '', matchDate: normalizeText(navigationTarget.matchDate), returnCalendarTarget: navigationTarget.returnCalendarTarget, fromMatchDayTab: navigationTarget.fromMatchDayTab === true, requestId: `${Date.now()}:${normalizeText(navigationTarget.fixtureId)}` }
       : null)
     setActiveRoute(routeTarget.activeRoute)
     setMoreRoute(routeTarget.moreRoute)
@@ -1713,6 +1715,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
 
   const coachRoute = (
     <CoachRoute
+      updates={updates}
       activeRoute={activeRoute}
       renderMatchDayViewport={activeRoute === 'matchday' ? renderContentViewport : undefined}
       appBadgeEnabled={appBadgeEnabled}
@@ -1788,7 +1791,7 @@ function CoachHome({ onStartupReady, startupVisible }) {
           {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
           {!isMatchInvitesRoute ? <CoachHeader context={activeContext} connectionOffline={offline} checkingConnection={checkingConnection} useOfflineBadge={useOfflineBadge} notificationState={notificationState} notificationStateStatus={notificationStateStatus} onOpenNotificationSettings={openNotificationSettings} user={selectedMobileUser} /> : <View style={{ height: 36, alignItems: 'flex-end', paddingRight: 16 }}><MobileHeaderActivity live={config.isProduction} test={!config.isProduction} connectionOffline={offline} styles={styles} /></View>}
           {activeRoute === 'matchday' ? coachRoute : renderContentViewport(coachRoute)}
-          {!keyboardVisible ? <PrimaryNavigation activeRoute={activeRoute} bottomInset={safeAreaInsets.bottom} navigation={navigation.primary} onNavigate={navigateFromTab} platform={Platform.OS} /> : null}
+          {!keyboardVisible ? <PrimaryNavigation unread={updates.unread} activeRoute={activeRoute} bottomInset={safeAreaInsets.bottom} navigation={navigation.primary} onNavigate={navigateFromTab} platform={Platform.OS} /> : null}
           {!keyboardVisible && !checkingConnection && quickActionVisibility.ready && quickActionVisibility.enabled && !(activeRoute === 'more' && ['invites', 'feedback', 'bug'].includes(moreRoute)) ? <CoachQuickActions actions={quickActions} bottomInset={safeAreaInsets.bottom} onAction={launchQuickAction} palette={palette} userId={user.id} /> : null}
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -1804,7 +1807,7 @@ function CoachRoute(props) {
   const partnersPage = useMemo(() => createCoachSavedPage(user, context, 'partners'), [user, context])
   const promotionPage = useMemo(() => createCoachSavedPage(user, context, 'clubPromotion'), [user, context])
   const accountScope = `${user.id}:${context.id}:${context.authorityId}:${context.role}`
-  if (activeRoute === 'home') return <HomeScreen {...props} />
+  if (activeRoute === 'home') return <><UpdatesEntry announcement palette={palette} updates={props.updates} onNavigate={props.onNavigate} /><HomeScreen {...props} /></>
   if (activeRoute === 'notifications') return <CoachNotificationsScreen {...props} key={props.context.id} />
   if (activeRoute === 'calendar') return <CoachCalendarScreen {...props} key={props.context.id} palette={palette} />
   if (activeRoute === 'players') return <CoachPlayersScreen {...props} key={props.context.id} palette={palette} />
@@ -1827,9 +1830,13 @@ function CoachRoute(props) {
   if (activeRoute === 'matchday') return <CoachMatchDayScreen {...props} key={props.context.id} palette={palette} />
   if (activeRoute === 'sessions') return <CoachSessionsScreen {...props} key={props.context.id} palette={palette} />
   if (activeRoute === 'more') {
+    if (moreRoute === 'whats-new') return <ScreenIntro title="What’s New">
+      <SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} />
+      <CoachUpdates palette={palette} navigation={props.navigation} onNavigate={props.onNavigate} />
+    </ScreenIntro>
     if (moreRoute === 'quick-match') {
-      const event = props.quickEvent
-      return <CoachQuickMatch onRequestScrollTo={props.onRequestScrollTo} workspace={props.quickWorkspace} key={[accountScope, event?.id, event?.occurrenceDate].join(':')} event={event} user={user} context={context} palette={palette}
+      const event = props.quickEvent?.id ? props.quickEvent : null
+      return <CoachQuickMatch startMode={props.quickEvent?.startMode} startTab={props.quickEvent?.startTab} onRequestScrollTo={props.onRequestScrollTo} workspace={props.quickWorkspace} key={[accountScope, event?.id, event?.occurrenceDate].join(':')} event={event} user={user} context={context} palette={palette}
         onBack={() => event ? props.onNavigate('calendar', { sourceId: event.id, sourceType: event.kind === 'fixture' ? 'match_day' : 'calendar_event' }) : props.onNavigate('more')} />
     }
     if (['feedback', 'bug'].includes(moreRoute)) return <ScreenIntro title=""><SecondaryAction label="Back to More" onPress={() => props.onNavigate('more')} /><UserFeedbackScreen key={moreRoute} type={moreRoute} appRole="coach" textStyle={{ color: palette.textPrimary, fontSize: 16 }} headingStyle={{ color: palette.textPrimary, fontSize: 24, fontWeight: '800' }} /></ScreenIntro>
@@ -2038,16 +2045,17 @@ function FoundationRoute({ context, route, ...props }) {
   )
 }
 
-function MoreScreen({ context, navigation, onSelectMore }) {
+function MoreScreen({ context, navigation, onSelectMore, updates }) {
   const role = coachTutorialRole(context)
   const { palette } = useCoachTheme()
   return (
     <ScreenIntro copy="Open the Coach tools available for this role and context." title="More">
       <PartnersBanner onPress={() => onSelectMore('partners')} />
-      <TutorialMenu key={role} role={role} includeBeta={process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true'}
+      <UpdatesEntry palette={palette} updates={updates} onNavigate={onSelectMore} />
+      <TutorialMenu key={role} role={role}
         accent={palette.accentText} text={palette.textPrimary} border={palette.border} />
       <IconMenu accessibilityLabel="More tools" Icon={CoachIcon} palette={palette} onSelect={onSelectMore} polished
-        items={navigation.more.filter(route => !['club-promotion', 'partners'].includes(route.key)).map(route => ({ key: route.key, label: route.label, iconKey: getCoachRouteIconKey(route.key === 'quick-match' ? 'matchday' : route.key), hint: route.description || `Opens ${route.label}`, description: route.description }))} />
+        items={navigation.more.filter(route => !['club-promotion', 'partners', 'whats-new'].includes(route.key)).map(route => ({ key: route.key, label: route.label, iconKey: getCoachRouteIconKey(route.key === 'quick-match' ? 'matchday' : route.key), hint: route.description || `Opens ${route.label}`, description: route.description }))} />
     </ScreenIntro>
   )
 }
@@ -2476,7 +2484,7 @@ function ContextSwitcher({ contexts, user, initial = false, onInteraction, onSel
   </View>
 }
 
-function PrimaryNavigation({ activeRoute, bottomInset, navigation, onNavigate, platform }) {
+function PrimaryNavigation({ unread, activeRoute, bottomInset, navigation, onNavigate, platform }) {
   const { palette, styles } = useCoachTheme()
   const pressStart = useRef(null)
   return (
@@ -2486,6 +2494,7 @@ function PrimaryNavigation({ activeRoute, bottomInset, navigation, onNavigate, p
         const selected = route.key === activeRoute
         return (
           <Pressable
+            accessibilityHint={unread && route.key === 'more' ? 'New Coach updates available' : undefined}
             accessibilityLabel={`${route.label} tab`}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
@@ -2504,7 +2513,10 @@ function PrimaryNavigation({ activeRoute, bottomInset, navigation, onNavigate, p
             }}
             style={({ pressed }) => [styles.tab, selected && styles.tabSelected, pressed && styles.pressed]}
           >
-            <CoachIcon color={selected ? palette.accentText : palette.textMuted} iconKey={getCoachRouteIconKey(route.key)} size={23} />
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <CoachIcon color={selected ? palette.accentText : palette.textMuted} iconKey={getCoachRouteIconKey(route.key)} size={23} />
+              {unread && route.key === 'more' && <Text maxFontSizeMultiplier={1.2} style={{ fontWeight: '900', fontSize: 10, color: palette.accentText }}>NEW</Text>}
+            </View>
             <Text numberOfLines={1} style={[styles.tabText, selected && styles.tabTextSelected]}>{route.label}</Text>
           </Pressable>
         )

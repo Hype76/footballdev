@@ -46,7 +46,7 @@ test('a rotated phone stays portrait and a narrow desktop window stays landscape
   assert.equal(tutorialCut({ userAgent: 'iPad', maxTouchPoints: 5 }, { width: 820, height: 1180 }), 'wide')
 })
 
-test('More follows the active account and keeps beta tutorials out of public Coach menus', () => {
+test('More follows the active account and includes both new public Coach tutorials', () => {
   assert.equal(coachTutorialRole({ type: 'club', role: 'admin' }), 'club')
   assert.equal(coachTutorialRole({ type: 'team', teamId: 'fixture', role: 'admin' }), 'coach')
   assert.equal(coachTutorialRole({ type: 'club', role: 'guest' }), '')
@@ -58,9 +58,9 @@ test('More follows the active account and keeps beta tutorials out of public Coa
   assert.deepEqual(ids('fan'), ['18'])
   assert.deepEqual(ids('parent'), ['01', '11', '14', '15', '16', '17', '18', '19', '20', '35', '36'])
   assert.deepEqual(ids('club'), ['29', '31', '32', '34'])
-  assert.equal(ids('coach').length, 20)
-  assert.deepEqual(ids('coach', true).filter(id => !ids('coach').includes(id)), ['07', '08'])
-  assert.equal(tutorialLink('coach', '07'), '')
+  assert.equal(ids('coach').length, 22)
+  assert.deepEqual(ids('coach').filter(id => ['07','08'].includes(id)), ['07', '08'])
+  assert.equal(tutorialLink('coach', '07'), 'https://footballplayer.online/how-to/coach/?guide=07')
   assert.equal(tutorialLink('player', '01'), '')
   assert.equal(tutorialLink('coach', 'setup', true), '')
   assert.equal(tutorialLink('parent', '35'), 'https://footballplayer.online/how-to/parent/?guide=35')

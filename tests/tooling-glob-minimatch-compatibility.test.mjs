@@ -283,10 +283,11 @@ function applyApprovedCoachNativeDelta(pkg, lock) {
   delete lock.packages[nested]
 }
 
-function applyApprovedMobile150Version(pkg, lock) {
-  if (pkg) pkg.version = '1.5.0'
-  lock.version = '1.5.0'
-  lock.packages[''].version = '1.5.0'
+function applyApprovedMobileVersion(scope, pkg, lock) {
+  const version = scope === 'apps/coach-mobile' ? '1.6.0' : '1.5.0'
+  if (pkg) pkg.version = version
+  lock.version = version
+  lock.packages[''].version = version
 }
 
 function applyApprovedCoachPdfCodecs(pkg, lock) {
@@ -330,7 +331,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     }
     if (scope !== '.') {
       applyLiveMatchDelta(before)
-      applyApprovedMobile150Version(before, previousLock)
+      applyApprovedMobileVersion(scope, before, previousLock)
     }
     applyApprovedSecurityRefresh(before, previousLock, scope)
     const current = JSON.parse(fs.readFileSync(`${prefix}package.json`))
@@ -383,7 +384,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       assert.equal(oldPackage.overrides['node-forge'], '1.4.3')
       oldPackage.overrides['node-forge'] = qualifiedForge.version
       applyQualifiedForgeLock(oldLock)
-      applyApprovedMobile150Version(oldPackage, oldLock)
+      applyApprovedMobileVersion(scope, oldPackage, oldLock)
     }
     applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
     if (scope === '.') applyApprovedExcelArchiveDelta(oldPackage, oldLock)
@@ -511,7 +512,7 @@ test('glob 15.0.5 and minimatch 11.0.13 change only the reviewed entries in each
     }
     if (scope !== '.') {
       applyQualifiedForgeLock(before)
-      applyApprovedMobile150Version(null, before)
+      applyApprovedMobileVersion(scope, null, before)
     }
     if (scope === 'apps/coach-mobile') applyApprovedCoachPdfCodecs(null, before)
     applyApprovedSecurityRefresh(null, before, scope)

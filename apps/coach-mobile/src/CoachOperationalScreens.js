@@ -1010,7 +1010,7 @@ function CoachCalendarScoped({ calendarTarget, context, contexts, onNavigate, on
               {event.status === 'cancelled' ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}><MaterialIcons name="cancel" color={palette.danger} size={24} /><Text accessibilityRole="header" style={[styles.cardTitle, { color: palette.danger }]}>{event.pauseReason ? 'PAUSED' : 'CANCELLED'}</Text></View> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><MaterialIcons accessibilityLabel={event.sourceType === 'match_day' || event.eventType === 'match' ? 'Match' : event.eventType === 'training' ? 'Training' : event.sourceType === 'assessment_session' || event.eventType === 'development' ? 'Development' : 'Calendar event'} name={event.sourceType === 'match_day' || event.eventType === 'match' ? 'sports-soccer' : event.eventType === 'training' ? 'fitness-center' : event.sourceType === 'assessment_session' || event.eventType === 'development' ? 'trending-up' : 'event'} size={26} color={palette.accentText} /><Text style={[styles.cardTitle, { flex: 1 }]}>{event.title}</Text></View>
               {selected?.id === event.id ? <PinnedEventNotes notes={event.notes} pinned={event.notesPinned} styles={styles} colors={palette} /> : null}
-              {selected?.id === event.id && process.env.EXPO_PUBLIC_COACH_REPORT_BETA === 'true'
+              {selected?.id === event.id
                   && context.teamId && context.paymentAccess?.canMutate && Number(context.roleRank) >= 20
                   && event.teamId === context.teamId && event.status !== 'cancelled'
                   && ((event.sourceType === 'calendar_event' && event.eventType === 'tournament')

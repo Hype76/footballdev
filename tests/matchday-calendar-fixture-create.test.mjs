@@ -18,8 +18,10 @@ test('App navigation preserves existing fixture and edit targets alongside Calen
   const source = await readFile(new URL('../apps/coach-mobile/App.js', import.meta.url), 'utf8')
   const body = source.match(/const navigate = useCallback\(\(route, navigationTarget = null\) => \{([^]*?)\n  \}, \[/)[1]
   const targets = []
-  const dependencies = { Keyboard: { dismiss() {} }, scrollContentToTop: () => {}, setChatNotificationTarget: () => {}, resolveCoachRoute, activeContext: context, matchdayPlanConfig: config, getCoachRouteState, activeRoute: 'calendar', moreRoute: '', formationReturnRef: { current: null }, setNotice: () => {}, setCalendarTarget: () => {}, setMatchDayTarget: value => targets.push(value), setActiveRoute: () => {}, setMoreRoute: () => {}, normalizeText: value => String(value || '').trim() }
+  const dependencies = { Keyboard: { dismiss() {} }, scrollContentToTop: () => {}, setChatNotificationTarget: () => {}, resolveCoachRoute, activeContext: context, matchdayPlanConfig: config, getCoachRouteState, activeRoute: 'calendar', moreRoute: '', formationReturnRef: { current: null }, setNotice: () => {}, setQuickEvent: () => {}, setCalendarTarget: () => {}, setMatchDayTarget: value => targets.push(value), setActiveRoute: () => {}, setMoreRoute: () => {}, normalizeText: value => String(value || '').trim() }
   const navigate = new Function(...Object.keys(dependencies), `return (route, navigationTarget = null) => {${body}}`)(...Object.values(dependencies))
+  assert.equal(navigate('matchday', { previousReports: true }), true)
+  assert.equal(targets.at(-1).previousReports, true)
   assert.equal(navigate('matchday', { fixtureId: 'existing-fixture' }), true)
   assert.equal(targets.at(-1).fixtureId, 'existing-fixture')
   const returnCalendarTarget = { sourceId: 'existing-fixture', sourceType: 'match_day' }

@@ -301,7 +301,7 @@ test('a phone clock running ahead cannot create future goals or collapse the off
 test('More route is private to beta and needs an eligible team',()=>{
   const context = {teamId,roleRank:30,planKey:'team'}
   delete process.env.EXPO_PUBLIC_COACH_REPORT_BETA
-  assert.equal(resolveCoachRoute('quick-match',context),'')
+  assert.equal(resolveCoachRoute('quick-match',context),'quick-match')
   process.env.EXPO_PUBLIC_COACH_REPORT_BETA='true'
   assert.equal(resolveCoachRoute('quick-match',context),'quick-match')
   assert.deepEqual(getCoachRouteState('quick-match'),{activeRoute:'more',moreRoute:'quick-match'})

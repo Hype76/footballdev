@@ -892,8 +892,8 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
   const [savingVolunteer, setSavingVolunteer] = useState(null)
   const [error, setError] = useState('')
   const [eventForm, setEventForm] = useState(createCoachMatchDayEventForm())
-  const [filter, setFilter] = useState(matchDayTarget?.fromMatchDayTab ? 'upcoming' : matchDayTarget?.fixtureId ? 'all' : 'current')
-  const [filterChosen, setFilterChosen] = useState(Boolean(matchDayTarget?.fixtureId || matchDayTarget?.fromMatchDayTab))
+  const [filter, setFilter] = useState(matchDayTarget?.previousReports ? 'previous' : matchDayTarget?.fromMatchDayTab ? 'upcoming' : matchDayTarget?.fixtureId ? 'all' : 'current')
+  const [filterChosen, setFilterChosen] = useState(Boolean(matchDayTarget?.previousReports || matchDayTarget?.fixtureId || matchDayTarget?.fromMatchDayTab))
   const [fixtureFormOpen, setFixtureFormOpen] = useState(false)
   const [fixtureFormMatch, setFixtureFormMatch] = useState(null)
   const [fixtureEditFeedback, setFixtureEditFeedback] = useState(null)
@@ -2040,7 +2040,7 @@ function CoachMatchDayScoped({ context, matchDayTarget, onCaptureScrollPosition,
         <CoachPublication key={[user.id, serverMatch.id, serverMatch.finalReport?.updatedAt, serverMatch.updatedAt].join(':')} match={serverMatch}
           visible={panel === 'report'} user={user} Button={Button} Field={Field} styles={styles} /> :
         publicationBeta && panel === 'report' && match.status === 'full_time' ? <View style={styles.stack}>
-          <Text style={styles.cardTitle}>Social match report · Beta</Text>
+          <Text style={styles.cardTitle}>Social match report</Text>
           <Text style={styles.meta}>{!match.concludedAt ? 'Conclude the match above to prepare the social report.' : 'Reconnect and sync saved actions to load the social report.'}</Text>
         </View> : null}
     </> : null}

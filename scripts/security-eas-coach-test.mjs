@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gunzipSync } from 'node:zlib'
-import { mobile150PublicRelease } from '../apps/scripts/mobile-apps.mjs'
+import { coach160PublicRelease, mobile150PublicRelease } from '../apps/scripts/mobile-apps.mjs'
 import { hash, loadRecord, verifyCopies, verifyInstallation, verifyReviewBytes, verifySource } from './security-verify-reviewed-backports.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -55,9 +55,10 @@ export function assertEasIdentity(env, nodeVersion = process.versions.node) {
   else assert.notEqual(env.EXPO_PUBLIC_COACH_REPORT_BETA, 'true')
   const iosBeta = reportBeta && env.EAS_BUILD_PLATFORM === 'ios'
   if (iosBeta) assert.equal(env.FP_COACH_IOS_BETA_VERSION, '1.5.1')
-  const public150Build = (reportBeta || env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference)
-    && createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo.version === (iosBeta ? '1.5.1' : mobile150PublicRelease.version)
-  assert.ok(public150Build || [
+  const release = reportBeta ? mobile150PublicRelease : coach160PublicRelease
+  const publicBuild = (reportBeta || env.FP_COACH_QA_SCOPE === release.reference)
+    && createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo.version === (iosBeta ? '1.5.1' : release.version)
+  assert.ok(publicBuild || [
     'FP-COACH-OFFLINE-15MB-20261102',
     'FP-MOBILE-SATELLITE-PARITY-112-20261110',
   ].includes(env.FP_COACH_QA_SCOPE), 'Unapproved Coach build scope')
@@ -290,7 +291,7 @@ export function runEasSecurityGate(mode, env = process.env) {
     const eas = JSON.parse(fs.readFileSync(path.join(root, 'apps/coach-mobile/eas.json')))
     const appConfig = createRequire(import.meta.url)(path.join(root, 'apps/coach-mobile/app.config.js')).expo
     const reportBeta = env.EAS_BUILD_PROFILE === 'report-beta'
-    const expectedVersion = reportBeta || env.FP_COACH_QA_SCOPE === mobile150PublicRelease.reference ? mobile150PublicRelease.version : '1.1.2'
+    const expectedVersion = reportBeta ? mobile150PublicRelease.version : env.FP_COACH_QA_SCOPE === coach160PublicRelease.reference ? coach160PublicRelease.version : '1.1.2'
     assert.equal(app.version, expectedVersion)
     assert.equal(appConfig.version, reportBeta && env.EAS_BUILD_PLATFORM === 'ios' ? '1.5.1' : expectedVersion)
     assert.equal(appConfig.runtimeVersion?.policy, 'appVersion')
