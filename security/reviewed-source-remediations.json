@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "f447737d3977c242cfd1c87bd2a629881c42cc754f19c0b4c7f115232f5a15d1",
+    "scripts/security-verify-reviewed-backports.mjs": "1a4d06b0728eafc43a286c56adc12eeef9fb729bca8e005bafa76ebfb56709df",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2014,7 +2014,7 @@
       "tests/mobile-coach-comms-corrective-36.test.mjs": "5212e93139f6e1cfbdfb4c4947c946e710d25b363c492c3fa6bd45e3232808d6",
       "tests/mobile-coach-home-open-development.test.mjs": "611c19d18164aeec0ff4f0d5ee846aafc78652860cc28a8c8ac37226e6139a88",
       "tests/mobile-coach-live-qa-corrective-35.test.mjs": "465f42daa7b5aeafee0e488da2137d6ff1bd4d2851755935e7b8ad78e5f238f9",
-      "tests/mobile-coach-matchday-31d.test.mjs": "b62e7e2ea0569c15edbc5140dbdff8e8d604313d5760e5e67324f44a0fc1442e",
+      "tests/mobile-coach-matchday-31d.test.mjs": "cd9381be6212825de4a033514d78d6cd364ed1160b4c92f6943097d9de0ae8a1",
       "tests/mobile-coach-operational-31c.test.mjs": "95e5c26ac71873bb66c824bee74dbf69990600edf51841d31a77ea692dac52e3",
       "tests/mobile-coach-parity-closure-31g.test.mjs": "3bdabf992e1c8075631555b69305ffd193cf87c9231376f80f186e65086efe58",
       "tests/mobile-coach-phase31e.test.mjs": "3de919d1fabfdbfb8a27f0586069af1e1c4e61bbd569bef8025ac4831b3018e6",
@@ -4474,7 +4474,7 @@
     "unlistedMatchdayReplay20261216": "Open the existing email URLs directly without a session. Exclude them from indexing and keep the films out of How To. Limit anonymous replay to the fixed setup media and preserve Free-only signup and automatic delivery. No new dependencies, native modules or database migrations.",
     "coachPublic160": "Coach 1.6 public builds, What’s New, Quick Match, tutorials, one social report per game, private recording retired. No Parent build or OTA."
   },
-  "releasePreparationSha256": "b8cc2a5f7c12b3138981b0b0d8696de7120a9e849cb68668d1bd121ee3d24fa8",
+  "releasePreparationSha256": "f98fff37f818c9080b40331f309fbc1223ae1deb21309bf83a3cff7002b8b944",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
