@@ -20,8 +20,8 @@ export async function executeAttendanceCommand(command, { foreground = false } =
     command_id_value: command.id, route_value: route, target_value: target,
     expected_value: baseline, response_value: command.response,
   })
-  const { data, error } = foreground
-    ? await withMobileAsyncTimeout(signal => request.abortSignal(signal), { abort: true, timeoutMs: 4000 })
+  const { data, error } = foreground || route.startsWith('coach_')
+    ? await withMobileAsyncTimeout(signal => request.abortSignal(signal), { abort: true, timeoutMs: foreground ? 4000 : 10000 })
     : await request
   if (error) throw error
   return data

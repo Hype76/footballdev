@@ -1846,7 +1846,11 @@ function InvitesDomain({ data: serverData, context, load: loadDomain, onAvailabi
           throw new Error('Refresh invitations for your current team before changing this response.')
         }
         if (invite.attendancePreparation) {
-          const result = await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance', { preferOnline: !stale && !user.isOfflineProfile })
+          const result = await attendanceOutbox.enqueue(invite.attendancePreparation, status, invite.title || 'Player attendance', {
+            // Cached Training choices carry a server-checked invitation ID and
+            // revision. A stale list alone does not mean the phone is offline.
+            preferOnline: !user.isOfflineProfile && (!stale || invite.attendancePreparation.route === 'coach_player_training'),
+          })
           if (result.status === 'saved') return 'saved'
           if (result.status === 'conflict') return 'review'
           return 'queued'

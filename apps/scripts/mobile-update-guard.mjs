@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withCoach15Attendance } from './coach-15-attendance-ota.mjs'
 import { assertEasLogin } from './mobile-eas-auth.mjs'
 import { mobileApps } from './mobile-apps.mjs'
 import { loadMobileLocalEnv } from './mobile-local-env.mjs'
@@ -17,6 +18,13 @@ const beta = betaScope !== undefined
 if (beta && (betaScope !== 'FP-COACH-REPORT-BETA-20261214' || appRole !== 'coach' ||
     !['ios', 'android'].includes(updatePlatform) || runtimeVersion)) {
   console.error('Private updates require the Coach report beta scope and one platform without a runtime override.')
+  process.exit(1)
+}
+
+const attendance15 = process.env.MOBILE_COACH_15_ATTENDANCE_OTA
+if (attendance15 !== undefined && (attendance15 !== 'FP-COACH-TRAINING-1516-20261217'
+    || appRole !== 'coach' || updatePlatform !== 'all' || runtimeVersion || beta)) {
+  console.error('The Coach 1.5 attendance patch requires both production platforms and no runtime override.')
   process.exit(1)
 }
 
@@ -119,23 +127,30 @@ execFileSync('npm', ['run', 'mobile:release-check'], {
 
 console.log(`Publishing the guarded ${app.expectedName} ${updatePlatform} ${beta ? 'private beta' : 'production'} update from ${headCommit}.`)
 const updateMessageArgument = process.platform === 'win32' ? `"${updateMessage}"` : updateMessage
-execFileSync('npx', [
-  'eas-cli',
-  'update',
-  '--channel',
-  beta ? 'coach-report-beta' : 'production',
-  '--environment',
-  'production',
-  '--message',
-  updateMessageArgument,
-  '--platform',
-  updatePlatform,
-  '--clear-cache',
-  '--non-interactive',
-  '--json',
-], {
-  cwd: resolve(repoRoot, app.path),
-  env: updateEnvironment,
-  stdio: 'inherit',
-  shell: process.platform === 'win32',
-})
+function publish(cwd) {
+  execFileSync('npx', [
+    'eas-cli',
+    'update',
+    '--channel',
+    beta ? 'coach-report-beta' : 'production',
+    '--environment',
+    'production',
+    '--message',
+    updateMessageArgument,
+    '--platform',
+    updatePlatform,
+    '--clear-cache',
+    '--non-interactive',
+    '--json',
+  ], {
+    cwd,
+    env: updateEnvironment,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  })
+}
+if (attendance15) {
+  withCoach15Attendance(repoRoot, headCommit, updateEnvironment, publish)
+} else {
+  publish(resolve(repoRoot, app.path))
+}

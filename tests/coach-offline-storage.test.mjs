@@ -17,12 +17,81 @@ const mocks = {
   config: `export const getMobileRuntimeConfig=()=>({isUsable:true,isProduction:false,supabaseUrl:'https://ndohkecigwlwayghsopw.supabase.co'})`,
 }
 const offlineEntry = path.resolve('apps/coach-mobile/src/offline.js')
-const instrumentedOffline = `${(await readFile(offlineEntry, 'utf8')).replace('const legacyStore = createLegacyStore(environment, ref)', 'const legacyStore = createLegacyStore(environment, ref); globalThis.testLegacyStore = legacyStore')}\nexport const testEncryptedStore = store\nexport const testFormationJournalStore = formationJournalStore\n`
+const instrumentedOffline = `${(await readFile(offlineEntry, 'utf8')).replace('const legacyStore = createLegacyStore(environment, ref)', 'const legacyStore = createLegacyStore(environment, ref); globalThis.testLegacyStore = legacyStore')}\nexport const testCoachStorage = coachStorage\nexport const testEncryptedStore = store\nexport const testFormationJournalStore = formationJournalStore\n`
 const bundle = await build({entryPoints:[offlineEntry],bundle:true,write:false,format:'esm',platform:'node',nodePaths:[path.resolve('apps/coach-mobile/node_modules')],plugins:[{name:'synthetic-native-adapters',setup(b){b.onResolve({filter:/.*/},args=>{const key=args.path.endsWith('/config')?'config':args.path;return mocks[key]?{path:key,namespace:'mock'}:undefined});b.onLoad({filter:/offline\.js$/},args=>args.path === offlineEntry ? {contents:instrumentedOffline,loader:'js',resolveDir:path.dirname(offlineEntry)} : undefined);b.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'js'}))}}]})
 await mkdir('output/feedback-tools',{recursive:true})
 const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
 await writeFile(file,bundle.outputFiles[0].text)
 const storage=await import(pathToFileURL(file))
+
+test('Training attendance can reach the server during an unrelated encrypted cache write', async () => {
+  const { createAttendanceOutbox } = await import('../apps/mobile-core/src/attendanceOutboxCore.js')
+  await storage.clearCoachOfflineState()
+  const user = { id: 'training-coach' }
+  const context = { id: 'training-context', clubId: 'club', teamId: 'team', role: 'coach', authorityId: 'staff', authoritySource: 'team_staff' }
+  await storage.coachOfflineProfileStore.read(user.id)
+  await storage.coachOfflineProfileStore.write({ ...user, coachContexts: [context] })
+  const preparation = { route: 'coach_player_training', target: { eventId: 'event', playerId: 'player', occurrenceDate: '2099-01-01', requestId: 'request' },
+    baseline: { revision: '0', status: 'pending', respondedAt: null } }
+  let unblock, started, sent = 0
+  const gate = new Promise(resolve => { unblock = resolve })
+  const busy = new Promise(resolve => { started = resolve })
+  const measure = storage.testCoachStorage.measureBytes
+  storage.testCoachStorage.measureBytes = async () => { started(); await gate; return measure() }
+  const save = storage.createCoachOfflineResourceSaver({ ...user, coachContexts: [context] }, context)
+  const cache = save({ players: [{ id: 'player' }] })
+  const engine = createAttendanceOutbox({ scope: 'scope', makeId: () => 'training-id', canSend: () => true, isCurrent: () => true,
+    read: () => storage.readCoachAttendanceCommands(user, context),
+    update: change => storage.updateCoachAttendanceCommands(user, context, change),
+    execute: async () => { sent++; return { outcome: 'saved', current: { ...preparation.baseline, status: 'available' } } },
+  })
+  let result
+  try {
+    await busy
+    result = engine.enqueue(preparation, 'available', 'Training', { preferOnline: true })
+    const receipt = await Promise.race([result, wait(1000, null, { ref: false })])
+    assert.equal(sent, 1, 'The attendance RPC must start before the unrelated cache write is released')
+    assert.equal(receipt?.status, 'saved')
+    await assert.rejects(storage.readCoachAttendanceCommands(user, { ...context, teamId: 'other' }), /different workspace/)
+  } finally {
+    unblock()
+    storage.testCoachStorage.measureBytes = measure
+    await cache
+    await result
+  }
+  assert.deepEqual(await storage.readCoachAttendanceCommands(user, context), [])
+})
+
+test('A Training read waits for a queued attendance change before checking for duplicates', async () => {
+  await storage.clearCoachOfflineState()
+  const user = { id: 'answers' }
+  const context = { id: 'ctx', clubId: 'club', teamId: 'team', role: 'coach', authorityId: 'staff', authoritySource: 'team_staff' }
+  await storage.coachOfflineProfileStore.read(user.id)
+  await storage.coachOfflineProfileStore.write({ ...user, coachContexts: [context] })
+  let unblock, started
+  const gate = new Promise(resolve => { unblock = resolve })
+  const busy = new Promise(resolve => { started = resolve })
+  const measure = storage.testCoachStorage.measureBytes
+  storage.testCoachStorage.measureBytes = async () => { started(); await gate; return measure() }
+  const cache = storage.saveCoachOfflineResources(user.id, context, { players: [{ id: 'player' }] })
+  try {
+    await busy
+    const answer = { id: 'queued', status: 'pending' }
+    const write = storage.updateCoachAttendanceCommands(user, context, () => [answer])
+    const check = storage.readCoachAttendanceCommands(user, context)
+    unblock()
+    await Promise.all([cache, write])
+    assert.deepEqual(await check, [answer])
+    const failed = storage.updateCoachAttendanceCommands(user, context, () => { throw new Error('Synthetic disk failure') })
+    const afterFailure = storage.readCoachAttendanceCommands(user, context)
+    await assert.rejects(failed, /Synthetic disk failure/)
+    assert.deepEqual(await afterFailure, [answer])
+  } finally {
+    unblock()
+    storage.testCoachStorage.measureBytes = measure
+    await cache
+  }
+})
 
 test('Quick Match has a separate encrypted queue for each authority and counts work before logout', async () => {
   await storage.clearCoachOfflineState()

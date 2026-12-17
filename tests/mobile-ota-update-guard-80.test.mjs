@@ -6,6 +6,22 @@ import test from 'node:test'
 
 const readSource = (path) => readFile(new URL(path, import.meta.url), 'utf8')
 
+test('Coach 1.5 patch rejects other scopes, Parent, beta, single platforms and overrides', () => {
+  const scope = 'FP-COACH-TRAINING-1516-20261217'
+  for (const [args, token, beta] of [
+    [['coach'], 'wrong'], [['parent'], scope], [['coach', 'ios'], scope],
+    [['coach', 'android'], scope], [['coach', 'all', '1.5.0'], scope],
+    [['coach', 'ios'], scope, 'FP-COACH-REPORT-BETA-20261214'],
+  ]) {
+    const result = spawnSync(process.execPath, ['apps/scripts/mobile-update-guard.mjs', ...args], {
+      encoding: 'utf8', env: { ...process.env, MOBILE_OTA_UPDATE_CONFIRMED: 'false',
+        MOBILE_COACH_15_ATTENDANCE_OTA: token, MOBILE_COACH_BETA_OTA: beta },
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Coach 1.5 attendance patch requires/)
+  }
+})
+
 test('private channel rejects invalid scope, Parent, mixed platforms and legacy runtime overrides', async () => {
   const path = '../apps/scripts/mobile-update-guard.mjs'
   const source = await readSource(path)
