@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "0b69a967083ee78f6569fc6fb9132cbb7d5e0f540db57b8368d400908e150ded",
+    "scripts/security-verify-reviewed-backports.mjs": "b41f69782a92c86303c4e4a6633eb373a76c02d17662478e2432c3a8e32cf4dc",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -1661,7 +1661,7 @@
       "apps/coach-mobile/src/CoachMatchInviteTable.js": "333a3537a9361ddbb0ed6703463bdb31a49c4fbd542b4c4624b84bcbb27932cf",
       "apps/coach-mobile/src/CoachNativeTeamBrandingEditor.js": "bd7b007e1ddbd407f187bb417b53bc31916b9ab490e465e18af0ae5d0354a4cd",
       "apps/coach-mobile/src/CoachOperationalScreens.js": "2b6586ec0762a159d7fc343aed0a35215afdc7bf70016431dbfa7b2b292e7d53",
-      "apps/coach-mobile/src/CoachPhase31EScreens.js": "e6d72757bf51fe07678d47eda93a445119b22f520e23f6ca5ad4e578acea9f9f",
+      "apps/coach-mobile/src/CoachPhase31EScreens.js": "224bfa96d1e004b67da64628a00785bf22888eeb42eac5aa1ec579d7b8038e89",
       "apps/coach-mobile/src/CoachResourceUploadAction.js": "69782d79195192ec0b6dd0739b7bba50b4b147bbfdfb67c5d82de905b926dcce",
       "apps/coach-mobile/src/CoachSquadPanel.js": "2260b2d674b5a6f63166d445e8a79597d69cc27fbb14ed602880ba6d3d2ea2c7",
       "apps/coach-mobile/src/CoachTeamAdministration.js": "d9b9e814505116d5e692fed6caab3c9cd8a28716538a213a1cee066d1a45d9ac",
@@ -1676,7 +1676,7 @@
       "apps/coach-mobile/src/coachScrollBounds.js": "974d387e47a843278c8769c502f62eacff14d05ba52d0eeaae5f011820f825d6",
       "apps/coach-mobile/src/coachThemeCore.js": "766f84a600d16d633a2933860b314d3948f94deb532d39b9d31212b2ba4fb49c",
       "apps/coach-mobile/src/developmentAutosaveQueue.js": "b7b99b142a98d2d4398de386afd863c8bd1b92e30f6996c480f541489069b0da",
-      "apps/coach-mobile/src/offline.js": "aee5017a762e15bd6ffc50647161994873c17bc5dac716b8859bb78e44ef0eb5",
+      "apps/coach-mobile/src/offline.js": "7850c6957a6a8ffaa6c0ebf382d680e8ac2524dfb817bcee0f4d941486ab364b",
       "apps/coach-mobile/src/useCoachDevelopmentSync.js": "00c4b18ca91ffe859e86e485cc2568b2e0e355bf09681c24d9052b1f9f989678",
       "apps/coach-mobile/src/useCoachMatchDayOutbox.js": "0ddc1b0552ee2768dc483e6227702258a45845b856a7241f9c7d4cc646d30e19",
       "apps/coach-mobile/src/useCoachMatchInvites.js": "1b7eb44b75405e74f1d452edcf358cb152017bb1df225b33d7310e5028fba0d1",
@@ -1938,7 +1938,7 @@
       "tests/atomic-renewal.test.mjs": "efc8c747dd0da65d96edf2da0ffb9bd8039c4e9b69e05e550a41ac9810fda62c",
       "tests/attendance-migration-contract.mjs": "5da866fa3575c537494dde373f67f5fd1dcc140ba2123bef18a609e8362a3478",
       "tests/attendance-outbox.test.mjs": "34564ead824b5a343b5ac0c843fac62b426a8f3287d969fda9c1212ca701291f",
-      "tests/attendance-ui-handlers.test.mjs": "70eb2a2eabd210cf244055c81fee3eab7cea5a1dba79b7a22aaefb08b9cd40c5",
+      "tests/attendance-ui-handlers.test.mjs": "78306f95d264396f20a9620ea36e8b8f2e6559f3cc342e51a2697132a4a46234",
       "tests/auth-access-browser.mjs": "8b525805729d022883986e8695e401b4d1d72f9838402ddace20d42c2f51dc2c",
       "tests/auth-email-app-role.test.mjs": "01be59eac18f751b5942c396d23a0524b18fecf23229d07c47839a0f350e48b8",
       "tests/authority-containment-pglite.test.mjs": "ef779198237d79793964e868e14fa6db71bcb5692887a0856678cdc1e66aad03",
@@ -1977,7 +1977,7 @@
       "tests/coach-matchday-offline-browser.mjs": "edd6f3dd0d8bc2248288c7c145a3365184c6dcfe3a37e55534dff97ef4530296",
       "tests/coach-mobile-parent-invite-email-80.test.mjs": "7ab651d24a2d494e718076a3529a6ae7edf1f7cd9c5448feb73a0445a794a71f",
       "tests/coach-more-menu-browser.mjs": "d40236bce6cfa636f0bb640e8178c72a57eef96e8a2532942156c466aa9cfe9a",
-      "tests/coach-offline-storage.test.mjs": "ef6a06fa24c2774f39e06e5a5768c2d18133bf47db79643f26a46f8dc0a9cd0a",
+      "tests/coach-offline-storage.test.mjs": "454dc908a205e18f967f8c42f8ea5ec7a3cae90b78ab525354d5c66e409be46a",
       "tests/coach-partners-promotion-browser.mjs": "351201e0f915d7263305f9c650aabb4e76cd912fbc39e86bb70be97accd50a1d",
       "tests/coach-player-profile-browser.mjs": "64f16e34239ac774673b558298145078f64c1334140a8d96e5f28f2239934331",
       "tests/coach-renewal.test.mjs": "ac1492e9eeaf53a8a59e334f0377567cfdcccc10e8890556d9e38841c5a462e3",
@@ -2964,7 +2964,7 @@
       "apps/coach-mobile/STORE_METADATA.md": "a01608754f20670918bd7c1718e97f8e868b52ea9ff9a76f83d5d5ab699c840e",
       "apps/coach-mobile/src/CoachUpdates.js": "8f994331cc7d9e6d63fa4a50fe40e2346ad26ac293f72af96634d5f9351191b5",
       "tests/coach-updates-browser.mjs": "ca07282de4c452607ad871d02d60dd5ed7121c9acbbd47036a326e8bf1b977e6",
-      "apps/scripts/coach-15-attendance-ota.mjs": "ed23c8f951de2d6f112dc5386be832c9ec6ff68f1b4cc8149840b8b600bce992"
+      "apps/scripts/coach-15-attendance-ota.mjs": "093e067fcc677257a4fa9dd656f30fe32d5b162dc2f75360962d8e27d97bea92"
     },
     "externalTrustInputs": [
       "FOOTBALL_REVIEW_RECEIPT_BASE64",
@@ -4517,9 +4517,10 @@
     "semver20261216": "16 December 2026. Apply the official semver 6.3.2 and 7.8.6 fixes for GHSA-rfgr-cjwv-66j6 in 23 transitive lock entries. npm registry signatures, tarball integrity and declared consumer ranges verified. Direct dependencies, native runtime, package locations and advisory policy unchanged.",
     "unlistedMatchdayReplay20261216": "Open the existing email URLs directly without a session. Exclude them from indexing and keep the films out of How To. Limit anonymous replay to the fixed setup media and preserve Free-only signup and automatic delivery. No new dependencies, native modules or database migrations.",
     "coachPublic160": "Coach 1.6 public builds, What’s New, Quick Match, tutorials, one social report per game, private recording retired. No Parent build or OTA.",
-    "coachTrainingAttendance1712": "Coach 1.5 and 1.6 attendance speed, guarded isolated export from the published 1.5 baseline, no Parent release."
+    "coachTrainingAttendance1712": "Coach 1.5 and 1.6 attendance speed, guarded isolated export from the published 1.5 baseline, no Parent release.",
+    "coachMatchAttendance1712": "Send prepared Coach Match responses during cached fixture preparation on Coach 1.5, 1.6 and beta. No Parent updates."
   },
-  "releasePreparationSha256": "f35990771da2cfd08a946ed520ded8aaddf16d7696091544b3495017fac083cc",
+  "releasePreparationSha256": "7401884cce9903908549f6b41629bc45b52512d33d1b6c6486f811a9bb1aff1b",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
