@@ -8,6 +8,7 @@ import { basename, resolve } from 'node:path'
 const public15 = 'cd95f77cc2853ffe0fb836e84ae6739b7b00378a'
 const public16 = '14ccfb0a22471b6bb9838595a6ed6c68ab277266'
 const attendanceHead = 'ec70c5f969d7f183c18e42660162ec338a478456'
+const fixtureHead = '56b2c10ecbc12cff1487cc2203f00320bf6573df'
 const fixtureAndLinkFiles = [
   'apps/coach-mobile/App.js',
   'apps/coach-mobile/src/CoachFixtureForm.js',
@@ -18,6 +19,7 @@ const fixtureAndLinkFiles = [
   'apps/mobile-core/src/NotificationCategorySettings.js',
   'apps/mobile-core/src/PinnedEventNotes.js',
   'apps/mobile-core/src/coachMatchDayData.js',
+  'apps/mobile-core/src/coachMatchDayNormalization.js',
   'apps/mobile-core/src/notificationCategories.js',
   'apps/mobile-core/src/postedLinks.js',
 ]
@@ -31,7 +33,10 @@ export function withCoach15Attendance(root, head, env, publish) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   assert.equal(git('rev-parse', 'HEAD'), head)
   assert.equal(git('status', '--porcelain'), '')
-  assert.equal(git('rev-parse', head + '^'), attendanceHead)
+  assert.equal(git('rev-parse', head + '^'), fixtureHead)
+  assert.deepEqual(git('diff', '--name-only', fixtureHead, head, '--', 'apps/coach-mobile', 'apps/mobile-core').split('\n'), [
+    'apps/coach-mobile/src/CoachFixtureForm.js', 'apps/mobile-core/src/coachMatchDayData.js', 'apps/mobile-core/src/coachMatchDayNormalization.js',
+  ])
   assert.equal(git('diff', '--name-only', public15, public16, '--', ...fixes), '')
   const inputs = ['apps/coach-mobile', 'apps/mobile-core', 'src']
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']

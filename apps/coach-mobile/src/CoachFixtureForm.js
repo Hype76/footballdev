@@ -22,6 +22,7 @@ import {
 import { addCoachFixtureParents, archiveCoachMatchLocation, cancelCoachMatchDayFixture, changeCoachFixtureStatus, createCoachMatchDayFixture, getCoachFixtureInvitedPlayerIds, getCoachMatchLocations, updateCoachMatchDayFixture } from '../../mobile-core/src/coachMatchDayData.js'
 import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
 import { commitCoachCalendarChangeNotification, prepareCoachMatchCancellationNotification, prepareCoachMatchChangeNotification } from '../../mobile-core/src/coachCalendarData.js'
+import { formatUkDate } from '../../../src/lib/date-format.js'
 import { CoachDateTimeField } from './CoachDateTimeField'
 import { readCoachFixturePreferences, writeCoachFixturePreferences } from './coachFixturePreferences'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
@@ -44,9 +45,9 @@ function Chips({ onChange, options, styles, value }) {
   return <View style={styles.fixtureChoices}>{options.map((option) => { const selected = value === option.value; return <Pressable accessibilityLabel={option.label} accessibilityRole="button" accessibilityState={{ selected }} aria-selected={selected} key={String(option.value)} onPress={() => onChange(option.value)} style={({ pressed }) => [styles.fixtureChoice, selected && styles.fixtureChoiceActive, pressed && styles.fixtureChoicePressed]}><Text style={[styles.fixtureChoiceText, selected && styles.fixtureChoiceTextActive]}>{option.label}</Text></Pressable> })}</View>
 }
 
-function Field({ autoCapitalize = 'sentences', keyboardType = 'default', label, multiline = false, onChangeText, placeholder = '', styles, value }) {
+function Field({ autoCapitalize = 'sentences', keyboardType = 'default', label, maxLength, multiline = false, onChangeText, placeholder = '', styles, value }) {
   const revealFocused = useContext(CoachKeyboardFocusContext)
-  return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput accessibilityLabel={label} autoCapitalize={autoCapitalize} keyboardType={keyboardType} multiline={multiline} onFocus={revealFocused} onContentSizeChange={multiline ? revealFocused : undefined} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={StyleSheet.flatten(styles.input).color} style={[styles.input, multiline && styles.inputMultiline]} value={String(value ?? '')} /></View>
+  return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput accessibilityLabel={label} autoCapitalize={autoCapitalize} keyboardType={keyboardType} maxLength={maxLength} multiline={multiline} onFocus={revealFocused} onContentSizeChange={multiline ? revealFocused : undefined} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={StyleSheet.flatten(styles.input).color} style={[styles.input, multiline && styles.inputMultiline]} value={String(value ?? '')} /></View>
 }
 
 function Toggle({ label, onValueChange, styles, value }) {
@@ -60,6 +61,8 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
   const [opponentDraft, setOpponentDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [proposedDate, setProposedDate] = useState('')
+  const [postponementReason, setPostponementReason] = useState(null)
   const [showCancellation, setShowCancellation] = useState(false)
   const [cancellationReason, setCancellationReason] = useState('')
   const [carpoolLoadError, setCarpoolLoadError] = useState('')
@@ -73,6 +76,8 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
   const saveScope = useRef(null)
   useLayoutEffect(() => {
     saveScope.current = { pending: false }
+    setPostponementReason(null)
+    setProposedDate('')
     return () => { saveScope.current = null }
   }, [match?.id, user.id, user.clubId, user.activeTeamId])
   const readOnly = changesBlocked || user.isOfflineProfile
@@ -342,9 +347,19 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
   const confirmFixtureStatus = () => {
     const scope = saveScope.current
     if (!scope?.writable || scope.pending || busy || carpoolSaving) return
+    if (!postponed && proposedDate && (proposedDate === match.matchDate || !/^\d{4}-\d{2}-\d{2}$/.test(proposedDate)
+      || !Number.isFinite(Date.parse(proposedDate)) || new Date(proposedDate).toISOString().slice(0,10) !== proposedDate
+      || proposedDate < new Date().toISOString().slice(0,10))) {
+      setError('Choose a new date from today onwards or clear the proposed date.')
+      return
+    }
+    const savedTime = match.kickoffTimeTbc || !match.kickoffTime ? 'kick-off to be confirmed' : match.kickoffTime.slice(0, 5)
     Alert.alert(statusAction + '?',
-      (postponed ? 'This puts the fixture back on at its saved date and time.' : 'Matchday TV will show this fixture as postponed.') +
-      ' Unsaved edits will be discarded. No notification will be sent to families.', [
+      (postponed ? `Eligible families will be notified that the match is back on for ${formatUkDate(match.matchDate)}, ${savedTime}.`
+        : 'Matchday TV will show Postponed. Eligible families will be notified automatically.' +
+          (proposedDate ? '\n\nProposed date (to be confirmed): ' + formatUkDate(proposedDate) : '') +
+          (postponementReason?.trim() ? '\n\nReason for families\n' + postponementReason.trim() : '')) +
+      '\n\nOther unsaved edits will be discarded.', [
         { text: 'Go back', style: 'cancel' },
         { text: statusAction, onPress: async () => {
           if (scope !== saveScope.current || !scope.writable || scope.pending) return
@@ -352,8 +367,12 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
           setBusy(true)
           setError('')
           try {
-            const saved = await changeCoachFixtureStatus(user, match, postponed ? 'reinstate' : 'postpone')
-            if (scope === saveScope.current) onUpdated?.({ ...saved, notificationNotice: postponed ? 'Fixture reinstated.' : 'Fixture postponed.' })
+            const saved = await changeCoachFixtureStatus(user, match, postponed ? 'reinstate' : 'postpone', postponementReason || '', proposedDate)
+            const outcome = postponed ? 'Fixture reinstated.' : 'Fixture postponed.'
+            const notice = saved.parentNotification === 'processed' ? 'Parent notifications processed.'
+              : saved.parentNotification === 'none' ? 'No eligible families to notify.'
+                : 'Some notifications could not be confirmed. Check with families.'
+            if (scope === saveScope.current) onUpdated?.({ ...saved, notificationNotice: outcome + ' ' + notice })
           } catch (error) {
             if (scope === saveScope.current) setError(getCoachFriendlyError(error, 'Refresh to confirm the fixture status.'))
           } finally {
@@ -583,7 +602,19 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
       {!isEditing ? <Button disabled={busy || carpoolSaving || readOnly || !hasEligiblePlayers} label="Add to player calendars" onPress={() => save({ calendarTarget: 'squad' })} secondary styles={styles} /> : null}
       <Button disabled={busy} label={isEditing ? 'Back without saving' : 'Cancel'} onPress={onCancel} secondary styles={styles} />
       {isEditing && !isConcluded && ['scheduled', 'scorer_request', 'postponed'].includes(match.status)
-        ? <Button disabled={busy || carpoolSaving || readOnly} label={statusAction} onPress={confirmFixtureStatus} secondary styles={styles} /> : null}
+        ? <>
+          {postponed && match.proposedMatchDate ? <Text style={styles.body}>Proposed date: {formatUkDate(match.proposedMatchDate)}. To confirm it, save that match date above before reinstating.</Text> : null}
+          {postponed && match.postponementReason ? <Text style={styles.body}>Postponement reason: {match.postponementReason}</Text> : null}
+          {!postponed && postponementReason !== null ? <>
+            <Field label="Postponement reason (optional)" maxLength={240} multiline onChangeText={setPostponementReason} placeholder="For example, waterlogged pitch" styles={styles} value={postponementReason} />
+            <Text style={styles.body}>This reason will be shared with families. Leave out private details.</Text>
+            <CoachDateTimeField label="Proposed replacement date (optional)" minimumDate={new Date()} displayUkDate outputFormat="iso" onChange={setProposedDate} value={proposedDate} styles={styles} />
+            <Text style={styles.body}>Families will see this as provisional. The fixture stays postponed.</Text>
+            {proposedDate ? <Button secondary label="Clear proposed date" onPress={() => setProposedDate('')} styles={styles} /> : null}
+          </> : null}
+          <Button disabled={busy || carpoolSaving || readOnly} label={postponed || postponementReason === null ? statusAction : 'Confirm postponement'}
+            onPress={() => postponed || postponementReason !== null ? confirmFixtureStatus() : setPostponementReason('')} secondary styles={styles} />
+        </> : null}
       {isEditing && !isConcluded && showCancellation ? <Field label="Cancellation reason (optional)" multiline onChangeText={setCancellationReason} styles={styles} value={cancellationReason} /> : null}
       {isEditing && !isConcluded ? <Pressable accessibilityRole="button" accessibilityLabel="Cancel fixture" accessibilityState={{ disabled: busy || carpoolSaving || readOnly }} disabled={busy || carpoolSaving || readOnly} onPress={() => showCancellation ? confirmCancelFixture() : setShowCancellation(true)} style={({ pressed }) => [styles.compactAction, (busy || carpoolSaving || readOnly) && styles.actionDisabled, pressed && { opacity: 0.74 }]}><Text style={styles.dangerText}>Cancel fixture</Text></Pressable> : null}
     </View>

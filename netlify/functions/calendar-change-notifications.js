@@ -1,3 +1,4 @@
+import { formatUkDate } from '../../src/lib/date-format.js'
 import { hasCalendarSourceChanged, resolveCalendarChangeAction } from '../../src/lib/calendar-change-classification.js'
 import { buildCalendarEditReview } from '../../src/lib/calendar-edit-review.js'
 import { getMatchDayDisplayName } from '../../src/lib/matchday-display.js'
@@ -440,6 +441,14 @@ function getConfirmedEditReview(sourceType, before, after) {
 }
 
 function getChangeCopy(action, presentation) {
+  if (action === 'reinstated') return {
+    label: 'Match back on',
+    body: `${presentation.title} is back on for ${formatCalendarNotificationDateTime(presentation.startsAt)}.`,
+  }
+  if (action === 'postponed') return {
+    label: 'Match postponed',
+    body: `${presentation.title} on ${formatCalendarNotificationDateTime(presentation.startsAt)} has been postponed.`,
+  }
   const label = action === 'rescheduled' ? 'Event rescheduled' : action === 'cancelled' ? 'Event cancelled' : action === 'update' ? 'Event updated' : 'Event removed'
   const date = action === 'rescheduled' ? ` New time: ${formatCalendarNotificationDateTime(presentation.startsAt)}.` : ''
   return {
@@ -521,9 +530,12 @@ async function deliverPreparation(preparation, currentSource) {
   const changeAction = resolveCalendarChangeAction(preparation.change_action,
     getSourcePresentation(preparation.source_type, preparation.source_snapshot, club.name), presentation)
   const copy = getChangeCopy(changeAction, presentation)
-  const cancellationReason = changeAction === 'cancelled' ? normalizeText(currentSource?.cancellation_reason) : ''
+  const proposal = changeAction === 'postponed' && source.proposed_match_date
+    ? 'Proposed date (to be confirmed): ' + formatUkDate(source.proposed_match_date) : ''
+  if (proposal) copy.body += ' ' + proposal + '.'
+  const cancellationReason = changeAction === 'postponed' ? normalizeText(source.postponement_reason) : changeAction === 'cancelled' ? normalizeText(currentSource?.cancellation_reason) : ''
   if (cancellationReason) copy.body += ` Reason: ${cancellationReason}`
-  const editReview = ['cancelled', 'deleted'].includes(changeAction)
+  const editReview = ['postponed', 'reinstated', 'cancelled', 'deleted'].includes(changeAction)
     ? null
     : getConfirmedEditReview(preparation.source_type, preparation.source_snapshot, source)
   const previousResourceKeys = new Set((preparation.source_snapshot?.resource_links || []).map((link) => `${link.date}:${link.id}`))
@@ -561,7 +573,7 @@ async function deliverPreparation(preparation, currentSource) {
       action: changeAction,
       clubLogoUrl: club.logo_url,
       clubName: club.name,
-      changes: cancellationReason ? [`Reason: ${cancellationReason}`] : editReview?.changes.map((change) => change.detail) || [],
+      changes: proposal || cancellationReason ? [proposal, cancellationReason && `Reason: ${cancellationReason}`].filter(Boolean) : editReview?.changes.map((change) => change.detail) || [],
       endsAt: presentation.endsAt,
       eventTitle: presentation.title,
       eventType: presentation.eventType,
@@ -594,7 +606,7 @@ async function deliverPreparation(preparation, currentSource) {
   const mobileMessages = (devices || []).flatMap((device) => {
     const deviceLinks = linkByAuth.get(device.auth_user_id) || []
     const link = deviceLinks.find((item) => item.id === device.parent_link_id) || deviceLinks[0]
-    return link ? [{ to: device.expo_push_token, title, body: copy.body, data: { ...notificationData, parentLinkId: link.id }, sound: 'default' }] : []
+    return link ? [{ to: device.expo_push_token, title, body: ['postponed','reinstated'].includes(changeAction) && device.detail_level !== 'detailed' ? 'Open Matchday for details.' : copy.body, data: { ...notificationData, parentLinkId: link.id }, sound: 'default' }] : []
   })
   const mobile = await sendExpoPushMessages(mobileMessages)
   if (mobile.invalidTokens?.length) {
@@ -621,6 +633,7 @@ async function deliverPreparation(preparation, currentSource) {
     mobileFailed: mobile.failed,
     mobileSent: mobile.sent,
     recipientCount: unique(eligibleLinks.map((link) => link.auth_user_id || normalizeText(link.email).toLowerCase())).length,
+    ...(['postponed','reinstated'].includes(changeAction) ? { webFailed: webResults.filter(result => !result.sent && !result.revoked).length } : {}),
     webSent: webResults.filter((result) => result.sent).length,
   }
 }
@@ -728,4 +741,25 @@ export async function handler(event) {
     console.error('Calendar change notification failed', error)
     return failureResponse(error.statusCode || 500, error.message || 'Calendar change notifications could not be sent.')
   }
+}
+
+export async function notifyPostponedFixture({ matchId, teamId, clubId, actorId, updatedAt, status = 'postponed' }, db = supabaseAdmin, deliver = deliverPreparation) {
+  const readFixture = () => db.from('match_days')
+    .select('id,team_id,club_id,notification_team_name,opponent,match_date,kickoff_time,kickoff_time_tbc,home_away,fixture_type,parent_visible,parent_audience,postponement_reason,proposed_match_date')
+    .eq('id', matchId).eq('team_id', teamId).eq('club_id', clubId).eq('status', status)
+    .eq('updated_at', updatedAt).is('deleted_at', null).maybeSingle()
+  const { data: source, error } = await readFixture()
+  if (error || !source) throw error || new Error('Fixture has changed.')
+  if (!source.parent_visible || !['all_team_parents', 'all_club_parents', 'involved_players'].includes(source.parent_audience)) return { recipientCount: 0 }
+  let query = db.from('parent_player_links').select('id').eq('club_id', clubId).eq('status', 'active')
+  if (source.parent_audience !== 'all_club_parents') query = query.eq('team_id', teamId)
+  const candidates = await query
+  if (candidates.error) throw candidates.error
+  const ids = await getCurrentCancellationRecipients(db, { clubId, teamId, sourceId: matchId, sourceType: 'match-day',
+    source, preparedIds: candidates.data.map(link => link.id) })
+  if (!ids.length) return { recipientCount: 0 }
+  const current = await readFixture()
+  if (current.error || !current.data) throw current.error || new Error('Fixture has changed.')
+  return deliver({ id: randomUUID(), source_id: matchId, team_id: teamId, club_id: clubId, actor_user_id: actorId,
+    parent_link_ids: ids, source_type: 'match-day', change_action: status === 'postponed' ? 'postponed' : 'reinstated', source_snapshot: source }, current.data)
 }

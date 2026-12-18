@@ -28,7 +28,7 @@ function normalize(value) { return String(value ?? '').trim() }
 function integer(value) { const number = Number(value ?? 0); return Number.isFinite(number) ? Math.max(Math.floor(number), 0) : 0 }
 function requestId() { return Crypto.randomUUID() }
 
-const LIST_SELECT = `id,title,club_id,team_id,notification_team_name,opponent,fixture_type,pitch_type,carpool_enabled,match_conclusion_rule,current_match_phase,extra_time_half_minutes,extra_time_period_count,match_date,kickoff_time,kickoff_time_tbc,arrival_time,home_away,shirt_choice,match_clock_mode,match_duration_minutes,venue_name,venue_address,notes,request_scorer,request_linesman,request_referee,parent_visible,parent_audience,status,cancellation_reason,home_score,away_score,normal_time_home_score,normal_time_away_score,extra_time_home_score,extra_time_away_score,home_shootout_score,away_shootout_score,shootout_winner,phase_started_at,timer_started_at,timer_paused_at,timer_elapsed_seconds,timer_status,full_time_resume_status,concluded_at,concluded_by,previous_hidden_at,created_at,updated_at,teams:team_id(name,notification_display_name)`
+const LIST_SELECT = `id,title,club_id,team_id,notification_team_name,opponent,fixture_type,pitch_type,carpool_enabled,match_conclusion_rule,current_match_phase,extra_time_half_minutes,extra_time_period_count,match_date,kickoff_time,kickoff_time_tbc,arrival_time,home_away,shirt_choice,match_clock_mode,match_duration_minutes,venue_name,venue_address,notes,request_scorer,request_linesman,request_referee,parent_visible,parent_audience,status,cancellation_reason,postponement_reason,proposed_match_date,home_score,away_score,normal_time_home_score,normal_time_away_score,extra_time_home_score,extra_time_away_score,home_shootout_score,away_shootout_score,shootout_winner,phase_started_at,timer_started_at,timer_paused_at,timer_elapsed_seconds,timer_status,full_time_resume_status,concluded_at,concluded_by,previous_hidden_at,created_at,updated_at,teams:team_id(name,notification_display_name)`
 
 function scoped(query, user) { return query.or(`team_id.is.null,team_id.eq.${user.activeTeamId}`) }
 function assertScope(user, match) {
@@ -354,22 +354,25 @@ export async function removeCoachCancelledFixture(user, matchDayId, isCurrent = 
   return data
 }
 
-export async function changeCoachFixtureStatus(user, match, action) {
+export async function changeCoachFixtureStatus(user, match, action, reason = '', proposedDate = '') {
   await prepareMutation(user, match)
   if (user.isOfflineProfile || !match.updatedAt || !isCoachFixtureEditable(match)
     || action !== (match.status === 'postponed' ? 'reinstate' : 'postpone')) throw new Error('Refresh this fixture before changing its status.')
   const token = await getAccessToken()
   if (!token) throw new Error('Reconnect and sign in before changing this fixture.')
   const { ok, result, response } = await fetchJsonWithTimeout(joinApiPath(getMobileRuntimeConfig('coach').apiBaseUrl, '.netlify/functions/coach-fixture-status'), {
+    timeoutMs: 30000,
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ teamId: user.activeTeamId, matchId: match.id, updatedAt: match.updatedAt, action }),
+    body: JSON.stringify({ teamId: user.activeTeamId, matchId: match.id, updatedAt: match.updatedAt, action,
+      notifyParents: true, ...(action === 'postpone' ? { reason: reason.trim(), proposedDate } : {}) }),
   })
   if (!ok || result?.id !== match.id || !result.updated_at) {
     throw new Error(response?.status === 409 ? 'This fixture has changed or already started. Refresh before trying again.' : 'The fixture status could not be confirmed. Refresh the fixture.')
   }
   invalidateMobileResource(user, 'coach:match-list')
   invalidateMobileResource(user, 'coach:calendar')
-  return { ...match, status: result.status, updatedAt: result.updated_at }
+  return { ...match, status: result.status, updatedAt: result.updated_at,
+    proposedMatchDate: result.proposed_match_date || '', postponementReason: result.postponement_reason || '', parentNotification: result.notification }
 }
 
 export async function cancelCoachMatchDayFixture(user, match, cancellationReason = '') {

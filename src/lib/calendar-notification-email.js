@@ -122,7 +122,7 @@ export function buildCalendarNotificationHtml({
   adultPortalUrl = '',
 }) {
   const normalizedAction = normalizeText(action).toLowerCase()
-  const resolvedAction = ['update', 'rescheduled', 'cancelled', 'deleted'].includes(normalizedAction)
+  const resolvedAction = ['update', 'rescheduled', 'cancelled', 'deleted', 'postponed', 'reinstated'].includes(normalizedAction)
     ? normalizedAction
     : 'creation'
   const resolvedAccent = resolveCalendarEmailAccent(themeAccent)
@@ -152,7 +152,11 @@ export function buildCalendarNotificationHtml({
       ? 'This Training session has been shared with you. No attendance response has been requested.'
       : 'This event has been shared with you for information. No attendance response has been requested.'
   const actionLabel = adultInvitation ? 'Open Player Calendar' : trialInvitation ? 'Respond to invitation' : 'View event details'
-  const changeSummary = resolvedAction === 'rescheduled'
+  const changeSummary = resolvedAction === 'reinstated'
+    ? `${resolvedPlayerName}'s match is back on. Please check the confirmed fixture details below.`
+    : resolvedAction === 'postponed'
+    ? `${resolvedPlayerName}'s match has been postponed. Please do not travel to the original fixture.`
+    : resolvedAction === 'rescheduled'
     ? `${resolvedPlayerName}'s event has been rescheduled by ${resolvedClubName}.`
     : resolvedAction === 'cancelled'
       ? `${resolvedPlayerName}'s event has been cancelled by ${resolvedClubName}.`
@@ -161,7 +165,7 @@ export function buildCalendarNotificationHtml({
         : resolvedAction === 'update'
           ? `${resolvedPlayerName}'s event details have been updated by ${resolvedClubName}.`
           : `${resolvedPlayerName} has been invited to an event from ${resolvedClubName}.`
-  const showEventResponseCopy = !['cancelled', 'deleted'].includes(resolvedAction)
+  const showEventResponseCopy = !['cancelled', 'deleted', 'postponed', 'reinstated'].includes(resolvedAction)
 
   return `
     <div style="font-family:Arial,sans-serif;color:#142018;background:#ffffff;padding:24px;line-height:1.55;max-width:680px;margin:0 auto;color-scheme:light;">
@@ -174,7 +178,7 @@ export function buildCalendarNotificationHtml({
       <div style="margin:0 0 22px;padding:18px;border:1px solid #d8e5dc;border-radius:12px;background:#f7faf8;">
         <p style="margin:0 0 8px;color:#52635a;font-size:12px;font-weight:800;text-transform:uppercase;">Event details</p>
         <p style="margin:0 0 7px;color:#142018;font-size:14px;"><strong>Type:</strong> ${escapeHtml(resolvedType)}</p>
-        <p style="margin:0 0 7px;color:#142018;font-size:14px;"><strong>Starts:</strong> ${escapeHtml(formatCalendarNotificationDateTime(startsAt))}</p>
+        <p style="margin:0 0 7px;color:#142018;font-size:14px;"><strong>${resolvedAction === 'postponed' ? 'Original kick-off' : 'Starts'}:</strong> ${escapeHtml(formatCalendarNotificationDateTime(startsAt))}</p>
         ${normalizeText(endsAt) ? `<p style="margin:0 0 7px;color:#142018;font-size:14px;"><strong>Ends:</strong> ${escapeHtml(formatCalendarNotificationDateTime(endsAt))}</p>` : ''}
         ${resolvedLocation ? `<p style="margin:0 0 7px;color:#142018;font-size:14px;"><strong>Location:</strong> ${escapeHtml(resolvedLocation)}</p>` : ''}
         ${resolvedNotes ? `<p style="margin:0;color:#142018;font-size:14px;"><strong>Notes:</strong> ${escapeHtml(resolvedNotes)}</p>` : ''}
