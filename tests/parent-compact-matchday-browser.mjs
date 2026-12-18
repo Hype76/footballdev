@@ -22,7 +22,8 @@ const handlers = appSource.slice(appSource.indexOf('  async function handleInvit
 const childChange = appSource.slice(appSource.indexOf('  function handleChildChange('), appSource.indexOf('  async function handleRemoveOwnPlayerAccess('))
 const app = await extract('apps/parent-mobile/App.js', ['SyncStatus', 'Notice', 'createParentAppPalette', 'createParentAppStyles'])
 const kit = await extract('apps/mobile-core/src/ClubKitDisplay.js', ['ClubKitDisplay']).then(source => source.replaceAll('../assets/', './apps/mobile-core/assets/'))
-const entry = `import {getParentBadgeColours,getParentStatusColours,PARENT_FAN_SIGN_IN_COLOURS,PARENT_POLL_SEPARATOR_COLOUR} from './apps/mobile-core/src/parentStatusColours.js';
+const entry = `import {PostedText} from "./apps/mobile-core/src/PinnedEventNotes.js";
+import {getParentBadgeColours,getParentStatusColours,PARENT_FAN_SIGN_IN_COLOURS,PARENT_POLL_SEPARATOR_COLOUR} from './apps/mobile-core/src/parentStatusColours.js';
 import {useAttendanceUiGuard} from './apps/mobile-core/src/useAttendanceOutbox.js';
 import {useMobileActivity} from './apps/mobile-core/src/MobileActivityContext.js';
 import {MobileFailureNotice} from './apps/mobile-core/src/MobileFailureNotice.js';

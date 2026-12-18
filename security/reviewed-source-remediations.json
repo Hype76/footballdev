@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "26c8303ddcc03e1c443d88a69f0c3b9e3740756bf888d8ccbc28129453f95579",
+    "scripts/security-verify-reviewed-backports.mjs": "bead5acd00b3f0eef9c42ee086e850d97c54b2e7cde654a23b0b033e81d4ffb0",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -2156,8 +2156,8 @@
       "tests/parent-assessment-calendar-corrective-38.test.mjs": "113eb0a1a343ea21a60be402ebc97e88ed0c0714105f6cbeac3a39162e8570f0",
       "tests/parent-auth-intent.test.mjs": "cf7f892b1f241464720fc0083319f73f77be04afdac105af51b051e63ea0b527",
       "tests/parent-bottom-tabs-browser.mjs": "9d628588a1a14e9f6b25d28754e42614d8e05ba699d4cf2037b3798c9854f658",
-      "tests/parent-chat-layout-browser.mjs": "fd5fd3968933d3046433d839fcd13e5897a64e1ed12ddec1fffad954156a24a1",
-      "tests/parent-compact-matchday-browser.mjs": "53b32cd9133851697e0d905f884816e8031ecbee310652e670955caa818c6551",
+      "tests/parent-chat-layout-browser.mjs": "a8f9ad96f0cdf51ef4f52f905ef16abd246854685233a40cd3668cab6e1df15b",
+      "tests/parent-compact-matchday-browser.mjs": "03ac4a13c394bc886e20b75b1c81464799e4f4eb9ad41b444767724c51ce1264",
       "tests/parent-development-pdf-actions.test.mjs": "5ec3f9e267cbbf038c8db71a6ce414ab8ecc7f5b6e0d4133185b9a5e4962eef2",
       "tests/parent-development-pdf-browser.mjs": "cb0a619f7981b788db4f32ecfbee1433a19afe235f59f797521ba07c39d4d2b3",
       "tests/parent-development-progression-browser.mjs": "4408c03a9b6af88389b9d5c5ed8169215c517e0082e761311a9865c324379eb6",
@@ -2658,7 +2658,7 @@
       "apps/mobile-core/src/PinnedEventNotes.js": "6541172124c51490e1ea4d3747f6e3be0824d031bb1f4310844a936b52d4102c",
       "apps/mobile-core/src/ClubFeatureWave.js": "b53eb3ccabdff866d88d64827e73ceb64b3f7776780f6e04cc6fe80a5fcb1da2",
       "apps/parent-mobile/src/parentMatchAvailability.js": "b3c489ad58c78873d5a0adaca6f8d8a35c828c18580f87532d1f79202d34617c",
-      "tests/coach-chat-communities-browser.mjs": "2062c9911af0328dca6411828a5e6a3ca125c868a0bff74671ad2400a6d7df46",
+      "tests/coach-chat-communities-browser.mjs": "9ca31cee0bbbbc855f9949321ddcabfe9b2e2a66b31cad6ea507bd3cff42a183",
       "tests/parent-match-availability.test.mjs": "1e4d8b579b147d9ef81b8d1b02a8536129e48f12d4a6691086ecf67b4c0ff365",
       "supabase/migrations/20261117123700_v1_discover_linked_staff_workspaces.sql": "d513b91995530ef9c8acb760358c139234ceeb635d5c35e67457376e3ea409a1",
       "tests/linked-staff-workspaces-pglite.test.mjs": "406e3edaf5a89fdd5d902874c73cebee2a7d0a71724d9f23a0d3556c314f0af8",
@@ -4571,7 +4571,7 @@
     "coachMatchAttendance1712": "Send prepared Coach Match responses during cached fixture preparation on Coach 1.5, 1.6 and beta. No Parent updates.",
     "tournamentTv1812": "Matchday TV tournament feed and postponements, Coach fixture controls, invite replies and automatic reminder history, Coach and Parent posted links. Isolated Coach 1.5 patch."
   },
-  "releasePreparationSha256": "4b6647d89345d9b2ecf4d87b418cfc57f6cc35962a4bb4e3c56aeeb656b102e4",
+  "releasePreparationSha256": "6fa922f1418fcb4a285262830a1d62352ac91e4fa938fe4d239cb9eedf3fdffa",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
