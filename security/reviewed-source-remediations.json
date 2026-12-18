@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "bead5acd00b3f0eef9c42ee086e850d97c54b2e7cde654a23b0b033e81d4ffb0",
+    "scripts/security-verify-reviewed-backports.mjs": "d7ce6f16e9645a5a223cb17f3e2136080ba0f2f391d98e7012e1dec602296363",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -3014,7 +3014,10 @@
       "netlify/functions/process-coach-invite-replies.mjs": "edbbee8735101102b4c3ba5fc83119cd49594e79217caea7858c761db6396170",
       "supabase/migrations/20261218093158_coach_invite_reply_notifications.sql": "033d03ff7d12a930ee10a4b074ec70a84a113998761209a2c4d9210fcf9637b5",
       "tests/coach-invite-history.test.mjs": "d1265c3c0a510c9b27a5aeb41bdacfba7d03c6bd28c5cd193cfce410b4cb7b8e",
-      "tests/fixture-postponement-links.test.mjs": "aeb36ca1091021ddda47b530215453ba45964af9bcff79ce78243c35049f8760"
+      "tests/fixture-postponement-links.test.mjs": "aeb36ca1091021ddda47b530215453ba45964af9bcff79ce78243c35049f8760",
+      "netlify/functions/process-coach-kickoff-reminders.mjs": "fe10a60a636963f56e1428fa1113b0813096b63e60693dfbac8b2dcd0e92415e",
+      "supabase/migrations/20261218151500_coach_kickoff_reminders.sql": "c1c10b792a834144da443d786d72ccd6ec6427db9ae937d6659d3ddbcca1f129",
+      "tests/coach-kickoff-reminders.test.mjs": "603ee373148f7d0bba3df6f02c3bc8cf35843bba248caa2f9dacfa84803bf17e"
     },
     "externalTrustInputs": [
       "FOOTBALL_REVIEW_RECEIPT_BASE64",
@@ -4569,9 +4572,10 @@
     "coachPublic160": "Coach 1.6 public builds, What’s New, Quick Match, tutorials, one social report per game, private recording retired. No Parent build or OTA.",
     "coachTrainingAttendance1712": "Coach 1.5 and 1.6 attendance speed, guarded isolated export from the published 1.5 baseline, no Parent release.",
     "coachMatchAttendance1712": "Send prepared Coach Match responses during cached fixture preparation on Coach 1.5, 1.6 and beta. No Parent updates.",
-    "tournamentTv1812": "Matchday TV tournament feed and postponements, Coach fixture controls, invite replies and automatic reminder history, Coach and Parent posted links. Isolated Coach 1.5 patch."
+    "tournamentTv1812": "Matchday TV tournament feed and postponements, Coach fixture controls, invite replies and automatic reminder history, Coach and Parent posted links. Isolated Coach 1.5 patch.",
+    "coachKickoff1812": "Team Coach half-hour kick-off reminder, independent of the parent scorer."
   },
-  "releasePreparationSha256": "6fa922f1418fcb4a285262830a1d62352ac91e4fa938fe4d239cb9eedf3fdffa",
+  "releasePreparationSha256": "f5b1f29f3f3faf8ec1c7880ed67ad7407db06334b82558f6dfcaa33ea094019a",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
