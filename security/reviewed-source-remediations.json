@@ -929,7 +929,7 @@
     "changedSourceHashes": {
       "apps/coach-mobile/package.json": "159b1795c0e892ddf36f81b6d59902f95f902621c7fbf611bb837f34745b52ff",
       "apps/coach-mobile/package-lock.json": "bdbef1d07851be23672b68d281199e28c725641fbd653e7622f15f7d623c67c9",
-      "tests/parent-chat-layout-browser.mjs": "fd5fd3968933d3046433d839fcd13e5897a64e1ed12ddec1fffad954156a24a1",
+      "tests/parent-chat-layout-browser.mjs": "a8f9ad96f0cdf51ef4f52f905ef16abd246854685233a40cd3668cab6e1df15b",
       "apps/parent-mobile/package.json": "648210092aeec3782f00292ade3139f9a277d470e432beb0e7f72cedeaca6613",
       "apps/parent-mobile/package-lock.json": "fb1065ed186c7873aabd0a60c1a960cf11eae646839c9fdabb6ffc676c7117fe",
       "package.json": "ed9ebe80d4b8c8eb9426cf0f48f5e18287bdb7070fd75daffdcf46e6dfc372a9",
@@ -1663,7 +1663,7 @@
       "scope": "Official registry signature and SHA512 checks for three tooling updates. No native dependency changes."
     }
   },
-  "dependencyRemediationSha256": "c6b1470a3ee1abac184ed1121e6f27d102a5bfbad4ec66e848aaa8ad92dc72b2",
+  "dependencyRemediationSha256": "dbd42c9a394d3d4d3c8225c74978d1f0f7c6e7ff324a305678ff7ef10c190e75",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
