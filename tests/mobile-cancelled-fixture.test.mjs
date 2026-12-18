@@ -13,7 +13,7 @@ test('cancelled fixture removal is limited to the active authorised team and Man
 })
 test('native removal rechecks cancellation and current session before using the audited server action', async () => {
   const data = readFileSync(new URL('../apps/mobile-core/src/coachMatchDayData.js', import.meta.url), 'utf8')
-  const body = data.slice(data.indexOf('export async function removeCoachCancelledFixture'), data.indexOf('export async function cancelCoachMatchDayFixture')).replace('export ', '')
+  const body = data.slice(data.indexOf('export async function removeCoachCancelledFixture'), data.indexOf('export async function changeCoachFixtureStatus')).replace('export ', '')
   let match = { id: 'fixture', status: 'cancelled' }, actor = 'coach', calls = []
   const supabase = { auth: { getSession: async () => ({ data: { session: { user: { id: actor } } } }) }, rpc: async (name, parameters) => { calls.push({ name, parameters }); return { data: { deleted: true } } } }
   const remove = new Function('getCoachMatchDayDetail', 'prepareMutation', 'supabase', 'invalidateMobileResource', `${body}; return removeCoachCancelledFixture`)(async () => match, async (_user, _match, rank) => assert.equal(rank, 50), supabase, (_user, key) => assert.equal(key, 'coach:match-list'))
