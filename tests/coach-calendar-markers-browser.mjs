@@ -28,7 +28,7 @@ import {getMatchDayShirtChoiceLabel} from './src/lib/matchday-model.js'
 import {CAPABILITIES,getFeatureAccess} from './src/lib/paywall-access.js'
 ${calendarImport}
 const BrandLoader=()=>null,useConfirmedConnectionIssue=v=>v,useConfirmedConnectionMessage=v=>v
-const PinnedEventNotes=()=>null, VenueMapPreview=()=>null, invalidateMobileResource=()=>{}
+const PostedText=Text, PinnedEventNotes=()=>null, VenueMapPreview=()=>null, invalidateMobileResource=()=>{}
 const Alert={alert:(_title,_body,actions)=>actions.at(-1).onPress()}
 const changeCoachCalendarSeriesState=async(_user,event,pause)=>{window.changedSeries={id:event.id,pause}}
 const deriveTeamNotificationDisplayName=v=>v,getCoachTeamNotificationDisplayName=async()=> 'FP TEST',message=e=>e.message

@@ -47,6 +47,7 @@ const mocks = [
       window.notificationCalls.push(['save', match.id]);
       return saved
     };
+    export const changeCoachFixtureStatus=async(user,match,action)=>({...match,status:action==='postpone'?'postponed':'scheduled'});
     export const cancelCoachMatchDayFixture=async(user,match)=>({...match,status:'cancelled'});
   `],
   [/coachFixturePreferences$/, `export const readCoachFixturePreferences=async()=>{

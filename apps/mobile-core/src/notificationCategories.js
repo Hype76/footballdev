@@ -1,5 +1,5 @@
 export const DEFAULT_NOTIFICATION_CATEGORIES = Object.freeze({
-  gameDay: 'scores_cards', invites: true, chats: true, resources: true, development: true,
+  gameDay: 'scores_cards', invites: true, invite_replies: false, chats: true, resources: true, development: true,
 })
 
 export const GAME_DAY_CHOICES = Object.freeze([
@@ -12,6 +12,7 @@ export function normalizeNotificationCategories(value = {}) {
   return {
     gameDay: ['off', 'scores_cards', 'full'].includes(value?.gameDay) ? value.gameDay : 'scores_cards',
     invites: value?.invites !== false,
+    invite_replies: value?.invite_replies === true,
     chats: value?.chats !== false,
     resources: value?.resources !== false,
     development: value?.development !== false,
@@ -21,6 +22,7 @@ export function normalizeNotificationCategories(value = {}) {
 export function notificationCategory(data = {}) {
   const type = String(data.type || data.intentType || '').toLowerCase()
   const route = String(data.route || '').toLowerCase()
+  if (data.app === 'coach' && type === 'availability_response') return 'invite_replies'
   if (type === 'feedback_reply') return 'chats'
   if (type === 'development_report' || route === 'development') return 'development'
   if (route === 'invites' || /availability|assignment|scorer_|calendar|training|session|squad/.test(type) || ['calendar', 'sessions'].includes(route)) return 'invites'

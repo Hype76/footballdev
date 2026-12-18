@@ -16,7 +16,7 @@ import { ClubKitDisplay } from '../../mobile-core/src/ClubKitDisplay'
 import { groupCoachResources } from '../../mobile-core/src/coachResourceBrowseCore'
 import { getResourceDisplayTitle, getResourceTitleDate } from '../../../src/lib/resource-date-presentation.js'
 import { VenueMapPreview } from '../../mobile-core/src/VenueMapPreview'
-import { PinnedEventNotes } from '../../mobile-core/src/PinnedEventNotes'
+import { PinnedEventNotes, PostedText } from '../../mobile-core/src/PinnedEventNotes'
 import * as Crypto from 'expo-crypto'
 import { getGoalScorerSide, oppositeMatchSide } from '../../../src/lib/matchday-goal-credit.js'
 import { SCORER_EVENT_LABELS, validateScorerMatchEvent } from '../../../src/lib/matchday-scorer-event.js'
@@ -488,8 +488,8 @@ export function CalendarEventDetail({ activeActionId, backLabel = 'Back to Calen
         {isOffline ? <Text style={styles.helper}>Connect to change attendance.</Text> : null}
       </View> : null}
       {event.location ? <View style={styles.section}><Text style={styles.cardTitle}>Location</Text><Text selectable style={styles.body}>{event.location}</Text><VenueMapPreview key={event.location} location={event.location} offline={isOffline} colors={colors} styles={styles} />{directionsUrl ? <Button label="Get directions" onPress={() => onOpenLink?.(directionsUrl, 'directions')} outline styles={styles} /> : null}</View> : null}
-      {event.description && (!event.notesPinned || event.description !== event.notes) ? <Text selectable style={styles.body}>{event.description}</Text> : null}
-      {!event.notesPinned && event.notes && event.notes !== event.description ? <View style={styles.section}><Text style={styles.cardTitle}>Shared notes</Text><Text selectable style={styles.body}>{event.notes}</Text></View> : null}
+      {event.description && (!event.notesPinned || event.description !== event.notes) ? <PostedText style={styles.body}>{event.description}</PostedText> : null}
+      {!event.notesPinned && event.notes && event.notes !== event.description ? <View style={styles.section}><Text style={styles.cardTitle}>Shared notes</Text><PostedText style={styles.body}>{event.notes}</PostedText></View> : null}
       {event.resources?.length ? <View style={styles.section}><Text style={styles.cardTitle}>Attachments</Text>{event.resources.map(resource => <Button disabled={isOffline || Boolean(activeActionId)} key={resource.id} label={`Open ${getResourceDisplayTitle(resource)}`} onPress={() => onOpenResource?.(event, resource)} outline styles={styles} />)}</View> : null}
     </View>
   </View>
@@ -1497,7 +1497,7 @@ export function MatchdayScreen({ suppressParentFormation = false, activeActionId
             <MaterialIcons color={colors.accentText} name="notes" size={22} />
             <View style={styles.featureCopy}>
               <Text style={styles.cardTitle}>Match notes</Text>
-              <Text selectable style={styles.body}>{selectedMatch.notes}</Text>
+              <PostedText style={styles.body}>{selectedMatch.notes}</PostedText>
             </View>
           </View> : null}
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-around', gap: 8 }}>
@@ -1598,7 +1598,7 @@ function ParentMatchReportCard({ colors, isDownloading = false, match, onDownloa
           <Text style={styles.stat}>Goals {report.activeGoals.length} | Cards {report.activeCards.length} | Substitutions {report.activeSubstitutions.length}</Text>
           {match.kickoffTimeTbc ? <Text style={styles.meta}>Kick-off time was not confirmed.</Text> : <Text style={styles.meta}>Kick-off {formatParentProductTime(match.kickoffTime)}</Text>}
           {match.venueName || match.venueAddress ? <Text selectable style={styles.meta}>{[match.venueName, match.venueAddress].filter(Boolean).join(', ')}</Text> : null}
-          {match.notes ? <><Text style={styles.cardTitle}>Match notes</Text><Text selectable style={styles.body}>{match.notes}</Text></> : null}
+          {match.notes ? <><Text style={styles.cardTitle}>Match notes</Text><PostedText style={styles.body}>{match.notes}</PostedText></> : null}
           <Text style={styles.cardTitle}>Match timeline</Text>
           {activeEvents.length === 0 ? <Text style={styles.helper}>No match events were recorded.</Text> : null}
           {activeEvents.map((event) => {
@@ -1789,7 +1789,7 @@ export function ChatScreen({ activeActionId, connectionUnverified = false, invit
   const sortedRooms = useMemo(() => prepareParentChatRooms(rooms.items), [rooms.items])
   const sortedMessages = useMemo(() => prepareParentChatMessages(messages.items), [messages.items])
   const isReminderRoom = selectedRoom?.id === 'coach-reminders'
-  const renderMessage = ({ item: message }) => <View style={[styles.messageBubble, message.canDelete && styles.messageBubbleOwn]}><View style={styles.row}><Text style={styles.messageSender}>{message.senderName}</Text><Text style={styles.meta}>{formatDate(message.createdAt)}</Text></View>{message.roomId === 'coach-reminders' ? <CoachReminderAttendance activeActionId={activeActionId} colors={colors} invitations={invitations} isOffline={isOffline} message={message} onRespond={onRespond} styles={styles} /> : null}<Text selectable={!message.deletedAt} style={styles.body}>{message.deletedAt ? 'Message deleted' : message.body}</Text>{message.canDelete && !message.deletedAt ? <Pressable accessibilityLabel="Delete message" accessibilityRole="button" disabled={isOffline || activeActionId === `chat-delete:${message.id}`} onPress={() => onDelete(message)} style={styles.messageDelete}><Text style={styles.messageDeleteText}>{activeActionId === `chat-delete:${message.id}` ? 'Deleting...' : 'Delete'}</Text></Pressable> : null}{message.legacyMessageId && onDismissAnnouncement ? <Button label="Remove from this list" onPress={() => onDismissAnnouncement(message)} outline styles={styles} /> : null}</View>
+  const renderMessage = ({ item: message }) => <View style={[styles.messageBubble, message.canDelete && styles.messageBubbleOwn]}><View style={styles.row}><Text style={styles.messageSender}>{message.senderName}</Text><Text style={styles.meta}>{formatDate(message.createdAt)}</Text></View>{message.roomId === 'coach-reminders' ? <CoachReminderAttendance activeActionId={activeActionId} colors={colors} invitations={invitations} isOffline={isOffline} message={message} onRespond={onRespond} styles={styles} /> : null}<PostedText selectable={!message.deletedAt} style={styles.body}>{message.deletedAt ? 'Message deleted' : message.body}</PostedText>{message.canDelete && !message.deletedAt ? <Pressable accessibilityLabel="Delete message" accessibilityRole="button" disabled={isOffline || activeActionId === `chat-delete:${message.id}`} onPress={() => onDelete(message)} style={styles.messageDelete}><Text style={styles.messageDeleteText}>{activeActionId === `chat-delete:${message.id}` ? 'Deleting...' : 'Delete'}</Text></Pressable> : null}{message.legacyMessageId && onDismissAnnouncement ? <Button label="Remove from this list" onPress={() => onDismissAnnouncement(message)} outline styles={styles} /> : null}</View>
   const visibleMessageError = useConfirmedConnectionMessage(messages.error)
   const displayedSelectedRoom = useMemo(() => selectedRoom ? prepareParentChatRooms([selectedRoom])[0] : null, [selectedRoom])
   useEffect(() => {

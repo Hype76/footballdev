@@ -1,3 +1,4 @@
+import { PostedText } from '../../mobile-core/src/PinnedEventNotes'
 import { ClubFeatureWave } from '../../mobile-core/src/ClubFeatureWave.js'
 import { openCoachResource } from '../../mobile-core/src/coachResourceOpenCore.js'
 import { openCoachSavedResource } from './coachAccountOfflineService'
@@ -1260,7 +1261,7 @@ function ChatDomain({ chatNotificationTarget, context, data, load, notice, onCha
             ListEmptyComponent={<Text style={styles.body}>No messages in this conversation yet.</Text>}
             onContentSizeChange={() => messageListRef.current?.scrollToEnd({ animated: false })}
             ref={messageListRef}
-            renderItem={({ item: message }) => <View style={[styles.messageBubble, message.senderId === user.id && styles.messageBubbleOwn]}><View style={styles.messageHeader}><Text style={styles.label}>{message.senderName}</Text><Text style={styles.messageTime}>{formatCoachChatDateTime(message.createdAt)}</Text></View><Text selectable={!message.deletedAt} style={styles.body}>{message.deletedAt ? 'Message deleted.' : message.body}</Text></View>}
+            renderItem={({ item: message }) => <View style={[styles.messageBubble, message.senderId === user.id && styles.messageBubbleOwn]}><View style={styles.messageHeader}><Text style={styles.label}>{message.senderName}</Text><Text style={styles.messageTime}>{formatCoachChatDateTime(message.createdAt)}</Text></View><PostedText selectable={!message.deletedAt} style={styles.body}>{message.deletedAt ? 'Message deleted.' : message.body}</PostedText></View>}
             style={styles.chatMessageList}
           />
           <View style={styles.chatComposer}>
@@ -1277,7 +1278,7 @@ function MessagesDomain({ data, styles }) {
   const messageDelta = COACH_PHASE_31E_BACKEND_DELTAS.find((item) => item.capability === 'Standalone Coach Messages inbox')
   return (
     <View style={styles.stack}>
-      {data.length ? data.map((message) => <View key={message.id} style={styles.panel}><Text style={styles.heading}>{message.subject}</Text><Text style={styles.body}>{message.channel || 'system'} | {message.status} | {message.createdAt || 'No date'}</Text><Text style={styles.body}>{message.body || message.action || 'Recorded communication event'}</Text></View>) : <Empty copy="No Team communication history is available." styles={styles} />}
+      {data.length ? data.map((message) => <View key={message.id} style={styles.panel}><Text style={styles.heading}>{message.subject}</Text><Text style={styles.body}>{message.channel || 'system'} | {message.status} | {message.createdAt || 'No date'}</Text><PostedText style={styles.body}>{message.body || message.action || 'Recorded communication event'}</PostedText></View>) : <Empty copy="No Team communication history is available." styles={styles} />}
       <View style={styles.panel}><Text style={styles.heading}>Current product boundary</Text><Text style={styles.body}>{messageDelta?.authority}. Compose remains inside the canonical domain workflow, so this screen does not invent a second sending system.</Text></View>
     </View>
   )

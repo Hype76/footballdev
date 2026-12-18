@@ -57,7 +57,7 @@ import {HomeAwayIcon} from './apps/parent-mobile/src/HomeAwayIcon.js';
 import ParentIcon from './apps/parent-mobile/src/ParentIcon.js';
 import {VenueMapPreview} from './apps/mobile-core/src/VenueMapPreview.js';
 import {MatchTeamsLine} from './apps/mobile-core/src/MatchTeamsLine.js';
-import {PinnedEventNotes} from './apps/mobile-core/src/PinnedEventNotes.js';
+import {PinnedEventNotes,PostedText} from './apps/mobile-core/src/PinnedEventNotes.js';
 import {canRemoveCoachCancelledFixture,canEditCoachFixture} from './apps/mobile-core/src/coachFixtureEditCore.js';
 import React,{useState,useMemo,useEffect,useLayoutEffect,useCallback,useRef} from 'react';import{createRoot}from'react-dom/client';import{AppState,Keyboard,View,Text,StyleSheet,Pressable,TextInput,Switch,Platform,Image}from'react-native';import MaterialIcons from'@expo/vector-icons/MaterialIcons';
 import{createCoachTheme}from'./apps/coach-mobile/src/coachThemeCore.js';import{createParentMobileTheme,DEFAULT_PARENT_MOBILE_THEME,resolveParentMobileBranding}from'./apps/mobile-core/src/parentThemeCore.js';

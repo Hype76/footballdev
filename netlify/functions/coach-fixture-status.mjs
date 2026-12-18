@@ -1,0 +1,48 @@
+import { supabaseAdmin } from './lib/_supabase.js'
+import { getAuthenticatedPlanProfile, assertPlanFeature } from './lib/_plan-gate.js'
+import { loadCoachCalendarAuthority } from './lib/_coach-calendar-authority.js'
+
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+const reply = (status, result = {}) => Response.json(result, { status, headers: { 'Cache-Control': 'private, no-store' } })
+
+export async function changeFixtureStatus(db, authority, input) {
+  const { clubId, teamId, profile } = authority
+  if (!clubId || !teamId || teamId !== input.teamId || !(Number(profile?.role_rank) >= 20)) return reply(403)
+  const { matchId, updatedAt, action } = input
+  if (!uuid.test(matchId) || !['postpone', 'reinstate'].includes(action) || typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt))) return reply(400)
+  const scoped = query => query.eq('id', matchId).eq('team_id', teamId).eq('club_id', clubId)
+    .eq('updated_at', updatedAt).is('deleted_at', null).is('previous_hidden_at', null)
+    .is('concluded_at', null).eq('timer_status', 'not_started')
+  const { data: row, error } = await scoped(db.from('match_days').select('status,request_scorer,fixture_type')).maybeSingle()
+  if (error) return reply(503)
+  const postpone = action === 'postpone'
+  if (!row || !(postpone ? ['scheduled', 'scorer_request'].includes(row.status) : row.status === 'postponed')) return reply(409)
+  if (row.fixture_type === 'tournament') {
+    const linked = await db.from('coach_quick_matches').select('id').eq('club_id', clubId).eq('team_id', teamId)
+      .eq('event_kind', 'fixture').eq('event_id', matchId).limit(1)
+    if (linked.error) return reply(503)
+    if (linked.data.length) return reply(409)
+  }
+  const status = postpone ? 'postponed' : row.request_scorer ? 'scorer_request' : 'scheduled'
+  const result = await scoped(db.from('match_days').update({ status, updated_at: new Date().toISOString() }))
+    .eq('status', row.status).select('id,status,updated_at').maybeSingle()
+  if (result.error) return reply(503)
+  return result.data ? reply(200, result.data) : reply(409)
+}
+
+export default async function handle(req) {
+  if (req.method !== 'POST') return reply(405)
+  const authorization = req.headers.get('authorization')
+  if (!/^Bearer \S+$/i.test(authorization)) return reply(401)
+  const input = await req.json().catch(() => null)
+  if (!uuid.test(input?.teamId)) return reply(400)
+  try {
+    const user = await getAuthenticatedPlanProfile({ headers: { authorization } }, { teamId: input.teamId })
+    assertPlanFeature(user, 'matchDay')
+    const authority = await loadCoachCalendarAuthority(supabaseAdmin, user, 'team:' + input.teamId)
+    if (authority.clubId !== user.clubId) return reply(403)
+    return await changeFixtureStatus(supabaseAdmin, authority, input)
+  } catch (error) {
+    return reply([400,401,403,409].includes(error.statusCode) ? error.statusCode : 503)
+  }
+}

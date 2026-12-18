@@ -22,7 +22,7 @@ test('tournament elimination respects Parent Game Day choices', () => {
 })
 
 test('requested defaults and every Game Day level have independent category behaviour', () => {
-  assert.deepEqual(normalizeNotificationCategories(), { gameDay: 'scores_cards', invites: true, chats: true, resources: true, development: true })
+  assert.deepEqual(normalizeNotificationCategories(), { gameDay: 'scores_cards', invites: true, invite_replies: false, chats: true, resources: true, development: true })
   const scoreTypes = ['goal','score_correction','yellow_card','red_card','live','match_started','half_time','second_half','penalties','start_penalties','shootout_kick','full_time']
   const fullTypes = ['pause','resume','hydration','conclude','substitution','extra_time','penalty_shootout']
   for (const type of [...scoreTypes, ...fullTypes]) {
@@ -153,4 +153,41 @@ test('Development delivery uses its own saved choice independently of Chats and 
   assert.deepEqual(await filterMobileNotificationMessages([message],database([{auth_user_id:'one',app:'parent',chats:false,development:true}])),[message])
   assert.deepEqual(await filterMobileNotificationMessages([message],database([{auth_user_id:'one',app:'parent',chats:true,development:false}])),[])
   assert.deepEqual(await filterMobileNotificationMessages([message],database()),[message])
+})
+
+test('Coach replies require explicit opt-in, skip staff edits and coalesce changed answers', async () => {
+  const data = { app: 'coach', route: 'invites', type: 'availability_response' }
+  assert.equal(allowsMobileNotification({ invites: true }, data), false)
+  assert.equal(allowsMobileNotification({ invites: false, invite_replies: true }, data), true)
+  const db = new PGlite()
+  const coach = '00000000-0000-4000-8000-000000000001'
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+      create schema auth; create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+      insert into auth.users values ('${coach}');
+      create table team_staff(team_id uuid,user_id uuid,role_rank int);
+      create table coach_mobile_push_installations(installation_id uuid,auth_user_id uuid,user_profile_id uuid,status text,enabled boolean,detail_level text);
+      insert into team_staff values ('${coach}','${coach}',20);
+      insert into coach_mobile_push_installations values ('${coach}','${coach}','${coach}','active',true,'minimal');
+      create table match_day_player_availability(id uuid,club_id uuid,team_id uuid,status text,selected_by_request_id uuid,selected_by_parent_link_id uuid);
+      create table training_availability_responses(id uuid,club_id uuid,team_id uuid,status text,response_source text);`)
+    for (const file of ['20260907124940_mobile_notification_categories','20261007182800_mobile_development_notification_preference','20261218093158_coach_invite_reply_notifications']) {
+      await db.exec(await readFile(new URL('../supabase/migrations/' + file + '.sql',import.meta.url),'utf8'))
+    }
+    const answers = async () => (await db.query('select answer from coach_invite_reply_queue order by kind')).rows.map(r => r.answer)
+    await db.exec(`insert into match_day_player_availability values ('${coach}','${coach}','${coach}','available','${coach}',null)`)
+    assert.deepEqual(await answers(), [])
+    await db.exec(`select set_config('request.jwt.claim.sub','${coach}',false)`)
+    await assert.rejects(db.exec("select set_mobile_notification_preference('parent','invite_replies','true')"))
+    await db.exec("select set_mobile_notification_preference('coach','invite_replies','true'); select set_config('request.jwt.claim.sub','',false)")
+    await db.exec("update match_day_player_availability set status='unavailable'")
+    assert.deepEqual(await answers(), ['unavailable'])
+    await db.exec(`insert into training_availability_responses values ('${coach}','${coach}','${coach}','available','staff_on_behalf')`)
+    assert.deepEqual(await answers(), ['unavailable'])
+    await db.exec("update training_availability_responses set status='unavailable',response_source='parent'; update training_availability_responses set status='available'")
+    assert.deepEqual(await answers(), ['unavailable','available'])
+    await db.exec("update match_day_player_availability set status='available',selected_by_request_id=null")
+    assert.deepEqual(await answers(), ['available'])
+  } finally { await db.close() }
 })

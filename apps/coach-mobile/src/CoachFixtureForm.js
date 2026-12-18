@@ -19,7 +19,7 @@ import {
   updateCoachFixtureArrivalPreset,
   updateCoachFixtureKickoff,
 } from '../../mobile-core/src/coachFixtureCore.js'
-import { addCoachFixtureParents, archiveCoachMatchLocation, cancelCoachMatchDayFixture, createCoachMatchDayFixture, getCoachFixtureInvitedPlayerIds, getCoachMatchLocations, updateCoachMatchDayFixture } from '../../mobile-core/src/coachMatchDayData.js'
+import { addCoachFixtureParents, archiveCoachMatchLocation, cancelCoachMatchDayFixture, changeCoachFixtureStatus, createCoachMatchDayFixture, getCoachFixtureInvitedPlayerIds, getCoachMatchLocations, updateCoachMatchDayFixture } from '../../mobile-core/src/coachMatchDayData.js'
 import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
 import { commitCoachCalendarChangeNotification, prepareCoachMatchCancellationNotification, prepareCoachMatchChangeNotification } from '../../mobile-core/src/coachCalendarData.js'
 import { CoachDateTimeField } from './CoachDateTimeField'
@@ -337,6 +337,33 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
     }
   }
 
+  const postponed = match?.status === 'postponed'
+  const statusAction = postponed ? 'Reinstate fixture' : 'Postpone fixture'
+  const confirmFixtureStatus = () => {
+    const scope = saveScope.current
+    if (!scope?.writable || scope.pending || busy || carpoolSaving) return
+    Alert.alert(statusAction + '?',
+      (postponed ? 'This puts the fixture back on at its saved date and time.' : 'Matchday TV will show this fixture as postponed.') +
+      ' Unsaved edits will be discarded. No notification will be sent to families.', [
+        { text: 'Go back', style: 'cancel' },
+        { text: statusAction, onPress: async () => {
+          if (scope !== saveScope.current || !scope.writable || scope.pending) return
+          scope.pending = true
+          setBusy(true)
+          setError('')
+          try {
+            const saved = await changeCoachFixtureStatus(user, match, postponed ? 'reinstate' : 'postpone')
+            if (scope === saveScope.current) onUpdated?.({ ...saved, notificationNotice: postponed ? 'Fixture reinstated.' : 'Fixture postponed.' })
+          } catch (error) {
+            if (scope === saveScope.current) setError(getCoachFriendlyError(error, 'Refresh to confirm the fixture status.'))
+          } finally {
+            scope.pending = false
+            if (scope === saveScope.current) setBusy(false)
+          }
+        } },
+      ])
+  }
+
   const cancelFixture = async (notifyEveryone) => {
     if (busy || carpoolSaving || !saveScope.current?.writable || !isEditing) return
     setBusy(true)
@@ -555,6 +582,8 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
       {!isEditing ? <Button disabled={busy || carpoolSaving || readOnly} label="Add to Coach calendars" onPress={() => save({ calendarTarget: 'coach' })} secondary styles={styles} /> : null}
       {!isEditing ? <Button disabled={busy || carpoolSaving || readOnly || !hasEligiblePlayers} label="Add to player calendars" onPress={() => save({ calendarTarget: 'squad' })} secondary styles={styles} /> : null}
       <Button disabled={busy} label={isEditing ? 'Back without saving' : 'Cancel'} onPress={onCancel} secondary styles={styles} />
+      {isEditing && !isConcluded && ['scheduled', 'scorer_request', 'postponed'].includes(match.status)
+        ? <Button disabled={busy || carpoolSaving || readOnly} label={statusAction} onPress={confirmFixtureStatus} secondary styles={styles} /> : null}
       {isEditing && !isConcluded && showCancellation ? <Field label="Cancellation reason (optional)" multiline onChangeText={setCancellationReason} styles={styles} value={cancellationReason} /> : null}
       {isEditing && !isConcluded ? <Pressable accessibilityRole="button" accessibilityLabel="Cancel fixture" accessibilityState={{ disabled: busy || carpoolSaving || readOnly }} disabled={busy || carpoolSaving || readOnly} onPress={() => showCancellation ? confirmCancelFixture() : setShowCancellation(true)} style={({ pressed }) => [styles.compactAction, (busy || carpoolSaving || readOnly) && styles.actionDisabled, pressed && { opacity: 0.74 }]}><Text style={styles.dangerText}>Cancel fixture</Text></Pressable> : null}
     </View>

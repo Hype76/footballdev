@@ -389,6 +389,39 @@ export async function sendCoachMatchReviewPush({ match, adminClient = supabaseAd
   return { failed: result.failed, sent: result.sent, skipped: devices.length === 0 }
 }
 
+// Only the server queue can request these sends. The legacy HTTP calls
+// stay disabled so a client retry cannot create another notification.
+export async function deliverInviteReply(job, client = supabaseAdmin, send = sendExpoPushMessages) {
+  const training = job.kind === 'training'
+  const source = training ? 'training_availability_responses' : 'match_day_player_availability'
+  const fields = training ? 'calendar_event_id,response_source' : 'match_day_id,selected_by_request_id,selected_by_parent_link_id'
+  const { data: row, error } = await client.from(source).select(fields).eq('id', job.response_id)
+    .eq('club_id', job.club_id).eq('team_id', job.team_id).eq('status', job.answer).maybeSingle()
+  if (error) throw error
+  if (!row || (training ? !['parent','adult_player'].includes(row.response_source)
+    : !row.selected_by_request_id && !row.selected_by_parent_link_id)) return
+  const devices = await getCoachDevices(job, client, job.auth_user_id)
+  const device = devices.find(item => item.installation_id === job.installation_id)
+  if (!device) return
+  const targetId = training ? row.calendar_event_id : row.match_day_id
+  const event = await client.from(training ? 'calendar_events' : 'match_days').select(training ? 'cancelled_at' : 'status,deleted_at')
+    .eq('id', targetId).eq('team_id', job.team_id).eq('club_id', job.club_id).maybeSingle()
+  if (event.error) throw event.error
+  if (!event.data || event.data.cancelled_at || event.data.deleted_at || ['cancelled','postponed'].includes(event.data.status)) return
+  const payload = {
+    title: (training ? 'Training' : 'Match') + (job.answer === 'available' ? ' invite accepted' : ' invite declined'),
+    body: 'Open Invites to see the response.',
+    type: 'coach_update',
+    data: { app: 'coach', type: 'availability_response', route: 'invites', targetId, teamId: job.team_id },
+  }
+  const result = await send([{ to: device.expo_push_token, title: payload.title, body: payload.body, data: payload.data,
+    sound: 'default', priority: 'high', ...(device.platform === 'android' ? { channelId: 'coach-updates' } : {}) }],
+  { client, expectedAuthUserId: job.auth_user_id })
+  if (result.sent) await logNotificationEvents({ client, deliveries: [{ device, payload }], match: job, status: 'sent' }).catch(() => {})
+  if (result.invalidTokens?.length) await revokeMobileDeviceTokens(result.invalidTokens, client)
+  else if (result.failed) throw new Error('Push delivery failed')
+}
+
 export async function sendCoachAvailabilityResponsePush() {
   return { failed: 0, sent: 0, skipped: true }
 }

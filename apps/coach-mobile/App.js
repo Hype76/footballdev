@@ -2300,7 +2300,7 @@ function SettingsScreen({
         {notificationStateStatus === MOBILE_SETTING_LOAD_STATES.ERROR && hasKnownNotificationState ? <Text style={styles.helperText}>The latest check failed. The last confirmed setting is shown and has not been changed.</Text> : null}
         <NotificationCategorySettings key={user.id} app="coach" userId={user.id} palette={palette} Icon={CoachIcon}
           allowedKeys={[
-            ...(resolveCoachRoute('invites', context, user?.matchdayPolicy) ? ['invites'] : []),
+            ...(resolveCoachRoute('invites', context, user?.matchdayPolicy) ? ['invites', 'invite_replies'] : []),
             ...(resolveCoachRoute('chat', context, user?.matchdayPolicy) ? ['chats'] : []),
           ]}
         />
