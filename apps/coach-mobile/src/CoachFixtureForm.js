@@ -22,6 +22,7 @@ import {
 import { addCoachFixtureParents, archiveCoachMatchLocation, cancelCoachMatchDayFixture, changeCoachFixtureStatus, createCoachMatchDayFixture, getCoachFixtureInvitedPlayerIds, getCoachMatchLocations, updateCoachMatchDayFixture } from '../../mobile-core/src/coachMatchDayData.js'
 import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
 import { commitCoachCalendarChangeNotification, prepareCoachMatchCancellationNotification, prepareCoachMatchChangeNotification } from '../../mobile-core/src/coachCalendarData.js'
+import { formatUkDate } from '../../../src/lib/date-format.js'
 import { CoachDateTimeField } from './CoachDateTimeField'
 import { readCoachFixturePreferences, writeCoachFixturePreferences } from './coachFixturePreferences'
 import { getCoachFriendlyError } from './coachFriendlyErrors'
@@ -60,6 +61,7 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
   const [opponentDraft, setOpponentDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [proposedDate, setProposedDate] = useState('')
   const [postponementReason, setPostponementReason] = useState(null)
   const [showCancellation, setShowCancellation] = useState(false)
   const [cancellationReason, setCancellationReason] = useState('')
@@ -75,6 +77,7 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
   useLayoutEffect(() => {
     saveScope.current = { pending: false }
     setPostponementReason(null)
+    setProposedDate('')
     return () => { saveScope.current = null }
   }, [match?.id, user.id, user.clubId, user.activeTeamId])
   const readOnly = changesBlocked || user.isOfflineProfile
@@ -344,9 +347,17 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
   const confirmFixtureStatus = () => {
     const scope = saveScope.current
     if (!scope?.writable || scope.pending || busy || carpoolSaving) return
+    if (!postponed && proposedDate && (proposedDate === match.matchDate || !/^\d{4}-\d{2}-\d{2}$/.test(proposedDate)
+      || !Number.isFinite(Date.parse(proposedDate)) || new Date(proposedDate).toISOString().slice(0,10) !== proposedDate
+      || proposedDate < new Date().toISOString().slice(0,10))) {
+      setError('Choose a new date from today onwards or clear the proposed date.')
+      return
+    }
+    const savedTime = match.kickoffTimeTbc || !match.kickoffTime ? 'kick-off to be confirmed' : match.kickoffTime.slice(0, 5)
     Alert.alert(statusAction + '?',
-      (postponed ? 'This puts the fixture back on at its saved date and time. No notification will be sent to families.'
+      (postponed ? `Eligible families will be notified that the match is back on for ${formatUkDate(match.matchDate)}, ${savedTime}.`
         : 'Matchday TV will show Postponed. Eligible families will be notified automatically.' +
+          (proposedDate ? '\n\nProposed date (to be confirmed): ' + formatUkDate(proposedDate) : '') +
           (postponementReason?.trim() ? '\n\nReason for families\n' + postponementReason.trim() : '')) +
       '\n\nOther unsaved edits will be discarded.', [
         { text: 'Go back', style: 'cancel' },
@@ -356,11 +367,12 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
           setBusy(true)
           setError('')
           try {
-            const saved = await changeCoachFixtureStatus(user, match, postponed ? 'reinstate' : 'postpone', postponementReason || '')
-            const notice = saved.parentNotification === 'processed' ? 'Fixture postponed. Parent notifications processed.'
-              : saved.parentNotification === 'none' ? 'Fixture postponed. No eligible families to notify.'
-                : 'Fixture postponed. Some notifications could not be confirmed. Check with families.'
-            if (scope === saveScope.current) onUpdated?.({ ...saved, notificationNotice: postponed ? 'Fixture reinstated.' : notice })
+            const saved = await changeCoachFixtureStatus(user, match, postponed ? 'reinstate' : 'postpone', postponementReason || '', proposedDate)
+            const outcome = postponed ? 'Fixture reinstated.' : 'Fixture postponed.'
+            const notice = saved.parentNotification === 'processed' ? 'Parent notifications processed.'
+              : saved.parentNotification === 'none' ? 'No eligible families to notify.'
+                : 'Some notifications could not be confirmed. Check with families.'
+            if (scope === saveScope.current) onUpdated?.({ ...saved, notificationNotice: outcome + ' ' + notice })
           } catch (error) {
             if (scope === saveScope.current) setError(getCoachFriendlyError(error, 'Refresh to confirm the fixture status.'))
           } finally {
@@ -591,10 +603,14 @@ export function CoachFixtureForm({ changesBlocked = false, defaultMatchDate = ''
       <Button disabled={busy} label={isEditing ? 'Back without saving' : 'Cancel'} onPress={onCancel} secondary styles={styles} />
       {isEditing && !isConcluded && ['scheduled', 'scorer_request', 'postponed'].includes(match.status)
         ? <>
+          {postponed && match.proposedMatchDate ? <Text style={styles.body}>Proposed date: {formatUkDate(match.proposedMatchDate)}. To confirm it, save that match date above before reinstating.</Text> : null}
           {postponed && match.postponementReason ? <Text style={styles.body}>Postponement reason: {match.postponementReason}</Text> : null}
           {!postponed && postponementReason !== null ? <>
             <Field label="Postponement reason (optional)" maxLength={240} multiline onChangeText={setPostponementReason} placeholder="For example, waterlogged pitch" styles={styles} value={postponementReason} />
             <Text style={styles.body}>This reason will be shared with families. Leave out private details.</Text>
+            <CoachDateTimeField label="Proposed replacement date (optional)" minimumDate={new Date()} displayUkDate outputFormat="iso" onChange={setProposedDate} value={proposedDate} styles={styles} />
+            <Text style={styles.body}>Families will see this as provisional. The fixture stays postponed.</Text>
+            {proposedDate ? <Button secondary label="Clear proposed date" onPress={() => setProposedDate('')} styles={styles} /> : null}
           </> : null}
           <Button disabled={busy || carpoolSaving || readOnly} label={postponed || postponementReason === null ? statusAction : 'Confirm postponement'}
             onPress={() => postponed || postponementReason !== null ? confirmFixtureStatus() : setPostponementReason('')} secondary styles={styles} />

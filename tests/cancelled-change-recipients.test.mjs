@@ -74,4 +74,6 @@ test('only current eligible families get the postponed fixture and reason', asyn
   source.status='scheduled'
   await assert.rejects(run(),/changed/)
   assert.equal(sent.length,2)
+  await notifyPostponedFixture({...args,status:'scheduled'},dbFor(tables),job=>sent.push(job))
+  assert.equal(sent[2].change_action,'reinstated')
 })

@@ -54,7 +54,7 @@ const mocks = [
       window.notificationCalls.push(['save', match.id]);
       return saved
     };
-    export const changeCoachFixtureStatus=async(user,match,action,reason)=>({...match,postponementReason:reason,parentNotification:'processed',status:action==='postpone'?'postponed':'scheduled'});
+    export const changeCoachFixtureStatus=async(user,match,action,reason,proposedDate)=>({...match,proposedMatchDate:proposedDate,postponementReason:reason,parentNotification:'processed',status:action==='postpone'?'postponed':'scheduled'});
     export const cancelCoachMatchDayFixture=async(user,match)=>({...match,status:'cancelled'});
   `],
   [/coachFixturePreferences$/, `export const readCoachFixturePreferences=async()=>{
@@ -209,14 +209,21 @@ try {
   await page.getByRole('button',{name:'Postpone fixture',exact:true}).click()
   const reason=page.getByLabel('Postponement reason (optional)',{exact:true})
   await reason.fill('Waterlogged pitch')
+  const dateChoice=page.getByLabel('Proposed replacement date (optional)',{exact:true})
+  await dateChoice.fill('2098-11-02')
+  await page.getByRole('button',{name:'Clear proposed date',exact:true}).click()
+  assert.equal(await dateChoice.inputValue(),'')
+  await dateChoice.fill('2098-11-02')
   await page.getByRole('button',{name:'Confirm postponement',exact:true}).click()
-  assert.match(await page.evaluate(()=>window.statusPrompt),/notified automatically.*Waterlogged pitch/s)
+  assert.match(await page.evaluate(()=>window.statusPrompt),/notified automatically.*to be confirmed.*02:11:2098.*Waterlogged pitch/s)
   await page.evaluate(()=>window.confirmStatus())
   await page.waitForFunction(()=>window.saved?.status==='postponed')
   assert.equal(await page.evaluate(()=>window.saved.postponementReason),'Waterlogged pitch')
   await page.evaluate(()=>window.reopen())
   await page.getByRole('button',{name:'Reinstate fixture',exact:true}).waitFor()
   assert.equal(await reason.count(),0)
+  await page.getByRole('button',{name:'Reinstate fixture',exact:true}).click()
+  assert.match(await page.evaluate(()=>window.statusPrompt),/families will be notified.*back on.*10:45/s)
   await page.getByText('Postponement reason: Waterlogged pitch',{exact:true}).waitFor()
   await page.evaluate(()=>window.newFixture());
   await page.getByText('Create match',{exact:true}).waitFor();

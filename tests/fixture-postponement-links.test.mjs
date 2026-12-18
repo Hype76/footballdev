@@ -71,7 +71,17 @@ test('postponement alerts follow the successful write only and failure does not 
   assert.equal(saved.notification,'processed')
   assert.equal(saved.postponement_reason,'Flooded pitch')
   await changeFixtureStatus(database('scheduled',true),authority,request,notify)
-  await changeFixtureStatus(database('postponed'),authority,{...request,action:'reinstate'},notify)
+  let reinstated
+  await changeFixtureStatus(database('postponed'),authority,{...request,action:'reinstate'},async job=>{
+    reinstated=job.status
+    return {recipientCount:1,inbox:1}
+  })
+  assert.equal(reinstated,'scorer_request')
+  const proposed=await changeFixtureStatus(database('scheduled'),authority,{...request,proposedDate:'2098-11-02'},async()=>({recipientCount:0}))
+  assert.equal((await proposed.json()).proposed_match_date,'2098-11-02')
+  for (const proposedDate of ['2020-01-01','2098-02-31','unknown']) {
+    assert.equal((await changeFixtureStatus(null,authority,{...request,proposedDate},notify)).status,400)
+  }
   await changeFixtureStatus(database('scheduled'),authority,input,notify)
   assert.equal(count,1)
   assert.equal((await changeFixtureStatus(null,authority,{...request,reason:'x'.repeat(241)},notify)).status,400)
@@ -83,6 +93,7 @@ test('postponement alerts follow the successful write only and failure does not 
 test('postponement email identifies the old time and escapes the reason', async () => {
   const {buildCalendarNotificationHtml}=await import('../src/lib/calendar-notification-email.js')
   const html=buildCalendarNotificationHtml({action:'postponed',changes:['Reason: <test> & rain'],startsAt:'2026-12-20T11:00:00Z'})
+  assert.match(buildCalendarNotificationHtml({action:'reinstated',startsAt:'2027-01-01'}),/match is back on/)
   assert.match(html,/match has been postponed/)
   assert.match(html,/Original kick-off/)
   assert.match(html,/&lt;test&gt; &amp; rain/)
