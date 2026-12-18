@@ -37,8 +37,8 @@ export function withCoach15Attendance(root, head, env, publish) {
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
   assert.deepEqual(git('diff', '--name-only', public16, attendanceHead, '--', ...inputs).split('\n'), [...tooling, ...fixes])
   const previous = JSON.parse(git('show', public16 + ':' + tooling[1]))
-  previous.overrides.glob = '15.0.7'
-  previous.overrides.minimatch = '11.0.15'
+  previous.overrides.glob = '15.0.8'
+  previous.overrides.minimatch = '11.0.18'
   assert.deepEqual(JSON.parse(git('show', head + ':' + tooling[1])), previous)
   const scratch = resolve(root, '.security-artifacts')
   mkdirSync(scratch, { recursive: true })
@@ -52,7 +52,7 @@ export function withCoach15Attendance(root, head, env, publish) {
     }
     // Apply only this release's diff. Copying whole screens would import
     // unrelated 1.6 UI and change the 1.5 social report configuration.
-    assert.deepEqual(git('diff', '--name-only', attendanceHead, head, '--', ...inputs.slice(0, 2)).split('\n'), fixtureAndLinkFiles)
+    assert.deepEqual(git('diff', '--name-only', attendanceHead, head, '--', ...inputs.slice(0, 2)).split('\n'), [...tooling, ...fixtureAndLinkFiles].sort())
     const patch = execFileSync('git', ['diff', '--no-ext-diff', '--no-renames', attendanceHead, head, '--', ...fixtureAndLinkFiles], { cwd: root })
     execFileSync('git', ['apply', '--no-index', '--directory=.security-artifacts/' + basename(stage), '-'], { cwd: root, input: patch })
     const app = resolve(stage, 'apps/coach-mobile')
