@@ -57,3 +57,34 @@ test('postpone and reinstate guard the original fixture revision and preserve sc
   assert.equal((await changeFixtureStatus(null, authority, { ...input, teamId: 'other' })).status, 403)
   assert.equal((await changeFixtureStatus(null, { ...authority, profile: { role_rank: 10 } }, input)).status, 403)
 })
+
+test('postponement alerts follow the successful write only and failure does not undo it', async () => {
+  const db=database('scheduled')
+  const request={...input,notifyParents:true,reason:'  Flooded   pitch '}
+  let count=0
+  const notify=async () => {
+    assert.deepEqual(db.writes,['postponed'])
+    count++
+    return {recipientCount:1,inbox:1}
+  }
+  const saved=await (await changeFixtureStatus(db,authority,request,notify)).json()
+  assert.equal(saved.notification,'processed')
+  assert.equal(saved.postponement_reason,'Flooded pitch')
+  await changeFixtureStatus(database('scheduled',true),authority,request,notify)
+  await changeFixtureStatus(database('postponed'),authority,{...request,action:'reinstate'},notify)
+  await changeFixtureStatus(database('scheduled'),authority,input,notify)
+  assert.equal(count,1)
+  assert.equal((await changeFixtureStatus(null,authority,{...request,reason:'x'.repeat(241)},notify)).status,400)
+  const failed=await changeFixtureStatus(database('scheduled'),authority,{...request,reason:''},async()=>{throw Error('offline')})
+  assert.equal(failed.status,200)
+  assert.equal((await failed.json()).notification,'unconfirmed')
+})
+
+test('postponement email identifies the old time and escapes the reason', async () => {
+  const {buildCalendarNotificationHtml}=await import('../src/lib/calendar-notification-email.js')
+  const html=buildCalendarNotificationHtml({action:'postponed',changes:['Reason: <test> & rain'],startsAt:'2026-12-20T11:00:00Z'})
+  assert.match(html,/match has been postponed/)
+  assert.match(html,/Original kick-off/)
+  assert.match(html,/&lt;test&gt; &amp; rain/)
+  assert.doesNotMatch(html,/invited to an event|<test>/)
+})

@@ -38,7 +38,10 @@ test('only assigned, active Coach devices qualify within 30 minutes, without a s
       `).join('')}
       insert into mobile_notification_preferences values ('${id(7)}','coach',false);
     `)
-    await db.exec(await readFile(new URL('../supabase/migrations/20261218151500_coach_kickoff_reminders.sql',import.meta.url),'utf8'))
+    await db.exec(await readFile(new URL('../supabase/migrations/20261218151500_coach_fixture_reminders_and_postponement.sql',import.meta.url),'utf8'))
+    await db.exec("update match_days set postponement_reason=repeat('a',240)")
+    await assert.rejects(db.exec("update match_days set postponement_reason=repeat('x',241)"),/check constraint/)
+    await db.exec('update match_days set postponement_reason=null')
     const rows = async sql => (await db.query(sql)).rows
     const due = minutes => rows(`select * from match_days m cross join lateral private.due_coach_kickoffs(
       ((m.match_date+m.kickoff_time) at time zone 'Europe/London')-interval '${minutes} minutes') d`)

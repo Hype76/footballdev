@@ -78,3 +78,6 @@ as $$
 $$;
 revoke all on function public.current_coach_kickoff(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.current_coach_kickoff(uuid,uuid) to service_role;
+
+alter table public.match_days add column postponement_reason text
+  check (char_length(postponement_reason) <= 240);

@@ -11,6 +11,13 @@ const entry = `
   import {CoachKeyboardFocusContext} from './apps/coach-mobile/src/CoachKeyboardFocusContext.js';
   const styles=new Proxy({input:{color:'#123',borderWidth:1,padding:8},tabs:{flexDirection:'row',flexWrap:'wrap'},chip:{padding:10},card:{padding:16},action:{padding:12},compactAction:{minHeight:44,paddingHorizontal:4,paddingVertical:8,alignSelf:'flex-start'},dangerText:{color:'#b42318'}}, {get:(target,key)=>target[key]||{}});
   const user={id:'staff',activeTeamId:'team'};
+  import {Alert} from 'react-native'
+  const originalAlert=Alert.alert
+  Alert.alert=(title,message,actions)=>{
+    if(title!=='Postpone fixture?' && title!=='Reinstate fixture?')return originalAlert(title,message,actions)
+    window.statusPrompt=message
+    window.confirmStatus=actions[1].onPress
+  }
   window.saved=null;
   window.notificationCalls=[];
   window.setupAlerts=[];
@@ -18,7 +25,7 @@ const entry = `
   function App(){const [version,setVersion]=React.useState(0);const [match,setMatch]=React.useState(null);const [players,setPlayers]=React.useState([]);
     window.loadPlayers=()=>setPlayers([{id:'player-1',playerName:'Sample Player',section:'squad'}]);
     window.addPlayer=()=>setPlayers(current=>[...current,{id:'player-2',playerName:'Second Player',section:'squad'}]);
-    window.reopen=()=>{setMatch({...window.saved,kickoffTime:'10:45:00',arrivalTime:'10:00:00'});setVersion(value=>value+1)};
+    window.reopen=()=>{setMatch({status:'scheduled',...window.saved,kickoffTime:'10:45:00',arrivalTime:'10:00:00'});setVersion(value=>value+1)};
     window.newFixture=()=>{setMatch(null);setVersion(value=>value+1)};
     return <CoachFixtureForm key={version} match={match} matches={[]} players={players} styles={styles} user={user}
       onCreated={result=>{window.saved=result}} onUpdated={result=>{window.saved=result}} onCancel={()=>{}}/>;
@@ -47,7 +54,7 @@ const mocks = [
       window.notificationCalls.push(['save', match.id]);
       return saved
     };
-    export const changeCoachFixtureStatus=async(user,match,action)=>({...match,status:action==='postpone'?'postponed':'scheduled'});
+    export const changeCoachFixtureStatus=async(user,match,action,reason)=>({...match,postponementReason:reason,parentNotification:'processed',status:action==='postpone'?'postponed':'scheduled'});
     export const cancelCoachMatchDayFixture=async(user,match)=>({...match,status:'cancelled'});
   `],
   [/coachFixturePreferences$/, `export const readCoachFixturePreferences=async()=>{
@@ -198,6 +205,19 @@ try {
   await page.getByRole('switch',{name:'Car pool',exact:true}).uncheck();
   await page.getByRole('button',{name:'Save fixture changes',exact:true}).click();
   await page.waitForFunction(()=>window.saved?.carpoolEnabled===false);
+  await page.evaluate(()=>window.reopen())
+  await page.getByRole('button',{name:'Postpone fixture',exact:true}).click()
+  const reason=page.getByLabel('Postponement reason (optional)',{exact:true})
+  await reason.fill('Waterlogged pitch')
+  await page.getByRole('button',{name:'Confirm postponement',exact:true}).click()
+  assert.match(await page.evaluate(()=>window.statusPrompt),/notified automatically.*Waterlogged pitch/s)
+  await page.evaluate(()=>window.confirmStatus())
+  await page.waitForFunction(()=>window.saved?.status==='postponed')
+  assert.equal(await page.evaluate(()=>window.saved.postponementReason),'Waterlogged pitch')
+  await page.evaluate(()=>window.reopen())
+  await page.getByRole('button',{name:'Reinstate fixture',exact:true}).waitFor()
+  assert.equal(await reason.count(),0)
+  await page.getByText('Postponement reason: Waterlogged pitch',{exact:true}).waitFor()
   await page.evaluate(()=>window.newFixture());
   await page.getByText('Create match',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Your Team notification name',{exact:true}).inputValue(), 'Tigers')

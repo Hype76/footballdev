@@ -5,11 +5,19 @@ import { loadCoachCalendarAuthority } from './lib/_coach-calendar-authority.js'
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const reply = (status, result = {}) => Response.json(result, { status, headers: { 'Cache-Control': 'private, no-store' } })
 
-export async function changeFixtureStatus(db, authority, input) {
+async function notifyParents(args) {
+  const { notifyPostponedFixture } = await import('./calendar-change-notifications.js')
+  return notifyPostponedFixture(args)
+}
+
+export async function changeFixtureStatus(db, authority, input, notify = notifyParents) {
   const { clubId, teamId, profile } = authority
   if (!clubId || !teamId || teamId !== input.teamId || !(Number(profile?.role_rank) >= 20)) return reply(403)
   const { matchId, updatedAt, action } = input
   if (!uuid.test(matchId) || !['postpone', 'reinstate'].includes(action) || typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt))) return reply(400)
+  if (input.reason != null && typeof input.reason !== 'string') return reply(400)
+  const reason = action === 'postpone' ? (input.reason || '').replace(/\s+/g, ' ').trim() : ''
+  if (reason.length > 240) return reply(400)
   const scoped = query => query.eq('id', matchId).eq('team_id', teamId).eq('club_id', clubId)
     .eq('updated_at', updatedAt).is('deleted_at', null).is('previous_hidden_at', null)
     .is('concluded_at', null).eq('timer_status', 'not_started')
@@ -24,10 +32,23 @@ export async function changeFixtureStatus(db, authority, input) {
     if (linked.data.length) return reply(409)
   }
   const status = postpone ? 'postponed' : row.request_scorer ? 'scorer_request' : 'scheduled'
-  const result = await scoped(db.from('match_days').update({ status, updated_at: new Date().toISOString() }))
+  const result = await scoped(db.from('match_days').update({ status, postponement_reason: reason || null, updated_at: new Date().toISOString() }))
     .eq('status', row.status).select('id,status,updated_at').maybeSingle()
   if (result.error) return reply(503)
-  return result.data ? reply(200, result.data) : reply(409)
+  if (!result.data) return reply(409)
+  // Older Coach builds explicitly promise that families will not be contacted.
+  if (!postpone || input.notifyParents !== true) return reply(200, result.data)
+  let notification = 'unconfirmed'
+  try {
+    const delivery = await notify({ matchId, teamId, clubId, actorId: profile.id, updatedAt: result.data.updated_at })
+    if (!delivery.recipientCount) notification = 'none'
+    else if (!delivery.emailFailed && !delivery.mobileFailed && !delivery.webFailed &&
+      (delivery.inbox || delivery.emailSent || delivery.mobileSent || delivery.webSent)) notification = 'processed'
+  } catch {
+    // The status is saved. Never repeat the mutation or claim successful delivery.
+    console.warn('Fixture postponed but parent delivery could not be confirmed.')
+  }
+  return reply(200, { ...result.data, notification, postponement_reason: reason })
 }
 
 export default async function handle(req) {
