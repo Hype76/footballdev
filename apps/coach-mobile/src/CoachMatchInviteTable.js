@@ -101,8 +101,9 @@ export function CoachMatchInviteTable({ coachAttendance = [], currentCoachId = '
           <Text style={styles.detailTitle}>Invite history</Text>
           {history ? <>
             <Text style={styles.detailText}>Sent: {history.firstEmailSentAt ? formatUkDateTime(history.firstEmailSentAt) : history.emailSends ? 'Date unavailable' : 'Not confirmed'}</Text>
-            {[...history.recentResendRequests].reverse().map((item, index) => <Text key={`reminder:${index}`} style={styles.detailText}>Reminder {Math.max(0, history.resendRequests - history.recentResendRequests.length) + index + 1}: {formatUkDateTime(item.at)}{item.failed && !item.queued ? ' (failed)' : ' (requested)'}</Text>)}
-            {!history.resendRequests ? <Text style={styles.detailText}>Reminders: None</Text> : null}
+            {[...history.recentResendRequests].reverse().map((item, index) => <Text key={`reminder:${index}`} style={styles.detailText}>Manual reminder {Math.max(0, history.resendRequests - history.recentResendRequests.length) + index + 1}: {formatUkDateTime(item.at)}{item.failed && !item.queued ? ' (failed)' : ' (requested)'}</Text>)}
+            {[...(history.recentAutomatic || [])].reverse().map((item, index) => <Text key={`automatic:${index}`} style={styles.detailText}>Automatic reminder {Math.max(0, history.automaticCount - history.recentAutomatic.length) + index + 1}: {formatUkDateTime(item.at)} ({item.sent ? (item.failed || item.queued ? 'partly sent' : 'sent') : item.queued ? 'queued' : 'not sent'})</Text>)}
+            {!history.resendRequests && !history.automaticCount ? <Text style={styles.detailText}>Reminders: None</Text> : null}
 
           </> : activity ? <MobileFailureNotice message={historyError} scopeKey={historyKey} onRetry={() => setHistoryRetry(value => value + 1)} /> : <Text accessibilityLiveRegion="polite" style={styles.detailText}>{historyError || 'Loading send history...'}</Text>}
           {historyError ? <Pressable accessibilityRole="button" onPress={() => setHistoryRetry(value => value + 1)} style={styles.close}><Text style={styles.allText}>Retry invite history</Text></Pressable> : null}

@@ -354,6 +354,24 @@ export async function removeCoachCancelledFixture(user, matchDayId, isCurrent = 
   return data
 }
 
+export async function changeCoachFixtureStatus(user, match, action) {
+  await prepareMutation(user, match)
+  if (user.isOfflineProfile || !match.updatedAt || !isCoachFixtureEditable(match)
+    || action !== (match.status === 'postponed' ? 'reinstate' : 'postpone')) throw new Error('Refresh this fixture before changing its status.')
+  const token = await getAccessToken()
+  if (!token) throw new Error('Reconnect and sign in before changing this fixture.')
+  const { ok, result, response } = await fetchJsonWithTimeout(joinApiPath(getMobileRuntimeConfig('coach').apiBaseUrl, '.netlify/functions/coach-fixture-status'), {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ teamId: user.activeTeamId, matchId: match.id, updatedAt: match.updatedAt, action }),
+  })
+  if (!ok || result?.id !== match.id || !result.updated_at) {
+    throw new Error(response?.status === 409 ? 'This fixture has changed or already started. Refresh before trying again.' : 'The fixture status could not be confirmed. Refresh the fixture.')
+  }
+  invalidateMobileResource(user, 'coach:match-list')
+  invalidateMobileResource(user, 'coach:calendar')
+  return { ...match, status: result.status, updatedAt: result.updated_at }
+}
+
 export async function cancelCoachMatchDayFixture(user, match, cancellationReason = '') {
   await prepareMutation(user, match)
   if (match.concludedAt || !['scheduled', 'scorer_request', 'postponed'].includes(normalize(match.status))) {

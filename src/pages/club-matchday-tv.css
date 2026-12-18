@@ -25,6 +25,7 @@
 .club-tv-live .club-tv-match-meta strong{color:var(--tv-accent-readable)}
 .club-tv-match-status{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
 .club-tv-match-status abbr{text-decoration:none}
+.club-tv-inactive .club-tv-match-status strong{font-size:12px;letter-spacing:0;color:#ffcf77}
 .club-tv-match-clock{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:inherit}
 .club-tv-card-icon{display:inline-block;vertical-align:middle}
 .club-tv-legend>span{white-space:nowrap}

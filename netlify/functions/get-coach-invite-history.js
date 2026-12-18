@@ -64,6 +64,22 @@ export async function readCoachInviteHistory({ db, profile, eventId, playerId, k
     if (kind === 'training') query = query.eq('metadata->>occurrenceDate', occurrenceDate)
     return query
   })
+  const followUp = { eventId, playerId, sourceType: kind === 'training' ? 'calendar' : 'match-day',
+    ...(kind === 'training' ? { occurrenceDate } : {}) }
+  const reminders = await readAllRows(() => db.from('scheduled_email_queue')
+    .select('id,created_at,status,delivery_state,provider_accepted_at,provider_delivered_at,reminder_key:payload->availabilityFollowUp->>automaticReminderKey')
+    .eq('club_id', profile.clubId).eq('team_id', event.data.team_id)
+    .contains('payload', { availabilityFollowUp: followUp }))
+  const automatic = new Map()
+  for (const row of reminders) {
+    if (!row.reminder_key) continue
+    const group = automatic.get(row.reminder_key) || { at: row.created_at, queued: 0, failed: 0, sent: 0 }
+    if (row.created_at < group.at) group.at = row.created_at
+    if (row.provider_accepted_at || row.provider_delivered_at) group.sent++
+    else if (['failed', 'cancelled', 'skipped'].includes(row.status)) group.failed++
+    else group.queued++
+    automatic.set(row.reminder_key, group)
+  }
   // Legacy audits without a command key remain individual recorded requests.
   const resends = [...new Map(resendRows.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
     .map((row) => [row.metadata?.idempotencyKey || row.id, row])).values()]
@@ -71,6 +87,8 @@ export async function readCoachInviteHistory({ db, profile, eventId, playerId, k
   return {
     firstEmailSentAt: [...emails.values()].filter((at) => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null,
     emailSends: emails.size,
+    automaticCount: automatic.size,
+    recentAutomatic: [...automatic.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 10),
     resendRequests: resends.length,
     recentEmailSends: [...emails.values()].filter((at) => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(b) - Date.parse(a)).slice(0, 10),
     recentResendRequests: resends.slice(0, 10).map((row) => ({ at: row.created_at, queued: Number(row.metadata?.recipientCount || 0), failed: Number(row.metadata?.failedCount || 0) })),

@@ -12,7 +12,8 @@ const SWITCHES = [
 ]
 const SHORT_GAME_DAY_LABELS = { off: 'Off', scores_cards: 'Scores & cards', full: 'All updates' }
 const COACH_SWITCHES = [
-  { key: 'invites', label: 'Availability & event updates', iconKey: 'more.invites', copy: 'Availability replies, invitations and changes to team events.' },
+  { key: 'invites', label: 'Availability & event updates', iconKey: 'more.invites', copy: 'Invitations and changes to team events.' },
+  { key: 'invite_replies', label: 'Invite replies', iconKey: 'more.invites', copy: 'When someone accepts or declines a match or training invite.' },
   { key: 'chats', label: 'Chats & messages', iconKey: 'more.chat', copy: 'Messages, team conversations and polls.' },
 ]
 
@@ -35,7 +36,7 @@ export function NotificationCategorySettings({ allowedKeys, app, userId, palette
     try {
       // RLS selects the authenticated owner; older Coach profile IDs can differ.
       const { data, error } = await preferenceRequest(client.from('mobile_notification_preferences')
-        .select('game_day, invites, chats, resources, development').eq('app', app).maybeSingle())
+        .select('game_day, invites, chats, resources, development, invite_replies').eq('app', app).maybeSingle())
       if (error) throw error
       if (active.current === request) setState({ preferences: normalizeNotificationCategories({ ...data, gameDay: data?.game_day }), loading: false, saving: false, message: '' })
     } catch {
@@ -87,7 +88,9 @@ export function NotificationCategorySettings({ allowedKeys, app, userId, palette
     </> : null}
     {switches.map(choice => <View key={choice.key} style={[styles.switchRow, { borderColor: palette.border }]}>
       <Icon iconKey={choice.iconKey} color={palette.accent} size={28} />
-      <View style={styles.copyColumn}><Text style={[styles.label, text]}>{choice.label}</Text></View>
+      <View style={styles.copyColumn}><Text style={[styles.label, text]}>{choice.label}</Text>
+        {choice.key === 'invite_replies' ? <Text style={[styles.copy, muted]}>{choice.copy}</Text> : null}
+      </View>
       <Switch accessibilityLabel={choice.label} accessibilityHint={choice.copy} disabled={disabled} value={state.preferences?.[choice.key] === true}
         onValueChange={value => change(choice.key, value)} trackColor={{ false: palette.borderStrong || palette.border, true: '#15803d' }}
         thumbColor={state.preferences?.[choice.key] ? '#ffffff' : palette.textMuted} />

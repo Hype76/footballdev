@@ -11,20 +11,22 @@ const { createClubMatchdayTvHandler, assertClubTvAuthority, CLUB_TV_MATCH_SELECT
 const clubId = '11111111-1111-4111-8111-111111111111', otherClub = '22222222-2222-4222-8222-222222222222'
 const profile = { role: 'admin', roleRank: 80, clubId, planKey: 'club', planStatus: 'active', isPlanComped: true, accountStatus: 'active', clubStatus: 'active' }
 const fixture = (overrides = {}) => ({ id: 'match-1', club_id: clubId, team_id: 'team-1', teams: { id: 'team-1', club_id: clubId, name: 'U12 Blue' }, opponent: 'Visitors', home_away: 'away', match_date: '2026-10-21', status: 'live', home_score: 1, away_score: 2, timer_status: 'running', timer_elapsed_seconds: 1200, timer_started_at: '2026-10-21T10:00:00Z', match_day_events: [{ id: 'goal-1', event_type: 'goal', team_side: 'club', minute: 12, scorer_shirt_number: '9', scorer_name: 'PRIVATE PLAYER', assist_name: 'PRIVATE ASSIST', notes: 'PRIVATE NOTES' }], ...overrides })
-function clientFor(rows = [], failure = null) {
+function clientFor(rows = [], failure = null, sessions = [], calendar = []) {
   const calls = []
   return { calls, from(table) {
     const call = { table, filters: [], orders: [] }; calls.push(call)
     const chain = {
       select(value) { call.select = value; return chain },
       eq(...value) { call.filters.push(value); return chain },
+      or(value) { call.filters.push(['or', value]); return chain },
+      in(column, values) { call.filters.push([column, values]); return { data: calendar, error: failure } },
       gte(...value) { call.filters.push(['gte', ...value]); return chain },
       lte(...value) { call.filters.push(['lte', ...value]); return chain },
       is(...value) { call.filters.push(value); return chain },
       order(...value) { call.orders.push(value); return chain },
       single() { return { data: { id: clubId, name: 'Our Club', theme_accent: '#1255aa' }, error: failure } },
       maybeSingle() { return { data: null, error: failure } },
-      range(start, end) { call.range = [start, end]; return { data: (typeof rows === 'function' ? rows(call) : rows).slice(start, end + 1), error: failure } },
+      range(start, end) { call.range = [start, end]; return { data: (table === 'coach_quick_matches' ? sessions : typeof rows === 'function' ? rows(call) : rows).slice(start, end + 1), error: failure } },
     }
     return chain
   } }
@@ -442,6 +444,7 @@ test('private Matchday TV settings and aliases are saved atomically by authorize
       },
     },
     from(table) {
+      if (table === 'coach_quick_matches') return clientFor().from(table)
       if (table === 'match_days') {
         const match = fixture({ venue_name: 'Pitch 7, club venue details' })
         match.teams.tv_public_announcements = showTeamAnnouncements
@@ -655,4 +658,79 @@ test('only the V1 embed response may be framed by fpmd.online', async () => {
   }), undefined)
   const failed = await frame(request, { next: () => new Response('Unavailable', { status: 503, headers: { 'X-Frame-Options': 'DENY' } }) })
   assert.equal(failed.headers.get('X-Frame-Options'), 'DENY')
+})
+
+const tournamentGame = (patch = {}) => ({
+  opponent: 'Visitors', phase: 'first', runningSinceMs: Date.parse('2026-10-21T08:59:00Z'), elapsedMs: 0,
+  goals: [{ id: 'goal-a', side: 'us', elapsedMs: 28000, scorerId: 'PRIVATE PLAYER', assistId: 'PRIVATE ASSIST' }],
+  kicks: [], label: 'PRIVATE LABEL', ...patch,
+})
+const tournament = (patch = {}) => ({
+  id: 'cup', club_id: clubId, team_id: 'team-1', teams: fixture().teams, created_at: '2026-10-20T23:05:00Z',
+  games: [tournamentGame()], ...patch,
+})
+
+test('standalone tournament uses London date, live clock, goal corrections and team privacy', async () => {
+  const session = tournament()
+  const client = clientFor([], null, [session, tournament({ club_id: otherClub }), tournament({ team_id: 'other' }),
+    tournament({ created_at: '2026-10-20T22:55:00Z' })])
+  const feed = async () => JSON.parse((await handler({ client })(request())).body)
+  const result = await feed()
+  assert.equal(result.matches.length, 1)
+  const [match] = result.matches
+  assert.equal(match.kickoff, '00:05')
+  assert.equal(match.homeScore, 1)
+  assert.equal(tvMatchClock(match, fixtureNow().getTime()), '1:00')
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE/)
+  const query = client.calls.find(call => call.table === 'coach_quick_matches')
+  assert.deepEqual(query.filters.slice(0, 2), [['club_id', clubId], ['state->>mode', 'tournament']])
+  assert.match(query.filters[2][1], /occurrence_date.gte.2026-10-21/)
+  session.games[0].goals = []
+  const cleared = await feed()
+  assert.equal(cleared.matches[0].homeScore, 0)
+  session.games[0] = tournamentGame()
+  assert.equal(newTvGoals(cleared.matches, (await feed()).matches).length, 1)
+  session.teams.tv_goal_celebrations = false
+  assert.equal(newTvGoals(cleared.matches, (await feed()).matches).length, 0)
+  session.teams.tv_public_announcements = false
+  const [hidden] = (await feed()).matches
+  assert.equal(hidden.homeScore, null)
+  assert.equal(hidden.homeShootoutScore, null)
+  assert.deepEqual(hidden.events, [])
+})
+
+test('linked away tournament replaces only its scheduled fixture and keeps individual games and penalties', async () => {
+  const source = fixture({ fixture_type: 'tournament', status: 'scheduled', venue_name: 'PRIVATE ground' })
+  const session = tournament({ event_kind: 'fixture', event_id: source.id, occurrence_date: source.match_date,
+    games: [tournamentGame({ phase: 'full', goals: [], kicks: [{ side: 'us', scored: true }, { side: 'opposition', scored: false }] }),
+      tournamentGame({ phase: 'half', runningSinceMs: null, elapsedMs: 300000 })] })
+  const feed = async () => JSON.parse((await handler({ client: clientFor([source], null, [session]) })(request())).body).matches
+  const games = await feed()
+  assert.equal(games.length, 2)
+  assert.notEqual(games[0].id, games[1].id)
+  assert.equal(games[0].awayShootoutScore, 1)
+  assert.equal(tvMatchStatus(games[0]).result, 'win')
+  assert.equal(tvMatchStatus(games[1]).label, 'HT')
+  assert.equal(games[1].awayScore, 1)
+  assert.doesNotMatch(JSON.stringify(games), /PRIVATE/)
+  session.games[1].phase = 'second'
+  session.games[1].runningSinceMs = Date.parse('2026-10-21T08:59:00Z')
+  assert.equal(tvMatchClock((await feed())[1], fixtureNow().getTime()), '6:00')
+  session.games[1].phase = 'shootout'
+  assert.equal((await feed())[1].status, 'penalties')
+  source.status = 'cancelled'
+  assert.deepEqual(await feed(), [])
+})
+
+test('calendar tournament requires an active matching occurrence for the same team', async () => {
+  const event = { id: 'cup-event', event_type: 'tournament', club_id: clubId, team_id: 'team-1',
+    starts_at: '2026-10-21T08:00:00Z', ends_at: '2026-10-21T14:00:00Z' }
+  const session = tournament({ event_kind: 'calendar', event_id: event.id, occurrence_date: '2026-10-21' })
+  const feed = async () => JSON.parse((await handler({ client: clientFor([], null, [session], [event]) })(request())).body).matches
+  assert.equal((await feed()).length, 1)
+  event.deleted_occurrence_dates = ['2026-10-21']
+  assert.deepEqual(await feed(), [])
+  event.deleted_occurrence_dates = []
+  event.team_id = 'team-2'
+  assert.deepEqual(await feed(), [])
 })

@@ -42,6 +42,15 @@ try {
     await page.waitForFunction(()=>!document.body.innerText.includes('Checking your saved choices'))
     if(app==='parent') assert.equal(await scores.getAttribute('aria-checked'),'true'); else assert.equal(await page.getByRole('radio').count(),0)
     const inviteName=app==='coach'?'Availability & event updates':'Invites', chatName=app==='coach'?'Chats & messages':'Chats';
+    const replies=page.getByRole('switch',{name:'Invite replies',exact:true})
+    if(app==='coach'){
+      assert.equal(await replies.isChecked(),false)
+      await replies.click()
+      await page.waitForFunction(()=>!document.body.innerText.includes('Saving your choice'))
+      assert.equal(await replies.isChecked(),true)
+      await replies.click()
+      await page.waitForFunction(()=>!document.body.innerText.includes('Saving your choice'))
+    } else assert.equal(await replies.count(),0)
     for(const name of app==='coach'?[inviteName,chatName]:['Invites','Chats','New resources','Development']) assert.equal(await page.getByRole('switch',{name,exact:true}).isChecked(),true)
     await page.waitForFunction(()=>(()=>{const active=[...document.querySelectorAll('[role="switch"]')].filter(x=>x.getAttribute('aria-checked')==='true');return active.length>0&&active.every(x=>getComputedStyle(x.firstElementChild).backgroundColor==='rgb(21, 128, 61)')})())
     if(app==='parent') { await page.getByRole('radio',{name:'Off',exact:true}).click()

@@ -78,7 +78,7 @@ test('history counts confirmed messages and logical resend commands without disc
   assert.equal(history.emailSends, 2)
   assert.equal(history.resendRequests, 2)
   assert.deepEqual(history.recentEmailSends, ['2026-09-15T09:00:00Z'])
-  assert.deepEqual(Object.keys(history).sort(), ['emailSends', 'firstEmailSentAt', 'recentEmailSends', 'recentResendRequests', 'resendRequests'])
+  assert.deepEqual(Object.keys(history).sort(), ['automaticCount', 'emailSends', 'firstEmailSentAt', 'recentAutomatic', 'recentEmailSends', 'recentResendRequests', 'resendRequests'])
   assert.doesNotMatch(JSON.stringify(history), /provider-|payload|playerId|clubId/)
 })
 
@@ -203,4 +203,16 @@ test('mobile history fails safely on missing session and invalid responses', asy
   for (const response of [{ ok: true, result: null }, { ok: false, result: { message: 'Try again.' } }, { ok: true, result: { success: true, history: {} } }]) {
     await assert.rejects(loadMobile({ response }).getHistory(user, request), /Invite history could not be loaded|Try again/)
   }
+})
+
+test('automatic reminders count a single job across contacts and exclude other occurrences', async () => {
+  const item = { id: 'a', club_id: ids.club, team_id: ids.team, reminder_key: 'job-secret', created_at: '2026-09-15T09:00:00Z',
+    payload: { availabilityFollowUp: { sourceType: 'calendar', eventId: ids.event, playerId: ids.player, occurrenceDate: request.occurrenceDate } } }
+  const db = fixture({ scheduled_email_queue: [item, { ...item, id: 'b', provider_accepted_at: item.created_at },
+    { ...item, id: 'c', reminder_key: 'wrong', payload: { availabilityFollowUp: { ...item.payload.availabilityFollowUp, occurrenceDate: '2026-09-18' } } }] })
+  const history = await load(db).readCoachInviteHistory({ db, profile, ...request })
+  assert.equal(history.resendRequests, 0)
+  assert.equal(history.automaticCount, 1)
+  assert.deepEqual(history.recentAutomatic, [{ at: item.created_at, queued: 1, sent: 1, failed: 0 }])
+  assert.doesNotMatch(JSON.stringify(history), /job-secret/)
 })

@@ -1,3 +1,4 @@
+import { buildCoachCalendarEvents } from '../../apps/mobile-core/src/coachCalendarCore.js'
 import { randomUUID } from 'node:crypto'
 import { getAuthenticatedPlanProfile, getClubPlanProfile, canUsePlanEntitlement, assertPlanFeature } from './lib/_plan-gate.js'
 import { supabaseAdmin, createPublicSupabaseClient } from './lib/_supabase.js'
@@ -6,7 +7,7 @@ import { isClubWorkspace } from '../../src/lib/workspace-scope.js'
 import { activeTvSponsors, clubTvDate, clubTvSlugStatus, isTvSponsorPath, normalizeClubTvSlug, normalizeTvMatchDetails, normalizeTvOrderingUrl, normalizeTvPreferences, toClubTvMatch, TV_SPONSOR_BUCKET, TV_SPONSOR_EXTENSIONS, TV_SPONSOR_LIMIT, TV_SPONSOR_MAX_BYTES, tvPitchNumber, validTvSponsorSchedule, tvDateAfter, tvUpcomingPeriodWindow } from '../../src/lib/club-matchday-tv.js'
 import { getClubTvWeather, normaliseWeatherPostcode } from './lib/_club-tv-weather.js'
 
-export const CLUB_TV_MATCH_SELECT = 'id,club_id,team_id,opponent,match_date,kickoff_time,kickoff_time_tbc,home_away,venue_name,status,home_score,away_score,home_shootout_score,away_shootout_score,shootout_winner,timer_status,timer_elapsed_seconds,timer_started_at,phase_started_at,match_clock_mode,match_duration_minutes,concluded_at,deleted_at,teams:team_id(id,club_id,name,tv_public_announcements,tv_goal_celebrations),match_day_events(id,event_type,team_side,minute,stoppage_minute,scorer_shirt_number,event_status,match_phase,created_at)'
+export const CLUB_TV_MATCH_SELECT = 'id,club_id,team_id,fixture_type,opponent,match_date,kickoff_time,kickoff_time_tbc,home_away,venue_name,status,home_score,away_score,home_shootout_score,away_shootout_score,shootout_winner,timer_status,timer_elapsed_seconds,timer_started_at,phase_started_at,match_clock_mode,match_duration_minutes,concluded_at,deleted_at,teams:team_id(id,club_id,name,tv_public_announcements,tv_goal_celebrations),match_day_events(id,event_type,team_side,minute,stoppage_minute,scorer_shirt_number,event_status,match_phase,created_at)'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const reply = (statusCode, payload) => ({ statusCode, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Type-Options': 'nosniff' }, body: JSON.stringify(payload) })
 const settingsActions = new Set(['settings', 'availability', 'save', 'sponsorUpload'])
@@ -202,6 +203,7 @@ export function createClubMatchdayTvHandler({ authenticate = getAuthenticatedPla
       const matchDetails = normalizeTvMatchDetails(displayAccess)
       async function readMatches(startDate, endDate) {
         const matches = []
+        const fixtures = new Map()
         // Stable pagination avoids the default Data API row cap dropping fixtures silently.
         for (let offset = 0; offset < 5000; offset += 250) {
           let query = client.from('match_days').select(CLUB_TV_MATCH_SELECT).eq('club_id', clubId)
@@ -211,9 +213,10 @@ export function createClubMatchdayTvHandler({ authenticate = getAuthenticatedPla
           if (error) throw error
           for (const row of data ?? []) {
             const match = toClubTvMatch(row, clubId, matchDetails)
+            if (match && row.fixture_type === 'tournament' && row.status === 'scheduled') fixtures.set(row.id, row)
             if (match) matches.push(isPublic ? { ...match, venue: tvPitchNumber(match.venue) } : match)
           }
-          if ((data ?? []).length < 250) return matches
+          if ((data ?? []).length < 250) return addTournamentGames(client, clubId, startDate, endDate, matches, fixtures, matchDetails)
         }
         throw new Error('Display match limit exceeded')
       }
@@ -234,6 +237,93 @@ export function createClubMatchdayTvHandler({ authenticate = getAuthenticatedPla
       return reply(status, { message })
     }
   }
+}
+
+// Quick Match stores one session per tournament. Project each game through the
+// same public rules as a fixture. Never expose session state or player IDs.
+function tournamentGame(session, game, index, date, fixture, details) {
+  const away = fixture?.home_away === 'away'
+  const home = away ? 'opposition' : 'us'
+  const goals = game.goals
+  const scored = game.kicks.filter(kick => kick.scored)
+  const homePens = scored.filter(kick => kick.side === home).length
+  const awayPens = scored.length - homePens
+  const running = ['first', 'second'].includes(game.phase)
+  const finished = game.phase === 'full'
+  const first = index === 0
+  const start = new Date(session.created_at)
+  const kickoff = first && !fixture && clubTvDate(start) === date
+    ? start.toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })
+    : first ? fixture?.kickoff_time : ''
+  return toClubTvMatch({
+    id: 'tournament:' + session.id + ':' + index, club_id: session.club_id, teams: session.teams,
+    match_date: date, kickoff_time: kickoff, kickoff_time_tbc: first && fixture?.kickoff_time_tbc,
+    home_away: fixture?.home_away || 'neutral', venue_name: tvPitchNumber(fixture?.venue_name),
+    opponent: game.opponent || 'Opposition',
+    status: running ? 'live' : finished ? 'full_time' : game.phase === 'half' ? 'half_time' : 'penalties',
+    timer_status: running ? 'running' : finished ? 'full_time' : game.phase === 'half' ? 'half_time' : 'paused',
+    timer_elapsed_seconds: Math.floor(game.elapsedMs / 1000),
+    timer_started_at: running ? new Date(game.runningSinceMs).toISOString() : '',
+    home_score: goals.filter(goal => goal.side === home).length,
+    away_score: goals.filter(goal => goal.side !== home).length,
+    home_shootout_score: homePens, away_shootout_score: awayPens,
+    shootout_winner: finished && homePens !== awayPens ? (homePens > awayPens ? 'home' : 'away') : '',
+    match_day_events: goals.map(goal => ({
+      id: goal.id, event_type: 'goal', team_side: goal.side === 'us' ? 'club' : 'opponent',
+      minute: Math.floor(goal.elapsedMs / 60000) + 1,
+    })),
+  }, session.club_id, details)
+}
+
+async function addTournamentGames(client, clubId, start, end, matches, fixtures, details) {
+  // Linked games follow the occurrence date. For standalone sessions allow
+  // for BST at midnight and check the exact London day after fetching.
+  const dates = 'and(occurrence_date.gte.' + start + ',occurrence_date.lte.' + end + '),' +
+    'and(occurrence_date.is.null,created_at.gte.' + tvDateAfter(start, -1) + ',created_at.lt.' + tvDateAfter(end, 1) + ')'
+  const replaced = new Set()
+  const games = []
+  for (let offset = 0; offset < 5000; offset += 100) {
+    const { data, error } = await client.from('coach_quick_matches')
+      .select('id,club_id,team_id,event_kind,event_id,occurrence_date,created_at,games:state->games,teams:team_id(id,club_id,name,tv_public_announcements,tv_goal_celebrations)')
+      .eq('club_id', clubId).eq('state->>mode', 'tournament').or(dates)
+      .order('created_at').order('id').range(offset, offset + 99)
+    if (error) throw error
+    const calendarIds = data.filter(row => row.event_kind === 'calendar').map(row => row.event_id)
+    const calendar = new Map()
+    if (calendarIds.length) {
+      const events = await client.from('calendar_events')
+        .select('id,club_id,team_id,event_type,starts_at,ends_at,recurrence_frequency,recurrence_until,deleted_occurrence_dates,paused_occurrence_reasons')
+        .eq('club_id', clubId).eq('event_type', 'tournament').is('cancelled_at', null).in('id', calendarIds)
+      if (events.error) throw events.error
+      for (const event of events.data) calendar.set(event.id, event)
+    }
+    for (const row of data) {
+      const team = Array.isArray(row.teams) ? row.teams[0] : row.teams
+      if (row.club_id !== clubId || team?.club_id !== clubId || team.id !== row.team_id || !Array.isArray(row.games) || !row.games.length) continue
+      const date = row.occurrence_date || clubTvDate(new Date(row.created_at))
+      if (date < start || date > end) continue
+      const fixture = row.event_kind === 'fixture' ? fixtures.get(row.event_id) : null
+      if (row.event_kind === 'fixture') {
+        if (!fixture || fixture.team_id !== row.team_id || fixture.match_date !== date) continue
+        replaced.add(fixture.id)
+      } else if (row.event_kind === 'calendar') {
+        const event = calendar.get(row.event_id)
+        if (!event || event.club_id !== clubId || event.team_id !== row.team_id ||
+          !buildCoachCalendarEvents({ calendarEvents: [event], recurrenceWindow: { windowStart: date, windowEnd: date } })
+            .some(item => item.occurrenceDate === date && item.status !== 'cancelled')) continue
+      } else if (row.event_kind || row.event_id || row.occurrence_date) continue
+      row.games.forEach((game, index) => {
+        const match = tournamentGame(row, game, index, date, fixture, details)
+        if (match) games.push(match)
+      })
+    }
+    if (data.length < 100) {
+      if (!games.length) return matches
+      return matches.filter(match => !replaced.has(match.id)).concat(games)
+        .sort((a, b) => a.matchDate.localeCompare(b.matchDate) || (a.kickoff || '99').localeCompare(b.kickoff || '99'))
+    }
+  }
+  throw new Error('Tournament display limit reached')
 }
 
 export const handler = createClubMatchdayTvHandler()

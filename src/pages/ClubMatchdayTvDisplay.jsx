@@ -130,7 +130,7 @@ function EventLine({ events, side, matchDetails }) {
 function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow, goalScoreRef }) {
   const sides = tvMatchSides(match)
   const homeSide = sides.clubHome ? 'club' : 'opponent', awaySide = sides.clubHome ? 'opponent' : 'club'
-  const started = status.kind !== 'upcoming'
+  const started = status.kind === 'live' || status.kind === 'finished'
   const showScore = started && match.publicAnnouncements !== false
   const pitch = status.kind === 'live' ? tvPitchNumber(match.venue) : ''
   const clock = matchDetails.showMatchClock && clockNow !== null ? tvMatchClock(match, clockNow) : null
@@ -149,7 +149,7 @@ function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow, g
 
 function HomeFixtureRow({ match, clubLogo, showDate }) {
   return <article className={`club-tv-home-row${showDate ? ' club-tv-home-row-week' : ''}`}>
-    <strong className="club-tv-home-time">{match.kickoffTbc ? 'TBC' : match.kickoff || 'TBC'}</strong>
+    <strong className="club-tv-home-time">{match.status === 'postponed' ? <abbr title="Postponed">P-P</abbr> : match.kickoffTbc ? 'TBC' : match.kickoff || 'TBC'}</strong>
     <div className="club-tv-home-teams">
       <TeamBadge key={clubLogo} src={clubLogo} />
       <div>
@@ -157,7 +157,7 @@ function HomeFixtureRow({ match, clubLogo, showDate }) {
         <span className="club-tv-home-opponent"><span>v</span><strong className="club-tv-team-name" title={match.opponent}>{match.opponent}</strong></span>
       </div>
     </div>
-    <span className="club-tv-home-pitch">{tvPitchNumber(match.venue)}</span>
+    <span className="club-tv-home-pitch">{match.status === 'postponed' ? 'Postponed' : tvPitchNumber(match.venue)}</span>
     {showDate ? <span className="club-tv-home-date">{fixtureDayLabel(match.matchDate)}</span> : null}
   </article>
 }
@@ -179,7 +179,7 @@ function RoadTicker({ matches, clubLogo, showDate, paused }) {
   }, [matches.length, paused, reducedMotion])
   const selected = reducedMotion && matches.length ? matches.slice(index % matches.length, (index % matches.length) + 1) : matches
   const items = selected.map((match) => <span className="club-tv-road-item" key={match.id}>
-    <span className="club-tv-team-name" title={match.opponent}>{match.opponent}</span><span>v</span><TeamBadge key={clubLogo} src={clubLogo} /><span className="club-tv-team-name" title={match.teamName}>{match.teamName}</span><strong>{showDate ? `${fixtureDayLabel(match.matchDate)} · ` : ''}{match.kickoffTbc ? 'KO TBC' : `KO ${match.kickoff || 'TBC'}`}</strong>
+    <span className="club-tv-team-name" title={match.opponent}>{match.opponent}</span><span>v</span><TeamBadge key={clubLogo} src={clubLogo} /><span className="club-tv-team-name" title={match.teamName}>{match.teamName}</span><strong>{showDate ? `${fixtureDayLabel(match.matchDate)} · ` : ''}{match.status === 'postponed' ? 'POSTPONED' : match.kickoffTbc ? 'KO TBC' : `KO ${match.kickoff || 'TBC'}`}</strong>
   </span>)
   return <div className="club-tv-road"><strong>ON THE ROAD</strong>{items.length ? <div className="club-tv-road-window"><div className="club-tv-road-track"><div>{items}</div>{!reducedMotion ? <div aria-hidden="true">{items}</div> : null}</div></div> : <span className="club-tv-road-empty">{showDate ? 'No away fixtures in this period' : 'No away fixtures today'}</span>}{reducedMotion && matches.length > 1 ? <span className="club-tv-road-controls"><button aria-label="Previous away fixture" onClick={() => setIndex(current => (current - 1 + matches.length) % matches.length)}>‹</button><span>{index % matches.length + 1} / {matches.length}</span><button aria-label="Next away fixture" onClick={() => setIndex(current => (current + 1) % matches.length)}>›</button></span> : null}</div>
 }
@@ -276,7 +276,8 @@ function ClubDayDisplay({ user, preferences, standalone, preview, date, setDate,
   const liveScores = fixtures.filter(({ status }) => status.kind === 'live')
   const finishedScores = fixtures.filter(({ status }) => status.kind === 'finished')
   const upcomingScores = weekAhead ? [] : fixtures.filter(({ status }) => status.kind === 'upcoming')
-  const scores = [...liveScores, ...finishedScores, ...upcomingScores]
+  const postponed = fixtures.filter(({ match }) => match.status === 'postponed')
+  const scores = [...liveScores, ...finishedScores, ...postponed, ...upcomingScores]
   const liveCount = liveScores.length
   const homeFixtures = currentMatches.filter(match => match.homeAway !== 'away')
   const awayFixtures = currentMatches.filter(match => match.homeAway === 'away')

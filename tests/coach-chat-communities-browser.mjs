@@ -13,7 +13,8 @@ const components = ['formatCoachChatDateTime', 'phaseStyles', 'Button', 'ChatDom
   assert.ok(declaration, name)
   return source.slice(declaration.start, declaration.end)
 }).join('\n')
-const entry = `
+const entry = `import {PostedText} from "./apps/mobile-core/src/PinnedEventNotes.js";
+
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'

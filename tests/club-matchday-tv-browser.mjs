@@ -179,7 +179,8 @@ try {
   async function nextGoal(selector) {
     for (let second = 0; second < 12; second++) {
       await page.clock.runFor(1000)
-      if (await page.locator(selector).isVisible()) return
+      // Mock HTTP and React commits use real time even with the display clock paused.
+      if (await page.locator(selector).waitFor({ state: 'visible', timeout: 250 }).then(() => true, () => false)) return
     }
     assert.fail(`Goal celebration missing: ${selector}`)
   }
@@ -391,12 +392,20 @@ try {
   matches = []
   await page.clock.runFor(11000)
   await page.getByRole('heading', { name: 'No live scores or results yet' }).waitFor()
+  displayWindow = undefined
+  matches = [{ ...makeMatch(0), status: 'postponed', homeScore: 3, awayScore: 2, timerStatus: 'not_started', events: [] }]
+  await page.clock.runFor(11000)
+  const postponed = page.locator('.club-tv-match.club-tv-inactive')
+  assert.equal(await postponed.locator('.club-tv-match-status').textContent(), 'POSTPONED')
+  assert.equal(await postponed.locator('.club-tv-score').textContent(), 'v')
+  assert.equal(await postponed.locator('[role=timer]').count(), 0)
   matches = fullMatchday; displayWindow = undefined
   await page.clock.runFor(11000)
   await page.keyboard.press('Escape')
   await page.clock.runFor(31000)
   assert.match(await page.locator('.club-tv-pages').textContent(), /Page 2 \/ 3/)
   await page.getByRole('button', { name: 'Pause carousel' }).click()
+  await page.getByRole('button', { name: 'Resume carousel' }).waitFor()
   await page.clock.runFor(31000)
   assert.match(await page.locator('.club-tv-pages').textContent(), /Page 2 \/ 3.*Paused/)
   await page.getByRole('button', { name: 'Previous match page' }).click()
@@ -571,7 +580,7 @@ try {
   await page.locator('.club-tv-upload').first().dispatchEvent('drop', { dataTransfer: dropped })
   await page.getByAltText('Uploaded pitch map preview').waitFor()
   await page.getByLabel('Sponsor artwork').setInputFiles({ name: 'too-large.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) })
-  await page.getByRole('alert').getByText('Each sponsor image must be PNG, JPG or WebP and up to 5 MB.').waitFor()
+  await page.getByRole('alert').filter({ hasText: 'Each sponsor image must be PNG, JPG or WebP and up to 5 MB.' }).waitFor()
   const advert = await readFile('public/club-tv-goal-alerts.webp')
   const originalAdvert = Buffer.concat([advert, Buffer.alloc(TV_SPONSOR_MAX_BYTES - advert.length)])
   await page.getByLabel('Sponsor artwork').setInputFiles({ name: 'Sponsor One.webp', mimeType: 'image/webp', buffer: originalAdvert })
@@ -590,7 +599,7 @@ try {
   const extraAds = Array.from({length:8}, (_,i)=>({name:'Advert '+(i+3)+'.webp',mimeType:'image/webp',buffer:advert}))
   const artworkInput = page.getByLabel('Sponsor artwork')
   await artworkInput.setInputFiles([...extraAds,extraAds[0]])
-  await page.getByRole('alert').getByText(/up to 10 adverts/).waitFor()
+  await page.getByRole('alert').filter({ hasText: /up to 10 adverts/ }).waitFor()
   assert.equal(await page.getByAltText('Sponsor 3 preview').count(),0)
   await artworkInput.setInputFiles(extraAds)
   await page.getByAltText('Sponsor 10 preview').waitFor()
@@ -616,7 +625,7 @@ try {
   await page.getByLabel('Sponsor 1 start date').fill('2026-10-21')
   await page.getByLabel('Sponsor 1 end date').fill('2026-10-20')
   await page.getByRole('button', { name: 'Save settings' }).click()
-  await page.getByRole('alert').getByText('Each advert end date must be on or after its start date.').waitFor()
+  await page.getByRole('alert').filter({ hasText: 'Each advert end date must be on or after its start date.' }).waitFor()
   await page.getByLabel('Sponsor 1 end date').fill('2026-10-21')
   const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
   assert.equal(digest(artwork.get(firstPath).bytes), digest(originalAdvert), 'The exact 5 MB original reaches Storage')
