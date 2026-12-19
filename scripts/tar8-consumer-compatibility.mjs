@@ -32,7 +32,7 @@ export function loadTar8Compatibility(root) {
   assert.equal(manifest.libraries.expoCli.name, '@expo/cli')
   assert.equal(manifest.libraries.expoCli.version, '54.0.27')
   assert.equal(manifest.libraries.tar.name, 'tar')
-  assert.equal(manifest.libraries.tar.version, '8.1.9')
+  assert.equal(manifest.libraries.tar.version, '8.1.10')
   assert.deepEqual(manifest.libraries.preGyp.files.map(file => file.path), ['lib/install.js', 'lib/package.js'])
   assert.deepEqual(manifest.libraries.expoCli.files.map(file => file.path), ['build/src/utils/npm.js'])
   assert.deepEqual(manifest.libraries.tar.files, [])
@@ -111,9 +111,9 @@ export async function verifyTar8CompatibilityUpstream(root, get) {
   const latestTar = await get('https://registry.npmjs.org/tar/latest')
   // Review the latest publication independently of the exact installed archive engine.
   assert.equal(latestTar.name, 'tar')
-  assert.equal(latestTar.version, '8.1.9', 'New official tar release requires fresh compatibility review')
-  assert.equal(latestTar.dist.integrity, 'sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==', 'Official tar latest artifact drift')
-  assert.equal(latestTar.gitHead, 'a7211c2cb3e7799c556ba267fc8493fa414aa68d', 'Official tar latest revision drift')
+  assert.equal(latestTar.version, '8.1.10', 'New official tar release requires fresh compatibility review')
+  assert.equal(latestTar.dist.integrity, 'sha512-2IlAw0dLp0+kNuJYBrd8mqvIWu7TBJUY3+C0iJW2FvjIKGlzxwVVGN37xrdjvMzCmwxBgDSSYUjJa5LvAvw5Cg==', 'Official tar latest artifact drift')
+  assert.equal(latestTar.gitHead, 'f7a790d531f4c662c2d79b6d31a0de6e1fcb2136', 'Official tar latest revision drift')
   receipts.push({ type: 'compatibility-latest', name: 'tar', version: latestTar.version, integrity: latestTar.dist.integrity })
   return receipts
 }
