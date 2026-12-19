@@ -33,6 +33,7 @@ async function dbFixture({ legacy = false } = {}) {
     ('${id(61)}','${id(2)}','${id(20)}','${id(10)}','${id(11)}','family','active','${id(30)}',now()),
     ('${id(62)}',null,'${id(20)}','${id(10)}','${id(11)}','family','pending','${id(30)}',null);`)
   await db.exec(migration)
+  await db.exec(await readFile(new URL('../supabase/migrations/20261219143200_fan_invitation_email_mismatch.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../supabase/migrations/20260907161234_fans_cancelled_invitation_delete.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../supabase/migrations/20260908060952_platform_fan_signup_stats.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../supabase/migrations/20260914135913_fan_invitation_renewal.sql', import.meta.url), 'utf8'))
@@ -372,5 +373,27 @@ test('Fan renewal rotates expired links once, preserves access, and denies other
     await assert.rejects(db.query('select renew_fan_invitation($1,$2)',[pending.id,id(93)]),/cannot be renewed/)
     await db.exec('set role anon')
     await assert.rejects(db.query('select renew_fan_invitation($1,$2)',[pending.id,id(93)]),/permission denied/)
+  } finally { await db.close() }
+})
+
+test('Fan lookup distinguishes a typo from expiry without exposing the family or granting access', async () => {
+  const db=await dbFixture()
+  try {
+    await actor(db,1,'parent@example.test')
+    const first=await invite(db)
+    const lookup=token=>db.query('select public.get_fan_invitation($1) as invitation',[token])
+    await actor(db,3,'other@example.test')
+    await assert.rejects(lookup(first.invite_token),error=>error.code==='42501' &&
+      /different email address/.test(error.message) && !/expired|@|Test child/i.test(error.message))
+    await assert.rejects(lookup(id(93)),/not available/)
+    await assert.rejects(db.query('select accept_fan_invitation($1)',[first.invite_token]),/verified email/)
+    await actor(db,2,'fan@example.test')
+    assert.equal((await lookup(first.invite_token)).rows[0].invitation.player_name,'Test child')
+    await db.query("update fan_connections set expires_at=now()-interval '1 minute' where id=$1",[first.id])
+    await assert.rejects(lookup(first.invite_token),/has expired/)
+    await actor(db,3,'other@example.test')
+    await assert.rejects(lookup(first.invite_token),/not available/)
+    await db.query("update fan_connections set status='cancelled',expires_at=now()+interval '1 day' where id=$1",[first.id])
+    await assert.rejects(lookup(first.invite_token),/not available/)
   } finally { await db.close() }
 })
