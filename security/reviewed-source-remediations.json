@@ -559,15 +559,15 @@
   "scopeLocks": [
     {
       "scope": "root",
-      "normalisedUtf8Sha256": "66c4a19239b2ddf4f0f33ec46ae5df325c3337a4255fc0d23583baec997ed0ba"
+      "normalisedUtf8Sha256": "a5f8837097475b0d82fddeab14c7af98496c241185047a2af6a4154da7fa3457"
     },
     {
       "scope": "apps/parent-mobile",
-      "normalisedUtf8Sha256": "fb1065ed186c7873aabd0a60c1a960cf11eae646839c9fdabb6ffc676c7117fe"
+      "normalisedUtf8Sha256": "8dffe963fdb9dd019e93f8ad434b3bd68da4eec60b04f4a39a58006c039b1785"
     },
     {
       "scope": "apps/coach-mobile",
-      "normalisedUtf8Sha256": "bdbef1d07851be23672b68d281199e28c725641fbd653e7622f15f7d623c67c9"
+      "normalisedUtf8Sha256": "ba68689f849dab20cbc59b18a0347d554fcbb84e7882cc519da630d21713e7f8"
     }
   ],
   "patches": [
@@ -601,12 +601,12 @@
     "owner": "Steve",
     "replacement": "Replace with verified compatible maintained official releases when available; changed published versions invalidate standing acceptance.",
     "recheck": "Fresh official advisory, upstream revision/status, published package version/integrity, full audits and actual-copy runtime tests on every release.",
-    "tarLatestPublicationReview": "Reviewed official tar 8.1.9 at a7211c2cb3e7799c556ba267fc8493fa414aa68d for the upstream archive extraction security fix on 15 December 2026. Exact registry integrity and complete upstream trees in all three build graphs. The two existing Expo consumers, node-pre-gyp patch, native runtime, direct dependencies and advisory policy are unchanged."
+    "tarLatestPublicationReview": "Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
   },
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "004aca402ef621416139181375043e6084bae97975c04c6a53040d9184c66011",
+    "scripts/security-verify-reviewed-backports.mjs": "be3ed2260d41c7b845f1569929109e43e801f8a8b99da52a827692ef97813e0b",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
@@ -615,7 +615,7 @@
     "tests/security-reviewed-provisioning.test.mjs": "edf0a13180d6b8b0fae0709adedafca9f255bec9ba2dd4d43a8752e10db53b3e",
     ".github/workflows/security-gate.yml": "6a7a96f4eda6742a1ad1b431c684329e44f7f8ca957d712430515505d181644a",
     "apps/scripts/mobile-release-check.mjs": "29d9742beb88e1482bcecf9edbc6882a2e03ae319feaa2ee08752472cd68f625",
-    "package.json": "ed9ebe80d4b8c8eb9426cf0f48f5e18287bdb7070fd75daffdcf46e6dfc372a9",
+    "package.json": "61184de9d66f75bbf320aede30f4f09bab76a7c6564aeaae207e97060a214e06",
     "scripts/security-provision-root-backport.mjs": "ad2b058de5e567b0491b7b7e9c263c8055fd985955db11f4e7fd0c6874924df7",
     "security/root-backport-proposal.json": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
     "security/supply-chain-policy.json": "d5e3090a995738cc22311275763965c2d278900b5e609a41dba0526ca0843265",
@@ -623,7 +623,7 @@
     "security/backport-requalification.json": "95f1b5c782335dea22aee6223bbf1426cfe5f2e281dc30e5076f4c7ad0177a91",
     "scripts/security-maintained-release-gate.mjs": "74eabf487fd0e5a8f722e971edac35e2ccec23018a087cfeaf59556aeb2cbbf6",
     "scripts/security-netlify-build.mjs": "d08cee2f08024d6e022a56f7d329b43cecbd20ea2a13819cf2df7727137fdc79",
-    "tests/security-maintained-source.test.mjs": "c8c64e752a5f9b39487abc20b74be5ea6b0b7c5c62f8e4f608480c1bfcaf6933",
+    "tests/security-maintained-source.test.mjs": "2bf18f6d0cf29e9bb8358c7487e2d40951013407682a97704402c96848c55b5d",
     "netlify.toml": "23cfaa94bdbda17ff795a31f08f22fc6978ab3e69107db48e66774a60719f6cf",
     "security/maintained-source-policy.json": "cc5c3cf5acf743a46307a6904aaa13bb4c22c9424926b2b16447c154e54c5301",
     "tests/security-m3-governance.test.mjs": "1e1134b46175e6b8a5fcfd853dc85ae0a74393bdb99cfddba6945de4c5114e20",
@@ -631,12 +631,12 @@
     "security/patches/deepmerge-4.3.1.patch": "6241e75cd0ebdeefbe93564d0f9a0da153bc6608add12970bd3c390910e7e4f4",
     "tests/security-glob-compatibility.test.mjs": "a2726737c4bcd87bc3c951ce8428f077dfd84d77a00c91f7bb2ecc015d73e4b8",
     "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835",
-    "scripts/tar8-consumer-compatibility.mjs": "f6832bd967f665da65c82ee15cb76f58cc04fb1d2c7a7c121c4d18a7c8d95069",
-    "security/tar8-consumer-compatibility.json": "48ce5766bcd9b2d55521155f38a842961c6dfc26d3031f91bcbfc901e25e331e",
+    "scripts/tar8-consumer-compatibility.mjs": "6d8165b2284c8c704fc549f2e4124785cc9fab40d27b9dbc9bad8bf34870cc38",
+    "security/tar8-consumer-compatibility.json": "8c91c7c2252b5174303ce8267627ed14aae6514fbe7b6daec0402056fdc2eeff",
     "security/patches/tar8-node-pre-gyp-2.0.3.patch": "9639e71c3be3c1cb7fb3e001750e4d992d5a1a73f6d514c267550e5e7e73d912",
     "security/patches/tar8-expo-cli-54.0.27.patch": "4206484c33a30cdf86466a57d8492d69c80cf6496d381790cf92943ead345580",
-    "tests/tar8-consumer-compatibility.test.mjs": "22a7bb3edee9295e0abd40fc8a19830eb32dd6e358825ca7abe034bae1959e0a",
-    "tests/release-dependency-compatibility.test.mjs": "a2a3cd5fa7f129b2cb60b112ee62cbfd8e8bafc7563c2ef7271546c859b4a4b3",
+    "tests/tar8-consumer-compatibility.test.mjs": "e17891e20a437a913deaf6a089ff5722c91321bedce89b858b992c8eb4ae7425",
+    "tests/release-dependency-compatibility.test.mjs": "7a6f95d1df5d708b677160b94fd1ff2ad21c51cb33734bd565e4dc9a3736f3c7",
     "tests/tar8-integrity.test.mjs": "8d83a91be10233e2a04e4d935ff2c091cf1dfecdfa6fe096ef00dfc9dbdad16e",
     "security/patches/rimraf-2.7.1-glob15.patch": "92bd306b65b71e36b4a07e7100f34d000c3504ab5cb9ce8afa9ba6a89631e947",
     "security/patches/rimraf-3.0.2-glob15.patch": "da00429140b5883199151902783e7204b13f1ce3f9db2edb97031ea337b56b12"
@@ -646,15 +646,15 @@
   "nativeInputs": [
     {
       "path": "package.json",
-      "normalisedUtf8Sha256": "ed9ebe80d4b8c8eb9426cf0f48f5e18287bdb7070fd75daffdcf46e6dfc372a9",
+      "normalisedUtf8Sha256": "61184de9d66f75bbf320aede30f4f09bab76a7c6564aeaae207e97060a214e06",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change."
+      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
     },
     {
       "path": "package-lock.json",
-      "normalisedUtf8Sha256": "66c4a19239b2ddf4f0f33ec46ae5df325c3337a4255fc0d23583baec997ed0ba",
+      "normalisedUtf8Sha256": "a5f8837097475b0d82fddeab14c7af98496c241185047a2af6a4154da7fa3457",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change."
+      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
     },
     {
       "path": "apps/mobile-core/appConfig.cjs",
@@ -670,15 +670,15 @@
     },
     {
       "path": "apps/parent-mobile/package.json",
-      "normalisedUtf8Sha256": "648210092aeec3782f00292ade3139f9a277d470e432beb0e7f72cedeaca6613",
+      "normalisedUtf8Sha256": "9e868966101e4ece11cbea515d84ff7e27415f86ba938fc0f16b12f3311e8602",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change."
+      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
     },
     {
       "path": "apps/parent-mobile/package-lock.json",
-      "normalisedUtf8Sha256": "fb1065ed186c7873aabd0a60c1a960cf11eae646839c9fdabb6ffc676c7117fe",
+      "normalisedUtf8Sha256": "8dffe963fdb9dd019e93f8ad434b3bd68da4eec60b04f4a39a58006c039b1785",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change."
+      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
     },
     {
       "path": "apps/parent-mobile/app.config.js",
@@ -694,15 +694,15 @@
     },
     {
       "path": "apps/coach-mobile/package.json",
-      "normalisedUtf8Sha256": "159b1795c0e892ddf36f81b6d59902f95f902621c7fbf611bb837f34745b52ff",
+      "normalisedUtf8Sha256": "7002450c17824f5321c2d99f5fc5975c729cd55f9dd1ecc4b64ad41d66d9345f",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change."
+      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
     },
     {
       "path": "apps/coach-mobile/package-lock.json",
-      "normalisedUtf8Sha256": "bdbef1d07851be23672b68d281199e28c725641fbd653e7622f15f7d623c67c9",
+      "normalisedUtf8Sha256": "ba68689f849dab20cbc59b18a0347d554fcbb84e7882cc519da630d21713e7f8",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change."
+      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
     },
     {
       "path": "apps/coach-mobile/app.config.js",
@@ -927,15 +927,15 @@
     ],
     "lockImpactSha256": "d6f3d9e1a0f877643ed90ac381c7838a170159c327ff5903c7dafb895b8516a6",
     "changedSourceHashes": {
-      "apps/coach-mobile/package.json": "159b1795c0e892ddf36f81b6d59902f95f902621c7fbf611bb837f34745b52ff",
-      "apps/coach-mobile/package-lock.json": "bdbef1d07851be23672b68d281199e28c725641fbd653e7622f15f7d623c67c9",
+      "apps/coach-mobile/package.json": "7002450c17824f5321c2d99f5fc5975c729cd55f9dd1ecc4b64ad41d66d9345f",
+      "apps/coach-mobile/package-lock.json": "ba68689f849dab20cbc59b18a0347d554fcbb84e7882cc519da630d21713e7f8",
       "tests/parent-chat-layout-browser.mjs": "a8f9ad96f0cdf51ef4f52f905ef16abd246854685233a40cd3668cab6e1df15b",
-      "apps/parent-mobile/package.json": "648210092aeec3782f00292ade3139f9a277d470e432beb0e7f72cedeaca6613",
-      "apps/parent-mobile/package-lock.json": "fb1065ed186c7873aabd0a60c1a960cf11eae646839c9fdabb6ffc676c7117fe",
-      "package.json": "ed9ebe80d4b8c8eb9426cf0f48f5e18287bdb7070fd75daffdcf46e6dfc372a9",
-      "package-lock.json": "66c4a19239b2ddf4f0f33ec46ae5df325c3337a4255fc0d23583baec997ed0ba",
+      "apps/parent-mobile/package.json": "9e868966101e4ece11cbea515d84ff7e27415f86ba938fc0f16b12f3311e8602",
+      "apps/parent-mobile/package-lock.json": "8dffe963fdb9dd019e93f8ad434b3bd68da4eec60b04f4a39a58006c039b1785",
+      "package.json": "61184de9d66f75bbf320aede30f4f09bab76a7c6564aeaae207e97060a214e06",
+      "package-lock.json": "a5f8837097475b0d82fddeab14c7af98496c241185047a2af6a4154da7fa3457",
       "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "9336da3ec3fd3f810291a30372f637d5af29d5ed88a922ff4695ab1d5d28f85b",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "0b0aa0da1db37f8bcd631cc24bc4272b349442bf4b36e214ccb0f3867fbbff8f",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b"
     },
     "compatibleOfficialJavaScriptPrerequisite": {
@@ -1661,9 +1661,10 @@
         }
       },
       "scope": "Official registry signature and SHA512 checks for three tooling updates. No native dependency changes."
-    }
+    },
+    "tar20261219": "Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
   },
-  "dependencyRemediationSha256": "dbd42c9a394d3d4d3c8225c74978d1f0f7c6e7ff324a305678ff7ef10c190e75",
+  "dependencyRemediationSha256": "ed87d6f37a64a8893d416436c7fe98f36df48cd3382be7a27ebe4c301f23bc34",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -1694,8 +1695,8 @@
       "supabase/migrations/20261124094132_match_day_shootout_notification_intents.sql": "fe6da24120a5ee6bf9aace296d1b0e3abb0e6a7dddc18584d4dfda9dafa3ba16",
       ".github/workflows/security-gate.yml": "6a7a96f4eda6742a1ad1b431c684329e44f7f8ca957d712430515505d181644a",
       "apps/coach-mobile/App.js": "b2476049aa45871351eaa24e4d3b950f722ff988a77b8fd310930c4e04a6baf1",
-      "apps/coach-mobile/package-lock.json": "bdbef1d07851be23672b68d281199e28c725641fbd653e7622f15f7d623c67c9",
-      "apps/coach-mobile/package.json": "159b1795c0e892ddf36f81b6d59902f95f902621c7fbf611bb837f34745b52ff",
+      "apps/coach-mobile/package-lock.json": "ba68689f849dab20cbc59b18a0347d554fcbb84e7882cc519da630d21713e7f8",
+      "apps/coach-mobile/package.json": "7002450c17824f5321c2d99f5fc5975c729cd55f9dd1ecc4b64ad41d66d9345f",
       "apps/coach-mobile/src/CoachClubPromotionScreen.js": "fc67d0919f7f9a4ff65307f5ebf97c50890bc13c0989e5edfa445bc2a97315ed",
       "apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js": "bfe5b004bd3f7b0e415a62fc9177e0ec27cc8bd74da1f46e0bdd33c09f152cc5",
       "apps/coach-mobile/src/CoachFixtureForm.js": "ceb3a5c667939b2c4eff4a45cd995e605cbb4b4c5e0928253311501708982a54",
@@ -1784,8 +1785,8 @@
       "apps/mobile-core/src/useAttendanceOutbox.js": "ef4d6effc91ed3f4a37d9dc946ff05a847eabd627a09debd207bb7571b0220ed",
       "apps/mobile-core/src/useTeamLeagueLink.js": "78945d958af2ba81bab0247dffb844e67003f3e5697c04d5903617d23c9a1951",
       "apps/parent-mobile/App.js": "d2adc5aa39e63ac3ca67bb1f6167425ee6475a63a345801727c19c744e68030a",
-      "apps/parent-mobile/package-lock.json": "fb1065ed186c7873aabd0a60c1a960cf11eae646839c9fdabb6ffc676c7117fe",
-      "apps/parent-mobile/package.json": "648210092aeec3782f00292ade3139f9a277d470e432beb0e7f72cedeaca6613",
+      "apps/parent-mobile/package-lock.json": "8dffe963fdb9dd019e93f8ad434b3bd68da4eec60b04f4a39a58006c039b1785",
+      "apps/parent-mobile/package.json": "9e868966101e4ece11cbea515d84ff7e27415f86ba938fc0f16b12f3311e8602",
       "apps/parent-mobile/parentDevelopment.js": "da85be42f4b1eff315bd4cd5bc626b79899617609b0f94d24bad3a032c42f352",
       "apps/parent-mobile/src/FanPlayerCard.js": "77ebb7954904d524125e831cb49f2cae6110e430bd2891e17841a5a83562e43a",
       "apps/parent-mobile/src/FansScreen.js": "ef02040846b58a0e23361a6386fa50855c9093c6996962e7c0392f2e72e38868",
@@ -1861,8 +1862,8 @@
       "netlify/functions/send-staff-invite.js": "c4f7c8841e73e599b3fdcaae4cb0f99a3ec86592652ee93d598d2684a47e12b2",
       "netlify/functions/stripe-webhook.js": "5c471ecdb06f596a3a82b72dfa82de96f0d47cbd93daa083d94df62845ef35c7",
       "netlify/functions/website-help.mts": "57e5a3941d8d674b54fe3fd449a6a46fd63488682323cfc9cb673546be83dfef",
-      "package-lock.json": "66c4a19239b2ddf4f0f33ec46ae5df325c3337a4255fc0d23583baec997ed0ba",
-      "package.json": "ed9ebe80d4b8c8eb9426cf0f48f5e18287bdb7070fd75daffdcf46e6dfc372a9",
+      "package-lock.json": "a5f8837097475b0d82fddeab14c7af98496c241185047a2af6a4154da7fa3457",
+      "package.json": "61184de9d66f75bbf320aede30f4f09bab76a7c6564aeaae207e97060a214e06",
       "scripts/mobile-confirmation-email-template.mjs": "a0506a6d7970050bde0980f6eb6ad6fce8e8ecba017dcece01ac58a9691c66d8",
       "scripts/optimise-website-images.mjs": "46923904baaa9696105da7d60d853e46b8cedac9dc2aa40e0c760ed1d3a3cbb9",
       "scripts/security-migration-gate.mjs": "ca0aeaf853363197b8e92ca5aee27d792838ea7455f6c9c7c1627eba924ba3a3",
@@ -2375,7 +2376,7 @@
       "apps/parent-mobile/src/parentConnectivityCore.js": "bcb11a0761c67e6e08a04012a4188fa49172a33d6316d16f21905dd932461646",
       "tests/parent-chat-connectivity-20261030.test.mjs": "fcbcf04a1b3856616fde838992fa2da8c62768844ed664ab2cc3f345100bd9b8",
       "tests/v1-parent-reconnect-browser.mjs": "943ed51b9d40127ad27a2757b3d1d7f485edf2fb9d5c1869d62cca7fd7fc5a6e",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "9336da3ec3fd3f810291a30372f637d5af29d5ed88a922ff4695ab1d5d28f85b",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "0b0aa0da1db37f8bcd631cc24bc4272b349442bf4b36e214ccb0f3867fbbff8f",
       "tests/coach-invites-cache-recovery.test.mjs": "a27ec4ba2e9ab2fa7d9b26bd440810db0f14584be33f3b754a0037e777634be2",
       "tests/coach-invites-offline-warning-browser.test.mjs": "c0689d50d8b2fd94fd5630874ea0892c61e506da8c0561fba4bf506c04b5b084",
       "apps/mobile-core/src/parentCalendarCore.js": "7e7c3255cc20eef1c5acc8799a6b2e1da257cbdb5ed303a78592aa98930e7da1",
@@ -2671,7 +2672,7 @@
       "security/maintained-source-policy.json": "cc5c3cf5acf743a46307a6904aaa13bb4c22c9424926b2b16447c154e54c5301",
       "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
       "tests/security-backport-runtime.test.mjs": "68a47fd81ff3f5af4e34ed8fe1e9f63a43613431fa0d85a471796c4305bf55f7",
-      "tests/security-maintained-source.test.mjs": "c8c64e752a5f9b39487abc20b74be5ea6b0b7c5c62f8e4f608480c1bfcaf6933",
+      "tests/security-maintained-source.test.mjs": "2bf18f6d0cf29e9bb8358c7487e2d40951013407682a97704402c96848c55b5d",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b",
       "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835",
       "supabase/migrations/20261117173402_adult_player_status_authority_transaction.sql": "5fa2f20cf8b5a6fd5b1426b3a0c4dc3beda742a3f146ec238704c1b9bde9956a",
@@ -2840,7 +2841,7 @@
       "apps/coach-mobile/src/coachFormationDraftStore.js": "93e99d1ceb90be2a707777e4d2d277f57a4f418c10e3ab6d088f3d0c2380b67c",
       "supabase/migrations/20261203104157_coach_formation_targeted_reads.sql": "1e72caaa99c8185e5c169f1c77d7c122ef7cf3072858a8fd90dc4dfa4bf0864b",
       "tests/coach-formation-targeted-read-pglite.test.mjs": "88743dfdc57a4976b87712dd9bcc86a664480da0e7127cd809020406d0624cbd",
-      "scripts/tar8-consumer-compatibility.mjs": "f6832bd967f665da65c82ee15cb76f58cc04fb1d2c7a7c121c4d18a7c8d95069",
+      "scripts/tar8-consumer-compatibility.mjs": "6d8165b2284c8c704fc549f2e4124785cc9fab40d27b9dbc9bad8bf34870cc38",
       "apps/mobile-core/src/http.js": "bcb427566b0171f5fdec252f8434c1d269b1037f9654f39876dd4b356aca5a6c",
       "tests/coach-responsiveness.test.mjs": "a7b5b6b3676c9ce4c7e58ececa0f8dc009eb4dba100bed656a5dbf2fc5d3c927",
       "tests/fan-schedule-upcoming.test.mjs": "4d959e68b9f222d332dec88b50c1e43297af9321cd0072cca1d228222e8accca",
@@ -4530,7 +4531,7 @@
     "nodeForgeAdvisoryMetadata20261202": "Requalify the official 1 December withdrawal of duplicate GHSA-86w9-cpqp-85rv and retain live verification of canonical GHSA-2g46-22mc-6gwp, CVE-2026-85393. Both describe node-forge through 1.4.0, fixed by official 1.4.1; both installed official node-forge 1.4.4 trees remain unchanged. No new advisory acceptance, dependency change or security-policy relaxation. Fresh independent source review and existing full compatibility and release checks are required.",
     "toolingCompatibility20261202": "Steve explicitly approved fast-xml-parser5.12.1, tar8.0.5, terser5.51.4 and ws6.2.7/7.5.14/8.23.1 across existing graphs after overnight advisories blocked release. Exact registry-derived consumer migrations preserve node-pre-gyp2.0.3 and ExpoCLI54.0.27 archive handling, with official tar8 bytes unchanged. Install lifecycle execution is held until independent source acceptance and root compatibility provisioning. No new advisory acceptance, SDK or native-runtime change.",
     "coachPendingDraftScope": "Coach background Development sync inspects one committed encrypted snapshot and only syncs teams with pending authorised work. Coach 1.5.0 OTA only, no dependency or native runtime change.",
-    "tarLatestPublicationReview": "Reviewed official tar 8.1.9 at a7211c2cb3e7799c556ba267fc8493fa414aa68d for the upstream archive extraction security fix on 15 December 2026. Exact registry integrity and complete upstream trees in all three build graphs. The two existing Expo consumers, node-pre-gyp patch, native runtime, direct dependencies and advisory policy are unchanged.",
+    "tarLatestPublicationReview": "Official tar 8.1.10 build tooling, f7a790d531f4c662c2d79b6d31a0de6e1fcb2136. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes.",
     "coachProfileAndFormationResponsiveness": "Coach profile identity opens from the authorised roster; match stats load only on request. Formation marker taps respond on release, with an explicit Move to Bench action and short scoped reuse of preset data. Existing write permissions, offline protection and release gates are retained. Coach 1.5.0 OTA only. A scoped saved denial prevents legacy Match stats from reappearing after a rejected request. Scoped stats are encrypted and a rejection removes embedded legacy stats in the same transaction. Refreshing an older Player profile migrates its saved stats in the same transaction when no newer stats or denial exists. Account preparation respects the scoped denial.",
     "coachFormationTargetedDrafts20261203": "Coach Formation opens the requested snapshot and retrieves lightweight lists for selection. Owner-scoped recent candidates support interrupted create recovery. Draft changes write the selected encrypted board record with compatibility for existing journals, scoped reads, and durable confirmed-save cleanup.",
     "coachMatchFormationCreate20261203": "Match Day Formation starts an independent new draft, saved board edits require explicit selection, and duplicate titles receive the next available suffix while queued saves retain their submitted title.",
@@ -4579,7 +4580,7 @@
     "fixturePostponement1812": "Coach postponement reason and proposed date, family alerts for postponement and reinstatement and isolated 1.5 support.",
     "fanInvite1912": "Explain current Fan invitation email mismatches separately from expired links without changing acceptance or access."
   },
-  "releasePreparationSha256": "2170a327a0418be870ccdddb413dcb765567d0889355fd78097590117b8af63e",
+  "releasePreparationSha256": "a51151ed6346135840a7b0fd674921e083178b76e97ae3a0d013c4b53ed184ce",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
