@@ -394,7 +394,7 @@ export async function sendCoachMatchReviewPush({ match, adminClient = supabaseAd
 export async function deliverInviteReply(job, client = supabaseAdmin, send = sendExpoPushMessages) {
   const training = job.kind === 'training'
   const source = training ? 'training_availability_responses' : 'match_day_player_availability'
-  const fields = training ? 'calendar_event_id,response_source' : 'match_day_id,selected_by_request_id,selected_by_parent_link_id'
+  const fields = training ? 'player_id,calendar_event_id,response_source' : 'player_id,match_day_id,selected_by_request_id,selected_by_parent_link_id'
   const { data: row, error } = await client.from(source).select(fields).eq('id', job.response_id)
     .eq('club_id', job.club_id).eq('team_id', job.team_id).eq('status', job.answer).maybeSingle()
   if (error) throw error
@@ -404,13 +404,30 @@ export async function deliverInviteReply(job, client = supabaseAdmin, send = sen
   const device = devices.find(item => item.installation_id === job.installation_id)
   if (!device) return
   const targetId = training ? row.calendar_event_id : row.match_day_id
-  const event = await client.from(training ? 'calendar_events' : 'match_days').select(training ? 'cancelled_at' : 'status,deleted_at')
+  const event = await client.from(training ? 'calendar_events' : 'match_days').select(training ? 'cancelled_at,title,starts_at,event_type' : 'status,deleted_at,opponent')
     .eq('id', targetId).eq('team_id', job.team_id).eq('club_id', job.club_id).maybeSingle()
   if (event.error) throw event.error
   if (!event.data || event.data.cancelled_at || event.data.deleted_at || ['cancelled','postponed'].includes(event.data.status)) return
+  if (!row.player_id || (training && event.data.event_type !== 'training')) return
+  const [player, staff, preference] = await Promise.all([
+    client.from('players').select('player_name').eq('id', row.player_id).eq('club_id', job.club_id)
+      .eq('team_id', job.team_id).eq('status', 'active').is('archived_at', null).maybeSingle(),
+    client.from('team_staff').select('role_rank').eq('team_id', job.team_id).eq('user_id', device.user_profile_id).maybeSingle(),
+    client.from('mobile_notification_preferences').select('invite_replies').eq('app', 'coach').eq('auth_user_id', job.auth_user_id).maybeSingle(),
+  ])
+  if (player.error || staff.error || preference.error) throw player.error || staff.error || preference.error
+  if (!player.data || !(staff.data?.role_rank >= 20) || !preference.data?.invite_replies) return
+  const name = normalizeText(player.data.player_name) || 'A player'
+  const accepted = job.answer === 'available'
+  const opponent = normalizeText(event.data.opponent)
+  const title = normalizeText(event.data.title)
+  const day = training && event.data.starts_at
+    ? new Date(event.data.starts_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long' }) : ''
+  const session = title && title.toLowerCase() !== 'training' ? title : day ? day + ' training' : 'training'
+  const activity = training ? session : opponent ? 'Match v ' + opponent : 'the match'
   const payload = {
-    title: (training ? 'Training' : 'Match') + (job.answer === 'available' ? ' invite accepted' : ' invite declined'),
-    body: 'Open Invites to see the response.',
+    title: (training ? 'Training' : 'Match') + (accepted ? ' attendance confirmed' : ' invite declined'),
+    body: name + (accepted ? ' will be attending ' : ' will not be attending ') + activity + '.',
     type: 'coach_update',
     data: { app: 'coach', type: 'availability_response', route: 'invites', targetId, teamId: job.team_id },
   }

@@ -19,8 +19,8 @@ const supabaseFacadeUrl = new URL('../src/lib/supabase.js', import.meta.url)
 
 test('client constants preserve the V1 registry formats', () => {
   assert.equal(FORMATION_BOARD_REGISTRY_VERSION, 1)
-  assert.deepEqual(FORMATION_BOARD_GAME_FORMATS.map((format) => format.value), ['5v5', '7v7', '9v9', '11v11'])
-  assert.deepEqual(FORMATION_BOARD_GAME_FORMATS.map((format) => format.playerCount), [5, 7, 9, 11])
+  assert.deepEqual(FORMATION_BOARD_GAME_FORMATS.map((format) => format.value), Array.from({ length: 14 }, (_, i) => (i + 2) + 'v' + (i + 2)))
+  assert.deepEqual(FORMATION_BOARD_GAME_FORMATS.map((format) => format.playerCount), Array.from({ length: 14 }, (_, i) => i + 2))
 })
 
 test('normalizers expose board, version, publication, and preset snapshots without changing stored values', () => {

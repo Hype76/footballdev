@@ -22,6 +22,7 @@ import {
   getMobileFormationSlotLabel,
   getMobileFormationSlotShortLabel,
   isCustomMobileFormationPreset,
+  MOBILE_CUSTOM_FORMATS,
   MOBILE_FORMATION_GAME_FORMATS,
   moveMobileFormationPlayer,
   moveMobileFormationSlot,
@@ -337,6 +338,7 @@ export function CoachFormationBoard({ context, hasScopedRoster = false, initialB
   const [undoMove, setUndoMove] = useState(null)
   const [refreshPending, setRefreshPending] = useState(false)
   const [localMatchDraftReady, setLocalMatchDraftReady] = useState(false)
+  const [showCustomSizes, setShowCustomSizes] = useState(false)
   const [presets, setPresets] = useState([])
   const [matchPublications, setMatchPublications] = useState([])
   const [pitchLayout, setPitchLayout] = useState({ height: 475, width: 320 })
@@ -844,11 +846,16 @@ export function CoachFormationBoard({ context, hasScopedRoster = false, initialB
     void AsyncStorage.setItem(preferenceKey, serializeMobileFormationPreferences(nextDraft)).catch(() => {})
   }
 
-  const chooseFormat = (gameFormat) => {
+  const chooseFormat = (gameFormat, custom = false) => {
     if (!canEdit) return
-    const preset = presets.find((candidate) => candidate.gameFormat === gameFormat && candidate.key === `${gameFormat}-4-4-2`)
-      || presets.find((candidate) => candidate.gameFormat === gameFormat)
-    if (preset) rememberPreset(applyMobileFormationPreset(draft, preset))
+    setShowCustomSizes(custom)
+    const key = `${gameFormat}-custom`
+    const preset = custom
+      ? presets.find(candidate => candidate.key === key)
+      : presets.find(candidate => candidate.key === `${gameFormat}-4-4-2`) || presets.find(candidate => candidate.gameFormat === gameFormat)
+    const next = preset || { displayName: 'Custom', gameFormat, key }
+    if (!preset) setPresets(previous => [...previous, next])
+    if (next.key !== draft.presetKey) rememberPreset(applyMobileFormationPreset(draft, next))
   }
 
   const startNewBoard = () => {
@@ -1400,7 +1407,14 @@ export function CoachFormationBoard({ context, hasScopedRoster = false, initialB
             {activeSheet === 'formation' ? <ScrollView contentContainerStyle={styles.stack}>
               <Text style={styles.body}>Change the shape at any time. Your goalkeeper stays in goal, and outfield players keep their positions as closely as the new shape allows.</Text>
               <Text style={styles.label}>Game format</Text>
-              <View style={styles.row}>{MOBILE_FORMATION_GAME_FORMATS.map((format) => <Choice disabled={!canEdit} key={format.value} label={format.label} onPress={() => chooseFormat(format.value)} selected={draft.gameFormat === format.value} styles={styles} />)}</View>
+              <View style={styles.row}>
+                {MOBILE_FORMATION_GAME_FORMATS.map(format => <Choice disabled={!canEdit} key={format.value} label={format.label} onPress={() => chooseFormat(format.value)} selected={draft.gameFormat === format.value && !showCustomSizes} styles={styles} />)}
+                <Choice disabled={!canEdit} label="Custom" onPress={() => setShowCustomSizes(true)} selected={showCustomSizes || !MOBILE_FORMATION_GAME_FORMATS.some(format => format.value === draft.gameFormat)} styles={styles} />
+              </View>
+              {showCustomSizes || !MOBILE_FORMATION_GAME_FORMATS.some(format => format.value === draft.gameFormat) ? <>
+                <Text style={styles.label}>Players per side, including goalkeeper</Text>
+                <View style={styles.row}>{MOBILE_CUSTOM_FORMATS.map(format => <Choice disabled={!canEdit} key={format.value} label={String(format.playerCount)} onPress={() => chooseFormat(format.value, true)} selected={draft.gameFormat === format.value && draft.presetKey === `${format.value}-custom`} styles={styles} />)}</View>
+              </> : null}
               <Text style={styles.label}>Formation</Text>
               <View style={styles.row}>{presets.filter((preset) => preset.gameFormat === draft.gameFormat).map((preset) => <Choice disabled={!canEdit} iconKey="formation.formation" key={preset.key} label={preset.displayName || preset.key.replace(`${draft.gameFormat}-`, '')} onPress={() => { rememberPreset(applyMobileFormationPreset(draft, preset)); setNotice('Formation changed. Your selected Players have been kept.'); closeSheet() }} selected={draft.presetKey === preset.key} styles={styles} />)}</View>
             </ScrollView> : null}

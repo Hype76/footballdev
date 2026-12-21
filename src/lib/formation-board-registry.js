@@ -1,9 +1,8 @@
-export const FORMATION_BOARD_GAME_FORMATS = Object.freeze([
-  { label: '5v5', playerCount: 5, value: '5v5' },
-  { label: '7v7', playerCount: 7, value: '7v7' },
-  { label: '9v9', playerCount: 9, value: '9v9' },
-  { label: '11v11', playerCount: 11, value: '11v11' },
-])
+export const FORMATION_BOARD_GAME_FORMATS = Object.freeze(Array.from({ length: 14 }, (_, index) => {
+  const playerCount = index + 2
+  const value = `${playerCount}v${playerCount}`
+  return { label: value, playerCount, value }
+}))
 
 export function getFormationBoardPlayerCapacity(gameFormat) {
   return FORMATION_BOARD_GAME_FORMATS.find((format) => format.value === String(gameFormat ?? '').trim())?.playerCount ?? 0

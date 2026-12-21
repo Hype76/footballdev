@@ -1,5 +1,6 @@
 export const MOBILE_FORMATION_GAME_FORMATS = Object.freeze([
   Object.freeze({ label: '5v5', playerCount: 5, value: '5v5' }),
+  Object.freeze({ label: '6v6', playerCount: 6, value: '6v6' }),
   Object.freeze({ label: '7v7', playerCount: 7, value: '7v7' }),
   Object.freeze({ label: '9v9', playerCount: 9, value: '9v9' }),
   Object.freeze({ label: '11v11', playerCount: 11, value: '11v11' }),
@@ -20,10 +21,25 @@ export function getMobileFormationPitchRatio(value) {
 }
 
 export function getMobileFormationCapacity(gameFormat) {
-  return MOBILE_FORMATION_GAME_FORMATS.find((format) => format.value === normalize(gameFormat))?.playerCount || 0
+  return MOBILE_CUSTOM_FORMATS.find((format) => format.value === normalize(gameFormat))?.playerCount || 0
 }
 
+export const MOBILE_CUSTOM_FORMATS = Object.freeze(Array.from({ length: 14 }, (_, index) => {
+  const playerCount = index + 2
+  return Object.freeze({ playerCount, value: `${playerCount}v${playerCount}` })
+}))
+
 const CUSTOM_FORMATION_ROWS = Object.freeze({
+  '2v2': [1],
+  '3v3': [1, 1],
+  '4v4': [2, 1],
+  '6v6': [2, 2, 1],
+  '8v8': [3, 3, 1],
+  '10v10': [4, 3, 2],
+  '12v12': [4, 4, 3],
+  '13v13': [4, 4, 4],
+  '14v14': [4, 4, 3, 2],
+  '15v15': [4, 4, 4, 2],
   '5v5': Object.freeze([2, 2]),
   '7v7': Object.freeze([3, 2, 1]),
   '9v9': Object.freeze([3, 3, 2]),
@@ -58,7 +74,7 @@ export function getMobileFormationPresetSlots(preset) {
   const slots = [{ group: 'goalkeeper', id: 'custom-1', x: 0.5, y: 0.92 }]
   let slotNumber = 2
   rows.forEach((rowSize, rowIndex) => {
-    const yPositions = [0.72, 0.48, 0.24]
+    const yPositions = rows.length === 4 ? [0.73, 0.54, 0.35, 0.16] : [0.72, 0.48, 0.24]
     Array.from({ length: rowSize }, (_, index) => {
       slots.push({
         group: 'custom',

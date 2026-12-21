@@ -359,6 +359,15 @@ try {
   assert.ok((await page.locator('.club-tv-live').first().textContent()).includes(matches[5].teamName))
   assert.ok((await page.locator('.club-tv-finished').allTextContents()).some(row => row.includes(stopped)))
   assert.equal((await scoreOrder()).at(-1), 'club-tv-match club-tv-upcoming')
+  matches = [{ ...makeMatch(4), homeScore: 8, events: Array.from({ length: 8 }, (_, i) => ({
+    id: 'inline-' + i, type: 'goal', side: 'club', shirt: String(20 + i), minute: 8 + i * 7,
+  })) }]
+  await page.clock.runFor(11000)
+  const positions = await page.locator('.club-tv-match-events .club-tv-events > span').evaluateAll(items =>
+    items.map(item => ({ top: item.offsetTop, fits: item.scrollWidth <= item.clientWidth + 1, text: item.textContent })))
+  assert.equal(positions.length, 8)
+  assert.ok(positions.every((item, i) => item.fits && item.text.includes('#' + (20 + i) + ' ' + (8 + i * 7))))
+  assert.equal(positions[0].top, positions[1].top)
   const compactMatches = [
     { ...makeMatch(7), teamName: 'U14 JPL 26/27', opponent: 'Peterborough United Football Club U16 Girls', matchDate: '2026-10-24', venue: 'Bespoke Builds Training Ground', timerStatus: 'not_started', homeScore: 0, awayScore: 0, events: [] },
     { ...makeMatch(8), teamName: 'U12 Boys Gold 26/27', opponent: 'Soham Town Rangers Youth Black', matchDate: '2026-10-27', kickoffTbc: true, venue: 'Soham Village College', timerStatus: 'not_started', homeScore: 0, awayScore: 0, events: [] },
@@ -563,6 +572,7 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Save settings' }).isEnabled(), true)
   const previewUrl = `${origin}/club-matchday-tv/view/cedarfield-fc`
   assert.equal(await page.getByLabel('Full viewing link').inputValue(), previewUrl)
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Copy link preview' }).click()
   await page.getByText('Link copied. Save settings to activate it.', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), previewUrl)
