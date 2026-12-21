@@ -151,3 +151,10 @@
 @media(max-width:620px){.club-tv .club-tv-centre{grid-template-columns:1fr;grid-template-areas:"scores" "fixtures" "advert" "info";grid-template-rows:auto;padding:12px}.club-tv .club-tv-centre-fixtures-only{grid-template-areas:"fixtures" "advert";grid-template-rows:auto}.club-tv .club-tv-centre-fixtures-only.club-tv-centre-with-info{grid-template-areas:"fixtures" "advert" "info"}.club-tv-centre .club-tv-table-head,.club-tv-centre .club-tv-match{grid-template-columns:68px minmax(0,1fr) var(--tv-score-column) minmax(0,1fr)}.club-tv-road>strong{padding:0 10px;font-size:9px}}
 @media(max-width:1000px){.club-tv-weather{gap:4px 10px}.club-tv-weather-icon{width:38px;height:38px}.club-tv-weather-details strong{font-size:24px}.club-tv-weather-details span{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.club-tv-road{flex-shrink:0}.club-tv-road-track,.club-tv-road-track>div:first-child{animation:none;width:100%;min-width:0}.club-tv-road-item{white-space:normal;overflow-wrap:anywhere;min-height:42px;width:100%;padding:4px 10px}.club-tv-road-item .club-tv-team-badge{flex-shrink:0}}
+
+.club-tv .club-tv-match{row-gap:2px}
+.club-tv-match-events{grid-column:1 / -1;display:flex;justify-content:center;column-gap:16px;min-width:0}
+.club-tv-match-events:empty{display:none}
+.club-tv-event-team{display:flex;align-items:baseline;gap:8px;min-width:0}
+.club-tv-match-events strong{font-size:11px;max-width:25%;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.club-tv-match-events .club-tv-events{flex:1;min-width:0;margin-top:2px}

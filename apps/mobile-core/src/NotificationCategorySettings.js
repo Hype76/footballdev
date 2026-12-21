@@ -13,7 +13,7 @@ const SWITCHES = [
 const SHORT_GAME_DAY_LABELS = { off: 'Off', scores_cards: 'Scores & cards', full: 'All updates' }
 const COACH_SWITCHES = [
   { key: 'invites', label: 'Availability & event updates', iconKey: 'more.invites', copy: 'Invitations and changes to team events.' },
-  { key: 'invite_replies', label: 'Invite replies', iconKey: 'more.invites', copy: 'When someone accepts or declines a match or training invite.' },
+  { key: 'invite_replies', label: 'Invite replies', iconKey: 'more.invites', copy: 'Show the player’s name and match or training details in alerts when they accept or decline.' },
   { key: 'chats', label: 'Chats & messages', iconKey: 'more.chat', copy: 'Messages, team conversations and polls.' },
 ]
 

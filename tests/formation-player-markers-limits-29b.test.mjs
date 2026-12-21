@@ -43,13 +43,8 @@ function snapshot(gameFormat, count) {
   }
 }
 
-test('canonical game-format registry enforces 5v5, 7v7, 9v9, and 11v11 pitch capacities', () => {
-  assert.deepEqual(FORMATION_BOARD_GAME_FORMATS.map(({ playerCount, value }) => [value, playerCount]), [
-    ['5v5', 5],
-    ['7v7', 7],
-    ['9v9', 9],
-    ['11v11', 11],
-  ])
+test('canonical game-format registry enforces 2v2 through 15v15 pitch capacities', () => {
+  assert.deepEqual(FORMATION_BOARD_GAME_FORMATS.map(({ playerCount, value }) => [value, playerCount]), Array.from({ length: 14 }, (_, i) => [(i + 2) + 'v' + (i + 2), i + 2]))
 
   for (const { playerCount, value } of FORMATION_BOARD_GAME_FORMATS) {
     const onePlaceOpen = snapshot(value, playerCount - 1)
@@ -108,8 +103,8 @@ test('editor uses supplied shirt assets with editable number overlays while expo
     readFile(new URL('../src/lib/pdf-document.js', import.meta.url), 'utf8'),
   ])
 
-  assert.match(visual, /formation-shirt-white\.png/)
-  assert.match(visual, /formation-shirt-gold\.png/)
+  assert.match(visual, /formation-shirt-white\.webp/)
+  assert.match(visual, /formation-shirt-gold\.webp/)
   assert.match(visual, /isGoalkeeper/)
   assert.match(visual, /normalizedNumber \?/)
   assert.match(pitch, /FormationPlayerMarkerVisual/)

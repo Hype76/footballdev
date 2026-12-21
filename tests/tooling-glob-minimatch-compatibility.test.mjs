@@ -66,9 +66,9 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
     } else delete lock.packages[key]
   }
   Object.assign(lock.packages['node_modules/tar'], {
-    version: '8.1.10',
-    resolved: 'https://registry.npmjs.org/tar/-/tar-8.1.10.tgz',
-    integrity: 'sha512-2IlAw0dLp0+kNuJYBrd8mqvIWu7TBJUY3+C0iJW2FvjIKGlzxwVVGN37xrdjvMzCmwxBgDSSYUjJa5LvAvw5Cg==',
+    version: '8.1.12',
+    resolved: 'https://registry.npmjs.org/tar/-/tar-8.1.12.tgz',
+    integrity: 'sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==',
   })
   if (pkg) {
     if (scope === '.') {
@@ -83,7 +83,7 @@ function applyApprovedSecurityRefresh(pkg, lock, scope) {
       delete pkg.overrides['ws@>=7.0.0 <7.5.11']
       Object.assign(pkg.overrides, { 'ws@>=6.0.0 <7.0.0': '6.2.7', 'ws@>=7.0.0 <8.0.0': '7.5.14' })
     }
-    Object.assign(pkg.overrides, { tar: '8.1.10', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
+    Object.assign(pkg.overrides, { tar: '8.1.12', terser: '5.51.4', 'ws@>=8.0.0 <9.0.0': '8.23.1' })
   }
   if (scope === '.') {
     // GHSA-p4f5-76q4-ffq7. Only the Vite artifact and direct version change.
@@ -352,7 +352,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     const { overrides, ...newPackage } = current
     assert.deepEqual(newPackage, oldPackage, `${scope} direct dependencies and scripts match the exact mobile feature additions`)
     delete oldOverrides['glob@>=9.0.0 <=14.0.1']
-    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.19', glob: '15.0.9', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
+    assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.20', glob: '15.0.9', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
     removeLegacyGlobPackages(previousLock.packages, scope)
     const oldLock = previousLock.packages
     const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
@@ -399,7 +399,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     }
     applyApprovedSecurityRefresh(oldPackage, oldLock, scope)
     if (scope === '.') applyApprovedExcelArchiveDelta(oldPackage, oldLock)
-    oldPackage.overrides.minimatch = '11.0.19'
+    oldPackage.overrides.minimatch = '11.0.20'
     delete oldPackage.overrides['glob@>=9.0.0 <=14.0.1']
     oldPackage.overrides.glob = '15.0.9'
     assert.deepEqual(newPackage, oldPackage)
@@ -413,7 +413,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
       if (name.endsWith('/glob')) assert.equal(entry.version, '15.0.9', `${scope}: affected glob version at ${name}`)
     }
     assert.equal(newLock.packages['node_modules/glob'].version, '15.0.9')
-    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.19')
+    assert.equal(newLock.packages['node_modules/minimatch'].version, '11.0.20')
     assert.equal(newLock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.9')
   }
 })
@@ -441,7 +441,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
         await assert.rejects(glob.glob('src/**/*.js', { ...options, signal: controller.signal }), /cancelled/)
       }
       const minimatch = require('minimatch')
-      assert.equal(require('minimatch/package.json').version, '11.0.19')
+      assert.equal(require('minimatch/package.json').version, '11.0.20')
       assert.equal(minimatch.minimatch('src/index.js', 'src/**/*.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/nested/player.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/notes.txt'), false)
@@ -487,7 +487,7 @@ test('the installed ESLint flat-configuration dependency supports its public ESM
   assert.equal(config.isFileIgnored(path.join(root, 'src', 'index.js')), false)
 })
 
-test('glob 15.0.9 and minimatch 11.0.19 change only the reviewed entries in each lock graph', () => {
+test('glob 15.0.9 and minimatch 11.0.20 change only the reviewed entries in each lock graph', () => {
   const candidate = '10d0e739f0ae06fb4577cde6931e00f9b8a56ef8'
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
@@ -525,9 +525,9 @@ test('glob 15.0.9 and minimatch 11.0.19 change only the reviewed entries in each
     before.packages['node_modules/minimatch'] = {
       ...previousMinimatch,
       dependencies: { ...previousMinimatch.dependencies, '@isaacs/nonrecursive-glob-match': '^1.1.8' },
-      version: '11.0.19',
-      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.19.tgz',
-      integrity: 'sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q==',
+      version: '11.0.20',
+      resolved: 'https://registry.npmjs.org/minimatch/-/minimatch-11.0.20.tgz',
+      integrity: 'sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==',
     }
     if (scope !== '.') {
       applyQualifiedForgeLock(before)

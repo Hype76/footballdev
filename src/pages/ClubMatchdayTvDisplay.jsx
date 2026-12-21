@@ -121,10 +121,12 @@ function GroundWeather({ clubId, postcode, viewerSlug, configured }) {
   </div>
 }
 
-function EventLine({ events, side, matchDetails }) {
-  return <div className="club-tv-events">{events.filter((event) => event.side === side && (matchDetails.showYellowCards || event.type !== 'yellow_card') && (matchDetails.showRedCards || event.type !== 'red_card')).map((event) => <span key={event.id} className={event.type === 'red_card' ? 'club-tv-red' : undefined}>
+function EventLine({ events, side, matchDetails, team }) {
+  const visible = events.filter((event) => event.side === side && (matchDetails.showYellowCards || event.type !== 'yellow_card') && (matchDetails.showRedCards || event.type !== 'red_card'))
+  if (!visible.length) return null
+  return <div className="club-tv-event-team"><strong>{team}</strong><div className="club-tv-events">{visible.map((event) => <span key={event.id} className={event.type === 'red_card' ? 'club-tv-red' : undefined}>
     <span role="img" aria-label={tvEventLabels[event.type]}>{event.type === 'goal' ? '●' : <CardIcon type={event.type} />}</span> {event.shirt ? `#${event.shirt}` : ''}{event.minute == null ? '' : ` ${event.minute}${event.stoppage ? `+${event.stoppage}` : ''}′`}
-  </span>)}</div>
+  </span>)}</div></div>
 }
 
 function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow, goalScoreRef }) {
@@ -136,14 +138,18 @@ function MatchRow({ match, status, clubLogo, showDate, matchDetails, clockNow, g
   const clock = matchDetails.showMatchClock && clockNow !== null ? tvMatchClock(match, clockNow) : null
   return <article className={`club-tv-match club-tv-${status.kind}`}>
     <div className="club-tv-match-meta"><div className="club-tv-match-status"><strong>{status.label === 'HT' ? <abbr title="Half-time">HT</abbr> : status.label}</strong>{clock ? <span className="club-tv-match-clock" role="timer" aria-label="Match clock">{clock}</span> : null}</div>{pitch ? <span className="club-tv-live-pitch">Pitch {pitch}</span> : null}{showDate ? <span>{fixtureDayLabel(match.matchDate)}</span> : null}</div>
-    <div className={`club-tv-team club-tv-home ${sides.clubHome ? 'club-tv-own' : ''}`}><div className="club-tv-team-heading">{sides.clubHome ? <TeamBadge key={clubLogo} src={clubLogo} /> : null}<strong className="club-tv-team-name" title={sides.home}>{sides.home}</strong></div>{started ? <EventLine events={match.events} side={homeSide} matchDetails={matchDetails} /> : null}</div>
+    <div className={`club-tv-team club-tv-home ${sides.clubHome ? 'club-tv-own' : ''}`}><div className="club-tv-team-heading">{sides.clubHome ? <TeamBadge key={clubLogo} src={clubLogo} /> : null}<strong className="club-tv-team-name" title={sides.home}>{sides.home}</strong></div></div>
     <div className="club-tv-score">
       {!showScore && status.kind === 'live'
         ? <span className="club-tv-score-private">In progress</span>
         : <strong ref={showScore ? goalScoreRef : undefined} data-result={status.result}>{showScore ? `${match.homeScore} : ${match.awayScore}` : 'v'}{status.result ? <span className="sr-only">, club {status.result}</span> : null}</strong>}
       {showScore && (match.status === 'penalties' || match.homeShootoutScore || match.awayShootoutScore) ? <small>PENS {match.homeShootoutScore} : {match.awayShootoutScore}</small> : null}
     </div>
-    <div className={`club-tv-team ${!sides.clubHome ? 'club-tv-own' : ''}`}><div className="club-tv-team-heading">{!sides.clubHome ? <TeamBadge key={clubLogo} src={clubLogo} /> : null}<strong className="club-tv-team-name" title={sides.away}>{sides.away}</strong></div>{started ? <EventLine events={match.events} side={awaySide} matchDetails={matchDetails} /> : null}</div>
+    <div className={`club-tv-team ${!sides.clubHome ? 'club-tv-own' : ''}`}><div className="club-tv-team-heading">{!sides.clubHome ? <TeamBadge key={clubLogo} src={clubLogo} /> : null}<strong className="club-tv-team-name" title={sides.away}>{sides.away}</strong></div></div>
+    {started ? <div className="club-tv-match-events">
+      <EventLine events={match.events} side={homeSide} matchDetails={matchDetails} team={sides.home} />
+      <EventLine events={match.events} side={awaySide} matchDetails={matchDetails} team={sides.away} />
+    </div> : null}
   </article>
 }
 
