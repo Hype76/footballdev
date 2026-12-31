@@ -32,7 +32,7 @@ export async function digestStringAsync(algorithm,value){return Array.from(new U
 export default {async getAllKeys(){
   if(window.stallOnce){window.stallOnce=false;await new Promise(resolve=>{window.releaseSlowRead=resolve})}
   return Object.keys(localStorage)
-},async getItem(key){await pause();return localStorage.getItem(key)},async setItem(key,value){await pause();if(window.diskFailure&&key.includes('.g.'))throw Error('Synthetic disk failure');if(key.includes('.g.'))window.generationWrites++;localStorage.setItem(key,value)},async removeItem(key){await pause();localStorage.removeItem(key)}};`
+},async getItem(key){await pause();return localStorage.getItem(key)},async setItem(key,value){await pause();if(window.diskFailure&&key.includes('.g.'))throw Error('Synthetic disk failure');if(key.includes('.coach2.coach.g.'))window.generationWrites++;localStorage.setItem(key,value)},async removeItem(key){await pause();localStorage.removeItem(key)}};`
 const mocks = [
   [/^expo$/, 'export const requireOptionalNativeModule=()=>null'],
   [/^@react-native-async-storage\/async-storage$|^expo-crypto$|^expo-secure-store$/, native],
@@ -59,7 +59,8 @@ try {
   const savedMs = Date.now() - started
   assert.ok(savedMs < 8000, 'Sixteen healthy slow-native edits acknowledge the latest input within the original timeout')
   const writes = await page.evaluate(() => window.generationWrites)
-  assert.ok(writes <= 2, 'Sixteen keystrokes produce at most two complete encrypted writes')
+  // Exclude independent startup page cache generations from the assessment archive count.
+  assert.ok(writes >= 1 && writes <= 2, 'Sixteen keystrokes produce at most two complete encrypted writes')
   assert.equal(await page.evaluate(() => window.notifications.length), 1, 'Only the latest durable snapshot schedules sync')
   assert.equal(await page.getByText(/Phone storage is taking too long/).count(), 0)
   const drafts = await page.evaluate(() => window.readDrafts())
