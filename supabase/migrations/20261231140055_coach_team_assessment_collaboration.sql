@@ -121,11 +121,13 @@ begin
       and not g.shared and g.owner_id=old.created_by_user_id and g.club_id=old.club_id
       and g.team_id=old.team_id and g.player_id=old.player_id
       and g.form_id=old.draft_data->>'selectedFeedbackFormId') then
-    -- The owner editor receives a filtered projection when collaboration ends.
-    -- Its ordinary private sync must not erase omitted legacy/restricted answers.
-    new.draft_data:=jsonb_set(new.draft_data,'{responseValues}',
-      case when jsonb_typeof(old.draft_data->'responseValues')='object' then old.draft_data->'responseValues' else '{}'::jsonb end
-      ||case when jsonb_typeof(new.draft_data->'responseValues')='object' then new.draft_data->'responseValues' else '{}'::jsonb end);
+    -- Finalisation compares responseValues with the current validated form.
+    -- Keep omitted answers only in the private draft, outside that comparison
+    -- and outside all team projections and parent visibility snapshots.
+    new.draft_data:=jsonb_set(new.draft_data,'{archivedAssessmentAnswers}',
+      (case when jsonb_typeof(old.draft_data->'archivedAssessmentAnswers')='object' then old.draft_data->'archivedAssessmentAnswers' else '{}'::jsonb end
+      ||case when jsonb_typeof(old.draft_data->'responseValues')='object' then old.draft_data->'responseValues' else '{}'::jsonb end)
+      - array(select jsonb_object_keys(case when jsonb_typeof(new.draft_data->'responseValues')='object' then new.draft_data->'responseValues' else '{}'::jsonb end)));
   end if;
   return new;
 end;

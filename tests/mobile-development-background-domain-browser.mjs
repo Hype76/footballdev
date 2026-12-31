@@ -34,7 +34,7 @@ const user=React.useMemo(()=>({id:account,clubId:'club',activeTeamId:'team',role
 useCoachDevelopmentSync({user,contexts,enabled:true});
 const palette=createCoachTheme({mode,context:{clubAccent:'#1d4079'}}).tokens;
 const data={...window.workspace,records:[],drafts:[]};
-return <View style={{backgroundColor:palette.background,minHeight:'100vh',padding:12}}><Text accessibilityRole='header'>Development</Text>{visible?<DevelopmentDomain context={context} data={data} load={()=>{window.loads++}} setNotice={setNotice} stale={false} styles={phaseStyles(palette)} user={user}/>:<Text>More</Text>}<Text accessibilityLabel='Development notice'>{notice}</Text></View>}
+return <View style={{backgroundColor:palette.background,minHeight:'100vh',padding:12}}><Text accessibilityRole='header'>Development</Text>{visible?<DevelopmentDomain team={window.testTeam} context={context} data={data} load={()=>{window.loads++}} setNotice={setNotice} stale={false} styles={phaseStyles(palette)} user={user}/>:<Text>More</Text>}<Text accessibilityLabel='Development notice'>{notice}</Text></View>}
 createRoot(document.getElementById('root')).render(<App/>);`
 const storage = `import {editLocalDevelopmentDraft,developmentDraftKey} from './apps/mobile-core/src/developmentOfflineCore.js';
 let chain=Promise.resolve();const read=user=>JSON.parse(localStorage.getItem('drafts:'+user)||'{}');
@@ -176,6 +176,20 @@ try {
   await page.evaluate(()=>{window.failDiscard=false;window.releaseHeldRead()})
   await page.getByRole('button',{name:'Retry cancellation',exact:true}).click()
   await page.getByText('Select a Player and form to start Development.',{exact:true}).waitFor()
+  await page.evaluate(()=>{
+    window.testTeam={templateAction:()=>null,openOwner:()=>null,shareAction:()=>null}
+    localStorage.setItem('drafts:coach',JSON.stringify({[JSON.stringify(['one','form'])]:{
+      id:crypto.randomUUID(),playerId:'one',formId:'form',values:{rating:7,retired:'old'},notes:'',status:'synced',revision:1,serverVersion:5
+    }}))
+  })
+  await chooseAssessment()
+  await page.getByText(/Some answers are outside/).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Finalise privately',exact:true}).isDisabled(),true)
+  await page.getByRole('button',{name:'Save private draft',exact:true}).click()
+  await page.getByText(/Some answers are outside/).waitFor({state:'detached'})
+  await page.getByText('Synced. Private draft saved to your account.',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Finalise privately',exact:true}).isEnabled(),true)
+  assert.deepEqual(await page.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('drafts:coach')))[0].values),{rating:7})
   assert.deepEqual(errors,[])
   console.log(JSON.stringify({draftAckMs,shareAckMs,remoteDelayMs:1500,domain:'actual DevelopmentDomain and editor',passed:true}))
 } finally {await browser.close()}

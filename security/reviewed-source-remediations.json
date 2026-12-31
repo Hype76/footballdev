@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "b9d39ebd776289d3abd2106dd7b02db5000cec9fe441651f1a4edda8cd4e7a74",
-    "scripts/security-verify-reviewed-backports.mjs": "a6c3e8d7a95d479f306e7c0080553ef40d94e343941e770763baf8d11cbc88f3",
+    "scripts/security-verify-reviewed-backports.mjs": "95ed7eea37b6855291e95defb68994b311df39b3092faa90bfad04138a67f893",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
@@ -1838,7 +1838,7 @@
       "apps/coach-mobile/src/CoachTeamBrandingSetup.js": "2f159548a46a6d283ee024c8d25e2b5d0fc50d01c3dfcfbc510c9cb672bb7316",
       "apps/coach-mobile/src/CoachTeamKitSettings.js": "805aa08342aed5e510cb96986d81da4256f796436e44b003754440a65e6bfaf1",
       "apps/coach-mobile/src/CoachUpgradeAction.js": "4573b63386903ef886093d1e83a356a6d81e30766c5fc276bfc375d50ec25285",
-      "apps/coach-mobile/src/DevelopmentOfflineEditor.js": "54f8e015cd181e2d6bcb71273f366efc6240f815c1a724f8c88d0607bcef30fa",
+      "apps/coach-mobile/src/DevelopmentOfflineEditor.js": "14f04b897e3a5473c9bbdb28b59e08f538e13a8d36ca2db934ae25558547e171",
       "apps/coach-mobile/src/coachDevelopmentSync.js": "e1eab148de875dcb17fd3f8b092f151833b19eefc56e226115afdbe458b0530f",
       "apps/coach-mobile/src/coachKeyboardViewportCore.js": "03a0a583f3160e0e4042ca2322c0f276d02cb717c0d4f628fa0d8f274e0d88b6",
       "apps/coach-mobile/src/coachNavigationCore.js": "04d8bd3936ad0d575ef054f67add67d5413d267b332d4e533fa358bac82e7eb4",
@@ -2235,7 +2235,7 @@
       "tests/mobile-coach-team-kits-browser.mjs": "adff893ab7d2fc6d8ef44b7460988d0e679dc472d037793d7009ae94831afe4a",
       "tests/mobile-compaction-attention-65.test.mjs": "ae6bab0116931827ffd3d9fcff8d0bd8998a289386175874bb77ef5ddb064e56",
       "tests/mobile-connection-invites-72.test.mjs": "0024a360a7bc3cab5047a368952bdbcb0d7e5f3a6fa53c4cd986cea6de1cd810",
-      "tests/mobile-development-background-domain-browser.mjs": "f2d3399d53d172e989aa54ff792b8f4b2e10ab3ca010c5a32fe196bafe57c766",
+      "tests/mobile-development-background-domain-browser.mjs": "176fa7b039e5b82f6a03f8f3bba72f6aaf635b7a932f289a3a9a7df1ed691397",
       "tests/mobile-development-background.test.mjs": "2e0fd4661f00fd181437fe2a481aeec61e736bf0fd309b0ac261a95e8f86ed97",
       "tests/mobile-development-unfinished-drafts.test.mjs": "e4355b8381830bbbfb2ed40f77b83b62008562d02a9ad6f2500761119428ee34",
       "tests/mobile-eas-test-boundary-07.test.mjs": "7b006768b746380b07d708588c4edcaf4b30ad66e4ae5364d9e086c51498433d",
@@ -3158,8 +3158,8 @@
       "apps/coach-mobile/src/TeamAssessmentEditor.js": "037dc70498459d85cb0da555acd3a86cbe485a554824f757e10d3613ac1fb292",
       "apps/coach-mobile/src/TeamAssessmentWorkspace.js": "e74e28721b115ae0c668d543f5c89b15ec2b5c8c0e4de96711700294be116597",
       "apps/coach-mobile/src/coachTeamAssessments.js": "4712fa49b9ea10fbe5b9576682007c25b89714f67dbe7d75efb88313a678bf95",
-      "supabase/migrations/20261231140055_coach_team_assessment_collaboration.sql": "3d7d99aafa2e30c539af6f6d52d9d5daff50ee6e484c358bcdd878cbd2e0469b",
-      "tests/coach-team-assessment-collaboration-pglite.test.mjs": "a4ed30809645ab7ca4986a95e4cb52e079e42da705a389f0279faf5effbed1ee",
+      "supabase/migrations/20261231140055_coach_team_assessment_collaboration.sql": "43dc90da96cb2203afedacc9f1b9101b177e378eb57b822992d1de85051798f2",
+      "tests/coach-team-assessment-collaboration-pglite.test.mjs": "1089c4fc623d46967046e81e2342d1d9e801fe87e458c88b7f33e0c76fe7b89a",
       "tests/coach-team-assessment-editor-browser.test.mjs": "dca9ddefb66a8e6bff87a9fee3a527d7108d80ceef682e29947f8983d11beafa",
       "tests/coach-team-assessment-workspace-browser.test.mjs": "54d7780002a2fd6def12fa8f1b1990884b0d0a555a8b3031e9a1d271d1653215"
     },
@@ -4725,7 +4725,7 @@
     "tooling2112": "Verified registry signatures, integrity and dependency compatibility for tar 8.1.12 and minimatch 11.0.20.",
     "coachAssessment3112": "Bound Coach assessment storage waits, coalesce edits and provide visible save status, automatic recovery and manual retry on 1.5 and 1.6."
   },
-  "releasePreparationSha256": "19297abb4254c3b868512e123dc7a2908f48b433895670d24284e12d25e21aae",
+  "releasePreparationSha256": "f5fb061c6c06915e81963fb6e074eed1689eb0d8918998297c6f09b20d513686",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [

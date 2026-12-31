@@ -142,16 +142,20 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
     setSyncError('')
     return syncCoachDevelopmentDrafts(user, suppliedContext, current).catch(failure => { if (current()) setSyncError(failure.message) })
   }
+  const currentFields = new Set((form.fields || []).filter(field => Number(user.roleRank || 0) >= field.roleRank).map(field => field.id))
+  const reviewFields = team && draft?.status === 'synced' && !draft.finalisation
+    && Object.keys(input.values).some(id => !currentFields.has(id))
   const save = async () => {
     const current = capture()
     if (!current() || lifetime.current.savingRequested || lifetime.current.cancelling) return
     const token = lifetime.current
     token.savingRequested = true
     try {
-      const alreadySaved = !token.autosave?.isSaving() && draft && !error && developmentInputIsSaved(inputRef.current, draft)
+      const alreadySaved = !reviewFields && !token.autosave?.isSaving() && draft && !error && developmentInputIsSaved(inputRef.current, draft)
         && draft.formFingerprint === developmentFormFingerprint(form)
       const saved = token.autosave?.isSaving() ? await token.autosave.flush()
-        : alreadySaved ? draft : await persist(inputRef.current, true)
+        : alreadySaved ? draft : await persist(reviewFields ? { ...inputRef.current,
+            values: Object.fromEntries(Object.entries(inputRef.current.values).filter(([id]) => currentFields.has(id))) } : inputRef.current, true)
       if (!saved || !current() || token.cancelling || !developmentInputIsSaved(inputRef.current, saved)) return
       if (alreadySaved && saved.status !== 'synced') notifyDevelopmentSync({ kind: 'queued', userId: user.id, contextId: context.id, key })
       onQueued?.({ kind: 'draft', draftId: saved.id, playerId: player.id, formId: form.id })
@@ -267,6 +271,7 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
   </View>
   return <View style={styles.panel}>
     <Text style={styles.heading}>{form.name}</Text>
+    {reviewFields ? <Text style={styles.body}>Some answers are outside your current form. Review the fields below, then tap Save private draft and sync before finalising. Only current fields go into the final record.</Text> : null}
     <Text accessibilityLiveRegion="polite" style={styles.body}>{developmentSaveStatus({ ready, saving, draft, unsaved, error, syncError })}</Text>
     {draft?.finalisation ? <Text accessibilityLiveRegion="polite" style={styles.body}>{draft.finalisationError || (draft.finalisation.shareWithParent !== false ? 'Saved on this phone. Sharing in the background. You can leave this screen.' : 'Saved on this phone. Finishing in the background. You can leave this screen.')}</Text> : null}
     {finaliseError ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>{finaliseError}</Text> : null}
@@ -290,8 +295,8 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
       {button('Cancel assessment', cancel, !ready || finalising || !!draft?.finalisation || cancelling)}
       {button('Save private draft', () => void save(), !ready || finalising || !!draft?.finalisation)}
       {button(draft?.finalisation ? 'Retry sending' : 'Sync now', () => { if (draft?.finalisation) void retrySending(); else void sync() }, !draft || unsaved || user.isOfflineProfile || finalising || saving > 0)}
-      {button(finalising && !finalisingShare ? 'Saving record...' : 'Finalise privately', () => finalise(false), !ready || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
-      {button(finalising && finalisingShare ? 'Sharing...' : 'Finalise and share', () => finalise(true), !ready || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
+      {button(finalising && !finalisingShare ? 'Saving record...' : 'Finalise privately', () => finalise(false), !ready || reviewFields || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
+      {button(finalising && finalisingShare ? 'Sharing...' : 'Finalise and share', () => finalise(true), !ready || reviewFields || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
     </View>
     {shareError ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>{shareError}</Text> : null}
     {team?.shareAction(draft, form, ready && !saving && !error && !unsaved && !finalising && !cancelling

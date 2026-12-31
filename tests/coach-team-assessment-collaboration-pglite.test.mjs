@@ -141,7 +141,11 @@ test('unsharing then ordinary private sync preserves omitted answers without exp
     const nextData = { selectedFeedbackFormId: form, responseValues: { ...privateCopy.values, score: 9 }, notes: 'Owner private save' }
     await db.query('update public.evaluation_drafts set draft_data=$1,client_save_version=6 where id=$2 and client_save_version=5', [JSON.stringify(nextData), draft])
     const stored = (await db.query('select draft_data from public.evaluation_drafts')).rows[0].draft_data
-    assert.deepEqual(stored.responseValues, { score: 9, private: 'Owner secret', senior: 9, disabled: 'Hidden', invalid: 'Hidden', legacy: 'Owner legacy secret', unknown: 'Hidden' })
+    assert.deepEqual(stored.responseValues, nextData.responseValues)
+    assert.deepEqual(stored.archivedAssessmentAnswers, { senior: 9, disabled: 'Hidden', invalid: 'Hidden', unknown: 'Hidden' })
+    // The finalisation RPC compares these JSON objects for exact equality.
+    const finalisable = await db.query("select id from public.evaluation_drafts where draft_data->'responseValues' = $1::jsonb and client_save_version=6", [JSON.stringify(nextData.responseValues)])
+    assert.equal(finalisable.rows[0].id, draft)
     await rpc(db, 'access', [draft, 6, true]); await actor(db, coach)
     assert.deepEqual((await rpc(db, 'open', [draft])).values, { score: 9 })
     assert.equal((await db.query('select count(*)::int as n from public.evaluation_drafts')).rows[0].n, 0)
