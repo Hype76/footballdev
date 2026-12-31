@@ -66,7 +66,7 @@ try {
   await page.getByText('Editor for FP TEST Bailey',{exact:true}).waitFor()
   await page.getByLabel('Defensive score',{exact:true}).waitFor()
   assert.equal(await page.getByLabel('Attacking score',{exact:true}).count(),0)
-  await page.getByText('FP TEST Defensive Review selected. The form fields have been updated.',{exact:true}).waitFor()
+  await page.getByText('FP TEST Defensive Review selected.',{exact:true}).waitFor()
   assert.equal(await page.getByText('14:09:2026 | finalised | FP TEST Defensive Review | 8',{exact:true}).count(),0)
   await page.getByRole('button',{name:'Show recent forms',exact:true}).click()
   await page.getByText('14:09:2026 | finalised | FP TEST Defensive Review | 8',{exact:true}).waitFor()

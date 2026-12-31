@@ -77,7 +77,7 @@ test('actual record commit wrapper counts media, retained documents and staged e
  let document=structuredClone(original),commits=0,mediaBytes=8000
  const refreshedAccounts=[]
  const store={update:async(_user,change)=>{const next=await change(document);document=next;commits++;return next}}
- const dependencies={store,withCoachOfflineStorageLock,coachStorage:{measureBytes:async()=>7000},mediaHooks:{measureBytes:async()=>mediaBytes},COACH_PHASE_31F_MAX_CACHE_BYTES:26_000,getCoachCacheByteLength,
+ const dependencies={store,withCoachOfflineStorageLock,coachStorage:{measureBytes:async()=>7000},mediaHooks:{measureBytes:async()=>mediaBytes},developmentReserve:4_000_000,COACH_PHASE_31F_MAX_CACHE_BYTES:4_026_000,getCoachCacheByteLength,
   pageSnapshots:{refresh:userId=>refreshedAccounts.push(userId)}}
  new Function(...Object.keys(dependencies),source.slice(start,end))(...Object.values(dependencies))
  const change=previous=>({...previous,contexts:{team:{resources:{players:{payload:'x'.repeat(5000)}}}}})

@@ -17,6 +17,7 @@ const styles={stack:{},body:{},status:{color:'#000'},heading:{},helper:{},develo
 window.draft={id:'draft',status:'synced',playerId:'player',formId:'form',serverVersion:1,revision:1,values:{notes:'First',staff:'Only owner',retired:'Keep me'}}
 window.server={id:'draft',playerId:'player',formId:'form',ownerId:'owner',version:1,values:{notes:'First',staff:'Only owner'},notes:'Coach summary',updatedAt:'2026-12-31T13:00:00Z',lastEditorName:'Owner Coach'}
 window.outbox=[]
+window.latestWorkspace={players:[player],forms:[{...form,version:2,accessScope:'team',fields:[{...form.fields[0],label:'Updated focus'},form.fields[1]]}]}
 function Test(){
   const [id,switchUser]=React.useState('owner')
   window.switchUser=switchUser
@@ -24,6 +25,8 @@ function Test(){
   const user={id,clubId:'club',activeTeamId:'team',roleRank:50,hasActivePlanAccess:true}
   return <CoachTeamAssessments key={id} {...{user,context,data,styles,setData,load:()=>{}}}>{team=> team.editor || <>
     {team.list}{team.templateAction(data.forms[0])}
+    {id!=='owner' ? <><button onClick={()=>team.selected(player,data.forms[0])}>Select player and form</button>
+      {team.openOwner(player,data.forms[0]) || <span>Private draft</span>}</> : null}
     {id==='owner' ? team.openOwner(player,data.forms[0]) || team.shareAction(window.draft,data.forms[0],true,err=>window.err=err) : null}
   </>}</CoachTeamAssessments>
 }
@@ -32,7 +35,7 @@ createRoot(document.getElementById('root')).render(<Test/>)
 const mocks = {
   'react-native': "export * from 'react-native-web'; export const Alert={alert:(title,message,buttons)=>{window.confirmTeam=buttons[1].onPress}}",
   'MaterialIcons': 'export default function Icon(){return null}',
-  'coachPhase31EData': "export const setCoachDevelopmentTemplateAccess=async(u,f,a)=>({...f,accessScope:a})",
+  'coachPhase31EData': "export const getCoachDevelopmentWorkspace=async()=>window.latestWorkspace;export const setCoachDevelopmentTemplateAccess=async(u,f,a)=>({...f,accessScope:a})",
   'coachDevelopmentTemplateCore.js': "export const canBuildCoachDevelopmentTemplate=u=>u.id==='owner'",
   'mobileResourceCache': 'export const invalidateMobileResource=()=>{}',
   'coachOperationalData': 'export const assertCoachOperationalMutation=()=>{},assertCoachCapability=()=>{}',
@@ -78,19 +81,24 @@ test('owner shares the blank form and synced player draft separately, teammate e
     await page.evaluate(()=>window.confirmTeam())
     await page.getByText(/Team assessment saved/).waitFor()
     await page.evaluate(()=>window.switchUser('other'))
-    await click('Team assessments')
-    await click('Test Player | Goalkeeper | Continue')
-    assert.equal(await page.getByLabel('Focus').inputValue(),'First')
+    await click('Select player and form')
+    await page.getByText('Shared answers for Test Player').waitFor()
+    assert.equal(await page.getByText('Private draft',{exact:true}).count(),0)
+    await click('Open my private draft or start a new one')
+    await page.getByText('Private draft',{exact:true}).waitFor()
+    await click('Select player and form')
+    await click('Continue latest shared assessment')
+    assert.equal(await page.getByLabel('Updated focus').inputValue(),'First')
     assert.equal(await page.getByLabel('Private detail').count(),0)
     await page.getByText('Last edited by Owner Coach').waitFor()
     await click('View version history')
     await page.getByText(/Version 1 \| Owner Coach/).waitFor()
-    await page.getByText('Focus: First').waitFor()
+    await page.getByText('Updated focus: First').waitFor()
     await page.getByText('Coach summary note: Earlier summary').waitFor()
     assert.equal(await page.getByText(/Only owner/).count(),0)
     await click('Hide version history')
     assert.equal(await page.getByText('Stop sharing').count(),0)
-    await page.getByLabel('Focus').fill('Second coach')
+    await page.getByLabel('Updated focus').fill('Second coach')
     await click('Save shared assessment')
     await page.waitForFunction(()=>window.server.version===3)
     await page.evaluate(()=>window.switchUser('owner'))

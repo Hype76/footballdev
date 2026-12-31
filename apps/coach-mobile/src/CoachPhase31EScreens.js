@@ -649,6 +649,7 @@ function DevelopmentDomain({ context, data, load, setData, setNotice, stale, sty
 
   const selectPlayer = (nextPlayer) => {
     if (!nextPlayer?.id) return
+    team?.selected?.(nextPlayer, form)
     lifetime.current.selectionTouched = true
     setSelection(previous => ({ scope, playerId: nextPlayer.id, formId: previous.scope === scope ? previous.formId : '' }))
     setPlayerPickerOpen(false)
@@ -656,10 +657,11 @@ function DevelopmentDomain({ context, data, load, setData, setNotice, stale, sty
   }
   const selectDevelopmentForm = (nextForm) => {
     if (!nextForm?.id) return
+    team?.selected?.(player, nextForm)
     lifetime.current.selectionTouched = true
     setSelection(previous => ({ scope, playerId: previous.scope === scope ? previous.playerId : '', formId: nextForm.id }))
     setFormPickerOpen(false)
-    if (nextForm.id !== activeFormId) setNotice(`${nextForm.name} selected. The form fields have been updated.`)
+    if (nextForm.id !== activeFormId) setNotice(`${nextForm.name} selected.`)
   }
 
   const templateSaved = saved => {
@@ -681,12 +683,12 @@ function DevelopmentDomain({ context, data, load, setData, setNotice, stale, sty
           const selected = item.id === activePlayerId
           return <Pressable accessibilityLabel={`${item.playerName}. ${selected ? 'Selected Player' : 'Choose this Player'}`} accessibilityRole="radio" accessibilityState={{ selected }} key={item.id} onPress={() => selectPlayer(item)} style={styles.developmentChoice}><View style={styles.developmentChoiceCopy}><Text style={styles.label}>{item.playerName}</Text><Text style={styles.helper}>{selected ? 'Selected Player' : 'Choose Player'}</Text></View><MaterialIcons color={styles.status.color} name={selected ? 'check-circle' : 'chevron-right'} size={22} /></Pressable>
         })}</View> : null}
-        <Pressable accessibilityLabel="Choose Development form" accessibilityRole="button" accessibilityState={{ expanded: formPickerOpen }} aria-expanded={formPickerOpen} onPress={() => { setFormPickerOpen((current) => !current); setPlayerPickerOpen(false) }} style={styles.developmentSelector}>
+        <Pressable accessibilityLabel="Choose Development form" accessibilityRole="button" accessibilityState={{ expanded: formPickerOpen }} aria-expanded={formPickerOpen} onPress={() => { if (!formPickerOpen) team?.refreshForms?.(); setFormPickerOpen((current) => !current); setPlayerPickerOpen(false) }} style={styles.developmentSelector}>
           <MaterialIcons color={styles.status.color} name="description" size={27} /><View style={styles.developmentSelectorCopy}><Text style={styles.label}>Form</Text><Text numberOfLines={1} style={styles.heading}>{form?.name || 'Select'}</Text></View><MaterialIcons color={styles.status.color} name={formPickerOpen ? 'expand-less' : 'expand-more'} size={27} />
         </Pressable>
         {formPickerOpen ? <View>{data.forms.map((item) => {
           const selected = item.id === activeFormId
-          return <Pressable accessibilityLabel={`${item.name}. ${selected ? 'Selected form' : 'Choose this form'}`} accessibilityRole="radio" accessibilityState={{ selected }} key={item.id} onPress={() => selectDevelopmentForm(item)} style={styles.developmentChoice}><View style={styles.developmentChoiceCopy}><Text style={styles.label}>{item.name}</Text><Text style={styles.helper}>{selected ? 'Selected form' : `${item.fields.length} fields`}</Text></View><MaterialIcons color={styles.status.color} name={selected ? 'check-circle' : 'chevron-right'} size={22} /></Pressable>
+          return <Pressable accessibilityLabel={`${item.name}. ${selected ? 'Selected form' : 'Choose this form'}`} accessibilityRole="radio" accessibilityState={{ selected }} key={item.id} onPress={() => selectDevelopmentForm(item)} style={styles.developmentChoice}><View style={styles.developmentChoiceCopy}><Text style={styles.label}>{item.name}</Text><Text style={styles.helper}>{team?.hasShared?.(player, item) ? 'Shared answers available' : selected ? 'Selected form' : `${item.fields.length} fields`}</Text></View><MaterialIcons color={styles.status.color} name={selected ? 'check-circle' : 'chevron-right'} size={22} /></Pressable>
         })}</View> : null}
       </View>
       <View style={styles.stack}>
