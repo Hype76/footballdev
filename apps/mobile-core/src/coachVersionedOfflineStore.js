@@ -101,7 +101,7 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
     async read(scope) { if (!active) return { document: null, status: 'missing' }; const { target, guard } = await ensure(scope); const result = await target.read(scope); guard(); return result },
     async readSnapshot(scope, select) { if (!active) return { document: null, status: 'missing' }; const { target, guard } = await ensure(scope); const result = await target.readSnapshot(scope, select); guard(); return result },
     async inspect(scope) { if (!active) return { hasDocument: false, status: 'missing' }; const { target, guard } = await ensure(scope); const result = await target.inspect(scope); guard(); return result },
-    async update(scope, updater) {
+    async update(scope, updater, options) {
       const { target, checkpoint, guard } = await ensure(scope)
       let changed = false
       const result = await target.update(scope, async current => {
@@ -110,7 +110,7 @@ export function createCoachVersionedOfflineStore({ legacyStore, markerStorage, m
         await writeMarker(markerKey(scope), `preparing:${checkpoint}`); guard()
         changed = true
         return { ...next, [checkpointKey]: checkpoint }
-      })
+      }, options)
       guard()
       if (changed) { await writeMarker(markerKey(scope), `committed:${checkpoint}`); guard() }
       return result

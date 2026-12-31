@@ -82,3 +82,53 @@ test('pending work outlives the UI but rejects a revoked captured authority', as
   assert.deepEqual(writes, [{ playerId: 'one', notes: 'first' }])
   assert.equal(getPendingDevelopmentAutosave('old-player'), null)
 })
+
+test('a transient storage timeout retries once and only reports the confirmed draft', async () => {
+  let calls = 0, retries = 0
+  const saved = []
+  const queue = createDevelopmentAutosaveQueue(async input => {
+    if (!calls++) throw Object.assign(new Error('busy'), { code: 'offline_storage_timeout' })
+    return input
+  }, { onRetry: () => retries++, onSaved: value => saved.push(value) })
+  await queue.enqueue({ notes: 'keep' })
+  assert.deepEqual(saved, [{ notes: 'keep' }])
+  assert.equal(retries, 1)
+  assert.equal(calls, 2)
+})
+
+test('persistent storage timeout stops, and cancellation prevents an automatic retry', async () => {
+  for (const cancelling of [false, true]) {
+    let calls = 0
+    const queue = createDevelopmentAutosaveQueue(async () => {
+      calls++
+      throw Object.assign(new Error('busy'), { code: 'offline_storage_timeout' })
+    }, { canRetry: () => !cancelling })
+    await assert.rejects(queue.enqueue({ notes: 'keep visible' }), /busy/)
+    assert.equal(calls, cancelling ? 1 : 2)
+    assert.equal(queue.isSaving(), false)
+  }
+})
+
+test('first edit saves immediately, manual Save flushes the newest batched edits', async () => {
+  const writes = []
+  const queue = createDevelopmentAutosaveQueue(async input => { writes.push(input); return input }, { batchMs: 60000 })
+  await queue.enqueue('first')
+  queue.enqueue('intermediate')
+  queue.enqueue('latest')
+  assert.equal(await queue.flush(), 'latest')
+  assert.deepEqual(writes, ['first', 'latest'])
+})
+
+test('expired draft wait cannot write after cancellation or bypass another storage operation', async () => {
+  const { withCoachOfflineStorageLock } = await import('../apps/coach-mobile/src/coachOfflineStorageBudget.js')
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const events = []
+  const held = withCoachOfflineStorageLock(() => gate)
+  await assert.rejects(withCoachOfflineStorageLock(() => events.push('stale'), 15), { code: 'offline_storage_timeout' })
+  const retry = withCoachOfflineStorageLock(() => events.push('latest'), 1000)
+  assert.deepEqual(events, [])
+  release()
+  await Promise.all([held, retry])
+  assert.deepEqual(events, ['latest'])
+})

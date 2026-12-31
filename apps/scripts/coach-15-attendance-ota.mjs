@@ -8,6 +8,17 @@ import { basename, resolve } from 'node:path'
 const public15 = 'cd95f77cc2853ffe0fb836e84ae6739b7b00378a'
 const public16 = '14ccfb0a22471b6bb9838595a6ed6c68ab277266'
 const attendanceHead = 'ec70c5f969d7f183c18e42660162ec338a478456'
+// Last verified 1.5 production group 6c8d2140-4c05-4a4d-a0be-34d0b1571a8b.
+const last15 = '257ef66eb22f4b73efe8434f3a840224d1f079a1'
+const last16 = '55dd18fdabb49f6504d4beb0951c9c2112f51793'
+const assessmentFiles = [
+  'apps/coach-mobile/src/DevelopmentOfflineEditor.js',
+  'apps/coach-mobile/src/coachOfflineStorageBudget.js',
+  'apps/coach-mobile/src/developmentAutosaveQueue.js',
+  'apps/coach-mobile/src/offline.js',
+  'apps/mobile-core/src/coachVersionedOfflineStore.js',
+  'apps/mobile-core/src/offlineStorageCore.js',
+]
 const fixtureHead = '56b2c10ecbc12cff1487cc2203f00320bf6573df'
 const fixtureAndLinkFiles = [
   'apps/coach-mobile/App.js',
@@ -33,8 +44,10 @@ export function withCoach15Attendance(root, head, env, publish) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   assert.equal(git('rev-parse', 'HEAD'), head)
   assert.equal(git('status', '--porcelain'), '')
-  assert.equal(git('rev-parse', head + '^'), fixtureHead)
-  assert.deepEqual(git('diff', '--name-only', fixtureHead, head, '--', 'apps/coach-mobile', 'apps/mobile-core').split('\n'), [
+  assert.equal(git('rev-parse', head + '^'), last16)
+  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), assessmentFiles)
+  assert.equal(git('rev-parse', last15 + '^'), fixtureHead)
+  assert.deepEqual(git('diff', '--name-only', fixtureHead, last15, '--', 'apps/coach-mobile', 'apps/mobile-core').split('\n'), [
     'apps/coach-mobile/src/CoachFixtureForm.js', 'apps/mobile-core/src/coachMatchDayData.js', 'apps/mobile-core/src/coachMatchDayNormalization.js',
   ])
   assert.equal(git('diff', '--name-only', public15, public16, '--', ...fixes), '')
@@ -42,8 +55,9 @@ export function withCoach15Attendance(root, head, env, publish) {
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
   assert.deepEqual(git('diff', '--name-only', public16, attendanceHead, '--', ...inputs).split('\n'), [...tooling, ...fixes])
   const previous = JSON.parse(git('show', public16 + ':' + tooling[1]))
-  previous.overrides.glob = '15.0.8'
-  previous.overrides.minimatch = '11.0.18'
+  previous.overrides.glob = '15.0.9'
+  previous.overrides.minimatch = '11.0.20'
+  previous.overrides.tar = '8.1.12'
   assert.deepEqual(JSON.parse(git('show', head + ':' + tooling[1])), previous)
   const scratch = resolve(root, '.security-artifacts')
   mkdirSync(scratch, { recursive: true })
@@ -57,9 +71,14 @@ export function withCoach15Attendance(root, head, env, publish) {
     }
     // Apply only this release's diff. Copying whole screens would import
     // unrelated 1.6 UI and change the 1.5 social report configuration.
-    assert.deepEqual(git('diff', '--name-only', attendanceHead, head, '--', ...inputs.slice(0, 2)).split('\n'), [...tooling, ...fixtureAndLinkFiles].sort())
-    const patch = execFileSync('git', ['diff', '--no-ext-diff', '--no-renames', attendanceHead, head, '--', ...fixtureAndLinkFiles], { cwd: root })
+    assert.deepEqual(git('diff', '--name-only', attendanceHead, last15, '--', ...inputs.slice(0, 2)).split('\n'), [...tooling, ...fixtureAndLinkFiles].sort())
+    const patch = execFileSync('git', ['diff', '--no-ext-diff', '--no-renames', attendanceHead, last15, '--', ...fixtureAndLinkFiles], { cwd: root })
     execFileSync('git', ['apply', '--no-index', '--directory=.security-artifacts/' + basename(stage), '-'], { cwd: root, input: patch })
+    // Refuse to replace a file if the reconstructed 1.5 baseline differs.
+    for (const file of assessmentFiles) {
+      assert.equal(git('hash-object', resolve(stage, file)), git('rev-parse', last16 + ':' + file))
+      writeFileSync(resolve(stage, file), execFileSync('git', ['show', head + ':' + file], { cwd: root }))
+    }
     const app = resolve(stage, 'apps/coach-mobile')
     // Use the dependencies that passed the current release gate, including
     // patched tooling. Native modules are unchanged between the two releases.

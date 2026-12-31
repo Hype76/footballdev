@@ -509,9 +509,10 @@ export function createEncryptedOfflineStore({
         state.blocked = false
       }
     },
-    async update(userScope, updater) {
+    async update(userScope, updater, { updateTimeoutMs } = {}) {
       const epoch = scopeState().epoch
-      return transact('update', async transaction => {
+      const limit = updateTimeoutMs > 0 ? Math.min(timeoutMs, updateTimeoutMs) : timeoutMs
+      return enqueue(namespace, async transaction => {
         transaction.guard = () => checkScope(userScope, epoch)
         transaction.check()
         const stored = await readInternal(userScope, transaction)
@@ -521,7 +522,7 @@ export function createEncryptedOfflineStore({
         checkScope(userScope, epoch)
         if (!next || next === current) return current
         return writeInternal(userScope, next, epoch, transaction)
-      })
+      }, limit, { kind: 'update' })
     },
     async clear() {
       const state = scopeState()

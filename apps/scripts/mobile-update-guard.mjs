@@ -22,9 +22,9 @@ if (beta && (betaScope !== 'FP-COACH-REPORT-BETA-20261214' || appRole !== 'coach
 }
 
 const attendance15 = process.env.MOBILE_COACH_15_ATTENDANCE_OTA
-if (attendance15 !== undefined && (attendance15 !== 'FP-COACH-TRAINING-1516-20261217'
+if (attendance15 !== undefined && (attendance15 !== 'FP-COACH-ASSESSMENT-1516-20261231'
     || appRole !== 'coach' || updatePlatform !== 'all' || runtimeVersion || beta)) {
-  console.error('The Coach 1.5 attendance patch requires both production platforms and no runtime override.')
+  console.error('The Coach 1.5 assessment patch requires both production platforms and no runtime override.')
   process.exit(1)
 }
 
