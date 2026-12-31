@@ -8,7 +8,7 @@
     "proposalSha256": "95f1b5c782335dea22aee6223bbf1426cfe5f2e281dc30e5076f4c7ad0177a91",
     "calendarQualificationExpiry": "2026-10-19T22:59:59Z"
   },
-  "scope": "Three exact source-fixed braces3.0.3 copies, three exact locally corrected deepmerge4.3.1 copies and two unchanged official node-forge1.4.5 copies. Complete package trees, registry integrity, locks and native inputs remain verified. No generic advisory exceptions. Three exact rimraf consumer compatibility patches preserve callbacks with the fixed official glob. Six official minimatch and glob package trees remain byte-identical to registry artifacts. No new advisory acceptance. Eleven exact picomatch copies receive the separately reviewed repeated-extglob source repair approved by Steve on 17 November 2026. Only GHSA-fc5q-39xc-vjpf at those exact source-fixed copies can be covered.",
+  "scope": "Three exact source-fixed braces3.0.3 copies, three exact locally corrected deepmerge4.3.1 copies and two unchanged official node-forge1.7.0 copies. Complete package trees, registry integrity, locks and native inputs remain verified. No generic advisory exceptions. Three exact rimraf consumer compatibility patches preserve callbacks with the fixed official glob. Six official minimatch and glob package trees remain byte-identical to registry artifacts. No new advisory acceptance. Eleven exact picomatch copies receive the separately reviewed repeated-extglob source repair approved by Steve on 17 November 2026. Only GHSA-fc5q-39xc-vjpf at those exact source-fixed copies can be covered.",
   "controls": [
     "Independent external receipt SHA256 binds exact clean HEAD, record, policy, implementation, native and release preparation identities.",
     "Every release checks full installed package trees, all twenty-two reviewed source and compatibility copies and six unchanged official tooling copies, exact registry preimages/postimages, locks and native inputs. Official-maintained copies must remain byte-identical to the reviewed registry tree and receive no local source writes.",
@@ -118,7 +118,7 @@
     ]
   },
   "limitations": [
-    "The three braces copies remain locally maintained source fixes. The two node-forge copies use the compatible official1.4.5 release without source patches; full registry audits remain mandatory.",
+    "The three braces copies remain locally maintained source fixes. The two node-forge copies use the compatible official 1.7.0 release without source patches; full registry audits remain mandatory.",
     "Fix ownership and future security maintenance remain necessary. New security evidence can still block releases.",
     "No app feature, publisher path, production data, store binary or handset-acceptance change is approved by this policy.",
     "Official glob 15 replaces the old glob 7 package. The three existing rimraf consumers retain their callback and sync entry points through exact reviewed source changes."
@@ -260,15 +260,15 @@
     "upstreamLatest": {
       "glob": {
         "name": "glob",
-        "version": "15.0.9",
-        "registryIntegrity": "sha512-EhPyXcDQZ2vj4bNPJp4+W69z70+i0WgA5CwgQhvGfJ7liP7r2hFHBC3n9W6eS/dxWqOgvWLHDw26W/PO7LVsAA==",
-        "gitHead": "d37b9cd9226344611810040ce7bb424090b1a267"
+        "version": "15.0.20",
+        "registryIntegrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+        "gitHead": "de42ebb42cbbca30ec8b8a8c6aa64b4f98995b76"
       },
       "minimatch": {
         "name": "minimatch",
-        "version": "11.0.20",
-        "registryIntegrity": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
-        "gitHead": "31af8441f36a584b240b726fe40bcf829ab1a5fc"
+        "version": "11.0.31",
+        "registryIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+        "gitHead": "cdcd3ab3aefed6df9b4b510b26ddf3313c7071ab"
       }
     },
     "consumers": [
@@ -322,5 +322,15 @@
     "sourceWritesAllowed": false,
     "advisoryAcceptanceAllowed": false,
     "reason": "Official JavaScript patch. Both mobile graphs retain the same direct dependencies and native runtime configuration."
+  },
+  "officialForgeSecurityUpdate170": {
+    "qualifiedOn": "2026-12-31",
+    "from": "1.4.5",
+    "to": "1.7.0",
+    "registryIntegrity": "sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==",
+    "gitHead": "2dcf176fe5fa7dc58a067982ed2d4ae48b7ca478",
+    "completeTreeSha256": "232f7e71d55ed6bbb3a53bf8fd27f399853bbeb62ba69dc42493033a5fcea01f",
+    "sourceWritesAllowed": false,
+    "advisoryAcceptanceAllowed": false
   }
 }

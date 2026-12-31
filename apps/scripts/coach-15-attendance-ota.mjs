@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -45,20 +46,28 @@ export function withCoach15Attendance(root, head, env, publish) {
   assert.equal(git('rev-parse', 'HEAD'), head)
   assert.equal(git('status', '--porcelain'), '')
   assert.equal(git('rev-parse', head + '^'), last16)
-  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), assessmentFiles)
+  const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
+  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), [...tooling, ...assessmentFiles])
   assert.equal(git('rev-parse', last15 + '^'), fixtureHead)
   assert.deepEqual(git('diff', '--name-only', fixtureHead, last15, '--', 'apps/coach-mobile', 'apps/mobile-core').split('\n'), [
     'apps/coach-mobile/src/CoachFixtureForm.js', 'apps/mobile-core/src/coachMatchDayData.js', 'apps/mobile-core/src/coachMatchDayNormalization.js',
   ])
   assert.equal(git('diff', '--name-only', public15, public16, '--', ...fixes), '')
   const inputs = ['apps/coach-mobile', 'apps/mobile-core', 'src']
-  const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
   assert.deepEqual(git('diff', '--name-only', public16, attendanceHead, '--', ...inputs).split('\n'), [...tooling, ...fixes])
   const previous = JSON.parse(git('show', public16 + ':' + tooling[1]))
   previous.overrides.glob = '15.0.9'
   previous.overrides.minimatch = '11.0.20'
   previous.overrides.tar = '8.1.12'
-  assert.deepEqual(JSON.parse(git('show', head + ':' + tooling[1])), previous)
+  assert.deepEqual(JSON.parse(git('show', last16 + ':' + tooling[1])), previous)
+  // The release gate verifies the exact transitive overrides and lock graph.
+  const current = JSON.parse(git('show', head + ':' + tooling[1]))
+  assert.deepEqual({ ...current, overrides: previous.overrides }, previous)
+  const approved = JSON.parse(git('show', head + ':security/reviewed-source-remediations.json'))
+  for (const file of tooling) {
+    assert.equal(createHash('sha256').update(execFileSync('git', ['show', head + ':' + file])).digest('hex'),
+      approved.dependencyRemediation.changedSourceHashes[file])
+  }
   const scratch = resolve(root, '.security-artifacts')
   mkdirSync(scratch, { recursive: true })
   const stage = mkdtempSync(resolve(scratch, 'ota15-'))
