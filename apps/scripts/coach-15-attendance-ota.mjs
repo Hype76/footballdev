@@ -58,7 +58,7 @@ export function withCoach15Attendance(root, head, env, publish) {
   assert.equal(git('rev-parse', head + '^'), priorRelease)
   assert.equal(git('rev-parse', priorRelease + '^'), last16)
   assert.deepEqual(git('diff', '--name-only', priorRelease, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'),
-    [...parentOnlyFiles, ...newFiles, 'apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js', 'apps/coach-mobile/src/offline.js'].sort())
+    [...parentOnlyFiles, ...newFiles, 'apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js', 'apps/coach-mobile/src/DevelopmentOfflineEditor.js', 'apps/coach-mobile/src/offline.js'].sort())
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
   assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), [...tooling, ...assessmentFiles, ...newFiles, ...parentOnlyFiles].sort())
   assert.equal(git('rev-parse', last15 + '^'), fixtureHead)

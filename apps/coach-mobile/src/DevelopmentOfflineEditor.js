@@ -79,8 +79,13 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
           setReadyScope(scope)
         }
       } catch {
-        if (current()) setError('Saved work could not be opened safely. Reopen Development to try again.')
+        if (current()) setError('Saved work could not be opened safely. Retry opening the draft without clearing app data.')
       }
+    }
+    token.retryOpening = () => {
+      if (!current() || token.hydrated) return
+      setError('')
+      void read(true)
     }
     void read(true)
     const unsubscribe = subscribeDevelopmentSync(event => {
@@ -291,6 +296,7 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
       {error} Keep this screen open. Tap Retry to save your entries or Cancel assessment to discard them.
     </Text> : null}
     <View style={styles.row}>
+      {!ready && error ? button('Retry opening draft', () => lifetime.current?.retryOpening?.(), false) : null}
       {ready && error && !saving ? button('Retry', () => void save(), finalising || !!draft?.finalisation) : null}
       {button('Cancel assessment', cancel, !ready || finalising || !!draft?.finalisation || cancelling)}
       {button('Save private draft', () => void save(), !ready || finalising || !!draft?.finalisation)}

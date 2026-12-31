@@ -22,6 +22,7 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
   const [field, setField] = useState(newField)
   const [savedTemplate, setSavedTemplate] = useState(null)
   const [accessScope, setAccessScope] = useState('creator')
+  const [openAttempt, setOpenAttempt] = useState(0)
   const [hydrated, setHydrated] = useState(false)
   const [busy, setBusy] = useState(false)
   const [fieldStatus, setFieldStatus] = useState('')
@@ -29,18 +30,21 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
   const [error, setError] = useState('')
   const inFlight = useRef(false)
   const revealFocused = useContext(CoachKeyboardFocusContext)
-  useMobileActivity(busy || !hydrated)
+  useMobileActivity(busy || (!hydrated && !error))
   useLayoutEffect(() => { session.active = true; return () => { session.active = false } }, [session])
   useLayoutEffect(() => { sessionContextRef.current = { context, userId: user.id } }, [context, user.id])
   useEffect(() => {
     const captured = sessionContextRef.current
+    let cancelled = false
+    setHydrated(false); setError('')
     void readCoachOfflineResources(captured.userId, captured.context, ['developmentTemplateDraft']).then(cache => {
-      if (!session.active) return
+      if (!session.active || cancelled) return
       const saved = cache?.resources?.developmentTemplateDraft
       if (saved?.draft?.id) { setDraft(saved.draft); setField(saved.field || null); setSavedTemplate(saved.savedTemplate || null); setAccessScope(saved.savedTemplate?.accessScope || 'creator') }
       setHydrated(true)
-    }).catch(() => { if (session.active) setHydrated(true) })
-  }, [session])
+    }).catch(() => { if (session.active && !cancelled) setError('The template draft could not be opened safely. Retry without clearing app data.') })
+    return () => { cancelled = true }
+  }, [session, openAttempt])
   const persist = async (nextDraft, nextField, template, retryField = false) => {
     const snapshot = { developmentTemplateDraft: { draft: nextDraft, field: nextField, savedTemplate: template || null } }
     try {
@@ -117,6 +121,8 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
   return <View style={styles.stack}>
     {rowAction('Back to Development', onBack, false, 'arrow-back')}
     <Text accessibilityRole="header" style={styles.heading}>Build a new assessment template</Text>
+    {!hydrated && !error ? <Text style={styles.body}>Opening saved template...</Text> : null}
+    {!hydrated && error ? rowAction('Retry opening template', () => setOpenAttempt(value => value + 1)) : null}
     {savedTemplate ? <>
       <Text style={styles.body}>{savedTemplate.name} saved. Choose who can use it.</Text>
       {savedTemplate.auditPending ? rowAction('Retry activity confirmation', saveTemplate, busy || stale || !hydrated, 'refresh') : null}

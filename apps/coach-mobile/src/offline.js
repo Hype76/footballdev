@@ -152,6 +152,26 @@ function legacyDevelopment(document) {
   return { developmentDrafts: document?.developmentDrafts || {}, templates }
 }
 
+// A cold upgrade may still be opening a large encrypted archive. Never
+// initialise an empty journal on a timeout or enqueue more reads on Retry.
+let legacyOpen
+async function initialDevelopment(userId) {
+  const saved = store.peekSnapshot?.(userId, legacyDevelopment)
+  if (saved !== undefined) return saved
+  if (!legacyOpen || legacyOpen.userId !== userId) {
+    const request = { userId, read: store.readSnapshot(userId, legacyDevelopment) }
+    legacyOpen = request
+    const clear = () => { if (legacyOpen === request) legacyOpen = null }
+    request.read.then(clear, clear)
+  }
+  const pending = legacyOpen.read
+  const archive = await withMobileAsyncTimeout(() => pending, {
+    timeoutMs: 8000, timeoutMessage: 'Older drafts are still opening. Retry without clearing app data.',
+  })
+  if (!['ready', 'missing'].includes(archive.status)) throw new Error('offline_storage_recovery_required')
+  return archive.document || {}
+}
+
 async function developmentState(userId, committed = false) {
   const guard = captureCoachOfflineAccount(userId)
   guard()
@@ -160,12 +180,7 @@ async function developmentState(userId, committed = false) {
   if (!['ready', 'missing'].includes(journal.status)) throw new Error('offline_storage_recovery_required')
   // Import only on first use. Once the journal exists, an empty draft list
   // is authoritative and a discarded legacy copy must never be resurrected.
-  let base = journal.document
-  if (!base) {
-    const archive = await store.readSnapshot(userId, legacyDevelopment)
-    if (!['ready', 'missing'].includes(archive.status)) throw new Error('offline_storage_recovery_required')
-    base = archive.document || {}
-  }
+  const base = journal.document || await initialDevelopment(userId)
   const profile = store.peekSnapshot?.(userId, doc => doc.profile)
     || (await startupProfileStore.readSnapshot(userId, doc => doc.profile)).document
   guard()
@@ -578,6 +593,7 @@ export async function quarantineIncompatibleCoachOfflineState() {
 
 export async function clearCoachOfflineState() {
   const previousUserId = invalidateCoachOfflineAccount()
+  legacyOpen = null
   const clearFormation = () => Promise.all([formationJournalStore.clear(), formationDraftStore?.clear()])
   const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(),
     pageSnapshots?.clear(), developmentStore.clear(), quickMatchStore.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
@@ -1219,7 +1235,7 @@ export function saveLocalCoachDevelopmentDraft(userId, context, input, guard = (
 }
 
 export async function countPendingCoachDevelopmentDrafts(userId) {
-  if ((await store.readSnapshot(userId, doc => Boolean(doc.profile))).status === 'missing') return 0
+  if ((await developmentStore.inspect(userId)).status === 'scope_mismatch') return 0
   const state = await developmentState(userId, true)
   return Object.values(state.developmentDrafts || {}).flatMap(entry => Object.values(entry.items || {}))
     .filter(draft => draft.status !== 'synced').length

@@ -820,9 +820,25 @@ test('Development imports old drafts once and saves, cancels and edits templates
   await storage.testEncryptedStore.update(id, doc => ({ ...doc, developmentDrafts: {
     team: { authority, items: { test: { id: 'legacy', notes: 'Keep private', status: 'pending' } } },
   } }))
+  const archive = storage.testEncryptedStore
+  const peek = archive.peekSnapshot, read = archive.readSnapshot
+  let release, calls = 0
+  const delayed = new Promise(resolve => { release = resolve })
+  archive.peekSnapshot = () => undefined
+  archive.readSnapshot = async (...args) => { calls++; await delayed; return read(...args) }
+  try {
+    await assert.rejects(storage.readCoachDevelopmentDrafts(id, context), /Older drafts are still opening/)
+    assert.equal((await storage.testDevelopmentStore.inspect(id)).status, 'missing')
+    const retry = storage.readCoachDevelopmentDrafts(id, context)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    release()
+    assert.equal((await retry).test.notes, 'Keep private')
+    assert.equal(calls, 1)
+  } finally { archive.peekSnapshot = peek; archive.readSnapshot = read }
   assert.equal((await storage.readCoachDevelopmentDrafts(id, context)).test.notes, 'Keep private')
   const readTemplate = async () => (await storage.readCoachOfflineResources(id, context, ['developmentTemplateDraft'])).resources.developmentTemplateDraft
   assert.equal((await readTemplate()).draft.name, 'Legacy template')
+  archive.readSnapshot = () => assert.fail('Warm first save must not open the legacy archive')
   const saveTemplate = storage.createCoachOfflineResourceSaver(profile, context)
   let unblock, entered
   const busy = new Promise(resolve => { entered = resolve })
@@ -836,7 +852,7 @@ test('Development imports old drafts once and saves, cancels and edits templates
     await storage.updateCoachDevelopmentDraft(id, context, 'test', () => null)
     assert.deepEqual(await storage.readCoachDevelopmentDrafts(id, context), {})
     assert.equal(await storage.countPendingCoachDevelopmentDrafts(id), 0)
-  } finally { unblock(); await pending }
+  } finally { archive.readSnapshot = read; unblock(); await pending }
   assert.deepEqual((await storage.readCoachOfflineResources(id, context, ['phase31e:development'])).resources['phase31e:development'].drafts, [])
   assert.equal((await readTemplate()).draft.fields.length, 1)
   assert.ok(![...globalThis.offlineCiphertext.values()].join('').includes('Team assessment test'))
