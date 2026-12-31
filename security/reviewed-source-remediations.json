@@ -606,7 +606,7 @@
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
     "scripts/security-apply-reviewed-backports.mjs": "b9d39ebd776289d3abd2106dd7b02db5000cec9fe441651f1a4edda8cd4e7a74",
-    "scripts/security-verify-reviewed-backports.mjs": "68ae5d907c656600379b2ecac7de66b3453469887df70993aae4c722b6d44491",
+    "scripts/security-verify-reviewed-backports.mjs": "d03bb5b536cbc435e736fe67d3216064c1df79a92ad81ca8b52b035d7eab5cde",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
     "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
@@ -934,7 +934,7 @@
       "apps/parent-mobile/package-lock.json": "bacecc7c8f9601c39e3d71280548c87b6267e167fe038aa6f41a007695d548f2",
       "package.json": "d5aeeb9f4756c4e9cc1c37bac6d11b8568049291782b26eff20ba0f24082b788",
       "package-lock.json": "419066b39ce3af134ea09ee0395a72bacd9e7408630f01c205cd6c8de98eda70",
-      "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
+      "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
       "tests/tooling-glob-minimatch-compatibility.test.mjs": "f560fbead9528fd7cc32a56316c56e378b72ec01dc6860ee0e745daf14ecda62",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b"
     },
@@ -1790,7 +1790,7 @@
       ]
     }
   },
-  "dependencyRemediationSha256": "2f87c6d5ac06a626bbeef369733393c78f0a05ac70f955ab5e5526ba7cd7bc34",
+  "dependencyRemediationSha256": "edeb3fee2a4513cbd7eb4448150a97e29aeed1e1befdc8d4b01b606102018604",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -2796,7 +2796,7 @@
       "scripts/security-apply-reviewed-backports.mjs": "b9d39ebd776289d3abd2106dd7b02db5000cec9fe441651f1a4edda8cd4e7a74",
       "scripts/security-maintained-release-gate.mjs": "74eabf487fd0e5a8f722e971edac35e2ccec23018a087cfeaf59556aeb2cbbf6",
       "security/maintained-source-policy.json": "b932eb36d7ceaa2edda3d27414662c2f0d9b2cd8d613105e874b831d66ce9c64",
-      "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
+      "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
       "tests/security-backport-runtime.test.mjs": "5a329aaa0a68c6a265e289fad766025adeed4e75a240865e0de984707c0761de",
       "tests/security-maintained-source.test.mjs": "cce2f8e83d2a216ad2502ef684f20ea81f5f7f6cf6b4a13f5478e079043d5d7e",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b",
@@ -4718,7 +4718,7 @@
     "tooling2112": "Verified registry signatures, integrity and dependency compatibility for tar 8.1.12 and minimatch 11.0.20.",
     "coachAssessment3112": "Bound Coach assessment storage waits, coalesce edits and provide visible save status, automatic recovery and manual retry on 1.5 and 1.6."
   },
-  "releasePreparationSha256": "0335238abafc5ba280407b27449a5c31971bcd3d6bb27a141fa02d425df98a2f",
+  "releasePreparationSha256": "7c74c0f581db636bacc9d8a4ea002fad6a6954a82b1313fde36a7a6a8cd7dbb6",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
