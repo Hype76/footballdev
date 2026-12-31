@@ -53,3 +53,11 @@ export async function saveTeamAssessment(user, entry, version, values, notes, fo
     p_draft_id: entry.id, p_version: version, p_values: checked.values, p_notes: notes,
   }), entry)
 }
+
+export async function listTeamAssessmentHistory(user, entry) {
+  const rows = await request(user, 'history', { p_draft_id: entry.id })
+  if (!Array.isArray(rows) || rows.some(row => !Number.isSafeInteger(row.version) || !Array.isArray(row.allowedFieldIds) || !row.values || typeof row.values !== 'object')) {
+    throw new Error('Assessment history could not be read. Try again.')
+  }
+  return rows
+}

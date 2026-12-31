@@ -15,7 +15,7 @@ const player={id:'player',playerName:'Test Player'}
 const context={id:'ctx',teamId:'team',clubId:'club'}
 const styles={stack:{},body:{},status:{color:'#000'},heading:{},helper:{},developmentSelector:{minHeight:44},row:{},secondary:{minHeight:44}}
 window.draft={id:'draft',status:'synced',playerId:'player',formId:'form',serverVersion:1,revision:1,values:{notes:'First',staff:'Only owner',retired:'Keep me'}}
-window.server={id:'draft',playerId:'player',formId:'form',ownerId:'owner',version:1,values:{notes:'First',staff:'Only owner'},notes:'Coach summary',updatedAt:'2026-12-31T13:00:00Z'}
+window.server={id:'draft',playerId:'player',formId:'form',ownerId:'owner',version:1,values:{notes:'First',staff:'Only owner'},notes:'Coach summary',updatedAt:'2026-12-31T13:00:00Z',lastEditorName:'Owner Coach'}
 window.outbox=[]
 function Test(){
   const [id,switchUser]=React.useState('owner')
@@ -42,6 +42,7 @@ const mocks = {
     const row=window.server
     if(name==='coach_team_assessment_list')return {data:window.shared?[row]:[]}
     if(args.p_draft_id!==row.id)throw Error('wrong assessment')
+    if(name==='coach_team_assessment_history')return {data:[{version:1,updatedAt:'2026-12-31T13:00:00Z',editorId:'owner',editorName:'Owner Coach',values:{notes:'First'},notes:'Earlier summary',allowedFieldIds:['notes']}]}
     if(name==='coach_team_assessment_open')return {data:{...row,values:{notes:row.values.notes},allowedFieldIds:['notes']}}
     if(args.p_version!==row.version)return {error:{code:'40001'}}
     if(name==='coach_team_assessment_access'){window.shared=args.p_shared}
@@ -81,6 +82,13 @@ test('owner shares the blank form and synced player draft separately, teammate e
     await click('Test Player | Goalkeeper | Continue')
     assert.equal(await page.getByLabel('Focus').inputValue(),'First')
     assert.equal(await page.getByLabel('Private detail').count(),0)
+    await page.getByText('Last edited by Owner Coach').waitFor()
+    await click('View version history')
+    await page.getByText(/Version 1 \| Owner Coach/).waitFor()
+    await page.getByText('Focus: First').waitFor()
+    await page.getByText('Coach summary note: Earlier summary').waitFor()
+    assert.equal(await page.getByText(/Only owner/).count(),0)
+    await click('Hide version history')
     assert.equal(await page.getByText('Stop sharing').count(),0)
     await page.getByLabel('Focus').fill('Second coach')
     await click('Save shared assessment')

@@ -16,7 +16,7 @@ const newDraft = () => ({ id: Crypto.randomUUID(), name: '', fields: [] })
 export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUse, stale, styles, user }) {
   const scope = JSON.stringify([user.id, context.id, context.authorityId, context.authoritySource, context.clubId, context.teamId, user.role, user.roleRank, user.hasActivePlanAccess, user.status, user.planKey, user.planStatus, user.isPlanComped])
   const session = useMemo(() => ({ active: false, scope }), [scope])
-  const saveLocal = useMemo(() => createCoachOfflineResourceSaver(user, context), [user, context])
+  const saveLocal = useMemo(() => createCoachOfflineResourceSaver(user, context, { updateTimeoutMs: 8000 }), [user, context])
   const sessionContextRef = useRef({ context, userId: user.id })
   const [draft, setDraft] = useState(newDraft)
   const [field, setField] = useState(newField)
@@ -24,6 +24,8 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
   const [accessScope, setAccessScope] = useState('creator')
   const [hydrated, setHydrated] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [fieldStatus, setFieldStatus] = useState('')
+  const [fieldFailed, setFieldFailed] = useState(false)
   const [error, setError] = useState('')
   const inFlight = useRef(false)
   const revealFocused = useContext(CoachKeyboardFocusContext)
@@ -39,9 +41,18 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
       setHydrated(true)
     }).catch(() => { if (session.active) setHydrated(true) })
   }, [session])
-  const persist = async (nextDraft, nextField, template) => {
-    try { await saveLocal({ developmentTemplateDraft: { draft: nextDraft, field: nextField, savedTemplate: template || null } }) }
-    catch { throw new Error('The changes could not be saved on this phone. Keep this screen open and retry.') }
+  const persist = async (nextDraft, nextField, template, retryField = false) => {
+    const snapshot = { developmentTemplateDraft: { draft: nextDraft, field: nextField, savedTemplate: template || null } }
+    try {
+      await saveLocal(snapshot)
+    } catch (failure) {
+      if (retryField && session.active && failure?.code === 'offline_storage_timeout') {
+        setFieldStatus('Phone storage is busy. Retrying once...')
+        try { await saveLocal(snapshot); return } catch { /* Leave the original field available for manual retry. */ }
+      }
+      if (retryField && session.active) setFieldFailed(true)
+      throw new Error('The changes could not be saved on this phone. Keep this screen open and retry.')
+    }
   }
   const action = async (run, networkCopy = '') => {
     if (!hydrated || inFlight.current || !session.active) return
@@ -58,7 +69,10 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
     const nextField = buildCoachDevelopmentTemplateField(field, draft.fields.length)
     const next = { ...draft, fields: [...draft.fields, nextField] }
     if (next.fields.length > 50) throw new Error('A template can contain up to 50 fields.')
-    await persist(next, null, null)
+    setFieldFailed(false)
+    setFieldStatus('Saving field on this phone...')
+    try { await persist(next, null, null, true) }
+    finally { if (session.active) setFieldStatus('') }
     if (session.active) { setDraft(next); setField(null) }
   })
   const saveTemplate = () => action(async () => {
@@ -121,7 +135,8 @@ export function CoachDevelopmentTemplateBuilder({ context, onBack, onSaved, onUs
         {field.type === 'select' ? <><Text style={styles.label}>One dropdown option per line</Text><TextInput accessibilityLabel="Dropdown options" editable={!busy} multiline onFocus={revealFocused} onChangeText={options => setField(current => ({ ...current, options }))} style={inputStyle} value={field.options} /></> : null}
         <View style={rowStyle}><Text style={[styles.body, { flex: 1 }]}>Parent-shareable</Text><MobileSwitch accessibilityLabel="Parent-shareable field" disabled={busy} onValueChange={parentVisible => setField(current => ({ ...current, parentVisible }))} value={field.parentVisible} /></View>
         <View style={rowStyle}><Text style={[styles.body, { flex: 1 }]}>Required</Text><MobileSwitch accessibilityLabel="Required field" disabled={busy} onValueChange={required => setField(current => ({ ...current, required }))} value={field.required} /></View>
-        {rowAction('Save field', saveField, busy || !hydrated, 'check')}
+        {fieldStatus ? <Text accessibilityLiveRegion="polite" style={styles.body}>{fieldStatus}</Text> : null}
+        {rowAction(fieldFailed ? 'Retry saving field' : 'Save field', saveField, busy || !hydrated, 'check')}
       </> : rowAction('Add another field', () => setField(newField()), busy || draft.fields.length >= 50, 'add')}
       {draft.fields.length && !field ? rowAction('Save template', saveTemplate, busy || stale || !hydrated, 'save') : null}
       {stale ? <Text style={styles.helper}>You can save fields on this phone. Connect to save the template for use.</Text> : null}

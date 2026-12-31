@@ -56,6 +56,7 @@ function normalizePollVote(row) {
     pollId: row.poll_id ?? row.pollId ?? '',
     clubId: row.club_id ?? row.clubId ?? '',
     teamId: row.team_id ?? row.teamId ?? '',
+    matchDayFixtureId: String(row.match_day_fixture_id ?? row.matchDayFixtureId ?? '').trim(),
     authUserId: row.auth_user_id ?? row.authUserId ?? '',
     voterEmail: String(row.voter_email ?? row.voterEmail ?? '').trim().toLowerCase(),
     voterName: String(row.voter_name ?? row.voterName ?? '').trim(),

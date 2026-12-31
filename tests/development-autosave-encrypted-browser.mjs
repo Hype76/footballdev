@@ -30,9 +30,9 @@ export const randomUUID=()=>crypto.randomUUID();
 export const CryptoDigestAlgorithm={SHA256:'SHA-256'};
 export async function digestStringAsync(algorithm,value){return Array.from(new Uint8Array(await crypto.subtle.digest(algorithm,new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')}
 export default {async getAllKeys(){
-  if(window.stallOnce){window.stallOnce=false;await new Promise(resolve=>{window.releaseSlowRead=resolve})}
+  if(window.blockArchive)await new Promise(()=>{})
   return Object.keys(localStorage)
-},async getItem(key){await pause();return localStorage.getItem(key)},async setItem(key,value){await pause();if(window.diskFailure&&key.includes('.g.'))throw Error('Synthetic disk failure');if(key.includes('.coach2.coach.g.'))window.generationWrites++;localStorage.setItem(key,value)},async removeItem(key){await pause();localStorage.removeItem(key)}};`
+},async getItem(key){if(window.blockArchive&&key.includes('.coach2.coach.'))await new Promise(()=>{});if(window.stallOnce&&key.includes('.startup-development.active')){window.stallOnce=false;await new Promise(resolve=>{window.releaseSlowRead=resolve})}await pause();return localStorage.getItem(key)},async setItem(key,value){await pause();if(window.diskFailure&&key.includes('.g.'))throw Error('Synthetic disk failure');if(key.includes('.coach2.startup-development.g.'))window.generationWrites++;localStorage.setItem(key,value)},async removeItem(key){await pause();localStorage.removeItem(key)}};`
 const mocks = [
   [/^expo$/, 'export const requireOptionalNativeModule=()=>null'],
   [/^@react-native-async-storage\/async-storage$|^expo-crypto$|^expo-secure-store$/, native],
@@ -48,7 +48,7 @@ try {
   await page.route('http://localhost:9883/**', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }))
   const mount = async () => { await page.goto('http://localhost:9883/'); await page.addScriptTag({ content: result.outputFiles[0].text, type: 'module' }); await page.waitForFunction(() => window.ready); await page.getByLabel('Overall comments', { exact: true }).waitFor() }
   await mount()
-  await page.evaluate(() => { window.nativeDelay = 70; window.generationWrites = 0; window.notifications = [] })
+  await page.evaluate(() => { window.blockArchive = true; window.nativeDelay = 70; window.generationWrites = 0; window.notifications = [] })
   const started = Date.now()
   await page.getByLabel('Overall comments', { exact: true }).pressSequentially('abcdefghijklmnop', { delay: 30 })
   await page.getByText('Saving on this phone...', { exact: true }).waitFor()

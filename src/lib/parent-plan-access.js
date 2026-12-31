@@ -34,7 +34,18 @@ export function isParentSectionAllowed(link, sectionId, matchdayPolicy, fallback
   if (!planKey) return false
   if (planKey === 'matchday' && !matchdayPolicy?.flags) return false
   if (!['matchday', 'team', 'club'].includes(planKey)) return true
+  if (planKey === 'matchday' && normalize(sectionId) === 'polls') {
+    return isCapabilityIncludedForPlan(planKey, 'matchDay', matchdayPolicy)
+  }
   return isCapabilityIncludedForPlan(planKey, capability, matchdayPolicy)
+}
+
+export function getParentPollsForPlan(link, polls) {
+  const planKey = getParentLinkPlanKey(link)
+  if (!planKey) return []
+  const items = Array.isArray(polls) ? polls : []
+  if (planKey !== 'matchday') return items
+  return items.filter((poll) => Boolean(String(poll.matchDayFixtureId ?? poll.match_day_fixture_id ?? '').trim()))
 }
 
 export function getFirstAllowedParentSection(link, matchdayPolicy, fallbackPlanKey = '') {

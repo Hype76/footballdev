@@ -6,6 +6,7 @@ import { useToast } from '../components/ui/toast-context.js'
 import { useParentPortalNavigationState } from '../hooks/use-parent-portal-navigation-state.js'
 import { useAuth } from '../lib/auth.js'
 import { getParentPortalPolls, submitParentPortalPollVote } from '../lib/supabase.js'
+import { getParentPollsForPlan } from '../lib/parent-plan-access.js'
 
 const eyebrowClass = 'text-xs font-black uppercase tracking-[0.18em] text-[#047857]'
 const bodyTextClass = 'text-sm font-semibold leading-6 text-[#4b5f55]'
@@ -42,7 +43,7 @@ export function ParentPollsPage() {
   const { showToast } = useToast()
   const links = useMemo(() => (Array.isArray(user?.parentPortalLinks) ? user.parentPortalLinks : []), [user?.parentPortalLinks])
   const [selectedLinkId, setSelectedLinkId] = useState('')
-  const [polls, setPolls] = useState([])
+  const [loadedPolls, setPolls] = useState([])
   const [isLoadingPolls, setIsLoadingPolls] = useState(false)
   const [activePollId, setActivePollId] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -53,6 +54,7 @@ export function ParentPollsPage() {
       ?? links[0],
     [links, selectedLinkId, user?.selectedParentLinkId],
   )
+  const polls = useMemo(() => getParentPollsForPlan(selectedLink, loadedPolls), [selectedLink, loadedPolls])
   const {
     captureActivityState,
     markCategoryViewed,

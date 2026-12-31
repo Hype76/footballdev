@@ -17,7 +17,7 @@ const mocks = {
   config: `export const getMobileRuntimeConfig=()=>({isUsable:true,isProduction:false,supabaseUrl:'https://ndohkecigwlwayghsopw.supabase.co'})`,
 }
 const offlineEntry = path.resolve('apps/coach-mobile/src/offline.js')
-const instrumentedOffline = `${(await readFile(offlineEntry, 'utf8')).replace('const legacyStore = createLegacyStore(environment, ref)', 'const legacyStore = createLegacyStore(environment, ref); globalThis.testLegacyStore = legacyStore')}\nexport const testCoachStorage = coachStorage\nexport const testEncryptedStore = store\nexport const testFormationJournalStore = formationJournalStore\n`
+const instrumentedOffline = `${(await readFile(offlineEntry, 'utf8')).replace('const legacyStore = createLegacyStore(environment, ref)', 'const legacyStore = createLegacyStore(environment, ref); globalThis.testLegacyStore = legacyStore')}\nexport const testCoachStorage = coachStorage\nexport const testDevelopmentStore = developmentStore\nexport const testEncryptedStore = store\nexport const testFormationJournalStore = formationJournalStore\n`
 const bundle = await build({entryPoints:[offlineEntry],bundle:true,write:false,format:'esm',platform:'node',nodePaths:[path.resolve('apps/coach-mobile/node_modules')],plugins:[{name:'synthetic-native-adapters',setup(b){b.onResolve({filter:/.*/},args=>{const key=args.path.endsWith('/config')?'config':args.path;return mocks[key]?{path:key,namespace:'mock'}:undefined});b.onLoad({filter:/offline\.js$/},args=>args.path === offlineEntry ? {contents:instrumentedOffline,loader:'js',resolveDir:path.dirname(offlineEntry)} : undefined);b.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path],loader:'js'}))}}]})
 await mkdir('output/feedback-tools',{recursive:true})
 const file=path.resolve('output/feedback-tools/offline-storage-under-test.mjs')
@@ -747,18 +747,18 @@ test('background Development check reads one committed snapshot and selects only
   ]) {
     await storage.updateCoachDevelopmentDraft(userId, team, 'draft', () => ({ ...draft, id: team.id }))
   }
-  const read = storage.testEncryptedStore.read
-  const readSnapshot = storage.testEncryptedStore.readSnapshot
+  const read = storage.testDevelopmentStore.read
+  const readSnapshot = storage.testDevelopmentStore.readSnapshot
   let selections = 0
-  storage.testEncryptedStore.read = () => assert.fail('Background check must not use a full transactional read')
-  storage.testEncryptedStore.readSnapshot = (...args) => { selections++; return readSnapshot(...args) }
+  storage.testDevelopmentStore.read = () => assert.fail('Background check must not use a full transactional read')
+  storage.testDevelopmentStore.readSnapshot = (...args) => { selections++; return readSnapshot(...args) }
   try {
     const contexts = teams.map(team => team === revoked ? { ...team, authorityId: 'changed' } : team)
     assert.deepEqual(await storage.getPendingCoachDevelopmentContexts(userId, contexts), ['queued', 'finalising', 'discarding'])
     assert.equal(selections, 1)
   } finally {
-    storage.testEncryptedStore.read = read
-    storage.testEncryptedStore.readSnapshot = readSnapshot
+    storage.testDevelopmentStore.read = read
+    storage.testDevelopmentStore.readSnapshot = readSnapshot
     await storage.clearCoachOfflineState()
   }
 })
@@ -805,4 +805,40 @@ test('encrypted Coach cache strips legacy player stats atomically when the separ
   } finally {
     await storage.clearCoachOfflineState()
   }
+})
+
+test('Development imports old drafts once and saves, cancels and edits templates while the team archive is busy', async () => {
+  await storage.clearCoachOfflineState()
+  const id = 'journal-coach'
+  const context = { id: 'team', authorityId: 'staff', authoritySource: 'team_staff', clubId: 'club', role: 'coach', teamId: 'team' }
+  const profile = { id, coachContexts: [context] }
+  const authority = JSON.stringify(['team', 'staff', 'team_staff', 'club', 'coach', 'team'])
+  await storage.coachOfflineProfileStore.read(id)
+  await storage.coachOfflineProfileStore.write(profile)
+  await storage.saveCoachOfflineResources(id, context, { developmentTemplateDraft: { draft: { name: 'Legacy template' } },
+    'phase31e:development': { drafts: [{ id: 'legacy' }] } })
+  await storage.testEncryptedStore.update(id, doc => ({ ...doc, developmentDrafts: {
+    team: { authority, items: { test: { id: 'legacy', notes: 'Keep private', status: 'pending' } } },
+  } }))
+  assert.equal((await storage.readCoachDevelopmentDrafts(id, context)).test.notes, 'Keep private')
+  const readTemplate = async () => (await storage.readCoachOfflineResources(id, context, ['developmentTemplateDraft'])).resources.developmentTemplateDraft
+  assert.equal((await readTemplate()).draft.name, 'Legacy template')
+  const saveTemplate = storage.createCoachOfflineResourceSaver(profile, context)
+  let unblock, entered
+  const busy = new Promise(resolve => { entered = resolve })
+  const pause = new Promise(resolve => { unblock = resolve })
+  const pending = storage.testEncryptedStore.update(id, async doc => { entered(); await pause; return doc })
+  await busy
+  try {
+    await saveTemplate({ developmentTemplateDraft: { draft: { name: 'Team assessment test', fields: [{ label: 'Testing' }] } } })
+    assert.equal((await readTemplate()).draft.fields[0].label, 'Testing')
+    await storage.updateCoachDevelopmentDraft(id, context, 'test', old => ({ ...old, discardRequested: true }))
+    await storage.updateCoachDevelopmentDraft(id, context, 'test', () => null)
+    assert.deepEqual(await storage.readCoachDevelopmentDrafts(id, context), {})
+    assert.equal(await storage.countPendingCoachDevelopmentDrafts(id), 0)
+  } finally { unblock(); await pending }
+  assert.deepEqual((await storage.readCoachOfflineResources(id, context, ['phase31e:development'])).resources['phase31e:development'].drafts, [])
+  assert.equal((await readTemplate()).draft.fields.length, 1)
+  assert.ok(![...globalThis.offlineCiphertext.values()].join('').includes('Team assessment test'))
+  await storage.clearCoachOfflineState()
 })

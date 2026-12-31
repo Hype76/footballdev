@@ -160,7 +160,7 @@ export function CoachTeamAssessments({ user, context, data, styles, stale, setDa
       {rows.length ? rows.map(row => <View key={row.id}>{row.canOpen === false && row.ownerId === user.id
         ? <><Text style={styles.body}>{findPlayer(row)?.playerName || 'Player unavailable'} | {findForm(row)?.name || 'Template unavailable'}</Text>{revokeUnavailable(row)}</>
         : findPlayer(row) && findForm(row)
-        ? action([findPlayer(row).playerName, findForm(row).name, row.ownerId === user.id ? 'Shared by you' : 'Continue'].join(' | '), () => begin(row))
+        ? <>{action([findPlayer(row).playerName, findForm(row).name, row.ownerId === user.id ? 'Shared by you' : 'Continue'].join(' | '), () => begin(row))}{row.lastEditorName ? <Text style={styles.helper}>Last edited by {row.lastEditorName}</Text> : null}</>
         : <Text style={styles.body}>Refresh Development to check the player and template.</Text>}</View>) : <Text style={styles.body}>No shared assessments yet.</Text>}
       {action('Refresh team assessments', () => { void refresh(); void load({ silent: true }) })}
     </> : null}

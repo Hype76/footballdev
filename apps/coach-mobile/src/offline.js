@@ -61,7 +61,7 @@ function unavailableStore() {
 const coachStorage = createCoachFileStorage({ fileSystem: requireOptionalNativeModule('ExponentFileSystem'), legacyStorage: AsyncStorage })
 let mediaHooks = { measureBytes: async () => 0, clearAccount: async () => {}, verifyInventory: async () => false }
 export function registerCoachOfflineMediaHooks(hooks) { mediaHooks = hooks }
-export function measureCoachOfflineDocumentBytes() { return coachStorage.measureBytes() }
+export async function measureCoachOfflineDocumentBytes() { return await coachStorage.measureBytes() + developmentReserve }
 
 function createLegacyStore(environment, ref) {
   return createEncryptedOfflineStore({
@@ -122,7 +122,7 @@ function createOfflinePageCache(environment, ref) {
       const [documentBytes, mediaBytes] = await withMobileAsyncTimeout(() =>
         Promise.all([coachStorage.measureBytes(), mediaHooks.measureBytes()]), { timeoutMs: 400 })
       const stagedBytes = Math.ceil(getCoachCacheByteLength(document) * 4 / 3) + 8192
-      if (!isCurrent() || documentBytes + mediaBytes + stagedBytes > COACH_PHASE_31F_MAX_CACHE_BYTES) return false
+      if (!isCurrent() || documentBytes + mediaBytes + stagedBytes + developmentReserve > COACH_PHASE_31F_MAX_CACHE_BYTES) return false
       if (await readRevision(userId) !== document.pageRevision || !isCurrent()) return false
       await storage.write(userId, document)
       return true
@@ -135,6 +135,75 @@ function createOfflinePageCache(environment, ref) {
 const pageSnapshots = config.isUsable && projectRef === expectedRef
   ? createOfflinePageCache(config.isProduction ? 'live' : 'test', projectRef)
   : null
+// Keep assessment commands off the archive lock. The journal has its own
+// encrypted generations and a reserved budget for both copies during commit.
+const developmentReserve = 4_000_000
+const developmentStore = config.isUsable && projectRef === expectedRef
+  ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'development',
+    { storage: coachStorage, preserveOnFailure: true, operationTimeoutMs: 8000 })
+  : unavailableStore()
+
+function legacyDevelopment(document) {
+  const templates = {}
+  for (const context of document?.profile?.value?.coachContexts || []) {
+    const value = getCoachOfflineResources(document, context)?.resources?.developmentTemplateDraft
+    if (value) templates[context.id] = { authority: outboxAuthority(context), value }
+  }
+  return { developmentDrafts: document?.developmentDrafts || {}, templates }
+}
+
+async function developmentState(userId, committed = false) {
+  const guard = captureCoachOfflineAccount(userId)
+  guard()
+  const journal = committed ? await developmentStore.readSnapshot(userId) : await developmentStore.read(userId)
+  guard()
+  if (!['ready', 'missing'].includes(journal.status)) throw new Error('offline_storage_recovery_required')
+  // Import only on first use. Once the journal exists, an empty draft list
+  // is authoritative and a discarded legacy copy must never be resurrected.
+  let base = journal.document
+  if (!base) {
+    const archive = await store.readSnapshot(userId, legacyDevelopment)
+    if (!['ready', 'missing'].includes(archive.status)) throw new Error('offline_storage_recovery_required')
+    base = archive.document || {}
+  }
+  const profile = store.peekSnapshot?.(userId, doc => doc.profile)
+    || (await startupProfileStore.readSnapshot(userId, doc => doc.profile)).document
+  guard()
+  if (revokedStartupProfiles.has(userId)) throw new Error('offline_scope_invalidated')
+  return { ...base, userScope: userId, profile }
+}
+
+store.updateDevelopment = async (userId, change, options) => {
+  const guard = captureCoachOfflineAccount(userId)
+  const base = await developmentState(userId, true)
+  const result = await developmentStore.update(userId, previous => {
+    guard()
+    const current = { ...(previous || base), userScope: userId,
+      profile: store.peekSnapshot?.(userId, doc => doc.profile) || base.profile }
+    if (revokedStartupProfiles.has(userId)) throw new Error('offline_scope_invalidated')
+    const next = change(current)
+    if (next === current) return previous
+    const saved = { developmentDrafts: next.developmentDrafts || {}, templates: next.templates || {}, discarded: next.discarded || {} }
+    if (Math.ceil(getCoachCacheByteLength(saved) * 4 / 3) + 8192 > developmentReserve / 2) {
+      throw Object.assign(new Error('Sync existing assessments to free space. Keep this screen open.'), { code: 'offline_cache_payload_too_large' })
+    }
+    return saved
+  }, options)
+  guard()
+  return result
+}
+
+async function filterDiscardedAssessments(userId, context, cache) {
+  const development = cache?.resources?.['phase31e:development']
+  if (!development?.drafts?.length) return cache
+  const { discarded } = await developmentState(userId, true)
+  const ids = discarded?.[outboxAuthority(context)]
+  if (!ids?.length) return cache
+  return { ...cache, resources: { ...cache.resources, 'phase31e:development': {
+    ...development, drafts: development.drafts.filter(item => !ids.includes(item.id)),
+  } } }
+}
+
 const formationJournalOptions = { storage: coachStorage, preserveOnFailure: true }
 const formationJournalStore = config.isUsable && projectRef === expectedRef
   ? createCoachStartupProfileStore(config.isProduction ? 'live' : 'test', projectRef, 'formation', formationJournalOptions)
@@ -322,7 +391,7 @@ async function commitAccountUpdate(userId, change, updateTimeoutMs) {
       // The new encrypted generation is staged before the old one is removed.
       // Base64 envelope overhead and a small header reserve count as disk use.
       const stagedBytes = Math.ceil(getCoachCacheByteLength(next) * 4 / 3) + 8192
-      if (documentBytes + mediaBytes + stagedBytes > COACH_PHASE_31F_MAX_CACHE_BYTES) throw new Error('There is not enough offline storage to finish downloading. Your saved changes remain on this phone.')
+      if (documentBytes + mediaBytes + stagedBytes + developmentReserve > COACH_PHASE_31F_MAX_CACHE_BYTES) throw new Error('There is not enough offline storage to finish downloading. Your saved changes remain on this phone.')
     }
     return next
   }, { updateTimeoutMs })
@@ -439,6 +508,7 @@ export const coachOfflineProfileStore = {
   async read(userScope) {
     activateCoachOfflineAccount(userScope)
     store.activate(userScope)
+    developmentStore.activate(userScope)
     startupProfileStore.activate(userScope)
     startupHomeStore.activate(userScope)
     pageSnapshots?.activate(userScope)
@@ -500,6 +570,7 @@ export async function quarantineIncompatibleCoachOfflineState() {
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'home').clear(),
     createOfflinePageCache('test', APPROVED_MOBILE_TEST.supabaseRef).clear(),
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'formation', formationJournalOptions).clear(),
+    createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'development', { storage: coachStorage }).clear(),
     createCoachStartupProfileStore('test', APPROVED_MOBILE_TEST.supabaseRef, 'quick', { storage: coachStorage }).clear(),
     formationDraftStoreFor('test', APPROVED_MOBILE_TEST.supabaseRef).clear()])
   return { previousEnvironment: 'test', quarantined: true }
@@ -509,7 +580,7 @@ export async function clearCoachOfflineState() {
   const previousUserId = invalidateCoachOfflineAccount()
   const clearFormation = () => Promise.all([formationJournalStore.clear(), formationDraftStore?.clear()])
   const results = await Promise.allSettled([reportRecoveryFailure(() => store.clear()), startupProfileStore.clear(), startupHomeStore.clear(),
-    pageSnapshots?.clear(), quickMatchStore.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
+    pageSnapshots?.clear(), developmentStore.clear(), quickMatchStore.clear(), formationDraftStore ? formationDraftStore.serialize(clearFormation) : clearFormation(), mediaHooks.clearAccount(previousUserId)])
   const failed = results.find(result => result.status === 'rejected')
   if (failed) throw failed.reason
 }
@@ -640,12 +711,19 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
     readGuard()
     if (revokedStartupProfiles.has(userId) || await isCoachWorkspaceDenied(userId, contextId.clubId)) return null
     readGuard()
+    if (resourceKeys?.length === 1 && resourceKeys[0] === 'developmentTemplateDraft') {
+      const state = await developmentState(userId, true)
+      readGuard()
+      assertOutboxContext(state, userId, contextId)
+      const entry = state.templates?.[contextId.id]
+      return entry?.authority === outboxAuthority(contextId) ? { resources: { developmentTemplateDraft: entry.value } } : null
+    }
     if (!readFormation) {
       const page = pageSnapshots && await withMobileAsyncTimeout(() =>
         pageSnapshots.read(userId, contextId, resourceKeys), { timeoutMs: 400 }).catch(() => null)
       readGuard()
       if (revokedStartupProfiles.has(userId) || peekCoachWorkspaceDenied(userId, contextId.clubId)) return null
-      if (page) return page
+      if (page) return filterDiscardedAssessments(userId, contextId, page)
     }
   }
   const targetDraft = readFormation && blankMatchId && draftKey
@@ -678,7 +756,7 @@ export async function readCoachOfflineResources(userId, contextId, resourceKeys,
   readGuard?.()
   if (readGuard && (revokedStartupProfiles.has(userId) || peekCoachWorkspaceDenied(userId, contextId.clubId))) return null
   if (cache && !readFormation) pageSnapshots?.refresh(userId)
-  if (!readFormation || !cache || skipDrafts) return cache
+  if (!readFormation || !cache || skipDrafts) return filterDiscardedAssessments(userId, contextId, cache)
   const accountGuard = captureCoachOfflineAccount(userId)
   const guard = () => {
     accountGuard()
@@ -752,7 +830,8 @@ export function peekCoachOfflineResource(userId, context, key) {
 }
 
 export async function readCoachHomeOfflineView(userId, context) {
-  const select = document => getCoachHomeOfflineView(document, userId, context)
+  const state = await developmentState(userId, true)
+  const select = document => getCoachHomeOfflineView({ ...document, developmentDrafts: state.developmentDrafts }, userId, context)
   if (store.readSnapshot) return (await store.readSnapshot(userId, select)).document
   return select((await store.read(userId)).document)
 }
@@ -761,8 +840,8 @@ export function peekCoachHomeOfflineView(userId, context) {
   return store.peekSnapshot?.(userId, document => {
     if (!matchesOfflineContext(document, userId, context)) return undefined
     const cache = getCoachOfflineResources(document, context)
-    const entry = document.developmentDrafts?.[context.id]
-    if (entry && entry.authority !== outboxAuthority(context)) return undefined
+    const entry = developmentStore.peekSnapshot?.(userId, doc => doc.developmentDrafts?.[context.id] || null)
+    if (entry === undefined || (entry && entry.authority !== outboxAuthority(context))) return undefined
     return { home: cache?.resources?.home, savedAt: cache?.savedAt, developmentDrafts: entry?.items || {} }
   })
 }
@@ -791,6 +870,16 @@ export function createCoachOfflineResourceSaver(profile, context, options = {}) 
   return async (resources) => {
     if (scopeError) throw scopeError
     guard()
+    if (resources.developmentTemplateDraft && Object.keys(resources).length === 1) {
+      const value = resources.developmentTemplateDraft
+      await store.updateDevelopment(userId, current => {
+        guard()
+        assertOutboxContext(current, userId, capturedContext)
+        return { ...current, templates: { ...current.templates,
+          [capturedContext.id]: { authority: outboxAuthority(capturedContext), value } } }
+      }, saveOptions)
+      return { resources }
+    }
     return saveCoachOfflineResourcesWithProfile(userId, capturedContext, resources, liveProfile, saveOptions)
   }
 }
@@ -1062,8 +1151,7 @@ export async function getPendingCoachDevelopmentContexts(userId, contexts) {
     return Object.values(entry.items || {}).some(draft => draft.status !== 'synced' || draft.finalisation || draft.discardRequested)
       ? [context.id] : []
   })
-  if (store.readSnapshot) return (await store.readSnapshot(userId, select)).document || []
-  return select((await store.read(userId)).document)
+  return select(await developmentState(userId, true))
 }
 
 export async function readCoachDevelopmentDrafts(userId, context, { committedSnapshot = false } = {}) {
@@ -1073,13 +1161,12 @@ export async function readCoachDevelopmentDrafts(userId, context, { committedSna
     if (entry && entry.authority !== outboxAuthority(context)) throw new Error('Your access to these saved Development drafts changed.')
     return entry?.items || {}
   }
-  if (committedSnapshot && store.readSnapshot) return (await store.readSnapshot(userId, select)).document || {}
-  return select((await store.read(userId)).document)
+  return select(await developmentState(userId, committedSnapshot))
 }
 
 export async function updateCoachDevelopmentDraft(userId, context, key, change, options) {
   let result
-  await store.update(userId, document => {
+  await store.updateDevelopment(userId, document => {
     assertOutboxContext(document, userId, context)
     const previous = document.developmentDrafts?.[context.id]
     if (previous && previous.authority !== outboxAuthority(context)) throw new Error('Your access to these saved Development drafts changed.')
@@ -1092,6 +1179,8 @@ export async function updateCoachDevelopmentDraft(userId, context, key, change, 
     let next = { ...document, developmentDrafts: { ...document.developmentDrafts,
       [context.id]: { authority: outboxAuthority(context), items } } }
     if (!result && previousDraft?.discardRequested) {
+      const scope = outboxAuthority(context)
+      next.discarded = { ...next.discarded, [scope]: [...(next.discarded?.[scope] || []), previousDraft.id] }
       const cached = getCoachOfflineResources(next, context)?.resources?.['phase31e:development']
       if (cached) next = setCoachOfflineResources(next, context, { 'phase31e:development': {
         ...cached, drafts: (cached.drafts || []).filter(draft => draft.id !== previousDraft.id),
@@ -1130,8 +1219,9 @@ export function saveLocalCoachDevelopmentDraft(userId, context, input, guard = (
 }
 
 export async function countPendingCoachDevelopmentDrafts(userId) {
-  const { document } = await store.read(userId)
-  return Object.values(document?.developmentDrafts || {}).flatMap(entry => Object.values(entry.items || {}))
+  if ((await store.readSnapshot(userId, doc => Boolean(doc.profile))).status === 'missing') return 0
+  const state = await developmentState(userId, true)
+  return Object.values(state.developmentDrafts || {}).flatMap(entry => Object.values(entry.items || {}))
     .filter(draft => draft.status !== 'synced').length
 }
 
@@ -1139,11 +1229,12 @@ export async function readCoachOfflineReadiness(userId, context) {
   const { document } = await store.read(userId)
   assertOutboxContext(document, userId, context)
   const saved = getCoachOfflineResources(document, context)
+  const state = await developmentState(userId, true)
   return {
     resources: saved?.resources || {},
     journals: Object.values(document.matchDayOutboxes?.[context.id] || {}).filter(journal => journal.authority === outboxAuthority(context)),
     pending: Object.values(document.matchDayOutboxes || {}).flatMap(entries => Object.values(entries)).reduce((total, journal) => total + (journal.pending?.length || 0), 0)
-      + Object.values(document.developmentDrafts || {}).flatMap(entry => Object.values(entry.items || {})).filter(draft => draft.status !== 'synced').length,
+      + Object.values(state.developmentDrafts || {}).flatMap(entry => Object.values(entry.items || {})).filter(draft => draft.status !== 'synced').length,
   }
 }
 

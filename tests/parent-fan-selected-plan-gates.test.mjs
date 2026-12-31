@@ -4,6 +4,7 @@ import test from 'node:test'
 import { MATCHDAY_DEFAULT_FLAGS } from '../src/lib/matchday-policy.js'
 import {
   getFirstAllowedParentSection,
+  getParentPollsForPlan,
   isParentSectionAllowed,
 } from '../src/lib/parent-plan-access.js'
 import {
@@ -22,12 +23,28 @@ test('Parent sections inherit the selected player team plan and keep paid plans 
   assert.equal(isParentSectionAllowed(matchdayLink, 'development', matchdayPolicy), false)
   assert.equal(isParentSectionAllowed(matchdayLink, 'resources', matchdayPolicy), false)
   assert.equal(isParentSectionAllowed(matchdayLink, 'chat', matchdayPolicy), false)
-  assert.equal(isParentSectionAllowed(matchdayLink, 'polls', matchdayPolicy), false)
+  assert.equal(isParentSectionAllowed(matchdayLink, 'polls', matchdayPolicy), true)
+  assert.equal(isParentSectionAllowed(matchdayLink, 'polls', null), false)
+  assert.equal(isParentSectionAllowed(matchdayLink, 'polls', { flags: { teamPolls: true } }), false)
+  assert.equal(isParentSectionAllowed(matchdayLink, 'polls', { flags: { ...MATCHDAY_DEFAULT_FLAGS, matchDay: false } }), false)
   assert.equal(isParentSectionAllowed(matchdayLink, 'matches', null), false)
   assert.equal(isParentSectionAllowed({}, 'matches', matchdayPolicy, 'club'), false)
   assert.equal(isParentSectionAllowed({ planKey: 'team' }, 'development'), true)
   assert.equal(isParentSectionAllowed({ planKey: 'club' }, 'resources'), true)
   assert.equal(getFirstAllowedParentSection(matchdayLink, matchdayPolicy), 'overview')
+})
+
+test('Matchday Parent polls include only server-linked automatic match awards', () => {
+  const automatic = { id: 'automatic', matchDayFixtureId: 'fixture' }
+  const snakeCase = { id: 'rpc', match_day_fixture_id: 'fixture-2' }
+  const ordinary = { id: 'general', pollType: 'text' }
+  const manualAward = { id: 'manual', pollType: 'awards', title: 'Player of the Match' }
+  const polls = [automatic, snakeCase, ordinary, manualAward]
+  assert.deepEqual(getParentPollsForPlan({ planKey: 'matchday' }, polls), [automatic, snakeCase])
+  assert.deepEqual(getParentPollsForPlan({ planKey: 'team' }, polls), polls)
+  assert.deepEqual(getParentPollsForPlan({ planKey: 'club' }, polls), polls)
+  assert.deepEqual(getParentPollsForPlan({}, polls), [])
+  assert.deepEqual(getParentPollsForPlan({ planKey: 'matchday' }, [{ matchDayFixtureId: ' ' }]), [])
 })
 
 test('switching Fan players recalculates visible and directly openable access', () => {
@@ -61,12 +78,15 @@ test('Fan profile links retain the authoritative selected player plan context', 
 })
 
 test('Parent and Fan surfaces hide denied entries and guard direct opens', async () => {
-  const [shell, fansWeb, fansMobile, parentApp, notificationSettings] = await Promise.all([
+  const [shell, fansWeb, fansMobile, parentApp, notificationSettings, parentPolls, webPollData, mobilePollData] = await Promise.all([
     readFile(new URL('../src/components/parent-portal/ParentPortalShell.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/pages/FansPage.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../apps/parent-mobile/src/FansScreen.js', import.meta.url), 'utf8'),
     readFile(new URL('../apps/parent-mobile/App.js', import.meta.url), 'utf8'),
     readFile(new URL('../apps/mobile-core/src/NotificationCategorySettings.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/ParentPollsPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/lib/domain/polls.js', import.meta.url), 'utf8'),
+    readFile(new URL('../apps/mobile-core/src/data.js', import.meta.url), 'utf8'),
   ])
 
   assert.match(shell, /isParentSectionAllowed\(selectedLink, section\.id, matchdayPolicy/)
@@ -77,6 +97,11 @@ test('Parent and Fan surfaces hide denied entries and guard direct opens', async
   assert.match(fansMobile, /getFanAccessForPlan\(parent, matchdayPolicy\)/)
   assert.match(fansMobile, /isFanAccessAllowedForPlan\(connection, action, matchdayPolicy\)/)
   assert.match(parentApp, /isMobileCapabilityAllowed\(parentPlanContext, 'parentChat', matchdayPlanConfig\)/)
+  assert.match(parentApp, /isParentSectionAllowed\(parentPlanContext, 'polls', matchdayPlanConfig\)/)
+  assert.match(parentApp, /getParentPollsForPlan\(parentPlanContext, resources\.polls\.items\)/)
+  assert.match(parentPolls, /getParentPollsForPlan\(selectedLink, loadedPolls\)/)
+  assert.match(webPollData, /matchDayFixtureId: String\(row\.match_day_fixture_id \?\? row\.matchDayFixtureId/)
+  assert.match(mobilePollData, /matchDayFixtureId: normalizeText\(row\.match_day_fixture_id \?\? row\.matchDayFixtureId\)/)
   assert.match(parentApp, /normalizedRoute === 'results'[\s\S]{0,160}isMobileCapabilityAllowed\(parentPlanContext, 'matchDay', matchdayPlanConfig\)/)
   assert.match(parentApp, /return <LoadingScreen message=\{adultLink \? "Checking your team access\.\.\." : "Checking your player's team access\.\.\."\}/)
   assert.match(parentApp, /\.filter\(\(\{ key \}\) => parentRouteAllowed\(key\)\)/)

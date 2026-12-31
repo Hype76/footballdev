@@ -12,12 +12,16 @@ const attendanceHead = 'ec70c5f969d7f183c18e42660162ec338a478456'
 // Last verified 1.5 production group 6c8d2140-4c05-4a4d-a0be-34d0b1571a8b.
 const last15 = '257ef66eb22f4b73efe8434f3a840224d1f079a1'
 const last16 = '55dd18fdabb49f6504d4beb0951c9c2112f51793'
+// Coach 1.5 and 1.6 previously shipped the same assessment patch from PR 464.
+const priorRelease = 'e482bac9eb6d74fc04e50e7c1eca7bb6b79b76ee'
+const parentOnlyFiles = ['apps/mobile-core/src/data.js', 'src/lib/domain/polls.js', 'src/lib/parent-plan-access.js', 'src/pages/ParentPollsPage.jsx']
 const newFiles = [
   'apps/coach-mobile/src/TeamAssessmentEditor.js',
   'apps/coach-mobile/src/TeamAssessmentWorkspace.js',
   'apps/coach-mobile/src/coachTeamAssessments.js',
 ]
 const assessmentFiles = [
+  'apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js',
   'apps/coach-mobile/src/CoachPhase31EScreens.js',
   'apps/coach-mobile/src/DevelopmentOfflineEditor.js',
   'apps/coach-mobile/src/coachOfflineStorageBudget.js',
@@ -51,9 +55,12 @@ export function withCoach15Attendance(root, head, env, publish) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   assert.equal(git('rev-parse', 'HEAD'), head)
   assert.equal(git('status', '--porcelain'), '')
-  assert.equal(git('rev-parse', head + '^'), last16)
+  assert.equal(git('rev-parse', head + '^'), priorRelease)
+  assert.equal(git('rev-parse', priorRelease + '^'), last16)
+  assert.deepEqual(git('diff', '--name-only', priorRelease, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'),
+    [...parentOnlyFiles, ...newFiles, 'apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js', 'apps/coach-mobile/src/offline.js'].sort())
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
-  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), [...tooling, ...assessmentFiles, ...newFiles].sort())
+  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), [...tooling, ...assessmentFiles, ...newFiles, ...parentOnlyFiles].sort())
   assert.equal(git('rev-parse', last15 + '^'), fixtureHead)
   assert.deepEqual(git('diff', '--name-only', fixtureHead, last15, '--', 'apps/coach-mobile', 'apps/mobile-core').split('\n'), [
     'apps/coach-mobile/src/CoachFixtureForm.js', 'apps/mobile-core/src/coachMatchDayData.js', 'apps/mobile-core/src/coachMatchDayNormalization.js',
