@@ -301,9 +301,9 @@ const updateRecords = store.update
 // changes must fence attendance reads even while another save owns the lock.
 let pendingAccountUpdates = 0
 let pendingArchiveMutation = null
-store.update = async (userId, change, { preservesAttendanceAndProfile = false } = {}) => {
+store.update = async (userId, change, { preservesAttendanceAndProfile = false, updateTimeoutMs } = {}) => {
   pendingAccountUpdates += 1
-  const operation = withCoachOfflineStorageLock(() => commitAccountUpdate(userId, change))
+  const operation = withCoachOfflineStorageLock(() => commitAccountUpdate(userId, change, updateTimeoutMs), updateTimeoutMs)
   // The lock runs in order, so the latest mutation also covers earlier ones.
   if (!preservesAttendanceAndProfile) pendingArchiveMutation = operation
   try {
@@ -313,7 +313,7 @@ store.update = async (userId, change, { preservesAttendanceAndProfile = false } 
     if (pendingArchiveMutation === operation) pendingArchiveMutation = null
   }
 }
-async function commitAccountUpdate(userId, change) {
+async function commitAccountUpdate(userId, change, updateTimeoutMs) {
   const result = await updateRecords(userId, async document => {
     const next = await change(document)
     if (next && next !== document) {
@@ -325,7 +325,7 @@ async function commitAccountUpdate(userId, change) {
       if (documentBytes + mediaBytes + stagedBytes > COACH_PHASE_31F_MAX_CACHE_BYTES) throw new Error('There is not enough offline storage to finish downloading. Your saved changes remain on this phone.')
     }
     return next
-  })
+  }, { updateTimeoutMs })
   if (result) pageSnapshots?.refresh(userId)
   return result
 }
@@ -1077,7 +1077,7 @@ export async function readCoachDevelopmentDrafts(userId, context, { committedSna
   return select((await store.read(userId)).document)
 }
 
-export async function updateCoachDevelopmentDraft(userId, context, key, change) {
+export async function updateCoachDevelopmentDraft(userId, context, key, change, options) {
   let result
   await store.update(userId, document => {
     assertOutboxContext(document, userId, context)
@@ -1106,7 +1106,7 @@ export async function updateCoachDevelopmentDraft(userId, context, key, change) 
       capacityError.code = 'offline_cache_payload_too_large'
       throw capacityError
     }
-  })
+  }, options)
   return result
 }
 
@@ -1126,7 +1126,7 @@ export function saveLocalCoachDevelopmentDraft(userId, context, input, guard = (
       if (previous?.finalisation) throw new Error('This record is already queued to finish. Your saved values have been kept.')
       if (previous?.discardRequested) throw new Error('This assessment is queued to cancel. Wait until cancellation has synced before starting another.')
       return editLocalDevelopmentDraft(previous, { ...input, id: previous?.id || Crypto.randomUUID() })
-    })
+    }, { updateTimeoutMs: 8000 })
 }
 
 export async function countPendingCoachDevelopmentDrafts(userId) {

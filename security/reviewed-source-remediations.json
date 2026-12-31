@@ -154,10 +154,10 @@
       "scope": "apps/parent-mobile",
       "packagePath": "node_modules/node-forge",
       "name": "node-forge",
-      "version": "1.4.5",
-      "registryIntegrity": "sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==",
-      "originalTreeSha256": "1adf27e47bcf48aba66d66a6547975d029e19dbee42dec53fc1b4f756dffe798",
-      "patchedTreeSha256": "1adf27e47bcf48aba66d66a6547975d029e19dbee42dec53fc1b4f756dffe798",
+      "version": "1.7.0",
+      "registryIntegrity": "sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==",
+      "originalTreeSha256": "232f7e71d55ed6bbb3a53bf8fd27f399853bbeb62ba69dc42493033a5fcea01f",
+      "patchedTreeSha256": "232f7e71d55ed6bbb3a53bf8fd27f399853bbeb62ba69dc42493033a5fcea01f",
       "files": [],
       "mode": "official-maintained"
     },
@@ -202,10 +202,10 @@
       "scope": "apps/coach-mobile",
       "packagePath": "node_modules/node-forge",
       "name": "node-forge",
-      "version": "1.4.5",
-      "registryIntegrity": "sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==",
-      "originalTreeSha256": "1adf27e47bcf48aba66d66a6547975d029e19dbee42dec53fc1b4f756dffe798",
-      "patchedTreeSha256": "1adf27e47bcf48aba66d66a6547975d029e19dbee42dec53fc1b4f756dffe798",
+      "version": "1.7.0",
+      "registryIntegrity": "sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==",
+      "originalTreeSha256": "232f7e71d55ed6bbb3a53bf8fd27f399853bbeb62ba69dc42493033a5fcea01f",
+      "patchedTreeSha256": "232f7e71d55ed6bbb3a53bf8fd27f399853bbeb62ba69dc42493033a5fcea01f",
       "files": [],
       "mode": "official-maintained"
     },
@@ -559,15 +559,15 @@
   "scopeLocks": [
     {
       "scope": "root",
-      "normalisedUtf8Sha256": "06876082c0b298d307ec58d0d802688ed43ce5b2392c2ba44415680e32eb49c4"
+      "normalisedUtf8Sha256": "419066b39ce3af134ea09ee0395a72bacd9e7408630f01c205cd6c8de98eda70"
     },
     {
       "scope": "apps/parent-mobile",
-      "normalisedUtf8Sha256": "6a1aa90ef5de4e6cc60956e527a7be91e936cfc2418cb545a94562d88256a7c8"
+      "normalisedUtf8Sha256": "bacecc7c8f9601c39e3d71280548c87b6267e167fe038aa6f41a007695d548f2"
     },
     {
       "scope": "apps/coach-mobile",
-      "normalisedUtf8Sha256": "c3b74e4e65a83fbf03eb9c40f824108e3882ef101e45c2e4efcbb49c70aecd45"
+      "normalisedUtf8Sha256": "b9609909fa22ca14c90d4a4f83c01fc734956be2b75901c0d13fca871307ed1a"
     }
   ],
   "patches": [
@@ -601,60 +601,60 @@
     "owner": "Steve",
     "replacement": "Replace with verified compatible maintained official releases when available; changed published versions invalidate standing acceptance.",
     "recheck": "Fresh official advisory, upstream revision/status, published package version/integrity, full audits and actual-copy runtime tests on every release.",
-    "tarLatestPublicationReview": "Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes."
+    "tarLatestPublicationReview": "Official tar 8.2.3, 25e6983ca08a87a91b7500945848e73a97128073. Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
   },
   "implementationHashes": {
     "scripts/security-supply-chain-gate.mjs": "9ef3c2fa9949a270eba3b8d7eefc2f9e303e8fbb2fda3921b2e6e42280e733fc",
-    "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
-    "scripts/security-verify-reviewed-backports.mjs": "45b51a850774fff101edfa8c85b2bd5dbc0b24df4fe7a950d65a72eceb0f22f1",
+    "scripts/security-apply-reviewed-backports.mjs": "b9d39ebd776289d3abd2106dd7b02db5000cec9fe441651f1a4edda8cd4e7a74",
+    "scripts/security-verify-reviewed-backports.mjs": "95ed7eea37b6855291e95defb68994b311df39b3092faa90bfad04138a67f893",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
-    "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
+    "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
     "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b",
     "scripts/security-provision-reviewed-backports.mjs": "98ef1a688436854f0387cfcf02314a05e3f5c88f2f724c91b0308987f8a49450",
     "tests/security-reviewed-provisioning.test.mjs": "edf0a13180d6b8b0fae0709adedafca9f255bec9ba2dd4d43a8752e10db53b3e",
     ".github/workflows/security-gate.yml": "6a7a96f4eda6742a1ad1b431c684329e44f7f8ca957d712430515505d181644a",
     "apps/scripts/mobile-release-check.mjs": "29d9742beb88e1482bcecf9edbc6882a2e03ae319feaa2ee08752472cd68f625",
-    "package.json": "d5919528bfed934c6adfdaabd2d5e511992404369072793b3672d258e2d80888",
+    "package.json": "d5aeeb9f4756c4e9cc1c37bac6d11b8568049291782b26eff20ba0f24082b788",
     "scripts/security-provision-root-backport.mjs": "ad2b058de5e567b0491b7b7e9c263c8055fd985955db11f4e7fd0c6874924df7",
     "security/root-backport-proposal.json": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
     "security/supply-chain-policy.json": "d5e3090a995738cc22311275763965c2d278900b5e609a41dba0526ca0843265",
-    "tests/security-backport-runtime.test.mjs": "68a47fd81ff3f5af4e34ed8fe1e9f63a43613431fa0d85a471796c4305bf55f7",
+    "tests/security-backport-runtime.test.mjs": "5a329aaa0a68c6a265e289fad766025adeed4e75a240865e0de984707c0761de",
     "security/backport-requalification.json": "95f1b5c782335dea22aee6223bbf1426cfe5f2e281dc30e5076f4c7ad0177a91",
     "scripts/security-maintained-release-gate.mjs": "74eabf487fd0e5a8f722e971edac35e2ccec23018a087cfeaf59556aeb2cbbf6",
     "scripts/security-netlify-build.mjs": "d08cee2f08024d6e022a56f7d329b43cecbd20ea2a13819cf2df7727137fdc79",
-    "tests/security-maintained-source.test.mjs": "bc746451ff6bf4d0992c2a0e9f6da815495e175e89c5dfa4d4435921f15f554c",
+    "tests/security-maintained-source.test.mjs": "cce2f8e83d2a216ad2502ef684f20ea81f5f7f6cf6b4a13f5478e079043d5d7e",
     "netlify.toml": "23cfaa94bdbda17ff795a31f08f22fc6978ab3e69107db48e66774a60719f6cf",
-    "security/maintained-source-policy.json": "7ba88d3c26e45b757abb9b80b095ee51efd9fda3c4070e9d213d52e68864778e",
+    "security/maintained-source-policy.json": "b932eb36d7ceaa2edda3d27414662c2f0d9b2cd8d613105e874b831d66ce9c64",
     "tests/security-m3-governance.test.mjs": "1e1134b46175e6b8a5fcfd853dc85ae0a74393bdb99cfddba6945de4c5114e20",
     "tests/security-toml-upstream.test.mjs": "2766b75496f5fb02ae5ba4c803d29dcbf4df8b41b82a2c50eefa9f2a4a16b836",
     "security/patches/deepmerge-4.3.1.patch": "6241e75cd0ebdeefbe93564d0f9a0da153bc6608add12970bd3c390910e7e4f4",
-    "tests/security-glob-compatibility.test.mjs": "92c8e8c3352a542c223f54114d3e0aec1c66bae713e77c4cb64e931ceb9cfedf",
+    "tests/security-glob-compatibility.test.mjs": "65e90ec28606f89f9284ab733f1ca8e545212eaf92ed4a778e4054ffe0093661",
     "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835",
-    "scripts/tar8-consumer-compatibility.mjs": "afc6cd27a49a19ad38ccd09c7b78a85b3d9d7014a15e30fce00b249324de381b",
-    "security/tar8-consumer-compatibility.json": "a945952b2a5d29a9fc2d68bfd8bd213f732612e86faf5a13ec0034f992951f96",
+    "scripts/tar8-consumer-compatibility.mjs": "8816ee286439f4e4c425c2fd8915f11eb32b295408356b0b39f47380ce55f708",
+    "security/tar8-consumer-compatibility.json": "89d058af880be463c83617bd91e3e03d601da726c7c85a0c07deac5668fea7b3",
     "security/patches/tar8-node-pre-gyp-2.0.3.patch": "9639e71c3be3c1cb7fb3e001750e4d992d5a1a73f6d514c267550e5e7e73d912",
     "security/patches/tar8-expo-cli-54.0.27.patch": "4206484c33a30cdf86466a57d8492d69c80cf6496d381790cf92943ead345580",
-    "tests/tar8-consumer-compatibility.test.mjs": "8826cd57b93c42883831d5c0f340ad8195f68ebdb876dbc1e2a3c5458159efd2",
-    "tests/release-dependency-compatibility.test.mjs": "8f51b715b4e002d803437932226285c0d346e90ef01c8b206ce43b96c7be778e",
+    "tests/tar8-consumer-compatibility.test.mjs": "f1b0ae9463aefd2d22fb3ae458ea3dca406d0528e489bf04ea0f8faddcb87a16",
+    "tests/release-dependency-compatibility.test.mjs": "ef175e15e52703b6a5a2bd932155573ba68a963cbb6c164233f0215ef7732928",
     "tests/tar8-integrity.test.mjs": "8d83a91be10233e2a04e4d935ff2c091cf1dfecdfa6fe096ef00dfc9dbdad16e",
     "security/patches/rimraf-2.7.1-glob15.patch": "92bd306b65b71e36b4a07e7100f34d000c3504ab5cb9ce8afa9ba6a89631e947",
     "security/patches/rimraf-3.0.2-glob15.patch": "da00429140b5883199151902783e7204b13f1ce3f9db2edb97031ea337b56b12"
   },
-  "payloadSha256": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
-  "adoptionProposalSha256": "7ba88d3c26e45b757abb9b80b095ee51efd9fda3c4070e9d213d52e68864778e",
+  "payloadSha256": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
+  "adoptionProposalSha256": "b932eb36d7ceaa2edda3d27414662c2f0d9b2cd8d613105e874b831d66ce9c64",
   "nativeInputs": [
     {
       "path": "package.json",
-      "normalisedUtf8Sha256": "d5919528bfed934c6adfdaabd2d5e511992404369072793b3672d258e2d80888",
+      "normalisedUtf8Sha256": "d5aeeb9f4756c4e9cc1c37bac6d11b8568049291782b26eff20ba0f24082b788",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes. Official build packages glob 15.0.9, minimatch 11.0.20 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
     },
     {
       "path": "package-lock.json",
-      "normalisedUtf8Sha256": "06876082c0b298d307ec58d0d802688ed43ce5b2392c2ba44415680e32eb49c4",
+      "normalisedUtf8Sha256": "419066b39ce3af134ea09ee0395a72bacd9e7408630f01c205cd6c8de98eda70",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes. Official build packages glob 15.0.9, minimatch 11.0.20 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
     },
     {
       "path": "apps/mobile-core/appConfig.cjs",
@@ -670,15 +670,15 @@
     },
     {
       "path": "apps/parent-mobile/package.json",
-      "normalisedUtf8Sha256": "4a62a3c2753398c378ddbb26d0b6bef50a28fdd91ccd417d33a51f9ce9f4d8ef",
+      "normalisedUtf8Sha256": "91073da8dbf429aa5c3f52dc1c1f9ba11232daaeae4d9ff6ae7207e4bba5c048",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes. Official build packages glob 15.0.9, minimatch 11.0.20 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
     },
     {
       "path": "apps/parent-mobile/package-lock.json",
-      "normalisedUtf8Sha256": "6a1aa90ef5de4e6cc60956e527a7be91e936cfc2418cb545a94562d88256a7c8",
+      "normalisedUtf8Sha256": "bacecc7c8f9601c39e3d71280548c87b6267e167fe038aa6f41a007695d548f2",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes. Official build packages glob 15.0.9, minimatch 11.0.20 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
     },
     {
       "path": "apps/parent-mobile/app.config.js",
@@ -694,15 +694,15 @@
     },
     {
       "path": "apps/coach-mobile/package.json",
-      "normalisedUtf8Sha256": "e143cbbbaca1b40ed5ae9f2ac5c0436b9d3a755273ab3e3178d9db32e91be29e",
+      "normalisedUtf8Sha256": "ae2da3c7aa7d7cb878b47978ea2609405a3beb8f767ad36fdd7bb6e390a813a6",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes. Official build packages glob 15.0.9, minimatch 11.0.20 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
     },
     {
       "path": "apps/coach-mobile/package-lock.json",
-      "normalisedUtf8Sha256": "c3b74e4e65a83fbf03eb9c40f824108e3882ef101e45c2e4efcbb49c70aecd45",
+      "normalisedUtf8Sha256": "b9609909fa22ca14c90d4a4f83c01fc734956be2b75901c0d13fca871307ed1a",
       "unchanged": false,
-      "reason": "Official glob and minimatch tooling patches. No native module or direct dependency change. Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes. Official build packages glob 15.0.9, minimatch 11.0.20 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change."
     },
     {
       "path": "apps/coach-mobile/app.config.js",
@@ -927,15 +927,15 @@
     ],
     "lockImpactSha256": "d6f3d9e1a0f877643ed90ac381c7838a170159c327ff5903c7dafb895b8516a6",
     "changedSourceHashes": {
-      "apps/coach-mobile/package.json": "e143cbbbaca1b40ed5ae9f2ac5c0436b9d3a755273ab3e3178d9db32e91be29e",
-      "apps/coach-mobile/package-lock.json": "c3b74e4e65a83fbf03eb9c40f824108e3882ef101e45c2e4efcbb49c70aecd45",
+      "apps/coach-mobile/package.json": "ae2da3c7aa7d7cb878b47978ea2609405a3beb8f767ad36fdd7bb6e390a813a6",
+      "apps/coach-mobile/package-lock.json": "b9609909fa22ca14c90d4a4f83c01fc734956be2b75901c0d13fca871307ed1a",
       "tests/parent-chat-layout-browser.mjs": "a8f9ad96f0cdf51ef4f52f905ef16abd246854685233a40cd3668cab6e1df15b",
-      "apps/parent-mobile/package.json": "4a62a3c2753398c378ddbb26d0b6bef50a28fdd91ccd417d33a51f9ce9f4d8ef",
-      "apps/parent-mobile/package-lock.json": "6a1aa90ef5de4e6cc60956e527a7be91e936cfc2418cb545a94562d88256a7c8",
-      "package.json": "d5919528bfed934c6adfdaabd2d5e511992404369072793b3672d258e2d80888",
-      "package-lock.json": "06876082c0b298d307ec58d0d802688ed43ce5b2392c2ba44415680e32eb49c4",
-      "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f0f0b10c8e9c422f4f785d5b26b4b2e9541b0e7875254a97f234e43828ad8619",
+      "apps/parent-mobile/package.json": "91073da8dbf429aa5c3f52dc1c1f9ba11232daaeae4d9ff6ae7207e4bba5c048",
+      "apps/parent-mobile/package-lock.json": "bacecc7c8f9601c39e3d71280548c87b6267e167fe038aa6f41a007695d548f2",
+      "package.json": "d5aeeb9f4756c4e9cc1c37bac6d11b8568049291782b26eff20ba0f24082b788",
+      "package-lock.json": "419066b39ce3af134ea09ee0395a72bacd9e7408630f01c205cd6c8de98eda70",
+      "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f560fbead9528fd7cc32a56316c56e378b72ec01dc6860ee0e745daf14ecda62",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b"
     },
     "compatibleOfficialJavaScriptPrerequisite": {
@@ -1699,9 +1699,98 @@
         }
       },
       "scope": "Official build packages glob 15.0.9, minimatch 11.0.19 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes."
+    },
+    "assessment3112": {
+      "reason": "Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change.",
+      "packages": [
+        {
+          "name": "tar",
+          "version": "8.2.3",
+          "integrity": "sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==",
+          "gitHead": "25e6983ca08a87a91b7500945848e73a97128073"
+        },
+        {
+          "name": "glob",
+          "version": "15.0.20",
+          "integrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+          "gitHead": "de42ebb42cbbca30ec8b8a8c6aa64b4f98995b76"
+        },
+        {
+          "name": "minimatch",
+          "version": "11.0.31",
+          "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+          "gitHead": "cdcd3ab3aefed6df9b4b510b26ddf3313c7071ab"
+        },
+        {
+          "name": "path-scurry",
+          "version": "4.1.8",
+          "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
+          "gitHead": "db9a5860f8635adbe9e8b307e5e0bcc57e812a97"
+        },
+        {
+          "name": "ws",
+          "version": "8.23.4",
+          "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
+          "gitHead": "ad13b491cb21315e96a720087003322b59da0ccd"
+        },
+        {
+          "name": "ws",
+          "version": "7.5.16",
+          "integrity": "sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==",
+          "gitHead": "8a8fb66f0c0acf3745ac880119f72abd92f22832"
+        },
+        {
+          "name": "ws",
+          "version": "6.2.9",
+          "integrity": "sha512-sicGBybJUapuqelKk7Y2LOEFUFYgDXBnEZYmHzXTTCLrrCnBrKBPOs7RflQOG4aHEh31Anf9C81XJLG4tdETpQ==",
+          "gitHead": "ceac0b97297ad9dee2ea3782e9419b02d0d4e801"
+        },
+        {
+          "name": "@isaacs/nonrecursive-glob-match",
+          "version": "1.1.14",
+          "integrity": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==",
+          "gitHead": "4dbe8f691b185c7a7f4e8a560065b45baa25bab0"
+        },
+        {
+          "name": "brace-expansion",
+          "version": "5.1.6",
+          "integrity": "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==",
+          "gitHead": null
+        },
+        {
+          "name": "node-forge",
+          "version": "1.7.0",
+          "integrity": "sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==",
+          "gitHead": "2dcf176fe5fa7dc58a067982ed2d4ae48b7ca478"
+        },
+        {
+          "name": "js-yaml",
+          "version": "3.15.3",
+          "integrity": "sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==",
+          "gitHead": "88b2753288c993361602747f4f1a372fedd1e95b"
+        },
+        {
+          "name": "js-yaml",
+          "version": "4.3.3",
+          "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
+          "gitHead": "ea935ddd194d273e74d9351b0dcde17f5b4bf8e4"
+        },
+        {
+          "name": "ua-parser-js",
+          "version": "0.7.42",
+          "integrity": "sha512-ul+kFKZWeI3tW5+h4OQdzAOtNh8U8da1AHgoh4BC7u0vPm8dA5RRm1+Wk6Rz0jLXme7E5xgYkJNtOQWj5+szrg==",
+          "gitHead": "49c83b95004e515709b9185a07b74639d853cd0b"
+        },
+        {
+          "name": "ua-parser-js",
+          "version": "1.0.42",
+          "integrity": "sha512-aJEnHmvqbgJ9BB5LNNApWxdALWqKVLqCJI5hYeDTO63gGhcHbS9dPcn77WoaFE6vkXTX/5P21yuM/G39p3r4Pg==",
+          "gitHead": "a1e9d8c993dd2d3e194362631fdd9bde1aa6d85a"
+        }
+      ]
     }
   },
-  "dependencyRemediationSha256": "c40753e5d3273e3b500b0238a235c447d928ba45a6f744a5310733bf4f297943",
+  "dependencyRemediationSha256": "edeb3fee2a4513cbd7eb4448150a97e29aeed1e1befdc8d4b01b606102018604",
   "releasePreparation": {
     "previousCandidate": "ef466f2584f5dcf429150aea9ed943473ed094ac",
     "originalApplicationBaseline": "041ae89454ed0b2f032f36089335a34d357ad1a4",
@@ -1732,8 +1821,8 @@
       "supabase/migrations/20261124094132_match_day_shootout_notification_intents.sql": "fe6da24120a5ee6bf9aace296d1b0e3abb0e6a7dddc18584d4dfda9dafa3ba16",
       ".github/workflows/security-gate.yml": "6a7a96f4eda6742a1ad1b431c684329e44f7f8ca957d712430515505d181644a",
       "apps/coach-mobile/App.js": "b2476049aa45871351eaa24e4d3b950f722ff988a77b8fd310930c4e04a6baf1",
-      "apps/coach-mobile/package-lock.json": "c3b74e4e65a83fbf03eb9c40f824108e3882ef101e45c2e4efcbb49c70aecd45",
-      "apps/coach-mobile/package.json": "e143cbbbaca1b40ed5ae9f2ac5c0436b9d3a755273ab3e3178d9db32e91be29e",
+      "apps/coach-mobile/package-lock.json": "b9609909fa22ca14c90d4a4f83c01fc734956be2b75901c0d13fca871307ed1a",
+      "apps/coach-mobile/package.json": "ae2da3c7aa7d7cb878b47978ea2609405a3beb8f767ad36fdd7bb6e390a813a6",
       "apps/coach-mobile/src/CoachClubPromotionScreen.js": "fc67d0919f7f9a4ff65307f5ebf97c50890bc13c0989e5edfa445bc2a97315ed",
       "apps/coach-mobile/src/CoachDevelopmentTemplateBuilder.js": "bfe5b004bd3f7b0e415a62fc9177e0ec27cc8bd74da1f46e0bdd33c09f152cc5",
       "apps/coach-mobile/src/CoachFixtureForm.js": "ceb3a5c667939b2c4eff4a45cd995e605cbb4b4c5e0928253311501708982a54",
@@ -1742,22 +1831,22 @@
       "apps/coach-mobile/src/CoachMatchInviteTable.js": "7c7b35529d1571fdc1c301373c1bea65de3b507c3a46d88f287e924260e8882d",
       "apps/coach-mobile/src/CoachNativeTeamBrandingEditor.js": "bd7b007e1ddbd407f187bb417b53bc31916b9ab490e465e18af0ae5d0354a4cd",
       "apps/coach-mobile/src/CoachOperationalScreens.js": "00fef2a767f5ccc1bda801c4bf731099c6eb451cd9f4275588880b7fe30d40a0",
-      "apps/coach-mobile/src/CoachPhase31EScreens.js": "e37c17148dda77a63e3d06c741076fc4fe677b758621a4b5009831818543ba31",
+      "apps/coach-mobile/src/CoachPhase31EScreens.js": "2ff18d59945a03e83898af1221185d9f8089aaf86fe5663359a4598956920038",
       "apps/coach-mobile/src/CoachResourceUploadAction.js": "69782d79195192ec0b6dd0739b7bba50b4b147bbfdfb67c5d82de905b926dcce",
       "apps/coach-mobile/src/CoachSquadPanel.js": "2260b2d674b5a6f63166d445e8a79597d69cc27fbb14ed602880ba6d3d2ea2c7",
       "apps/coach-mobile/src/CoachTeamAdministration.js": "d9b9e814505116d5e692fed6caab3c9cd8a28716538a213a1cee066d1a45d9ac",
       "apps/coach-mobile/src/CoachTeamBrandingSetup.js": "2f159548a46a6d283ee024c8d25e2b5d0fc50d01c3dfcfbc510c9cb672bb7316",
       "apps/coach-mobile/src/CoachTeamKitSettings.js": "805aa08342aed5e510cb96986d81da4256f796436e44b003754440a65e6bfaf1",
       "apps/coach-mobile/src/CoachUpgradeAction.js": "4573b63386903ef886093d1e83a356a6d81e30766c5fc276bfc375d50ec25285",
-      "apps/coach-mobile/src/DevelopmentOfflineEditor.js": "0431b77eb63547f4b1a073658b846ad0a7616abf7403c893f4ff45a5ec8c61b6",
+      "apps/coach-mobile/src/DevelopmentOfflineEditor.js": "14f04b897e3a5473c9bbdb28b59e08f538e13a8d36ca2db934ae25558547e171",
       "apps/coach-mobile/src/coachDevelopmentSync.js": "e1eab148de875dcb17fd3f8b092f151833b19eefc56e226115afdbe458b0530f",
       "apps/coach-mobile/src/coachKeyboardViewportCore.js": "03a0a583f3160e0e4042ca2322c0f276d02cb717c0d4f628fa0d8f274e0d88b6",
       "apps/coach-mobile/src/coachNavigationCore.js": "04d8bd3936ad0d575ef054f67add67d5413d267b332d4e533fa358bac82e7eb4",
       "apps/coach-mobile/src/coachQuickActionsCore.js": "07822d2c55a621c7fbf22fd826c74699263ae6cd74825bde0bf203b03e7c9e57",
       "apps/coach-mobile/src/coachScrollBounds.js": "974d387e47a843278c8769c502f62eacff14d05ba52d0eeaae5f011820f825d6",
       "apps/coach-mobile/src/coachThemeCore.js": "766f84a600d16d633a2933860b314d3948f94deb532d39b9d31212b2ba4fb49c",
-      "apps/coach-mobile/src/developmentAutosaveQueue.js": "b7b99b142a98d2d4398de386afd863c8bd1b92e30f6996c480f541489069b0da",
-      "apps/coach-mobile/src/offline.js": "7850c6957a6a8ffaa6c0ebf382d680e8ac2524dfb817bcee0f4d941486ab364b",
+      "apps/coach-mobile/src/developmentAutosaveQueue.js": "dd3f391fcd1f6490944871640c8ce4e180e87fc5c724b5a235bc8bc9bbe10a8a",
+      "apps/coach-mobile/src/offline.js": "0d1354e4a11c8fee27b857f8a1e7f69f424a7bda591aada0263844964d69d78f",
       "apps/coach-mobile/src/useCoachDevelopmentSync.js": "00c4b18ca91ffe859e86e485cc2568b2e0e355bf09681c24d9052b1f9f989678",
       "apps/coach-mobile/src/useCoachMatchDayOutbox.js": "0ddc1b0552ee2768dc483e6227702258a45845b856a7241f9c7d4cc646d30e19",
       "apps/coach-mobile/src/useCoachMatchInvites.js": "1b7eb44b75405e74f1d452edcf358cb152017bb1df225b33d7310e5028fba0d1",
@@ -1809,7 +1898,7 @@
       "apps/mobile-core/src/mobileTeamLeagueStorage.native.js": "29bb505b56191ae7c5a8c0d686372771231467756cd82f821ea1ca5aeb54af4d",
       "apps/mobile-core/src/notificationCategories.js": "d2348b005241d8288576654453f5da007cae271e7a9edb9bcad5f0bd5fccb77d",
       "apps/mobile-core/src/notificationReminderCore.js": "50930cbdd7c4d6e3725fa0e98713df182e74fc0cae95ea63aeea21e21639b363",
-      "apps/mobile-core/src/offlineStorageCore.js": "6fa9e7f313373ba44e79186b21de9bd06e60ec3e99d29a9b4aa41511f9c58a91",
+      "apps/mobile-core/src/offlineStorageCore.js": "98260884baf3dfc512751ad02873d698d8eb05557f738251b0aeeccb408bec87",
       "apps/mobile-core/src/parentDevelopmentProgression.js": "dccc2c61d7b811f7db0c9287e78aa1a8a1b0e4953535fb784af8476f62c572d8",
       "apps/mobile-core/src/parentStatusColours.js": "e8c86edfb1da8eeb001c2acd47ba18f37e9021bae49fb683dc8923927deaca7a",
       "apps/mobile-core/src/parentThemeCore.js": "31ea5bbfa5eb5bd517ab28dc3d1e78fbc472108aca281f571dd9a37cd32ef50c",
@@ -1822,8 +1911,8 @@
       "apps/mobile-core/src/useAttendanceOutbox.js": "ef4d6effc91ed3f4a37d9dc946ff05a847eabd627a09debd207bb7571b0220ed",
       "apps/mobile-core/src/useTeamLeagueLink.js": "78945d958af2ba81bab0247dffb844e67003f3e5697c04d5903617d23c9a1951",
       "apps/parent-mobile/App.js": "d2adc5aa39e63ac3ca67bb1f6167425ee6475a63a345801727c19c744e68030a",
-      "apps/parent-mobile/package-lock.json": "6a1aa90ef5de4e6cc60956e527a7be91e936cfc2418cb545a94562d88256a7c8",
-      "apps/parent-mobile/package.json": "4a62a3c2753398c378ddbb26d0b6bef50a28fdd91ccd417d33a51f9ce9f4d8ef",
+      "apps/parent-mobile/package-lock.json": "bacecc7c8f9601c39e3d71280548c87b6267e167fe038aa6f41a007695d548f2",
+      "apps/parent-mobile/package.json": "91073da8dbf429aa5c3f52dc1c1f9ba11232daaeae4d9ff6ae7207e4bba5c048",
       "apps/parent-mobile/parentDevelopment.js": "da85be42f4b1eff315bd4cd5bc626b79899617609b0f94d24bad3a032c42f352",
       "apps/parent-mobile/src/FanPlayerCard.js": "77ebb7954904d524125e831cb49f2cae6110e430bd2891e17841a5a83562e43a",
       "apps/parent-mobile/src/FansScreen.js": "ef02040846b58a0e23361a6386fa50855c9093c6996962e7c0392f2e72e38868",
@@ -1899,8 +1988,8 @@
       "netlify/functions/send-staff-invite.js": "c4f7c8841e73e599b3fdcaae4cb0f99a3ec86592652ee93d598d2684a47e12b2",
       "netlify/functions/stripe-webhook.js": "5c471ecdb06f596a3a82b72dfa82de96f0d47cbd93daa083d94df62845ef35c7",
       "netlify/functions/website-help.mts": "57e5a3941d8d674b54fe3fd449a6a46fd63488682323cfc9cb673546be83dfef",
-      "package-lock.json": "06876082c0b298d307ec58d0d802688ed43ce5b2392c2ba44415680e32eb49c4",
-      "package.json": "d5919528bfed934c6adfdaabd2d5e511992404369072793b3672d258e2d80888",
+      "package-lock.json": "419066b39ce3af134ea09ee0395a72bacd9e7408630f01c205cd6c8de98eda70",
+      "package.json": "d5aeeb9f4756c4e9cc1c37bac6d11b8568049291782b26eff20ba0f24082b788",
       "scripts/mobile-confirmation-email-template.mjs": "a0506a6d7970050bde0980f6eb6ad6fce8e8ecba017dcece01ac58a9691c66d8",
       "scripts/optimise-website-images.mjs": "46923904baaa9696105da7d60d853e46b8cedac9dc2aa40e0c760ed1d3a3cbb9",
       "scripts/security-migration-gate.mjs": "ca0aeaf853363197b8e92ca5aee27d792838ea7455f6c9c7c1627eba924ba3a3",
@@ -2071,8 +2160,8 @@
       "tests/coach-template-and-scorer-corrections-db.test.mjs": "aa3495b2c4a7c39e3138489c6c0a5787c65a7836a9654ea39e13d3ca84446ae5",
       "tests/data-transfer-hardening.test.mjs": "5b62949488bea2e51dd60c1dc15805cff874d0096ec0679b359fda421d0f813d",
       "tests/deleted-workspace-signup-guard.test.mjs": "e9dfe3a594f99873b1dd3d31bafb546dd1186f174289946538aeca7ee8a2266f",
-      "tests/development-autosave-encrypted-browser.mjs": "8b6bf08a1fd40df8b2d1eb7651957c9aa277e8b5b691bf72108f511b65b77ffa",
-      "tests/development-autosave-queue.test.mjs": "3748c4e29d5e0670ba74d52ce5932f6a9ba056ffec192ea1b3125ee4466edc44",
+      "tests/development-autosave-encrypted-browser.mjs": "9d586763199f076b26eee3070c65936882f8dcff2b856788971d59601b263dea",
+      "tests/development-autosave-queue.test.mjs": "4dbc3d851829111697d1c6ae6f390b3cbb1a0a7a0c964e050b35f7ca99ea4e00",
       "tests/development-parent-email-output.test.mjs": "5e55a20b119cc53c893129f239c3555e46e7e583e1adfbd7230aaa7b14b92c87",
       "tests/development-pdf-background.test.mjs": "9979270b266872398f7ebecfc23c114f6472bcea5a2004bd8cee6af805bd4332",
       "tests/development-pdf-foreground.test.mjs": "eea903b3015b77a2dad6f727df6ff857056cfaf12cd72904390ddcc72e8d23ab",
@@ -2080,7 +2169,7 @@
       "tests/development-recipient-state-recovery.test.mjs": "ac082ab6dbfb9c00ae2144815b28f0bc1a4bf2dc7c9ff132e3bed0fd2684b98b",
       "tests/development-record-save-flow.test.mjs": "99fde1769683b5aeea8d6c38a614fbccc598f39f8ce487d92f741abe7af19ea9",
       "tests/development-report-form-progression.test.mjs": "03e95f4cfe2fec20ba706c5185fc258a66a5e0b52b4c136ff0b0ca5b946a96d1",
-      "tests/development-save-repair.test.mjs": "76e6cea2e84bcc6bbb48b6a7872b7ca882a6514d847f273ee4225000ad0fe45c",
+      "tests/development-save-repair.test.mjs": "199e51d19de96d031aeb4e904668cd14c894c7e3aa3593237b9f2eb86caf2473",
       "tests/development-scores-filenames-10c.test.mjs": "5f978755f5ab8db6387b7a4cd65599b1918fcd9fadb6156ae42f20f298f5bd7d",
       "tests/development-submission-flow.test.mjs": "260e58f47e73da9f407bdae42c126f7ddc5cc50ba4101901248418fe40b20075",
       "tests/durable-mobile-action.test.mjs": "da3ddeea9dadf50402d071638faa474e8c855437fa47bda06fb449bba56f04a7",
@@ -2146,7 +2235,7 @@
       "tests/mobile-coach-team-kits-browser.mjs": "adff893ab7d2fc6d8ef44b7460988d0e679dc472d037793d7009ae94831afe4a",
       "tests/mobile-compaction-attention-65.test.mjs": "ae6bab0116931827ffd3d9fcff8d0bd8998a289386175874bb77ef5ddb064e56",
       "tests/mobile-connection-invites-72.test.mjs": "0024a360a7bc3cab5047a368952bdbcb0d7e5f3a6fa53c4cd986cea6de1cd810",
-      "tests/mobile-development-background-domain-browser.mjs": "f2d3399d53d172e989aa54ff792b8f4b2e10ab3ca010c5a32fe196bafe57c766",
+      "tests/mobile-development-background-domain-browser.mjs": "176fa7b039e5b82f6a03f8f3bba72f6aaf635b7a932f289a3a9a7df1ed691397",
       "tests/mobile-development-background.test.mjs": "2e0fd4661f00fd181437fe2a481aeec61e736bf0fd309b0ac261a95e8f86ed97",
       "tests/mobile-development-unfinished-drafts.test.mjs": "e4355b8381830bbbfb2ed40f77b83b62008562d02a9ad6f2500761119428ee34",
       "tests/mobile-eas-test-boundary-07.test.mjs": "7b006768b746380b07d708588c4edcaf4b30ad66e4ae5364d9e086c51498433d",
@@ -2167,8 +2256,8 @@
       "tests/mobile-notification-reminder.test.mjs": "b972d6e52f3f3823ecf3942ca94f04f759684182a678f5326a5b996213cd75cb",
       "tests/mobile-notification-settings-browser.mjs": "54e2baed85f72227cf956b3294246a41583b8dbde6768013a42f6bdf66445e88",
       "tests/mobile-notifications-profile-66.test.mjs": "6ac2fd7e1ce96803e2647519ed5cbbbfb4da011941b4b021059bbfbb712777aa",
-      "tests/mobile-offline-development-browser.mjs": "c0bb42d59c714af2fd831f46895bf772f7b519268b999f40ab8a83ef939d34fd",
-      "tests/mobile-offline-storage-timeout.test.mjs": "b852dcc5a427983556ccef62c1fd40b083791fb73683892acfa14ad9cad6d88e",
+      "tests/mobile-offline-development-browser.mjs": "48cee5ea2b58dbc193e7f4b4e1e6718fc117e0d5f814ae404f86237d78afd160",
+      "tests/mobile-offline-storage-timeout.test.mjs": "afe31d63c635b62a6ad0e667c8b56b1ca7c488d1907d904644c3b8bad53db3cf",
       "tests/mobile-parent-airplane-browser.mjs": "fd3d0b95e0f741eb03bc3c7918fc894a6ecacb77909ff003ecc1e8c86711ffca",
       "tests/mobile-parent-dropdown-browser.mjs": "043683e6e32ecc2b39d71bf13f73449a3c7805ee377e6c506a575cfcf7727050",
       "tests/mobile-parent-experience-52.test.mjs": "3ad280c0c01849c2e158d15203dfe0bed55132cde3f22f7a8a21ff5b5ca3effb",
@@ -2386,7 +2475,7 @@
       "apps/mobile-core/src/deviceThemePreferenceCore.js": "6f0b27ef8cc451ce4ed1f7bfc6e56bbe76e1f93d81134ac0074e7ad3e01b36aa",
       "apps/mobile-core/src/useDeviceAppearance.js": "804aafd67c4ec74147dfa17849942c28dc93ce79b5ee753c9459cd2bbfd36658",
       "apps/parent-mobile/src/displayThemePreference.js": "5ab5d5c9f1166f986487e54a5f267bfc88e0a89245f808a4931af9011f1b71c8",
-      "apps/scripts/mobile-update-guard.mjs": "d2831edfaca13dc58b60dbb8c6d1a9ea7f9209e42b65a5bc94ad62a277d291ff",
+      "apps/scripts/mobile-update-guard.mjs": "e67a0b909acfcda18fe34c35a29b99235f27af1a987110f20c97cf4a4ded1cec",
       "src/lib/matchday-extended-ops.js": "d631ac2b4860ac6fc6034b4ba128de7b9c4f2875ae24c9c6d418df72e6ddae3c",
       "supabase/migrations/20261030075557_matchday_finish_before_optional_phases.sql": "5f0e03b9d29dd5a295fc41b53ec16aa5d0afd9becc002b9f9dd04003b2904fd7",
       "tests/device-theme-browser.mjs": "fa5e99fc628c2ca796a84470ca29533379fac14da50ab26acb4044e6771b61c0",
@@ -2413,7 +2502,7 @@
       "apps/parent-mobile/src/parentConnectivityCore.js": "bcb11a0761c67e6e08a04012a4188fa49172a33d6316d16f21905dd932461646",
       "tests/parent-chat-connectivity-20261030.test.mjs": "fcbcf04a1b3856616fde838992fa2da8c62768844ed664ab2cc3f345100bd9b8",
       "tests/v1-parent-reconnect-browser.mjs": "943ed51b9d40127ad27a2757b3d1d7f485edf2fb9d5c1869d62cca7fd7fc5a6e",
-      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f0f0b10c8e9c422f4f785d5b26b4b2e9541b0e7875254a97f234e43828ad8619",
+      "tests/tooling-glob-minimatch-compatibility.test.mjs": "f560fbead9528fd7cc32a56316c56e378b72ec01dc6860ee0e745daf14ecda62",
       "tests/coach-invites-cache-recovery.test.mjs": "a27ec4ba2e9ab2fa7d9b26bd440810db0f14584be33f3b754a0037e777634be2",
       "tests/coach-invites-offline-warning-browser.test.mjs": "c0689d50d8b2fd94fd5630874ea0892c61e506da8c0561fba4bf506c04b5b084",
       "apps/mobile-core/src/parentCalendarCore.js": "7e7c3255cc20eef1c5acc8799a6b2e1da257cbdb5ed303a78592aa98930e7da1",
@@ -2450,7 +2539,7 @@
       "apps/coach-mobile/src/coachOfflineErrors.js": "b0875a288eb943e84700d34e225a2aaaf84ece6e6288f8b924330b746bb4deca",
       "apps/coach-mobile/src/coachRecoveryNotice.js": "764309879eb5df734dfa62dda9cdcf673ea95c395d449459042f39cf6be1f538",
       "apps/mobile-core/src/coachFileStorage.js": "5d66e87dae536675aed2c75493001bac58808bd321bb7acd50efa39328d0ed86",
-      "apps/mobile-core/src/coachVersionedOfflineStore.js": "c7fd046aae9f5faed8ebe99782bb88b49f8f944997d57797f341aeee02ad1d26",
+      "apps/mobile-core/src/coachVersionedOfflineStore.js": "291457d8088f3d87994f0b91f503ea3871e2a13efdfab0d52daba9207f5c8258",
       "tests/coach-file-storage.test.mjs": "cca1f65c4cd7e6dd292fe0d751038e12ab98673ab75fdb3a040f0f9bc062ab20",
       "tests/coach-offline-cache-recovery.test.mjs": "4f4fca9a2f5e1090150006acae09b5fd70f5248a5cd41218cade06efb58936d8",
       "tests/coach-offline-test-upload-guard.test.mjs": "a5ad68a208d27c8ae8eda6ddb57dcdcfd6d25dd007d1bc5dd663a3ebbf932d72",
@@ -2704,12 +2793,12 @@
       "tests/parent-scorer-resume-feedback.test.mjs": "5c9bc71aa213d45973f3cf2b3e729cbc2b99c9d10c5ac29ce74bcfe327227442",
       "src/lib/domain/demo-guards.js": "f78d2bfc57c4c5377810091be9b5576be4b37fa9c547a5b9bddddde4b2031448",
       "tests/signup-workspace-provisioning.test.mjs": "c79778b09e72f94e8363fccb179e1b95391c0b37e5645d2b4a62ed6e7cc027ca",
-      "scripts/security-apply-reviewed-backports.mjs": "411bc3680ec52924e69e8b22eccb26beb5ab2e5b2f066386d6e7bc40e96ff616",
+      "scripts/security-apply-reviewed-backports.mjs": "b9d39ebd776289d3abd2106dd7b02db5000cec9fe441651f1a4edda8cd4e7a74",
       "scripts/security-maintained-release-gate.mjs": "74eabf487fd0e5a8f722e971edac35e2ccec23018a087cfeaf59556aeb2cbbf6",
-      "security/maintained-source-policy.json": "7ba88d3c26e45b757abb9b80b095ee51efd9fda3c4070e9d213d52e68864778e",
-      "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
-      "tests/security-backport-runtime.test.mjs": "68a47fd81ff3f5af4e34ed8fe1e9f63a43613431fa0d85a471796c4305bf55f7",
-      "tests/security-maintained-source.test.mjs": "bc746451ff6bf4d0992c2a0e9f6da815495e175e89c5dfa4d4435921f15f554c",
+      "security/maintained-source-policy.json": "b932eb36d7ceaa2edda3d27414662c2f0d9b2cd8d613105e874b831d66ce9c64",
+      "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
+      "tests/security-backport-runtime.test.mjs": "5a329aaa0a68c6a265e289fad766025adeed4e75a240865e0de984707c0761de",
+      "tests/security-maintained-source.test.mjs": "cce2f8e83d2a216ad2502ef684f20ea81f5f7f6cf6b4a13f5478e079043d5d7e",
       "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b",
       "tests/security-picomatch-source.test.mjs": "5ed422f4c686b223f56ef42211faca13952d7efdf367630be9fa1a266db3c835",
       "supabase/migrations/20261117173402_adult_player_status_authority_transaction.sql": "5fa2f20cf8b5a6fd5b1426b3a0c4dc3beda742a3f146ec238704c1b9bde9956a",
@@ -2765,7 +2854,7 @@
       "apps/coach-mobile/src/coachOfflineAccountSession.js": "954ab2eb5290c753bf6d2bbc2ad0928a191fd1d4a9eb599627b7d3dfa2cfc811",
       "apps/coach-mobile/src/coachOfflineFormationView.js": "856d2348606482377bab568c96391460b46ace26923925182df7ed8d73663eb0",
       "apps/coach-mobile/src/coachOfflineMedia.js": "7d0e670c160b77d587465072191bc52c84c011e5d947b18de51b2d91a80e68ac",
-      "apps/coach-mobile/src/coachOfflineStorageBudget.js": "e77130c2c44b8da36033bc0c65192a7349a05b1dfef27a5813f8c91f471804c0",
+      "apps/coach-mobile/src/coachOfflineStorageBudget.js": "3ec5ebcc38ad7f6679f5371b36b2ca60b9e4444d17eed9d3e3902000e9ff5f27",
       "apps/coach-mobile/src/useCoachAccountPreparationStatus.js": "22a8b04d1bdbc78f8854dba5d5f7be7f672f3e7290e30868ceeef84811d3f0cb",
       "apps/coach-mobile/src/useCoachSavedBadge.js": "f6e8a9c9825b01c564a101d519bf7bf7c5edae97016bb790657fac8c9b322aee",
       "apps/mobile-core/src/coachEncryptedMediaStore.js": "d0f3881d294a759c81a31b925aafe60541d61e414db752be314798830013e46a",
@@ -2878,7 +2967,7 @@
       "apps/coach-mobile/src/coachFormationDraftStore.js": "93e99d1ceb90be2a707777e4d2d277f57a4f418c10e3ab6d088f3d0c2380b67c",
       "supabase/migrations/20261203104157_coach_formation_targeted_reads.sql": "1e72caaa99c8185e5c169f1c77d7c122ef7cf3072858a8fd90dc4dfa4bf0864b",
       "tests/coach-formation-targeted-read-pglite.test.mjs": "88743dfdc57a4976b87712dd9bcc86a664480da0e7127cd809020406d0624cbd",
-      "scripts/tar8-consumer-compatibility.mjs": "afc6cd27a49a19ad38ccd09c7b78a85b3d9d7014a15e30fce00b249324de381b",
+      "scripts/tar8-consumer-compatibility.mjs": "8816ee286439f4e4c425c2fd8915f11eb32b295408356b0b39f47380ce55f708",
       "apps/mobile-core/src/http.js": "bcb427566b0171f5fdec252f8434c1d269b1037f9654f39876dd4b356aca5a6c",
       "tests/coach-responsiveness.test.mjs": "a7b5b6b3676c9ce4c7e58ececa0f8dc009eb4dba100bed656a5dbf2fc5d3c927",
       "tests/fan-schedule-upcoming.test.mjs": "4d959e68b9f222d332dec88b50c1e43297af9321cd0072cca1d228222e8accca",
@@ -2886,7 +2975,7 @@
       "tests/platform-analytics-migration-pglite.test.mjs": "7a73812b67b5ca47cba9f9772f2a339cd6f5b8133a8f08384d9341cfb29c090f",
       "supabase/migrations/20261207105837_calendar_and_operational_recovery.sql": "556e7e24f21b1afe269c79cee3fae2b4cf0426542f04a4b1e35d415aa394d458",
       "apps/coach-mobile/src/CoachDateTimeField.js": "15e613bd3dfa9163ed85e6a984b6c78c36c131bcf401b56e8da51fb3fe931623",
-      "tests/security-glob-compatibility.test.mjs": "92c8e8c3352a542c223f54114d3e0aec1c66bae713e77c4cb64e931ceb9cfedf",
+      "tests/security-glob-compatibility.test.mjs": "65e90ec28606f89f9284ab733f1ca8e545212eaf92ed4a778e4054ffe0093661",
       "netlify.toml": "23cfaa94bdbda17ff795a31f08f22fc6978ab3e69107db48e66774a60719f6cf",
       "scripts/security-netlify-build.mjs": "d08cee2f08024d6e022a56f7d329b43cecbd20ea2a13819cf2df7727137fdc79",
       "netlify/functions/lib/_calendar-cancellation-email.js": "7b2bc4090ab6ac7b616a3b46bab5bd32c53d5d94550e3d0bdbfa86c2e17fb681",
@@ -2977,7 +3066,7 @@
       "netlify/functions/lib/_quick-publication-service.js": "5310469ac06e926cbb081858b0761b6392029f33ec980a373766045d7799bd9e",
       "netlify/functions/quick-publication.mjs": "1932b8a9c5bfbc497bb834ffa1c71835d25b2648529a23676ef2d649e9cc8e24",
       "supabase/migrations/20261214120000_quick_match_reports.sql": "fad8cb7b2e860e8f1f4af491cc57271dfa73217a4e522b20fff9ce8eddb69f65",
-      "tests/mobile-ota-update-guard-80.test.mjs": "9316f1861bb34e3bd55ebeecc45761aa6fdf1383e54ee4a25670b049fbf2abac",
+      "tests/mobile-ota-update-guard-80.test.mjs": "5b5d49da35e838d23baf047d729768ce75ab9e1d17e2250795b9845c31f9969a",
       "tests/quick-publication.test.mjs": "98b1d8cc6baa94b351a9b38de3d60fbcccc51b032604a52c2af6c0a45b582e05",
       "supabase/migrations/20261214142800_coach_player_removal.sql": "8883ff6142c91306d1add5979ab95cbcefbfb882356bd7846101de5df92d0e19",
       "tests/parent-player-lifecycle-122-pglite.test.mjs": "f880d824fbd92e8e2cca8de1790075803082c6ea395b53f78d70bad787f95875",
@@ -3045,7 +3134,7 @@
       "apps/coach-mobile/STORE_METADATA.md": "a01608754f20670918bd7c1718e97f8e868b52ea9ff9a76f83d5d5ab699c840e",
       "apps/coach-mobile/src/CoachUpdates.js": "8f994331cc7d9e6d63fa4a50fe40e2346ad26ac293f72af96634d5f9351191b5",
       "tests/coach-updates-browser.mjs": "ca07282de4c452607ad871d02d60dd5ed7121c9acbbd47036a326e8bf1b977e6",
-      "apps/scripts/coach-15-attendance-ota.mjs": "0958ac5a103ed4df83a1210cabbe81e026bf51014e54763e2a3a33a3925ac19f",
+      "apps/scripts/coach-15-attendance-ota.mjs": "870ad8b0c3e4de8e0a8c36fe3cf1930623479f51f756717685c76d6255aa8fc6",
       "apps/mobile-core/src/postedLinks.js": "1077fad9c383cb330812adca37c84de46894ec0cea6cde376a26e9f930264ac3",
       "netlify/functions/coach-fixture-status.mjs": "b29a57a692dc07d42f48e14b28dd927d5673c12ded1ad19ff53a7fe90d5e7905",
       "netlify/functions/get-coach-invite-history.js": "7e5a335cee087c1a01f6a31d26c25ef913b1e6e5ce41c2351e8364b2aa8e6dfb",
@@ -3064,8 +3153,15 @@
       "tests/formation-board-foundation-25a.test.mjs": "7faa98b600c440a7f8777c6e1bd6e8c413661137485d684878ecdc5dbbb4a399",
       "tests/formation-game-formats.test.mjs": "13efeb6a3aaf0e53cd3e09fb1d4648c046fe00e8a0788d3f38e9ebf2108a3d0e",
       "tests/formation-player-markers-limits-29b.test.mjs": "694c5bbb138f3468a625814aa1de8c7d963ad00c2888e6d30853c0e49d244477",
-      "tests/release-dependency-compatibility.test.mjs": "8f51b715b4e002d803437932226285c0d346e90ef01c8b206ce43b96c7be778e",
-      "tests/tar8-consumer-compatibility.test.mjs": "8826cd57b93c42883831d5c0f340ad8195f68ebdb876dbc1e2a3c5458159efd2"
+      "tests/release-dependency-compatibility.test.mjs": "ef175e15e52703b6a5a2bd932155573ba68a963cbb6c164233f0215ef7732928",
+      "tests/tar8-consumer-compatibility.test.mjs": "f1b0ae9463aefd2d22fb3ae458ea3dca406d0528e489bf04ea0f8faddcb87a16",
+      "apps/coach-mobile/src/TeamAssessmentEditor.js": "037dc70498459d85cb0da555acd3a86cbe485a554824f757e10d3613ac1fb292",
+      "apps/coach-mobile/src/TeamAssessmentWorkspace.js": "e74e28721b115ae0c668d543f5c89b15ec2b5c8c0e4de96711700294be116597",
+      "apps/coach-mobile/src/coachTeamAssessments.js": "4712fa49b9ea10fbe5b9576682007c25b89714f67dbe7d75efb88313a678bf95",
+      "supabase/migrations/20261231140055_coach_team_assessment_collaboration.sql": "43dc90da96cb2203afedacc9f1b9101b177e378eb57b822992d1de85051798f2",
+      "tests/coach-team-assessment-collaboration-pglite.test.mjs": "1089c4fc623d46967046e81e2342d1d9e801fe87e458c88b7f33e0c76fe7b89a",
+      "tests/coach-team-assessment-editor-browser.test.mjs": "dca9ddefb66a8e6bff87a9fee3a527d7108d80ceef682e29947f8983d11beafa",
+      "tests/coach-team-assessment-workspace-browser.test.mjs": "54d7780002a2fd6def12fa8f1b1990884b0d0a555a8b3031e9a1d271d1653215"
     },
     "externalTrustInputs": [
       "FOOTBALL_REVIEW_RECEIPT_BASE64",
@@ -4576,7 +4672,7 @@
     "nodeForgeAdvisoryMetadata20261202": "Requalify the official 1 December withdrawal of duplicate GHSA-86w9-cpqp-85rv and retain live verification of canonical GHSA-2g46-22mc-6gwp, CVE-2026-85393. Both describe node-forge through 1.4.0, fixed by official 1.4.1; both installed official node-forge 1.4.4 trees remain unchanged. No new advisory acceptance, dependency change or security-policy relaxation. Fresh independent source review and existing full compatibility and release checks are required.",
     "toolingCompatibility20261202": "Steve explicitly approved fast-xml-parser5.12.1, tar8.0.5, terser5.51.4 and ws6.2.7/7.5.14/8.23.1 across existing graphs after overnight advisories blocked release. Exact registry-derived consumer migrations preserve node-pre-gyp2.0.3 and ExpoCLI54.0.27 archive handling, with official tar8 bytes unchanged. Install lifecycle execution is held until independent source acceptance and root compatibility provisioning. No new advisory acceptance, SDK or native-runtime change.",
     "coachPendingDraftScope": "Coach background Development sync inspects one committed encrypted snapshot and only syncs teams with pending authorised work. Coach 1.5.0 OTA only, no dependency or native runtime change.",
-    "tarLatestPublicationReview": "Official tar 8.1.12 build tooling, 9d7afe75f5962021d5518ca0072502d8991d766e. Registry signature and SHA512 verified. Entry paths repackaged. No direct dependency or native runtime changes.",
+    "tarLatestPublicationReview": "Official tar 8.2.3, 25e6983ca08a87a91b7500945848e73a97128073. Coach assessment release. Verified official JavaScript package signatures and SHA512 across all three dependency graphs. No direct dependency or native module change.",
     "coachProfileAndFormationResponsiveness": "Coach profile identity opens from the authorised roster; match stats load only on request. Formation marker taps respond on release, with an explicit Move to Bench action and short scoped reuse of preset data. Existing write permissions, offline protection and release gates are retained. Coach 1.5.0 OTA only. A scoped saved denial prevents legacy Match stats from reappearing after a rejected request. Scoped stats are encrypted and a rejection removes embedded legacy stats in the same transaction. Refreshing an older Player profile migrates its saved stats in the same transaction when no newer stats or denial exists. Account preparation respects the scoped denial.",
     "coachFormationTargetedDrafts20261203": "Coach Formation opens the requested snapshot and retrieves lightweight lists for selection. Owner-scoped recent candidates support interrupted create recovery. Draft changes write the selected encrypted board record with compatibility for existing journals, scoped reads, and durable confirmed-save cleanup.",
     "coachMatchFormationCreate20261203": "Match Day Formation starts an independent new draft, saved board edits require explicit selection, and duplicate titles receive the next available suffix while queued saves retain their submitted title.",
@@ -4626,9 +4722,10 @@
     "fanInvite1912": "Explain current Fan invitation email mismatches separately from expired links without changing acceptance or access.",
     "globPatch20261219": "Official build packages glob 15.0.9, minimatch 11.0.19 and path-scurry 4.1.4. Registry signatures and integrity verified, no native changes.",
     "inviteDetails2112": "Coach attendance details, six-a-side and custom formats from 2 to 15, and inline Matchday TV events.",
-    "tooling2112": "Verified registry signatures, integrity and dependency compatibility for tar 8.1.12 and minimatch 11.0.20."
+    "tooling2112": "Verified registry signatures, integrity and dependency compatibility for tar 8.1.12 and minimatch 11.0.20.",
+    "coachAssessment3112": "Bound Coach assessment storage waits, coalesce edits and provide visible save status, automatic recovery and manual retry on 1.5 and 1.6."
   },
-  "releasePreparationSha256": "49dd4a056d69ffd71017e753902c9c473bc1adaf8003f7684c1ed2b1e85c61f7",
+  "releasePreparationSha256": "f5fb061c6c06915e81963fb6e074eed1689eb0d8918998297c6f09b20d513686",
   "rootOnlyProposalSha256": "45c3b7352c7328c84982e114b7e87e09cf79514d02d102297ae75ec0925812eb",
   "remediationMode": "maintained-source-fixes",
   "officialCompatibilityDependencies": [
@@ -4636,10 +4733,10 @@
       "scope": ".",
       "packagePath": "node_modules/minimatch",
       "name": "minimatch",
-      "version": "11.0.20",
-      "registryIntegrity": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
-      "originalTreeSha256": "96b80ecef012c17b8a4dfcef9343f0914e755af4a46868dd8ae9b1cb15a104a8",
-      "patchedTreeSha256": "96b80ecef012c17b8a4dfcef9343f0914e755af4a46868dd8ae9b1cb15a104a8",
+      "version": "11.0.31",
+      "registryIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "originalTreeSha256": "2f10187010a1e890d2a3849c966e9f93efa4a165fac395544a58f7da689c859c",
+      "patchedTreeSha256": "2f10187010a1e890d2a3849c966e9f93efa4a165fac395544a58f7da689c859c",
       "files": [],
       "mode": "official-tooling"
     },
@@ -4647,10 +4744,10 @@
       "scope": ".",
       "packagePath": "node_modules/glob",
       "name": "glob",
-      "version": "15.0.9",
-      "registryIntegrity": "sha512-EhPyXcDQZ2vj4bNPJp4+W69z70+i0WgA5CwgQhvGfJ7liP7r2hFHBC3n9W6eS/dxWqOgvWLHDw26W/PO7LVsAA==",
-      "originalTreeSha256": "f033786041a90c72dbfff9311711d28f89fe903bc65a7f9eac27de34a9707fe3",
-      "patchedTreeSha256": "f033786041a90c72dbfff9311711d28f89fe903bc65a7f9eac27de34a9707fe3",
+      "version": "15.0.20",
+      "registryIntegrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+      "originalTreeSha256": "17556498213ba1aadb0defe3659403d972ea8b44ace2d755dceaaf733dde65a7",
+      "patchedTreeSha256": "17556498213ba1aadb0defe3659403d972ea8b44ace2d755dceaaf733dde65a7",
       "files": [],
       "mode": "official-tooling"
     },
@@ -4658,10 +4755,10 @@
       "scope": "apps/parent-mobile",
       "packagePath": "node_modules/minimatch",
       "name": "minimatch",
-      "version": "11.0.20",
-      "registryIntegrity": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
-      "originalTreeSha256": "96b80ecef012c17b8a4dfcef9343f0914e755af4a46868dd8ae9b1cb15a104a8",
-      "patchedTreeSha256": "96b80ecef012c17b8a4dfcef9343f0914e755af4a46868dd8ae9b1cb15a104a8",
+      "version": "11.0.31",
+      "registryIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "originalTreeSha256": "2f10187010a1e890d2a3849c966e9f93efa4a165fac395544a58f7da689c859c",
+      "patchedTreeSha256": "2f10187010a1e890d2a3849c966e9f93efa4a165fac395544a58f7da689c859c",
       "files": [],
       "mode": "official-tooling"
     },
@@ -4669,10 +4766,10 @@
       "scope": "apps/parent-mobile",
       "packagePath": "node_modules/glob",
       "name": "glob",
-      "version": "15.0.9",
-      "registryIntegrity": "sha512-EhPyXcDQZ2vj4bNPJp4+W69z70+i0WgA5CwgQhvGfJ7liP7r2hFHBC3n9W6eS/dxWqOgvWLHDw26W/PO7LVsAA==",
-      "originalTreeSha256": "f033786041a90c72dbfff9311711d28f89fe903bc65a7f9eac27de34a9707fe3",
-      "patchedTreeSha256": "f033786041a90c72dbfff9311711d28f89fe903bc65a7f9eac27de34a9707fe3",
+      "version": "15.0.20",
+      "registryIntegrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+      "originalTreeSha256": "17556498213ba1aadb0defe3659403d972ea8b44ace2d755dceaaf733dde65a7",
+      "patchedTreeSha256": "17556498213ba1aadb0defe3659403d972ea8b44ace2d755dceaaf733dde65a7",
       "files": [],
       "mode": "official-tooling"
     },
@@ -4680,10 +4777,10 @@
       "scope": "apps/coach-mobile",
       "packagePath": "node_modules/minimatch",
       "name": "minimatch",
-      "version": "11.0.20",
-      "registryIntegrity": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
-      "originalTreeSha256": "96b80ecef012c17b8a4dfcef9343f0914e755af4a46868dd8ae9b1cb15a104a8",
-      "patchedTreeSha256": "96b80ecef012c17b8a4dfcef9343f0914e755af4a46868dd8ae9b1cb15a104a8",
+      "version": "11.0.31",
+      "registryIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "originalTreeSha256": "2f10187010a1e890d2a3849c966e9f93efa4a165fac395544a58f7da689c859c",
+      "patchedTreeSha256": "2f10187010a1e890d2a3849c966e9f93efa4a165fac395544a58f7da689c859c",
       "files": [],
       "mode": "official-tooling"
     },
@@ -4691,10 +4788,10 @@
       "scope": "apps/coach-mobile",
       "packagePath": "node_modules/glob",
       "name": "glob",
-      "version": "15.0.9",
-      "registryIntegrity": "sha512-EhPyXcDQZ2vj4bNPJp4+W69z70+i0WgA5CwgQhvGfJ7liP7r2hFHBC3n9W6eS/dxWqOgvWLHDw26W/PO7LVsAA==",
-      "originalTreeSha256": "f033786041a90c72dbfff9311711d28f89fe903bc65a7f9eac27de34a9707fe3",
-      "patchedTreeSha256": "f033786041a90c72dbfff9311711d28f89fe903bc65a7f9eac27de34a9707fe3",
+      "version": "15.0.20",
+      "registryIntegrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+      "originalTreeSha256": "17556498213ba1aadb0defe3659403d972ea8b44ace2d755dceaaf733dde65a7",
+      "patchedTreeSha256": "17556498213ba1aadb0defe3659403d972ea8b44ace2d755dceaaf733dde65a7",
       "files": [],
       "mode": "official-tooling"
     }
@@ -4702,15 +4799,15 @@
   "compatibilityUpstream": {
     "glob": {
       "name": "glob",
-      "version": "15.0.9",
-      "registryIntegrity": "sha512-EhPyXcDQZ2vj4bNPJp4+W69z70+i0WgA5CwgQhvGfJ7liP7r2hFHBC3n9W6eS/dxWqOgvWLHDw26W/PO7LVsAA==",
-      "gitHead": "d37b9cd9226344611810040ce7bb424090b1a267"
+      "version": "15.0.20",
+      "registryIntegrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ==",
+      "gitHead": "de42ebb42cbbca30ec8b8a8c6aa64b4f98995b76"
     },
     "minimatch": {
       "name": "minimatch",
-      "version": "11.0.20",
-      "registryIntegrity": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
-      "gitHead": "31af8441f36a584b240b726fe40bcf829ab1a5fc"
+      "version": "11.0.31",
+      "registryIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "gitHead": "cdcd3ab3aefed6df9b4b510b26ddf3313c7071ab"
     }
   },
   "picomatchSourceRepair": {

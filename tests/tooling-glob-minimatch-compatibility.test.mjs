@@ -10,6 +10,8 @@ const root = process.cwd()
 const expectedFiles = ['src/index.js', 'src/nested/player.js']
 const normalize = files => files.map(file => file.replaceAll('\\', '/')).sort()
 const baseline = 'a891ce5fea782b6f17052a1cee4c65c271717447'
+const refreshBaseline = '55dd18fdabb49f6504d4beb0951c9c2112f51793'
+const baselineFile = file => JSON.parse(execFileSync('git', ['show', `${refreshBaseline}:${file}`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
 const toolingPackages = new Set(['glob', 'minimatch', 'path-scurry', 'test-exclude', '@eslint/config-array', '@eslint/object-schema', '@isaacs/nonrecursive-glob-match', '@isaacs/cliui', 'balanced-match', 'brace-expansion', 'concat-map', 'foreground-child', 'jackspeak', 'package-json-from-dist'])
 const liveMatchPackages = new Set(['expo-task-manager', 'football-player-live-match', 'react-native-widget-extension', 'unimodules-app-loader', '@expo/config-plugins', '@expo/config-types', '@expo/plist', '@expo/require-utils', 'semver', 'xcode', 'argparse', 'sprintf-js'])
 const qualifiedForge = {
@@ -345,7 +347,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
       applyApprovedMobileVersion(scope, before, previousLock)
     }
     applyApprovedSecurityRefresh(before, previousLock, scope)
-    const current = JSON.parse(fs.readFileSync(`${prefix}package.json`))
+    const current = baselineFile(`${prefix}package.json`)
     if (scope === '.') applyApprovedSupplyChainAuditDelta(before, current)
     if (scope === '.') applyApprovedExcelArchiveDelta(before, previousLock)
     const { overrides: oldOverrides, ...oldPackage } = before
@@ -355,7 +357,7 @@ test('official tooling updates preserve unrelated dependencies and the exact app
     assert.deepEqual(overrides, { ...oldOverrides, minimatch: '11.0.20', glob: '15.0.9', ...(scope === '.' ? { '@eslint/config-array': '0.23.5' } : { 'test-exclude': '8.0.0', 'node-forge': qualifiedForge.version }) })
     removeLegacyGlobPackages(previousLock.packages, scope)
     const oldLock = previousLock.packages
-    const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)).packages
+    const newLock = baselineFile(`${prefix}package-lock.json`).packages
     for (const file of new Set([...Object.keys(oldLock), ...Object.keys(newLock)])) {
       if (!file) continue
       const old = oldLock[file], next = newLock[file]
@@ -382,7 +384,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
     const oldPackage = JSON.parse(execFileSync('git', ['show', `${candidate}:${prefix}package.json`], { encoding: 'utf8' }))
-    const newPackage = JSON.parse(fs.readFileSync(`${prefix}package.json`))
+    const newPackage = baselineFile(`${prefix}package.json`)
     if (scope === '.') applyApprovedSupplyChainAuditDelta(oldPackage, newPackage)
     const oldLock = JSON.parse(execFileSync('git', ['show', `${candidate}:${prefix}package-lock.json`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
     applyApprovedRouterAndToolingPatches(oldPackage, oldLock, scope)
@@ -403,7 +405,7 @@ test('the current glob and minimatch update changes only reviewed tooling packag
     delete oldPackage.overrides['glob@>=9.0.0 <=14.0.1']
     oldPackage.overrides.glob = '15.0.9'
     assert.deepEqual(newPackage, oldPackage)
-    const newLock = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
+    const newLock = baselineFile(`${prefix}package-lock.json`)
     assert.ok(oldLock.packages['node_modules/path-scurry/node_modules/lru-cache'])
     delete oldLock.packages['node_modules/path-scurry/node_modules/lru-cache']
     removeLegacyGlobPackages(oldLock.packages, scope)
@@ -433,7 +435,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
       const options = { cwd: fixture, nodir: true, ignore: ['**/*.test.js'] }
       for (const [relative, pkg] of modules) {
         const glob = require(path.resolve(root, scope, relative))
-        assert.equal(pkg.version, '15.0.9', 'All consumers must use the official fixed release')
+        assert.equal(pkg.version, '15.0.20', 'All consumers must use the official fixed release')
         assert.deepEqual(normalize(glob.globSync('src/**/*.js', options)), expectedFiles)
         assert.deepEqual(normalize(await glob.glob('src/**/*.js', options)), expectedFiles)
         const controller = new AbortController()
@@ -441,7 +443,7 @@ for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
         await assert.rejects(glob.glob('src/**/*.js', { ...options, signal: controller.signal }), /cancelled/)
       }
       const minimatch = require('minimatch')
-      assert.equal(require('minimatch/package.json').version, '11.0.20')
+      assert.equal(require('minimatch/package.json').version, '11.0.31')
       assert.equal(minimatch.minimatch('src/index.js', 'src/**/*.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/nested/player.js'), true)
       assert.equal(new minimatch.Minimatch('src/**/*.js').match('src/notes.txt'), false)
@@ -492,7 +494,7 @@ test('glob 15.0.9 and minimatch 11.0.20 change only the reviewed entries in each
   for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
     const prefix = scope === '.' ? '' : `${scope}/`
     const before = JSON.parse(execFileSync('git', ['show', `${candidate}:${prefix}package-lock.json`], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
-    const after = JSON.parse(fs.readFileSync(`${prefix}package-lock.json`))
+    const after = baselineFile(`${prefix}package-lock.json`)
     applyApprovedRouterAndToolingPatches(null, before, scope)
     const reviewed = after.packages['node_modules/glob']
     assert.equal(reviewed.version, '15.0.9')
@@ -538,5 +540,131 @@ test('glob 15.0.9 and minimatch 11.0.20 change only the reviewed entries in each
     removeLegacyGlobPackages(before.packages, scope)
     if (scope === '.') applyApprovedExcelArchiveDelta(null, before)
     assert.deepEqual(after, before, `${scope}: only the exact qualified dependency changes are permitted`)
+  }
+})
+
+
+// This exact refresh is layered over the previously approved historical gates.
+const refreshArtifacts = {
+  "tar@8.2.3": {
+    "version": "8.2.3",
+    "resolved": "https://registry.npmjs.org/tar/-/tar-8.2.3.tgz",
+    "integrity": "sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ=="
+  },
+  "glob@15.0.20": {
+    "version": "15.0.20",
+    "resolved": "https://registry.npmjs.org/glob/-/glob-15.0.20.tgz",
+    "integrity": "sha512-zbhDoU5polLwHCs+HMtGxj9JmcOtIu/hZu1nJ2l5HPpG/63m5/RN+hxbbrkQ482YYTgcOLiU0XL8tTuHACVrzQ=="
+  },
+  "minimatch@11.0.31": {
+    "version": "11.0.31",
+    "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
+    "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA=="
+  },
+  "path-scurry@4.1.8": {
+    "version": "4.1.8",
+    "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz",
+    "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q=="
+  },
+  "ws@8.23.4": {
+    "version": "8.23.4",
+    "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
+    "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw=="
+  },
+  "ws@7.5.16": {
+    "version": "7.5.16",
+    "resolved": "https://registry.npmjs.org/ws/-/ws-7.5.16.tgz",
+    "integrity": "sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ=="
+  },
+  "ws@6.2.9": {
+    "version": "6.2.9",
+    "resolved": "https://registry.npmjs.org/ws/-/ws-6.2.9.tgz",
+    "integrity": "sha512-sicGBybJUapuqelKk7Y2LOEFUFYgDXBnEZYmHzXTTCLrrCnBrKBPOs7RflQOG4aHEh31Anf9C81XJLG4tdETpQ=="
+  },
+  "@isaacs/nonrecursive-glob-match@1.1.14": {
+    "version": "1.1.14",
+    "resolved": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.14.tgz",
+    "integrity": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q=="
+  },
+  "brace-expansion@5.1.6": {
+    "version": "5.1.6",
+    "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz",
+    "integrity": "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw=="
+  },
+  "node-forge@1.7.0": {
+    "version": "1.7.0",
+    "resolved": "https://registry.npmjs.org/node-forge/-/node-forge-1.7.0.tgz",
+    "integrity": "sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ=="
+  },
+  "js-yaml@3.15.3": {
+    "version": "3.15.3",
+    "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-3.15.3.tgz",
+    "integrity": "sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ=="
+  },
+  "js-yaml@4.3.3": {
+    "version": "4.3.3",
+    "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz",
+    "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ=="
+  },
+  "ua-parser-js@0.7.42": {
+    "version": "0.7.42",
+    "resolved": "https://registry.npmjs.org/ua-parser-js/-/ua-parser-js-0.7.42.tgz",
+    "integrity": "sha512-ul+kFKZWeI3tW5+h4OQdzAOtNh8U8da1AHgoh4BC7u0vPm8dA5RRm1+Wk6Rz0jLXme7E5xgYkJNtOQWj5+szrg=="
+  },
+  "ua-parser-js@1.0.42": {
+    "version": "1.0.42",
+    "resolved": "https://registry.npmjs.org/ua-parser-js/-/ua-parser-js-1.0.42.tgz",
+    "integrity": "sha512-aJEnHmvqbgJ9BB5LNNApWxdALWqKVLqCJI5hYeDTO63gGhcHbS9dPcn77WoaFE6vkXTX/5P21yuM/G39p3r4Pg=="
+  }
+}
+
+test('reviewed refresh preserves the exact package and lock graphs', () => {
+  for (const scope of ['.', 'apps/coach-mobile', 'apps/parent-mobile']) {
+    const prefix = scope === '.' ? '' : `${scope}/`
+    const beforePackage = baselineFile(`${prefix}package.json`)
+    const before = baselineFile(`${prefix}package-lock.json`)
+    const overrides = beforePackage.overrides
+    const replaceOverride = (oldKey, oldValue, newKey, newValue) => {
+      assert.equal(overrides[oldKey], oldValue)
+      delete overrides[oldKey]
+      overrides[newKey] = newValue
+    }
+    replaceOverride(scope === '.' ? 'brace-expansion@>=3.0.0 <5.0.12' : 'brace-expansion@>=5.0.0 <5.0.12', '5.0.12', scope === '.' ? 'brace-expansion@>=3.0.0 <5.1.6' : 'brace-expansion@>=5.0.0 <5.1.6', '5.1.6')
+    replaceOverride('js-yaml@>=4.0.0 <4.3.2', '4.3.2', 'js-yaml@>=4.0.0 <4.3.3', '4.3.3')
+    for (const [name, oldVersion, version] of [['glob', '15.0.9', '15.0.20'], ['minimatch', '11.0.20', '11.0.31'], ['tar', '8.1.12', '8.2.3'], ['ws@>=8.0.0 <9.0.0', '8.23.1', '8.23.4']]) replaceOverride(name, oldVersion, name, version)
+    if (scope !== '.') {
+      replaceOverride('js-yaml@>=3.0.0 <3.15.1', '3.15.2', 'js-yaml@>=3.0.0 <3.15.3', '3.15.3')
+      for (const [name, oldVersion, version] of [['node-forge', '1.4.5', '1.7.0'], ['ws@>=6.0.0 <7.0.0', '6.2.7', '6.2.9'], ['ws@>=7.0.0 <8.0.0', '7.5.14', '7.5.16']]) replaceOverride(name, oldVersion, name, version)
+      assert.equal(overrides['ua-parser-js@>=0.7.0 <1.0.0'], undefined)
+      assert.equal(overrides['ua-parser-js@>=1.0.0 <2.0.0'], undefined)
+      Object.assign(overrides, { 'ua-parser-js@>=0.7.0 <1.0.0': '0.7.42', 'ua-parser-js@>=1.0.0 <2.0.0': '1.0.42' })
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(`${prefix}package.json`)), beforePackage, `${scope}: package manifest`)
+    const updates = {
+      'node_modules/@isaacs/nonrecursive-glob-match': ['1.1.9', '@isaacs/nonrecursive-glob-match@1.1.14'],
+      'node_modules/brace-expansion': ['5.0.12', 'brace-expansion@5.1.6'],
+      'node_modules/glob': ['15.0.9', 'glob@15.0.20'],
+      'node_modules/minimatch': ['11.0.20', 'minimatch@11.0.31'],
+      'node_modules/path-scurry': ['4.1.4', 'path-scurry@4.1.8'],
+      'node_modules/tar': ['8.1.12', 'tar@8.2.3'],
+      'node_modules/ws': scope === '.' ? ['8.23.1', 'ws@8.23.4'] : ['7.5.14', 'ws@7.5.16'],
+      ...(scope === '.' ? { 'node_modules/js-yaml': ['4.3.2', 'js-yaml@4.3.3'] } : {
+        'node_modules/@expo/xcpretty/node_modules/js-yaml': ['4.3.2', 'js-yaml@4.3.3'],
+        'node_modules/js-yaml': ['3.15.2', 'js-yaml@3.15.3'],
+        'node_modules/node-forge': ['1.4.5', 'node-forge@1.7.0'],
+        'node_modules/@react-native/dev-middleware/node_modules/ws': ['6.2.7', 'ws@6.2.9'],
+        'node_modules/react-native/node_modules/ws': ['6.2.7', 'ws@6.2.9'],
+        'node_modules/expo/node_modules/ws': ['8.23.1', 'ws@8.23.4'],
+        'node_modules/ua-parser-js': ['0.7.41', 'ua-parser-js@0.7.42'],
+        'node_modules/fbjs/node_modules/ua-parser-js': ['1.0.41', 'ua-parser-js@1.0.42'],
+      }),
+    }
+    for (const [key, [oldVersion, artifact]] of Object.entries(updates)) {
+      assert.equal(before.packages[key]?.version, oldVersion, `${scope}: baseline ${key}`)
+      Object.assign(before.packages[key], refreshArtifacts[artifact])
+    }
+    before.packages['node_modules/glob'].dependencies = { minimatch: '^11.0.31', 'path-scurry': '^4.1.8' }
+    before.packages['node_modules/minimatch'].dependencies = { '@isaacs/nonrecursive-glob-match': '^1.1.14', 'brace-expansion': '^5.1.6' }
+    assert.deepEqual(JSON.parse(fs.readFileSync(`${prefix}package-lock.json`)), before, `${scope}: exact lock graph`)
   }
 })

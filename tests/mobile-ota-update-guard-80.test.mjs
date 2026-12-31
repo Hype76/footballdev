@@ -7,7 +7,7 @@ import test from 'node:test'
 const readSource = (path) => readFile(new URL(path, import.meta.url), 'utf8')
 
 test('Coach 1.5 patch rejects other scopes, Parent, beta, single platforms and overrides', () => {
-  const scope = 'FP-COACH-TRAINING-1516-20261217'
+  const scope = 'FP-COACH-ASSESSMENT-1516-20261231'
   for (const [args, token, beta] of [
     [['coach'], 'wrong'], [['parent'], scope], [['coach', 'ios'], scope],
     [['coach', 'android'], scope], [['coach', 'all', '1.5.0'], scope],
@@ -18,7 +18,7 @@ test('Coach 1.5 patch rejects other scopes, Parent, beta, single platforms and o
         MOBILE_COACH_15_ATTENDANCE_OTA: token, MOBILE_COACH_BETA_OTA: beta },
     })
     assert.equal(result.status, 1)
-    assert.match(result.stderr, /Coach 1.5 attendance patch requires/)
+    assert.match(result.stderr, /Coach 1.5 assessment patch requires/)
   }
 })
 

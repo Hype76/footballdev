@@ -27,8 +27,14 @@ export async function setItemAsync(key,value){await pause();localStorage.setItem
 export async function deleteItemAsync(key){await pause();localStorage.removeItem(key)}
 export async function getRandomBytesAsync(length){return crypto.getRandomValues(new Uint8Array(length))}
 export const randomUUID=()=>crypto.randomUUID();
-export default {async getItem(key){await pause();return localStorage.getItem(key)},async setItem(key,value){await pause();if(window.diskFailure&&key.includes('.g.'))throw Error('Synthetic disk failure');if(key.includes('.g.'))window.generationWrites++;localStorage.setItem(key,value)},async removeItem(key){await pause();localStorage.removeItem(key)}};`
+export const CryptoDigestAlgorithm={SHA256:'SHA-256'};
+export async function digestStringAsync(algorithm,value){return Array.from(new Uint8Array(await crypto.subtle.digest(algorithm,new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')}
+export default {async getAllKeys(){
+  if(window.stallOnce){window.stallOnce=false;await new Promise(resolve=>{window.releaseSlowRead=resolve})}
+  return Object.keys(localStorage)
+},async getItem(key){await pause();return localStorage.getItem(key)},async setItem(key,value){await pause();if(window.diskFailure&&key.includes('.g.'))throw Error('Synthetic disk failure');if(key.includes('.coach2.coach.g.'))window.generationWrites++;localStorage.setItem(key,value)},async removeItem(key){await pause();localStorage.removeItem(key)}};`
 const mocks = [
+  [/^expo$/, 'export const requireOptionalNativeModule=()=>null'],
   [/^@react-native-async-storage\/async-storage$|^expo-crypto$|^expo-secure-store$/, native],
   [/\/config$/, `export const getMobileRuntimeConfig=()=>({isUsable:true,isProduction:false,supabaseUrl:'https://ndohkecigwlwayghsopw.supabase.co'});`],
   [/coachDevelopmentSync$/, `const listeners=new Set();export const subscribeDevelopmentSync=listener=>{listeners.add(listener);return()=>listeners.delete(listener)};export const notifyDevelopmentSync=event=>{window.notifications.push(event);listeners.forEach(listener=>listener(event))};export const syncCoachDevelopmentDrafts=async()=>{};`],
@@ -53,7 +59,8 @@ try {
   const savedMs = Date.now() - started
   assert.ok(savedMs < 8000, 'Sixteen healthy slow-native edits acknowledge the latest input within the original timeout')
   const writes = await page.evaluate(() => window.generationWrites)
-  assert.ok(writes <= 2, 'Sixteen keystrokes produce at most two complete encrypted writes')
+  // Exclude independent startup page cache generations from the assessment archive count.
+  assert.ok(writes >= 1 && writes <= 2, 'Sixteen keystrokes produce at most two complete encrypted writes')
   assert.equal(await page.evaluate(() => window.notifications.length), 1, 'Only the latest durable snapshot schedules sync')
   assert.equal(await page.getByText(/Phone storage is taking too long/).count(), 0)
   const drafts = await page.evaluate(() => window.readDrafts())
@@ -74,6 +81,13 @@ try {
   assert.equal(await page.getByLabel('Coach summary note', { exact: true }).inputValue(), 'pending player note')
   assert.equal(await page.getByLabel('Overall comments', { exact: true }).inputValue(), 'abcdefghijklmnop')
 
+  await page.evaluate(() => { window.stallOnce = true; window.nativeDelay = 30 })
+  await page.getByLabel('Coach summary note', { exact: true }).fill('Recover this assessment')
+  await page.getByText('Phone storage is slow. Retrying automatically...', { exact: true }).waitFor({ timeout: 12000 })
+  await page.getByText('Saved on this phone. Waiting to sync.', { exact: true }).waitFor({ timeout: 5000 })
+  await page.evaluate(() => window.releaseSlowRead())
+  assert.equal(Object.values(await page.evaluate(() => window.readDrafts()))[0].notes, 'Recover this assessment')
+
   await page.evaluate(() => { window.diskFailure = true; window.nativeDelay = 20 })
   await page.getByLabel('Coach summary note', { exact: true }).fill('Newest input survives disk failure')
   await page.getByText('Some changes have not been saved. Keep this screen open and retry Save private draft.', { exact: true }).waitFor()
@@ -86,5 +100,5 @@ try {
   assert.equal(await page.getByLabel('Coach summary note', { exact: true }).inputValue(), 'Newest input survives disk failure')
   assert.equal(Object.keys(await page.evaluate(() => window.readDrafts())).length, 1)
   assert.deepEqual(errors, [])
-  console.log(JSON.stringify({ healthyNativeCallMs: 70, edits: 16, encryptedWrites: writes, newestSaveAcknowledgementMs: savedMs, coldReload: 'PASS', pendingPlayerSwitch: 'PASS', diskFailureRetry: 'PASS', duplicateDrafts: 0 }))
+  console.log(JSON.stringify({ healthyNativeCallMs: 70, edits: 16, encryptedWrites: writes, newestSaveAcknowledgementMs: savedMs, coldReload: 'PASS', pendingPlayerSwitch: 'PASS', stalledReadRecovery: 'PASS', diskFailureRetry: 'PASS', duplicateDrafts: 0 }))
 } finally { await browser.close() }

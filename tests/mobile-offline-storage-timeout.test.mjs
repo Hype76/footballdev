@@ -345,3 +345,15 @@ test('scoped snapshots select before copying and preserve account boundaries', a
   cold.activate('coach')
   assert.deepEqual((await cold.readSnapshot('coach', select)).document, { score: 4 })
 })
+
+test('an assessment can bound a stalled read independently of the longer archive timeout', async () => {
+  const f = harness('draftdeadline', { operationTimeoutMs: 60000 })
+  await f.store.write('coach', { notes: 'old' })
+  const store = f.restart()
+  const held = f.blockNext('pointer_read')
+  await assert.rejects(store.update('coach', () => ({ notes: 'expired' }), { updateTimeoutMs: 30 }),
+    { code: 'offline_storage_timeout', storageStage: 'pointer_read' })
+  await store.update('coach', doc => ({ ...doc, notes: 'latest' }))
+  held.resolve()
+  assert.equal((await store.read('coach')).document.notes, 'latest')
+})

@@ -7,7 +7,7 @@ import { createDevelopmentAutosaveQueue, getPendingDevelopmentAutosave } from '.
 import { notifyDevelopmentSync, subscribeDevelopmentSync, syncCoachDevelopmentDrafts } from './coachDevelopmentSync'
 import { CoachKeyboardFocusContext } from './CoachKeyboardFocusContext'
 
-export function DevelopmentOfflineEditor({ context: suppliedContext, form, player, serverDraft, styles, user, stale, onFinalised, onQueued }) {
+export function DevelopmentOfflineEditor({ context: suppliedContext, form, player, serverDraft, styles, user, stale, onFinalised, onQueued, team }) {
   const context = useMemo(() => ({ id: suppliedContext.id, authorityId: suppliedContext.authorityId,
     authoritySource: suppliedContext.authoritySource, role: suppliedContext.role, clubId: suppliedContext.clubId, teamId: suppliedContext.teamId }),
   [suppliedContext.id, suppliedContext.authorityId, suppliedContext.authoritySource, suppliedContext.role, suppliedContext.clubId, suppliedContext.teamId])
@@ -16,6 +16,8 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
   const [draft, setDraft] = useState(null)
   const [readyScope, setReadyScope] = useState('')
   const [saving, setSaving] = useState(0)
+  const [shareError, setShareError] = useState('')
+  const [retrying, setRetrying] = useState(false)
   const [error, setError] = useState('')
   const [syncError, setSyncError] = useState('')
   const [finalising, setFinalising] = useState(false)
@@ -47,7 +49,7 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
     const { userId, context, key, serverDraft } = token
     const current = () => token === lifetime.current && token.active && token.scope === scope
     inputRef.current = { values: {}, notes: '' }
-    setInput(inputRef.current); setDraft(null); setSaving(0); setError(''); setSyncError(''); setFinalising(false); setFinaliseError(''); setFocusedField(''); setCancellationPending(false)
+    setInput(inputRef.current); setDraft(null); setSaving(0); setRetrying(false); setError(''); setSyncError(''); setFinalising(false); setFinaliseError(''); setFocusedField(''); setCancellationPending(false)
     const read = async (hydrate = false) => {
       const generation = token.completedGeneration || 0
       try {
@@ -57,9 +59,11 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
         let next = (await readCoachDevelopmentDrafts(userId, context))[key] || null
         if (!current() || generation !== (token.completedGeneration || 0)) return
         if (next?.discardRequested && hydrate) token.onQueued?.({ kind: 'discard', draftId: next.id, playerId: token.playerId, formId: token.formId, error: next.error })
-        if (!next && hydrate && serverDraft) {
+        if (hydrate && serverDraft && (!next || (next.id === serverDraft.id && next.status === 'synced'
+          && !next.finalisation && !next.discardRequested && serverDraft.clientSaveVersion > next.serverVersion))) {
           const saved = serverDraft
-          next = await updateCoachDevelopmentDraft(userId, context, key, current => current || {
+          next = await updateCoachDevelopmentDraft(userId, context, key, current => current && (current.id !== saved.id || current.status !== 'synced'
+            || current.finalisation || current.discardRequested || current.serverVersion >= saved.clientSaveVersion) ? current : {
             ...saved, notes: saved.notes || '', revision: 0, serverVersion: saved.clientSaveVersion,
             status: 'synced', savedAt: saved.lastSavedAt, syncedAt: saved.lastSavedAt,
           })
@@ -91,18 +95,21 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
     return () => { token.active = false; unsubscribe() }
   }, [scope])
 
-  const persist = async next => {
+  const persist = async (next, immediate = false) => {
     const current = capture()
     if (!current() || lifetime.current.cancelling) return null
     const token = lifetime.current, edit = ++token.edit
     inputRef.current = next
     setInput(next)
+    setRetrying(false)
     setSaving(1)
     setError('')
     try {
       if (!token.autosave) {
         token.autosave = createDevelopmentAutosaveQueue(createCoachDevelopmentDraftSaver(user.id, context), {
-          scope,
+          scope, batchMs: 350,
+          canRetry: () => !token.cancelling,
+          onRetry() { if (current()) setRetrying(true) },
           onSaved(saved) {
             if (!current() || token.cancelling) return
             setDraft(previous => previous && previous.revision > saved.revision ? previous : saved)
@@ -117,7 +124,8 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
           },
         })
       }
-      const saved = await token.autosave.enqueue({ playerId: player.id, formId: form.id, formFingerprint: developmentFormFingerprint(form), ...next })
+      const pending = token.autosave.enqueue({ playerId: player.id, formId: form.id, formFingerprint: developmentFormFingerprint(form), ...next })
+      const saved = await (immediate ? token.autosave.flush() : pending)
       return current() && token.edit === edit ? saved : null
     } catch (failure) {
       if (current() && !token.cancelling && token.edit === edit) {
@@ -134,16 +142,20 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
     setSyncError('')
     return syncCoachDevelopmentDrafts(user, suppliedContext, current).catch(failure => { if (current()) setSyncError(failure.message) })
   }
+  const currentFields = new Set((form.fields || []).filter(field => Number(user.roleRank || 0) >= field.roleRank).map(field => field.id))
+  const reviewFields = team && draft?.status === 'synced' && !draft.finalisation
+    && Object.keys(input.values).some(id => !currentFields.has(id))
   const save = async () => {
     const current = capture()
     if (!current() || lifetime.current.savingRequested || lifetime.current.cancelling) return
     const token = lifetime.current
     token.savingRequested = true
     try {
-      const alreadySaved = !token.autosave?.isSaving() && draft && !error && developmentInputIsSaved(inputRef.current, draft)
+      const alreadySaved = !reviewFields && !token.autosave?.isSaving() && draft && !error && developmentInputIsSaved(inputRef.current, draft)
         && draft.formFingerprint === developmentFormFingerprint(form)
       const saved = token.autosave?.isSaving() ? await token.autosave.flush()
-        : alreadySaved ? draft : await persist(inputRef.current)
+        : alreadySaved ? draft : await persist(reviewFields ? { ...inputRef.current,
+            values: Object.fromEntries(Object.entries(inputRef.current.values).filter(([id]) => currentFields.has(id))) } : inputRef.current, true)
       if (!saved || !current() || token.cancelling || !developmentInputIsSaved(inputRef.current, saved)) return
       if (alreadySaved && saved.status !== 'synced') notifyDevelopmentSync({ kind: 'queued', userId: user.id, contextId: context.id, key })
       onQueued?.({ kind: 'draft', draftId: saved.id, playerId: player.id, formId: form.id })
@@ -172,7 +184,7 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
             if (!current()) throw new Error('The selected account or team changed.')
             if (saved?.finalisation) throw new Error('This assessment is already finishing.')
             return saved ? { ...saved, discardRequested: true, status: 'pending', error: '' } : null
-          })
+          }, { updateTimeoutMs: 8000 })
           if (!current()) return
           setDraft(pending); inputRef.current = { values: {}, notes: '' }; setInput(inputRef.current)
           onQueued?.({ kind: pending ? 'discard' : 'discarded', draftId: pending?.id, playerId: player.id, formId: form.id })
@@ -252,11 +264,14 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
       {focusedField === id ? <Pressable accessibilityRole="button" accessibilityLabel="Hide keyboard" onPress={() => Keyboard.dismiss()} style={{ minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }}><Text style={styles.secondaryText}>Hide keyboard</Text></Pressable> : null}
     </View> : null}
   </View>
+  if (team?.busy) return <Text accessibilityLiveRegion="polite" style={styles.body}>Updating team access...</Text>
+  if (draft?.teamShared && team) return <Text style={styles.body}>Open Team assessments online to continue this shared draft. Refresh Development if sharing has stopped.</Text>
   if (cancellationPending) return <View style={styles.panel}>
     <Text accessibilityLiveRegion="polite" style={styles.body}>Cancellation requested. Finishing on this phone...</Text>
   </View>
   return <View style={styles.panel}>
     <Text style={styles.heading}>{form.name}</Text>
+    {reviewFields ? <Text style={styles.body}>Some answers are outside your current form. Review the fields below, then tap Save private draft and sync before finalising. Only current fields go into the final record.</Text> : null}
     <Text accessibilityLiveRegion="polite" style={styles.body}>{developmentSaveStatus({ ready, saving, draft, unsaved, error, syncError })}</Text>
     {draft?.finalisation ? <Text accessibilityLiveRegion="polite" style={styles.body}>{draft.finalisationError || (draft.finalisation.shareWithParent !== false ? 'Saved on this phone. Sharing in the background. You can leave this screen.' : 'Saved on this phone. Finishing in the background. You can leave this screen.')}</Text> : null}
     {finaliseError ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>{finaliseError}</Text> : null}
@@ -269,13 +284,23 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
     </View>) : null}
     {fieldLabel('summary', 'Coach summary note')}
     <TextInput accessibilityLabel="Coach summary note" editable={ready && !finalising && !draft?.finalisation} multiline onFocus={() => focusField('summary')} onBlur={() => setFocusedField('')} onChangeText={notes => void persist({ ...inputRef.current, notes })} style={[styles.input, styles.inputMultiline]} value={input.notes} />
+    {saving ? <Text accessibilityLiveRegion="polite" style={styles.body}>{retrying
+      ? 'Phone storage is slow. Retrying automatically...'
+      : 'Saving your assessment on this phone...'}</Text> : null}
+    {ready && error && !saving ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>
+      {error} Keep this screen open. Tap Retry to save your entries or Cancel assessment to discard them.
+    </Text> : null}
     <View style={styles.row}>
+      {ready && error && !saving ? button('Retry', () => void save(), finalising || !!draft?.finalisation) : null}
       {button('Cancel assessment', cancel, !ready || finalising || !!draft?.finalisation || cancelling)}
       {button('Save private draft', () => void save(), !ready || finalising || !!draft?.finalisation)}
       {button(draft?.finalisation ? 'Retry sending' : 'Sync now', () => { if (draft?.finalisation) void retrySending(); else void sync() }, !draft || unsaved || user.isOfflineProfile || finalising || saving > 0)}
-      {button(finalising && !finalisingShare ? 'Saving record...' : 'Finalise privately', () => finalise(false), !ready || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
-      {button(finalising && finalisingShare ? 'Sharing...' : 'Finalise and share', () => finalise(true), !ready || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
+      {button(finalising && !finalisingShare ? 'Saving record...' : 'Finalise privately', () => finalise(false), !ready || reviewFields || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
+      {button(finalising && finalisingShare ? 'Sharing...' : 'Finalise and share', () => finalise(true), !ready || reviewFields || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
     </View>
+    {shareError ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>{shareError}</Text> : null}
+    {team?.shareAction(draft, form, ready && !saving && !error && !unsaved && !finalising && !cancelling
+      && draft?.status === 'synced' && !draft.finalisation, setShareError)}
     <Text style={styles.helper}>Saved work syncs in the background. Keep the app signed in so it can finish when connected.</Text>
   </View>
 }
