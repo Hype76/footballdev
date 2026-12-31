@@ -609,7 +609,7 @@
     "scripts/security-verify-reviewed-backports.mjs": "68ae5d907c656600379b2ecac7de66b3453469887df70993aae4c722b6d44491",
     "security/patches/braces-3.0.3.patch": "e07abe26dbd330daea0e448ca1382327322dd5eccc08c5dd1a9b9f7bf5a6d699",
     "security/patches/node-forge-1.4.0.patch": "2de065ac998bf58917a14d0935112d97ec2957ac41b5f06958d500934f188ed4",
-    "security/patches/reviewed-source-manifest.json": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
+    "security/patches/reviewed-source-manifest.json": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
     "tests/security-reviewed-backports.test.mjs": "1be895fd00c0a7a07a46efc3c23b13d216f12cdc26744fefbeeefaceb7f9124b",
     "scripts/security-provision-reviewed-backports.mjs": "98ef1a688436854f0387cfcf02314a05e3f5c88f2f724c91b0308987f8a49450",
     "tests/security-reviewed-provisioning.test.mjs": "edf0a13180d6b8b0fae0709adedafca9f255bec9ba2dd4d43a8752e10db53b3e",
@@ -641,7 +641,7 @@
     "security/patches/rimraf-2.7.1-glob15.patch": "92bd306b65b71e36b4a07e7100f34d000c3504ab5cb9ce8afa9ba6a89631e947",
     "security/patches/rimraf-3.0.2-glob15.patch": "da00429140b5883199151902783e7204b13f1ce3f9db2edb97031ea337b56b12"
   },
-  "payloadSha256": "4259b629a5dbbed2c4b9f054e016e70d5c30fa30f25d134d1470c33188eb23e7",
+  "payloadSha256": "d81c62f775cba11e75a6f768089098ce6e1edf8b5e4d48e690f493b185a38e68",
   "adoptionProposalSha256": "b932eb36d7ceaa2edda3d27414662c2f0d9b2cd8d613105e874b831d66ce9c64",
   "nativeInputs": [
     {
