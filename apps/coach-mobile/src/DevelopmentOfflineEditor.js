@@ -7,7 +7,7 @@ import { createDevelopmentAutosaveQueue, getPendingDevelopmentAutosave } from '.
 import { notifyDevelopmentSync, subscribeDevelopmentSync, syncCoachDevelopmentDrafts } from './coachDevelopmentSync'
 import { CoachKeyboardFocusContext } from './CoachKeyboardFocusContext'
 
-export function DevelopmentOfflineEditor({ context: suppliedContext, form, player, serverDraft, styles, user, stale, onFinalised, onQueued }) {
+export function DevelopmentOfflineEditor({ context: suppliedContext, form, player, serverDraft, styles, user, stale, onFinalised, onQueued, team }) {
   const context = useMemo(() => ({ id: suppliedContext.id, authorityId: suppliedContext.authorityId,
     authoritySource: suppliedContext.authoritySource, role: suppliedContext.role, clubId: suppliedContext.clubId, teamId: suppliedContext.teamId }),
   [suppliedContext.id, suppliedContext.authorityId, suppliedContext.authoritySource, suppliedContext.role, suppliedContext.clubId, suppliedContext.teamId])
@@ -16,6 +16,7 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
   const [draft, setDraft] = useState(null)
   const [readyScope, setReadyScope] = useState('')
   const [saving, setSaving] = useState(0)
+  const [shareError, setShareError] = useState('')
   const [retrying, setRetrying] = useState(false)
   const [error, setError] = useState('')
   const [syncError, setSyncError] = useState('')
@@ -58,9 +59,11 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
         let next = (await readCoachDevelopmentDrafts(userId, context))[key] || null
         if (!current() || generation !== (token.completedGeneration || 0)) return
         if (next?.discardRequested && hydrate) token.onQueued?.({ kind: 'discard', draftId: next.id, playerId: token.playerId, formId: token.formId, error: next.error })
-        if (!next && hydrate && serverDraft) {
+        if (hydrate && serverDraft && (!next || (next.id === serverDraft.id && next.status === 'synced'
+          && !next.finalisation && !next.discardRequested && serverDraft.clientSaveVersion > next.serverVersion))) {
           const saved = serverDraft
-          next = await updateCoachDevelopmentDraft(userId, context, key, current => current || {
+          next = await updateCoachDevelopmentDraft(userId, context, key, current => current && (current.id !== saved.id || current.status !== 'synced'
+            || current.finalisation || current.discardRequested || current.serverVersion >= saved.clientSaveVersion) ? current : {
             ...saved, notes: saved.notes || '', revision: 0, serverVersion: saved.clientSaveVersion,
             status: 'synced', savedAt: saved.lastSavedAt, syncedAt: saved.lastSavedAt,
           })
@@ -257,6 +260,8 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
       {focusedField === id ? <Pressable accessibilityRole="button" accessibilityLabel="Hide keyboard" onPress={() => Keyboard.dismiss()} style={{ minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }}><Text style={styles.secondaryText}>Hide keyboard</Text></Pressable> : null}
     </View> : null}
   </View>
+  if (team?.busy) return <Text accessibilityLiveRegion="polite" style={styles.body}>Updating team access...</Text>
+  if (draft?.teamShared && team) return <Text style={styles.body}>Open Team assessments online to continue this shared draft. Refresh Development if sharing has stopped.</Text>
   if (cancellationPending) return <View style={styles.panel}>
     <Text accessibilityLiveRegion="polite" style={styles.body}>Cancellation requested. Finishing on this phone...</Text>
   </View>
@@ -288,6 +293,9 @@ export function DevelopmentOfflineEditor({ context: suppliedContext, form, playe
       {button(finalising && !finalisingShare ? 'Saving record...' : 'Finalise privately', () => finalise(false), !ready || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
       {button(finalising && finalisingShare ? 'Sharing...' : 'Finalise and share', () => finalise(true), !ready || stale || user.isOfflineProfile || finalising || saving > 0 || unsaved || !!error || draft?.status !== 'synced' || !!draft?.finalisation)}
     </View>
+    {shareError ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>{shareError}</Text> : null}
+    {team?.shareAction(draft, form, ready && !saving && !error && !unsaved && !finalising && !cancelling
+      && draft?.status === 'synced' && !draft.finalisation, setShareError)}
     <Text style={styles.helper}>Saved work syncs in the background. Keep the app signed in so it can finish when connected.</Text>
   </View>
 }

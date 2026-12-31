@@ -12,7 +12,13 @@ const attendanceHead = 'ec70c5f969d7f183c18e42660162ec338a478456'
 // Last verified 1.5 production group 6c8d2140-4c05-4a4d-a0be-34d0b1571a8b.
 const last15 = '257ef66eb22f4b73efe8434f3a840224d1f079a1'
 const last16 = '55dd18fdabb49f6504d4beb0951c9c2112f51793'
+const newFiles = [
+  'apps/coach-mobile/src/TeamAssessmentEditor.js',
+  'apps/coach-mobile/src/TeamAssessmentWorkspace.js',
+  'apps/coach-mobile/src/coachTeamAssessments.js',
+]
 const assessmentFiles = [
+  'apps/coach-mobile/src/CoachPhase31EScreens.js',
   'apps/coach-mobile/src/DevelopmentOfflineEditor.js',
   'apps/coach-mobile/src/coachOfflineStorageBudget.js',
   'apps/coach-mobile/src/developmentAutosaveQueue.js',
@@ -47,7 +53,7 @@ export function withCoach15Attendance(root, head, env, publish) {
   assert.equal(git('status', '--porcelain'), '')
   assert.equal(git('rev-parse', head + '^'), last16)
   const tooling = ['apps/coach-mobile/package-lock.json', 'apps/coach-mobile/package.json']
-  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), [...tooling, ...assessmentFiles])
+  assert.deepEqual(git('diff', '--name-only', last16, head, '--', 'apps/coach-mobile', 'apps/mobile-core', 'src').split('\n'), [...tooling, ...assessmentFiles, ...newFiles].sort())
   assert.equal(git('rev-parse', last15 + '^'), fixtureHead)
   assert.deepEqual(git('diff', '--name-only', fixtureHead, last15, '--', 'apps/coach-mobile', 'apps/mobile-core').split('\n'), [
     'apps/coach-mobile/src/CoachFixtureForm.js', 'apps/mobile-core/src/coachMatchDayData.js', 'apps/mobile-core/src/coachMatchDayNormalization.js',
@@ -87,6 +93,10 @@ export function withCoach15Attendance(root, head, env, publish) {
     for (const file of assessmentFiles) {
       assert.equal(git('hash-object', resolve(stage, file)), git('rev-parse', last16 + ':' + file))
       writeFileSync(resolve(stage, file), execFileSync('git', ['show', head + ':' + file], { cwd: root }))
+    }
+    for (const file of newFiles) {
+      assert.equal(git('diff', '--name-status', last16, head, '--', file), 'A\t' + file)
+      writeFileSync(resolve(stage, file), execFileSync('git', ['show', head + ':' + file]), { flag: 'wx' })
     }
     const app = resolve(stage, 'apps/coach-mobile')
     // Use the dependencies that passed the current release gate, including

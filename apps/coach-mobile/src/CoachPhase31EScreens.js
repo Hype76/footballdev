@@ -9,6 +9,7 @@ import { formatUkDateTime } from '../../../src/lib/date-format.js'
 import { getMatchDayDisplayParts } from '../../../src/lib/matchday-display.js'
 import { getCoachInviteHistory } from '../../mobile-core/src/coachInviteHistoryData'
 import { COACH_RESOURCE_CATEGORIES, groupCoachResources } from '../../mobile-core/src/coachResourceBrowseCore'
+import { CoachTeamAssessments } from './TeamAssessmentWorkspace'
 import { DevelopmentOfflineEditor } from './DevelopmentOfflineEditor'
 import { CoachDevelopmentTemplateBuilder } from './CoachDevelopmentTemplateBuilder.js'
 import { canBuildCoachDevelopmentTemplate } from '../../mobile-core/src/coachDevelopmentTemplateCore.js'
@@ -505,7 +506,9 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
       {loading ? <MobileLoadingStatus message={`Loading ${TITLES[domain]}`} /> : null}
       {!activity && !loading && error && !visibleError ? <MobileLoadingStatus message="Checking for the latest information" /> : null}
       {activity && domain !== 'invites' ? <MobileFailureNotice message={error} scopeKey={dataScope} onRetry={load} /> : !activity && visibleError ? <View style={domain === 'invites' ? styles.stack : styles.panel}><Text accessibilityLiveRegion="assertive" style={styles.danger}>{visibleError}</Text><Button label="Try again" onPress={load} styles={styles} /></View> : null}
-      {data && !error && domain === 'development' ? <DevelopmentDomain {...common} setData={setData} /> : null}
+      {data && !error && domain === 'development' ? <CoachTeamAssessments key={JSON.stringify([dataScope, user.roleRank, user.status, user.hasActivePlanAccess])} {...common} setData={setData}>
+        {team => <DevelopmentDomain {...common} setData={setData} team={team} />}
+      </CoachTeamAssessments> : null}
       {data && !error && domain === 'resources' ? <ResourcesDomain {...common} /> : null}
       {data && !error && domain === 'chat' ? <ChatDomain key={dataScope} {...common} /> : null}
       {data && !error && domain === 'messages' ? <MessagesDomain {...common} /> : null}
@@ -515,7 +518,7 @@ export function CoachPhase31EScreen({ chatNotificationTarget, domain, context, o
   )
 }
 
-function DevelopmentDomain({ context, data, load, setData, setNotice, stale, styles, user }) {
+function DevelopmentDomain({ context, data, load, setData, setNotice, stale, styles, user, team }) {
   const [selection, setSelection] = useState({ scope: '', playerId: '', formId: '' })
   const [playerPickerOpen, setPlayerPickerOpen] = useState(false)
   const [formPickerOpen, setFormPickerOpen] = useState(false)
@@ -664,9 +667,10 @@ function DevelopmentDomain({ context, data, load, setData, setNotice, stale, sty
     setData?.(previous => previous ? { ...previous, forms: [...(previous.forms || []).filter(form => form.id !== saved.id), saved] } : previous)
     void load({ silent: true })
   }
+  if (team?.editor) return team.editor
   if (templateBuilderOpen && canBuildCoachDevelopmentTemplate(user)) return <CoachDevelopmentTemplateBuilder key={scope} context={context} onBack={() => { setTemplateBuilderOpen(false); void load({ silent: true }) }} onSaved={templateSaved} onUse={saved => { setSelection(previous => ({ scope, playerId: previous.scope === scope ? previous.playerId : '', formId: saved.id })); setNotice(saved.saveWarning || (saved.auditPending ? 'Template saved. Activity confirmation could not be completed yet.' : '')); setTemplateBuilderOpen(false); void load({ silent: true }) }} stale={stale} styles={styles} user={user} />
   const templateBuilderAction = canBuildCoachDevelopmentTemplate(user) ? <Pressable accessibilityRole="button" accessibilityLabel="Build a new assessment template" onPress={() => { setTemplateBuilderOpen(true); Keyboard.dismiss() }} style={styles.developmentSelector}><MaterialIcons color={styles.status.color} name="post-add" size={27} /><View style={styles.developmentSelectorCopy}><Text style={styles.heading}>Build a new assessment template</Text><Text style={styles.helper}>Create a form for player development</Text></View><MaterialIcons color={styles.status.color} name="chevron-right" size={27} /></Pressable> : null
-  if (!data.players?.length || !data.forms?.length) return <View style={styles.stack}>{templateBuilderAction}<Empty copy="No active Player and dynamic Development form combination is available in this Team." styles={styles} /></View>
+  if (!data.players?.length || !data.forms?.length) return <View style={styles.stack}>{team?.list}{templateBuilderAction}<Empty copy="No active Player and dynamic Development form combination is available in this Team." styles={styles} /></View>
   return (
     <View style={styles.stack}>
       <View style={styles.stack}>
@@ -691,13 +695,15 @@ function DevelopmentDomain({ context, data, load, setData, setNotice, stale, sty
         {historyOpen && data.historyError ? <View style={styles.stack}><Text accessibilityLiveRegion="polite" style={styles.body}>{data.historyError}</Text><Button label="Retry recent records" onPress={() => void load({ silent: true })} secondary styles={styles} /></View> : null}
         {historyOpen ? (records.length ? records.slice(0, 10).map((record) => <Text key={record.id} style={styles.body}>{record.date || 'No date'} | {record.status} | {record.formName || 'Development record'} | {record.averageScore ?? 'No score'}</Text>) : !data.historyLoading && !data.historyError ? <Text style={styles.body}>No Development history for this Player.</Text> : null) : null}
       </View>
+      {team?.list}
+      {team?.templateAction(form)}
       {templateBuilderAction}
       {!player || !form ? <Text style={styles.body}>Select a Player and form to start Development.</Text> : editorClosed ? <View style={styles.stack}>
         <Text accessibilityLiveRegion="polite" style={styles.body}>{selectedQueued?.copy || 'Your saved assessment is kept on this phone.'}</Text>
         {selectedQueued?.kind === 'discard' && selectedQueued.state === 'pending'
           ? <Text accessibilityLiveRegion="polite" style={styles.helper}>You can leave this screen. Cancellation will finish in the background.</Text>
           : <Button disabled={retryingCancellation === `${scope}:${selectedKey}`} label={selectedQueued?.state === 'complete' ? 'Start another assessment' : selectedQueued?.kind === 'discard' ? retryingCancellation === `${scope}:${selectedKey}` ? 'Checking cancellation...' : 'Retry cancellation' : 'Open saved assessment'} onPress={() => { if (selectedQueued?.kind === 'discard' && selectedQueued.state !== 'complete') void retryCancellation(); else setClosedEditor('') }} secondary styles={styles} />}
-      </View> : <DevelopmentOfflineEditor key={`${user.id}:${context.id}:${activePlayerId}:${activeFormId}`} context={context} form={form} player={player} serverDraft={data.drafts?.find(item => item.playerId === activePlayerId && item.formId === activeFormId && !(selectedQueued?.state === 'complete' && ['discard', 'discarded'].includes(selectedQueued.kind) && item.id === selectedQueued.draftId))} stale={stale} styles={{ ...styles, panel: styles.developmentEditor }} user={user} onQueued={onQueued} />}
+      </View> : team?.openOwner(player, form) || <DevelopmentOfflineEditor key={`${user.id}:${context.id}:${activePlayerId}:${activeFormId}`} team={team} context={context} form={form} player={player} serverDraft={data.drafts?.find(item => item.playerId === activePlayerId && item.formId === activeFormId && !(selectedQueued?.state === 'complete' && ['discard', 'discarded'].includes(selectedQueued.kind) && item.id === selectedQueued.draftId))} stale={stale} styles={{ ...styles, panel: styles.developmentEditor }} user={user} onQueued={onQueued} />}
     </View>
   )
 }
