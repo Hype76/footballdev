@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text, View } from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { setCoachDevelopmentTemplateAccess } from '../../mobile-core/src/coachPhase31EData'
+import { getCoachDevelopmentWorkspace, setCoachDevelopmentTemplateAccess } from '../../mobile-core/src/coachPhase31EData'
 import { canBuildCoachDevelopmentTemplate } from '../../mobile-core/src/coachDevelopmentTemplateCore.js'
 import { developmentDraftKey, developmentFormFingerprint } from '../../mobile-core/src/developmentOfflineCore'
 import { invalidateMobileResource } from '../../mobile-core/src/mobileResourceCache'
 import { updateCoachDevelopmentDraft } from './offline'
 import { TeamAssessmentEditor } from './TeamAssessmentEditor'
+import { withMobileAsyncTimeout } from '../../mobile-core/src/http'
 import { listTeamAssessments, setTeamAssessmentAccess } from './coachTeamAssessments'
 
 // Only the owner has a private offline archive. Team edits always use the
 // current server version and never enter another coach's offline outbox.
 export function CoachTeamAssessments({ user, context, data, styles, stale, setData, load, children }) {
   const [rows, setRows] = useState([])
+  const [choice, setChoice] = useState(null)
   const [expanded, setExpanded] = useState(false)
   const [editing, setEditing] = useState(null)
   const [message, setMessage] = useState('')
@@ -28,9 +30,16 @@ export function CoachTeamAssessments({ user, context, data, styles, stale, setDa
     setChecking(true)
     try {
       const latest = await listTeamAssessments(user)
-      if (current() && id === guard.current.sequence) { setRows(latest); setFailed(false) }
+      if (current() && id === guard.current.sequence) {
+        setRows(latest); setFailed(false)
+        setChoice(previous => previous && latest.some(item => item.playerId === previous.playerId && item.formId === previous.formId && item.canOpen !== false)
+          ? { ...previous, checking: false } : null)
+      }
     } catch {
-      if (current() && id === guard.current.sequence) setFailed(true)
+      if (current() && id === guard.current.sequence) {
+        setFailed(true)
+        setChoice(previous => previous ? { ...previous, checking: false } : null)
+      }
     } finally { if (current() && id === guard.current.sequence) setChecking(false) }
   }, [online, user])
   useEffect(() => {
@@ -45,12 +54,40 @@ export function CoachTeamAssessments({ user, context, data, styles, stale, setDa
     disabled={busy || disabled} onPress={handler} style={{ minHeight: 44, justifyContent: 'center', opacity: busy || disabled ? 0.55 : 1 }}>
     <Text style={styles.status}>{title}</Text>
   </Pressable>
-  const begin = row => {
-    if (!online || !current() || busy) return
+  const begin = async row => {
+    if (!online || !current() || guard.current.busy) return
     Keyboard.dismiss()
-    setEditing({ entry: row, player: findPlayer(row), form: findForm(row) })
-    setMessage('')
+    guard.current.busy = true
+    setBusy(true); setMessage('')
+    try {
+      // A cached template can predate the latest shared answers. Resolve both
+      // identities from the live team before the editor fetches the draft.
+      const latest = await withMobileAsyncTimeout(() => getCoachDevelopmentWorkspace(user, { includeHistory: false }))
+      if (!current()) return
+      const player = latest.players.find(item => item.id === row.playerId)
+      const form = latest.forms.find(item => item.id === row.formId)
+      if (!player || !form) throw new Error('unavailable')
+      setData(previous => previous ? { ...previous, forms: latest.forms, players: latest.players } : previous)
+      setEditing({ entry: row, player, form })
+    } catch {
+      if (current()) setMessage('The latest team form could not be opened. Refresh team assessments and try again.')
+    } finally {
+      guard.current.busy = false
+      if (current()) setBusy(false)
+    }
   }
+  const selected = (player, form) => {
+    if (!online || !player?.id || !form?.id) { setChoice(null); return }
+    setChoice({ playerId: player.id, formId: form.id, checking: true })
+    void refresh()
+  }
+  const refreshForms = () => {
+    if (!online) return
+    void load({ silent: true })
+    void refresh()
+  }
+  const matches = (player, form) => rows.filter(item => item.playerId === player?.id && item.formId === form?.id && item.canOpen !== false)
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   const changeAccess = async (entry, form, shared) => {
     if (!current() || guard.current.busy || !online) throw new Error('Reconnect before changing team access.')
     guard.current.busy = true
@@ -126,6 +163,21 @@ export function CoachTeamAssessments({ user, context, data, styles, stale, setDa
     ]), !online)
   const openOwner = (player, form) => {
     const row = owned(player, form)
+    if (!row && online && choice?.playerId === player.id && choice?.formId === form.id) {
+      if (choice.checking) return <Text style={styles.body}>Checking for shared answers...</Text>
+      const shared = matches(player, form)
+      const openPrivate = action('Open my private draft or start a new one', () => setChoice(null))
+      if (failed) return <View><Text style={styles.body}>Shared answers could not be checked.</Text>{openPrivate}</View>
+      if (!shared.length) return null
+      return <View>
+        <Text style={styles.heading}>Shared answers for {player.playerName}</Text>
+        {shared.map((item, index) => <View key={item.id}>
+          <Text style={styles.helper}>{item.lastEditorName ? 'Last edited by ' + item.lastEditorName + ' | ' : ''}{new Date(item.updatedAt).toLocaleString('en-GB')}</Text>
+          {action(index === 0 ? 'Continue latest shared assessment' : 'Open shared assessment ' + (index + 1), () => begin(item))}
+        </View>)}
+        {openPrivate}
+      </View>
+    }
     if (!row) return null
     if (row.canOpen === false) return <Text style={styles.body}>Open Team assessments to stop sharing this unavailable assessment.</Text>
     return <View><Text style={styles.body}>This assessment is shared with the coaching team. Open it online to edit or stop sharing.</Text>
@@ -160,7 +212,7 @@ export function CoachTeamAssessments({ user, context, data, styles, stale, setDa
       {rows.length ? rows.map(row => <View key={row.id}>{row.canOpen === false && row.ownerId === user.id
         ? <><Text style={styles.body}>{findPlayer(row)?.playerName || 'Player unavailable'} | {findForm(row)?.name || 'Template unavailable'}</Text>{revokeUnavailable(row)}</>
         : findPlayer(row) && findForm(row)
-        ? action([findPlayer(row).playerName, findForm(row).name, row.ownerId === user.id ? 'Shared by you' : 'Continue'].join(' | '), () => begin(row))
+        ? <>{action([findPlayer(row).playerName, findForm(row).name, row.ownerId === user.id ? 'Shared by you' : 'Continue'].join(' | '), () => begin(row))}{row.lastEditorName ? <Text style={styles.helper}>Last edited by {row.lastEditorName}</Text> : null}</>
         : <Text style={styles.body}>Refresh Development to check the player and template.</Text>}</View>) : <Text style={styles.body}>No shared assessments yet.</Text>}
       {action('Refresh team assessments', () => { void refresh(); void load({ silent: true }) })}
     </> : null}
@@ -168,5 +220,6 @@ export function CoachTeamAssessments({ user, context, data, styles, stale, setDa
   const editor = editing && <TeamAssessmentEditor key={editing.entry.id} {...editing} user={user} context={context} styles={styles}
     onBack={() => { setEditing(null); void refresh() }} onSaved={() => invalidateMobileResource(user, 'coach:phase31e:development')}
     onStopSharing={editing.entry.ownerId === user.id ? latest => changeAccess(latest, editing.form, false) : undefined} />
-  return children({ list, editor, openOwner, templateAction, shareAction, busy })
+  return children({ list, editor, openOwner, templateAction, shareAction, busy, selected, refreshForms,
+    hasShared: (player, form) => online && matches(player, form).length > 0 })
 }

@@ -1,7 +1,7 @@
 import { useCallback, useContext, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text, TextInput, View } from 'react-native'
 import { CoachKeyboardFocusContext } from './CoachKeyboardFocusContext'
-import { openTeamAssessment, saveTeamAssessment } from './coachTeamAssessments'
+import { listTeamAssessmentHistory, openTeamAssessment, saveTeamAssessment } from './coachTeamAssessments'
 
 export function TeamAssessmentEditor({ user, context, form, player, entry, styles, onBack, onSaved, onStopSharing }) {
   const [input, setInput] = useState({ values: {}, notes: '' })
@@ -11,9 +11,14 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [focusedField, setFocusedField] = useState('')
+  const [history, setHistory] = useState(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
   const inputRef = useRef(input)
   const active = useRef(null)
   const savingRef = useRef(false)
+  const historySequence = useRef(0)
   const requestKeyboardFocus = useContext(CoachKeyboardFocusContext)
   const scope = JSON.stringify([user.id, context.id, player.id, form.id, entry.id])
   const unsaved = !!saved && JSON.stringify(input) !== JSON.stringify({ values: saved.values || {}, notes: saved.notes || '' })
@@ -25,6 +30,7 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
   useLayoutEffect(() => { source.current = { user, entry } }, [user, entry])
   const load = useCallback(async (token = active.current) => {
     if (!token?.active || savingRef.current) return
+    historySequence.current++; setHistory(null); setHistoryOpen(false); setHistoryLoading(false); setHistoryError('')
     setLoading(true); setError('')
     try {
       const result = await openTeamAssessment(source.current.user, source.current.entry)
@@ -41,6 +47,7 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
     active.current = token
     inputRef.current = { values: {}, notes: '' }
     setInput(inputRef.current); setSaved(null); setLoading(true); setSaving(false); setError(''); setConflict(false)
+    setHistory(null); setHistoryOpen(false); setHistoryError(''); setHistoryLoading(false)
     savingRef.current = false
     void load(token)
     return () => { token.active = false }
@@ -50,6 +57,7 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
   async function save() {
     const token = active.current
     if (!saved || !token?.active || savingRef.current || conflict) return
+    historySequence.current++; setHistory(null); setHistoryOpen(false); setHistoryLoading(false); setHistoryError('')
     savingRef.current = true; setSaving(true); setError('')
     const snapshot = inputRef.current
     try {
@@ -59,7 +67,7 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
         inputRef.current = { values: result.values || {}, notes: result.notes || '' }
         setInput(inputRef.current)
       }
-      setSaved(result); setConflict(false); onSaved?.(result)
+      setSaved(result); setConflict(false); setHistory(null); setHistoryOpen(false); onSaved?.(result)
     } catch (failure) {
       if (!token.active || active.current !== token) return
       setConflict(failure.code === 'STALE_CONFLICT')
@@ -67,6 +75,19 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
     } finally {
       if (token.active && active.current === token) { savingRef.current = false; setSaving(false) }
     }
+  }
+  async function showHistory() {
+    if (historyLoading) return
+    if (historyOpen) { setHistoryOpen(false); return }
+    const token = active.current
+    const sequence = ++historySequence.current
+    setHistoryOpen(true); setHistoryLoading(true); setHistoryError('')
+    try {
+      const rows = await listTeamAssessmentHistory(user, entry)
+      if (token?.active && active.current === token && historySequence.current === sequence) setHistory(rows)
+    } catch (failure) {
+      if (token?.active && active.current === token && historySequence.current === sequence) { setHistory(null); setHistoryError(failure.message || 'Assessment history could not be loaded.') }
+    } finally { if (token?.active && active.current === token && historySequence.current === sequence) setHistoryLoading(false) }
   }
   function stopSharing() {
     if (!onStopSharing || !saved || loading || savingRef.current || error || unsaved) return
@@ -108,6 +129,18 @@ export function TeamAssessmentEditor({ user, context, form, player, entry, style
     <Text style={styles.helper}>Shared with your coaching team. Save changes before leaving. Parents cannot see this draft.</Text>
     <Text accessibilityLiveRegion="polite" style={styles.body}>{loading ? 'Opening shared assessment...' : saving ? 'Saving shared assessment...' : saved ? (unsaved ? 'Unsaved changes' : 'Shared assessment saved') : 'Shared assessment unavailable'}</Text>
     {error ? <Text accessibilityLiveRegion="assertive" style={styles.danger}>{error}</Text> : null}
+    {saved?.lastEditorName ? <Text style={styles.helper}>Last edited by {saved.lastEditorName}</Text> : null}
+    {saved && !loading ? <View>
+      {button(historyOpen ? 'Hide version history' : 'View version history', () => void showHistory(), historyLoading || saving)}
+      {historyOpen ? historyLoading ? <Text style={styles.body}>Loading version history...</Text> : historyError
+        ? <><Text style={styles.danger}>{historyError}</Text>{button('Close version history', () => setHistoryOpen(false))}</>
+        : history?.length ? history.map(version => <View key={version.version} style={{ borderBottomWidth: 1, borderBottomColor: '#ddd', paddingVertical: 8 }}>
+          <Text style={styles.label}>Version {version.version} | {version.editorName || 'Unknown editor'}{version.updatedAt ? ` | ${new Date(version.updatedAt).toLocaleString('en-GB')}` : ''}</Text>
+          {form.fields.filter(field => version.allowedFieldIds.includes(field.id) && Number(user.roleRank || 0) >= field.roleRank && (!field.staffPrivate || entry.ownerId === user.id) && Object.hasOwn(version.values, field.id)).map(field =>
+            <Text key={field.id} style={styles.body}>{field.label}: {String(version.values[field.id] ?? '')}</Text>)}
+          {version.notes ? <Text style={styles.body}>Coach summary note: {version.notes}</Text> : null}
+        </View>) : <Text style={styles.body}>No version history available.</Text> : null}
+    </View> : null}
     {saved && !loading ? fields.map(field => <View key={field.id} style={styles.stack}>
       {fieldLabel(field.id, `${field.label}${field.required ? ' (required)' : ''}${field.staffPrivate ? ' | Coach private' : field.parentVisible ? ' | Parent-shareable' : ''}`, !['boolean', 'checkbox'].includes(field.type) && !(field.options || []).length)}
       {['boolean', 'checkbox'].includes(field.type) ? button(input.values[field.id] ? 'Yes' : 'No', () => change({ ...inputRef.current, values: { ...inputRef.current.values, [field.id]: !inputRef.current.values[field.id] } }))

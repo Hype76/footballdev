@@ -92,6 +92,7 @@ export function normalizePoll(row) {
     id: row.id ?? '',
     clubId: row.club_id ?? row.clubId ?? '',
     teamId: row.team_id ?? row.teamId ?? '',
+    matchDayFixtureId: String(row.match_day_fixture_id ?? row.matchDayFixtureId ?? '').trim(),
     teamName: String(team?.name ?? row.team_name ?? row.teamName ?? '').trim(),
     requiresWatchedMatch: row.requires_watched_match === true || row.requiresWatchedMatch === true,
     title: String(row.title ?? '').trim(),

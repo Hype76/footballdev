@@ -118,6 +118,7 @@ import { MobileFailureNotice } from '../mobile-core/src/MobileFailureNotice'
 import { createParentMobileTheme, DEFAULT_PARENT_MOBILE_THEME } from '../mobile-core/src/parentThemeCore'
 import { getParentTabIconKey } from '../mobile-core/src/mobileIconSystem'
 import { isMatchdayPlan, isMobileCapabilityAllowed, isMobileRouteAllowed } from '../mobile-core/src/matchdayPolicyCore'
+import { getParentPollsForPlan, isParentSectionAllowed } from '../../src/lib/parent-plan-access.js'
 import { loadMatchdayPlanConfig } from '../mobile-core/src/matchdayPlanData'
 import { withParentMatchReportBranding } from './src/parentMatchReportBranding.js'
 import ParentIcon from './src/ParentIcon'
@@ -549,6 +550,9 @@ function ParentHomeSession({ initialNotice = null, onAccessRemoved, openPlayer, 
     if (['chat', 'messages'].includes(normalizedRoute)) {
       return isMobileCapabilityAllowed(parentPlanContext, 'parentChat', matchdayPlanConfig)
     }
+    if (normalizedRoute === 'polls') {
+      return isParentSectionAllowed(parentPlanContext, 'polls', matchdayPlanConfig)
+    }
     return isMobileRouteAllowed(parentPlanContext, normalizedRoute, matchdayPlanConfig)
   }, [adultLink, matchdayPlanConfig, parentPlanContext, selectedLink])
   useEffect(() => {
@@ -638,7 +642,7 @@ function ParentHomeSession({ initialNotice = null, onAccessRemoved, openPlayer, 
   )
   const visibleMessages = useMemo(() => resources.messages.items.filter((item) => !dismissedItems.messages.includes(item.id)), [dismissedItems.messages, resources.messages.items])
   const visibleDevelopment = useMemo(() => resources.development.items.filter((item) => !dismissedItems.development.includes(item.id)), [dismissedItems.development, resources.development.items])
-  const visiblePolls = useMemo(() => resources.polls.items.filter((item) => !dismissedItems.polls.includes(item.id)), [dismissedItems.polls, resources.polls.items])
+  const visiblePolls = useMemo(() => getParentPollsForPlan(parentPlanContext, resources.polls.items).filter((item) => !dismissedItems.polls.includes(item.id)), [dismissedItems.polls, parentPlanContext, resources.polls.items])
   const visibleResources = useMemo(() => resources.resources.items.filter((item) => !dismissedItems.resources.includes(item.id)), [dismissedItems.resources, resources.resources.items])
 
   useEffect(() => {

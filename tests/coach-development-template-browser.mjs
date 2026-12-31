@@ -18,7 +18,7 @@ import {MobileActivityProvider} from './apps/mobile-core/src/MobileActivityConte
 import {MobileHeaderActivity} from './apps/mobile-core/src/MobileHeaderActivity.js';
 ${styles}
 window.cache={};window.calls=[];window.used=[];window.confirmed=[];
-window.templateFixture={async read(user,context){return {resources:window.cache[user+':'+context.id]||{}}},saver(user,context){return async resources=>{if(window.failPhoneCopy)throw new Error('Phone storage timed out');window.cache[user.id+':'+context.id]={...(window.cache[user.id+':'+context.id]||{}),...resources}}},async save(user,draft){window.calls.push(['save',user.id,draft]);if(window.holdSave)await new Promise(done=>window.finishSave=done);if(window.failServerSave)throw new Error('Network request failed');const saved={...draft,teamId:user.activeTeamId,createdBy:user.id,accessScope:'creator',updatedAt:'2026-10-13T15:00:00Z'};if(window.failAuditConfirmation){const error=new Error('Network request failed');error.savedTemplate={...saved,auditPending:true};throw error}return saved},async access(user,template,accessScope){window.calls.push(['access',user.id,accessScope]);return {...template,accessScope}}};
+window.templateFixture={async read(user,context){return {resources:window.cache[user+':'+context.id]||{}}},saver(user,context,options){return async resources=>{window.timeout=options?.updateTimeoutMs;if(window.simulateBusy){window.simulateBusy--;await new Promise(resolve=>window.retryWrite=resolve);window.retryWrite=null;throw Object.assign(Error('Busy'),{code:'offline_storage_timeout'})};if(window.failPhoneCopy)throw new Error('Phone storage timed out');window.cache[user.id+':'+context.id]={...(window.cache[user.id+':'+context.id]||{}),...resources}}},async save(user,draft){window.calls.push(['save',user.id,draft]);if(window.holdSave)await new Promise(done=>window.finishSave=done);if(window.failServerSave)throw new Error('Network request failed');const saved={...draft,teamId:user.activeTeamId,createdBy:user.id,accessScope:'creator',updatedAt:'2026-10-13T15:00:00Z'};if(window.failAuditConfirmation){const error=new Error('Network request failed');error.savedTemplate={...saved,auditPending:true};throw error}return saved},async access(user,template,accessScope){window.calls.push(['access',user.id,accessScope]);return {...template,accessScope}}};
 function App(){const[mode,setMode]=useState('light'),[open,setOpen]=useState(true),[account,setAccount]=useState('coach-a');window.mode=setMode;window.open=setOpen;window.account=setAccount;
 const palette=createCoachTheme({mode}).tokens,styles=phaseStyles(palette);
 const user={id:account,clubId:'club',activeTeamId:'team',role:'team_admin',roleRank:50,hasActivePlanAccess:true,planKey:'small_club',planStatus:'active',isPlanComped:true};const context={id:'team',clubId:'club',teamId:'team',authorityId:account,role:'team_admin'};
@@ -40,7 +40,16 @@ try{
     await page.addScriptTag({content:bundled.outputFiles[0].text});await page.evaluate(mode=>window.mode(mode),mode)
     await page.getByLabel('Template name',{exact:true}).fill('FP TEST Skills')
     await page.getByLabel('Field name',{exact:true}).fill('Technical')
+    await page.evaluate(()=>window.simulateBusy=2)
     await page.getByRole('button',{name:'Save field',exact:true}).click()
+    await page.getByText('Saving field on this phone...').waitFor()
+    assert.equal(await page.evaluate(()=>window.timeout),8000)
+    await page.evaluate(()=>window.retryWrite())
+    await page.getByText('Phone storage is busy. Retrying once...').waitFor()
+    await page.evaluate(()=>window.retryWrite())
+    await page.getByRole('button',{name:'Retry saving field',exact:true}).waitFor()
+    assert.equal(await page.getByLabel('Field name',{exact:true}).inputValue(),'Technical')
+    await page.getByRole('button',{name:'Retry saving field',exact:true}).click()
     await page.getByRole('button',{name:'Add another field',exact:true}).waitFor()
     assert.equal(await page.evaluate(()=>Object.values(window.cache)[0].developmentTemplateDraft.draft.fields.length),1,'Save field persists before acknowledging')
     await page.getByRole('button',{name:'Add another field',exact:true}).click()

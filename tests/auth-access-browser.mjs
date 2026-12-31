@@ -2149,8 +2149,28 @@ try {
     assert.equal(await visibleLink('Match cards').count(), 1)
     assert.equal(await visibleLink('Resources').count(), 0)
     assert.equal(await visibleLink('Chat').count(), 0)
-    assert.equal(await visibleLink('Polls').count(), 0)
+    assert.equal(await visibleLink('Polls').count(), 1)
     assert.equal(await page.getByRole('button', { name: /^Resources/ }).count(), 0)
+
+    let submittedVote
+    await context.route('**/rest/v1/rpc/get_parent_portal_polls', route => route.fulfill({ json: [
+      { id: 'award', title: 'Fixture award', poll_type: 'awards', match_day_fixture_id: 'match', status: 'open',
+        requires_watched_match: true, options: [{ id: 'choice', label: 'Fixture nominee' }] },
+      { id: 'general', title: 'Paid team question', status: 'open', options: [{ id: 'other', label: 'General answer' }] },
+    ] }))
+    await context.route('**/rest/v1/rpc/submit_parent_portal_poll_vote', route => {
+      submittedVote = route.request().postDataJSON()
+      return route.fulfill({ json: 'saved-vote' })
+    })
+    await visibleLink('Polls').click()
+    await page.getByText('Fixture nominee', { exact: true }).waitFor({ timeout: 15000 })
+    assert.equal(await page.getByText('General answer', { exact: true }).count(), 0)
+    const vote = page.getByRole('button', { name: 'Vote', exact: true })
+    assert.equal(await vote.isDisabled(), true)
+    await page.getByRole('checkbox', { name: 'I watched the match' }).check()
+    await vote.click()
+    await page.getByText('Vote saved', { exact: true }).first().waitFor({ timeout: 10000 })
+    assert.deepEqual(submittedVote, { parent_link_id_value: 'parent-link-matchday', poll_id_value: 'award', option_id_value: 'choice', watched_match_value: true })
 
     await page.goto(`${mainBaseUrl}/parent-portal?section=resources`, { waitUntil: 'domcontentloaded', timeout: 60000 })
     await page.getByText('Section unavailable', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })

@@ -35,6 +35,7 @@ function updater(initial, baseline = false) {
     COACH_PHASE_31F_MAX_CACHE_BYTES: fixtureMaxBytes,
     recoverCoachOfflineCacheSpace: (document, options) => cache.recoverCoachOfflineCacheSpace(document, { ...options, maxBytes: fixtureMaxBytes }),
   }
+  deps.store.updateDevelopment = deps.store.update
   if (!baseline) deps.matchesOfflineContext = bind(text, 'matchesOfflineContext', deps)
   deps.assertOutboxContext = bind(text, 'assertOutboxContext', deps)
   deps.outboxAuthority = bind(text, 'outboxAuthority', deps)

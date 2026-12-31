@@ -242,6 +242,7 @@ function normalizePoll(row) {
     id: row.id || '',
     isExpired: Boolean(closesAt && new Date(closesAt).getTime() <= Date.now()),
     maxChoices: row.max_choices ?? row.maxChoices ?? null,
+    matchDayFixtureId: normalizeText(row.match_day_fixture_id ?? row.matchDayFixtureId),
     options: (Array.isArray(row.options) ? row.options : []).map(normalizePollOption).filter(Boolean),
     requiresWatchedMatch: row.requires_watched_match === true || row.requiresWatchedMatch === true,
     pollType: normalizeText(row.poll_type || 'text'),
